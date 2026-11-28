@@ -18,6 +18,39 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-28 (h) — fail-closed column, basis and negation rules (D-046)
+
+Owner: fix the rules so false verified is 0 in code, whatever the judge says; no new model
+calls. **Done:** (1) a column heading must sit in the table's header row - a row above it in
+the same table that splits its strip refuses it (`header_not_in_header_row`); spanning
+plan cells stay unconfirmed; (2) basis from the amount's own statement only (cells split at
+full stops, semicolons and "Illness:"-style lead-ins), "each … visit" and "a day" read,
+"per trip" / "per certificate period" unclear (no contract value), "Period of Coverage
+Limit" not a basis, two bases unclear, no governing-text fallback, and a quote that prints
+an amount can no longer pass as printed text; (3) a negation with until / for the first /
+unless / except / after N months / waiting period fails the code reading and keeps the
+condition. `brochure_run --no-calls` replays saved replies only. Tests on e4a351, ada8c8 and
+4f437c geometry with made-up words (`tests/test_owner_rules_2026_11_28.py`); each fails
+with its rule turned off (checked one rule at a time). Two existing tests changed with the
+owner's rule: per-trip was asserted as per coverage period (now unclear), and the headed
+age bands ("$50,000", no printed basis) were asserted verified (now couldn't confirm; the
+heading rule is kept by a printed-basis variant that must verify).
+**Measured, no model calls (dummy keys; only saved replies):** SBCs 395/454, 0 false
+verified (unchanged; 13 more SBC facts now fail the code reading - 5 ambulance cells,
+4 of them "$15 copayment/trip" / "$375 Copay / trip" that had read as per period of
+coverage, and 8 prose quotes with amounts but no printed basis). Brochures: 4f437c 11
+verified, 7 couldn't confirm, **0 false verified** (all 11 checked against page 2, each
+under its own network heading); e4a351 0 verified, 33 couldn't confirm (the 12 earlier
+values are refused by the header-row rule, the ER line by its basis, Pre-existing Platinum
+by its condition); ada8c8 0 verified, 28 couldn't confirm - 17 lines print an amount with
+no printed basis ("Up to $300 …", "$1,000,000", the age bands, "per covered trip"); 11
+pass key 1 and the code reading but the saved judge replies no longer match their batches
+(new judge calls needed). False verified 0 on all three.
+**Open:** a per-trip basis in the contract (web labels) if wanted; applying a proven spanning
+cell to each plan; the SBC term rules (copay/coinsurance → per incident, deductible → per
+year) still apply to every ruled table, including student plans such as 4f437c; judge
+replies cached per batch, so a changed batch re-asks every fact in it.
+
 ## Session 2026-11-28 (g) — free test providers (Gemini reader, gpt-oss judge on Groq)
 
 Owner: Gemini and Groq for testing on public validation brochures only (D-045).

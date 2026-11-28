@@ -622,3 +622,28 @@ the brochure run stops cleanly (exit 3) and the same command resumes from the sa
 replies. An endpoint still overloaded (503/529) after its retries is treated the same way.
 Never a retry loop.
 **Revisit when:** a paid account with a no-training contract exists for either provider.
+
+# D-046 — Fail closed on column headings, basis and conditional negation
+
+**Status: Accepted (owner, 2026-11-28)** · evidence rules, in code, whatever a judge says.
+
+**Decision:**
+1. **Column heading:** it comes from the table's header row aligned with the column. On a
+   ruled page a claimed heading is refused when a row above it in the same table splits its
+   strip into narrower cells (`header_not_in_header_row`, `engine/app/reconcile/verify.py`):
+   a section title or another cell's value is never a heading. A cell spanning several plan
+   columns matches no single plan's heading and stays "couldn't confirm" (applying it to
+   each plan is not built).
+2. **Basis:** only from the printed words of the amount's own statement (plus its row label
+   and column heading; SBC tables keep the named term rules). Never from governing text
+   printed elsewhere; never mapped to another basis - "per covered trip" and "per
+   certificate period" have no contract value and are unclear; "Period of Coverage Limit"
+   is a limit's name, not a basis. Two bases for one amount: unclear. Any quote that prints
+   an amount must settle each amount's basis this way; printed text is not a way around it.
+3. **Conditional negation:** "excluded until …", "for the first …", "unless", "except",
+   "after N months", "waiting period" keep the condition and fail the code reading
+   (`negation_has_condition`): never a plain "not covered".
+**Why:** the hand check of e4a351, ada8c8 and 4f437c (D-045 run) found values verified under
+a section title or a value used as the column heading, an emergency-room amount read per
+period of coverage, a per-trip deductible read per coverage period, and a waiting-period
+exclusion shown as "not covered" - and both free judges passed them.
