@@ -3,6 +3,21 @@ the real ``/v1/extract`` code path (``extract_pdf``).
 
     uv run python -m evaluation.brochure_run CORPUS_DIR OUT_DIR [--only N] [--jobs 4] [--gpt]
                                              [--review FILE]
+    # free test providers, public documents only (D-045):
+    uv run python -m evaluation.brochure_run CORPUS_DIR OUT_DIR --reader gemini --judge groq \
+                                             [--backup-judge nemotron] [--saved FROM_OUT_DIR]
+    uv run python -m evaluation.brochure_run CORPUS_DIR OUT_DIR --reader saved-claude \
+                                             --judge groq --saved FROM_OUT_DIR
+
+``--reader gemini``: Gemini (GEMINI_API_KEY, Google's OpenAI-compatible endpoint) reads the
+unsettled pages instead of Claude. ``--reader saved-claude``: Claude's saved replies only
+(copied from ``--saved``'s model cache) - nothing is sent to Anthropic; a reply that was
+never saved is a miss, not a call. ``--judge groq``: openai/gpt-oss-120b on Groq
+(GROQ_API_KEY) judges every fact - local readers', Gemini's and Claude's (another family
+than each). ``--backup-judge nemotron`` (NVIDIA_API_KEY) takes the batches Groq could not
+answer. These free tiers are priced 0 unless ENGINE_PRICE_<PROVIDER>_* say otherwise;
+the documents run one at a time; a daily cap stops the run cleanly (exit 3), and the same
+command resumes later from the saved replies (OUT_DIR/model-cache) without re-asking.
 
 Needs the Claude configuration from ``evaluation.eval_env`` in the environment. Only the
 pinned public validation documents of type student/travel are read (corpus-v2 manifest);
@@ -25,9 +40,11 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -39,9 +56,17 @@ from app.api.extract import (
     spend_ledger,
 )
 from app.parsing.base import sha256
+from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
+from app.providers.base import ModelReply
+from app.providers.google import GoogleClient, GoogleConfig
+from app.providers.groq import GroqClient, GroqConfig
+from app.providers.http import STOPPING_429, ProviderError
+from app.providers.nvidia import DEFAULT_MODEL as NEMOTRON_MODEL
+from app.providers.nvidia import NvidiaClient, NvidiaConfig
 from app.reconcile.layout import norm, read_layouts
 from app.recovery.budget import Ledger, SpendLedger
 from app.recovery.cache import Cache
+from app.recovery.engines import TextModel
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import box_text, page_text
 from evaluation.corpus import PUBLIC_MANIFEST
@@ -61,6 +86,87 @@ CATEGORIES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+class SavedReplies:
+    """Claude's saved replies and nothing else: the model name is Claude's, so the cache
+    keys match; a reply that was never saved raises instead of calling anyone."""
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+
+    def complete_json(self, *_: Any) -> ModelReply:
+        raise ProviderError("anthropic", 404, "not_in_saved_replies")
+
+
+@dataclass
+class Setup:
+    """Which model reads, which judges, and the providers the documents are authorized for."""
+
+    text_model: TextModel | None
+    text_provider: str = "anthropic"
+    gpt_model: TextModel | None = None
+    judge: tuple[TextModel, str] | None = None
+    backup_judge: tuple[TextModel, str] | None = None
+    providers: frozenset[str] = frozenset({"anthropic"})
+    free: bool = False  # free tiers: one document at a time, stop at a daily cap
+
+
+def free_setup(reader: str, judge: str, backup: str) -> tuple[Setup | None, str]:
+    """(setup, "") or (None, what is missing - names only)."""
+    text: TextModel | None
+    if reader == "gemini":
+        g = GoogleConfig.from_env()
+        if g is None:
+            return None, "GEMINI_API_KEY"
+        text, text_provider = GoogleClient(g), "google"
+    else:  # saved-claude
+        text = SavedReplies(os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE_MODEL)
+        text_provider = "anthropic"
+    j: tuple[TextModel, str] | None = None
+    if judge == "groq":
+        q = GroqConfig.from_env()
+        if q is None:
+            return None, "GROQ_API_KEY"
+        j = (GroqClient(q), "groq")
+    b: tuple[TextModel, str] | None = None
+    if backup == "nemotron":
+        key = os.environ.get("NVIDIA_API_KEY")
+        if not key:
+            return None, "NVIDIA_API_KEY"
+        base = (os.environ.get("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1").rstrip(
+            "/"
+        )
+        # the free trial has timed out for minutes: one attempt, then the line stays open
+        nv = NvidiaConfig(base, key, NEMOTRON_MODEL, timeout_s=180.0, max_attempts=1)
+        b = (NvidiaClient(nv), "nvidia")
+    providers = {text_provider} | {p for _, p in (x for x in (j, b) if x)}
+    return Setup(text, text_provider, None, j, b, frozenset(providers), free=True), ""
+
+
+def choose_setup(reader: str, judge: str, backup: str, gpt: bool) -> tuple[Setup | None, str]:
+    """(setup, "") or (None, what is wrong - names only). Free tiers are priced 0 unless
+    ENGINE_PRICE_<PROVIDER>_* say otherwise; Claude's saved replies cost nothing."""
+    if reader == "claude":
+        if not os.environ.get("ENGINE_ANTHROPIC_API_KEY"):
+            return None, "missing Claude configuration: run evaluation.eval_env first"
+        return Setup(
+            claude_text_model(),
+            gpt_model=gpt_judge_model() if gpt else None,
+            providers=frozenset({"anthropic", "openai"} if gpt else {"anthropic"}),
+        ), ""
+    if judge == "default":
+        return None, f"--reader {reader} needs --judge groq"
+    setup, missing = free_setup(reader, judge, backup)
+    if setup is None:
+        return None, f"missing {missing}"
+    for provider in setup.providers - {"anthropic"}:
+        os.environ.setdefault(f"ENGINE_PRICE_{provider.upper()}_IN", "0")
+        os.environ.setdefault(f"ENGINE_PRICE_{provider.upper()}_OUT", "0")
+    if reader == "saved-claude":  # nothing can be sent
+        os.environ["ENGINE_PRICE_ANTHROPIC_IN"] = "0"
+        os.environ["ENGINE_PRICE_ANTHROPIC_OUT"] = "0"
+    return setup, ""
+
+
 def category(label: str) -> str | None:
     """First matching category of a printed label (out-of-pocket before maximum)."""
     return next((name for name, pattern in CATEGORIES if pattern.search(label)), None)
@@ -71,26 +177,28 @@ def run_one(  # noqa: PLR0917
     granted_by: str,
     policy: CloudPolicy,
     cache: Cache,
-    gpt: bool = False,
+    setup: Setup,
     tokens: SpendLedger | None = None,
     review: list[dict[str, Any]] | None = None,
     spend: SpendLedger | None = None,
 ) -> dict[str, Any]:
     sha = sha256(pdf)
-    providers = frozenset({"anthropic", "openai"} if gpt else {"anthropic"})
-    auth = CloudAuthorization(sha, DocumentClass.PUBLIC_CORPUS, providers, granted_by)
+    auth = CloudAuthorization(sha, DocumentClass.PUBLIC_CORPUS, setup.providers, granted_by)
     ledgers: list[Ledger] = []
     x = extract_pdf(
         pdf,
         "eval",
         auth,
-        text_model=claude_text_model(),
-        gpt_model=gpt_judge_model() if gpt else None,
+        text_model=setup.text_model,
+        gpt_model=setup.gpt_model,
         policy=policy,
         cache=cache,
         tokens=tokens,
         spend=spend,
         on_ledger=ledgers.append,
+        text_provider=setup.text_provider,
+        judge=setup.judge,
+        backup_judge=setup.backup_judge,
     )
     layouts = {lay.number: lay for lay in read_layouts(pdf)}
     texts = {n: norm(page_text(lay)) for n, lay in layouts.items()}
@@ -120,7 +228,11 @@ def run_one(  # noqa: PLR0917
                     "quote": printed.text,
                     "value": f.value.model_dump(mode="json") if f.value else None,
                     "plain": x.plain.get(fid, ""),
+                    "proposed_by": f.provenance.extractor_model or "local readers",
                     "judge": f.provenance.judge_check.model_family
+                    if f.provenance.judge_check
+                    else None,
+                    "judge_model": f.provenance.judge_check.checker
                     if f.provenance.judge_check
                     else None,
                 }
@@ -133,6 +245,9 @@ def run_one(  # noqa: PLR0917
     ledger = ledgers[0]
     model = [e for e in ledger.entries if e.stage in ("text", "visual", "judge", "plain")]
     statuses = Counter(f"{e.status}:{e.detail}" if e.detail else e.status for e in model)
+    # which provider made (or was asked for) each call: stage:provider:status
+    by_provider = Counter(f"{e.stage}:{e.engine}:{e.status}" for e in model)
+    stopped = sorted({e.engine for e in model if e.status == "failed" and e.detail in STOPPING_429})
     return {
         "sha": sha[:12],
         "pages": x.pages,
@@ -151,11 +266,17 @@ def run_one(  # noqa: PLR0917
         "tokens_in": sum(e.input_tokens for e in model),
         "tokens_out": sum(e.output_tokens for e in model),
         "call_status": dict(statuses),
+        "calls_by_provider": dict(by_provider),
+        "stopped_at_daily_cap": stopped,
+        "checks_incomplete_reasons": x.checks_incomplete_reasons,
+        "judged_by": dict(
+            Counter(f.provenance.judge_check.checker for f in x.facts if f.provenance.judge_check)
+        ),
         "pages_sent": sorted({p for e in model if e.status != "skipped" for p in e.pages}),
     }
 
 
-def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
+def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear script
     ap = argparse.ArgumentParser()
     ap.add_argument("corpus", type=Path)
     ap.add_argument("out", type=Path)
@@ -169,6 +290,12 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
         default=[],
         help="only the validation documents whose SHA-256 starts with this (repeatable)",
     )
+    ap.add_argument("--reader", choices=("claude", "gemini", "saved-claude"), default="claude")
+    ap.add_argument("--judge", choices=("default", "groq"), default="default")
+    ap.add_argument("--backup-judge", choices=("none", "nemotron"), default="none")
+    ap.add_argument(
+        "--saved", type=Path, help="an earlier OUT_DIR whose model cache is copied in first"
+    )
     args = ap.parse_args(argv)
     tokens, refusal = claude_token_ledger()
     spend, spend_refusal = spend_ledger()
@@ -176,8 +303,12 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
         print(f"model allowance: {refusal or spend_refusal}")
         return 2
     granted_by = os.environ.get("ENGINE_EVAL_GRANTED_BY", "")
-    if not os.environ.get("ENGINE_ANTHROPIC_API_KEY") or not granted_by:
-        print("missing Claude configuration: run evaluation.eval_env first")
+    if not granted_by:
+        print("missing ENGINE_EVAL_GRANTED_BY (who authorizes this run)")
+        return 2
+    setup, problem = choose_setup(args.reader, args.judge, args.backup_judge, args.gpt)
+    if setup is None:
+        print(problem)
         return 2
     manifest = json.loads(PUBLIC_MANIFEST.read_text())
     docs = sorted(
@@ -213,27 +344,52 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
     if args.gpt and "openai" not in retention:
         print("--gpt: the retention record (ENGINE_CLOUD_RETENTION_REVIEWED) must name openai")
         return 2
-    enabled = frozenset({"anthropic", "openai"} if args.gpt else {"anthropic"})
-    policy = CloudPolicy(enabled_providers=enabled, retention_reviewed=retention)
+    sent_to = setup.providers - ({"anthropic"} if args.reader == "saved-claude" else set())
+    if not sent_to <= retention:
+        print(f"the retention record must name {sorted(sent_to - retention)}")
+        return 2
+    # saved-claude: anthropic is "enabled" only so its saved replies are read back
+    policy = CloudPolicy(
+        enabled_providers=setup.providers,
+        retention_reviewed=retention | setup.providers
+        if args.reader == "saved-claude"
+        else retention,
+    )
     review: list[dict[str, Any]] = []
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.saved:
+        src = args.saved / "model-cache"
+        if not src.is_dir():
+            print(f"--saved: no model cache in {args.saved}")
+            return 2
+        shutil.copytree(src, args.out / "model-cache", dirs_exist_ok=True)
     cache = Cache(args.out / "model-cache")
+    stopped: list[str] = []
 
     def one(item: tuple[dict[str, Any], bytes]) -> dict[str, Any]:
         d, pdf = item
-        r = run_one(pdf, granted_by, policy, cache, args.gpt, tokens, review, spend)
+        r = run_one(pdf, granted_by, policy, cache, setup, tokens, review, spend)
         r["type"] = d["type"]
         print(
             f"{d['type']:7} {r['sha']} p={r['pages']:3} quotes={r['quotes']:3} "
             f"off_page={r['quote_not_on_page']} verified={r['states'].get('verified', 0):2} "
             f"plain={r['plain_lines']:2} calls={r['model_calls']:2} "
-            f"${r['cost_usd']} {r['call_status']}",
+            f"${r['cost_usd']} {r['calls_by_provider']}",
             flush=True,
         )
         return r
 
-    with ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        results = list(pool.map(one, pdfs))
+    if setup.free:  # one at a time; a daily cap stops the run - never a retry loop
+        results = []
+        for item in pdfs:
+            r = one(item)
+            results.append(r)
+            if r["stopped_at_daily_cap"]:
+                stopped = r["stopped_at_daily_cap"]
+                break
+    else:
+        with ThreadPoolExecutor(max(1, args.jobs)) as pool:
+            results = list(pool.map(one, pdfs))
 
     total = {
         "documents": len(results),
@@ -261,6 +417,8 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
             b["out"] += u["output_tokens"]
             b["usd"] = round(b["usd"] + (u["cost_usd"] or 0.0), 4)
     total["by_provider"] = by_provider
+    total["stopped_at_daily_cap"] = stopped
+    total["documents_not_started"] = len(pdfs) - len(results)
     if args.review:
         args.review.write_text(json.dumps(review, indent=1, ensure_ascii=False))
     per_cat = {
@@ -275,6 +433,14 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear measurement script
         json.dumps({"total": total, "categories": per_cat, "documents": results}, indent=1)
     )
     print(json.dumps({"total": total, "categories": per_cat}, indent=1))
+    if stopped:
+        left = len(pdfs) - len(results)
+        print(
+            f"stopped: daily cap reached for {', '.join(stopped)} "
+            f"({left} document(s) not started); run the same command after the reset - "
+            "saved replies are reused, nothing is asked twice"
+        )
+        return 3
     return 1 if total["quote_not_on_page"] else 0
 
 
