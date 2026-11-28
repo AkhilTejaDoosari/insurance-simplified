@@ -7,14 +7,13 @@ Structured output through ``response_format`` (strict JSON schema); a reply is p
 and schema-checked by the caller, never repaired.
 """
 
-import json
 import os
-import time
 from dataclasses import dataclass
 from typing import Any
 
-from app.providers.base import ModelReply, Usage, json_text
-from app.providers.http import ProviderError, RateLimiter, post_json
+from app.providers.base import ModelReply
+from app.providers.compat import ChatRequestShape, chat_json
+from app.providers.http import RateLimiter
 
 PROVIDER = "openai"
 FAMILY = "openai-gpt"
@@ -60,65 +59,19 @@ class OpenAIClient:
     def complete_json(
         self, system: str, user: str, schema_name: str, schema: dict[str, Any], max_tokens: int
     ) -> ModelReply:
-        body: dict[str, Any] = {
-            "model": self.config.model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": schema_name, "strict": True, "schema": schema},
-            },
-            # GPT-5 models count reasoning in this limit and take no temperature
-            "max_completion_tokens": max_tokens,
-        }
-        if self.config.reasoning_effort:
-            body["reasoning_effort"] = self.config.reasoning_effort
-        started = time.perf_counter()
-        failed: list[int] = []
-        res = post_json(
+        # GPT-5 models count reasoning in max_completion_tokens and take no temperature
+        return chat_json(
             PROVIDER,
-            f"{self.config.base_url}/chat/completions",
-            self._headers(),
-            body,
+            base_url=self.config.base_url,
+            api_key=self.config.api_key,
+            model=self.config.model,
+            shape=ChatRequestShape(reasoning_effort=self.config.reasoning_effort),
+            limiter=self._limiter,
             timeout_s=self.config.timeout_s,
             max_attempts=self.config.max_attempts,
-            limiter=self._limiter,
-            failed_attempts=failed,
-        )
-        usage = res.get("usage") or {}
-        tokens_in = int(usage.get("prompt_tokens") or 0)
-        tokens_out = int(usage.get("completion_tokens") or 0)
-        choice = (res.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-
-        def fail(reason: str) -> ProviderError:
-            return ProviderError(
-                PROVIDER,
-                200,
-                reason,
-                input_tokens=tokens_in,
-                output_tokens=tokens_out,
-                failed_attempts=tuple(failed),
-            )
-
-        if choice.get("finish_reason") == "length":
-            raise fail("incomplete_generation")
-        if message.get("refusal"):
-            raise fail("refusal")
-        content = message.get("content")
-        if not isinstance(content, str) or not content.strip():
-            raise fail("empty_content")
-        try:
-            data = json.loads(json_text(content))
-        except json.JSONDecodeError:
-            raise fail("malformed_json") from None
-        return ModelReply(
-            PROVIDER,
-            str(res.get("model") or self.config.model),
-            data,
-            Usage(tokens_in, tokens_out),
-            time.perf_counter() - started,
-            tuple(failed),
+            system=system,
+            user=user,
+            schema_name=schema_name,
+            schema=schema,
+            max_tokens=max_tokens,
         )

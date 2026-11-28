@@ -14,6 +14,12 @@ from urllib.parse import urlparse
 
 RETRYABLE = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+# 429 back-off (free tiers): wait out a short per-minute limit (bounded by max_attempts);
+# a daily cap, or a wait longer than this, stops at once - never a retry loop. The caller
+# stops calling the provider and a later run resumes from the saved replies.
+MAX_RATE_LIMIT_WAIT_S = 60.0
+STOPPING_429 = frozenset({"daily_cap", "rate_limit_wait_too_long"})
+_DAILY_MARKERS = ("per day", "perday", "(rpd)", "(tpd)", "daily")
 
 
 class ProviderError(RuntimeError):
@@ -100,10 +106,23 @@ def post_json(
                 return parsed
         except urllib.error.HTTPError as exc:
             failures.append(exc.code)
+            retry_after = exc.headers.get("retry-after") if exc.headers else None
+            if exc.code == 429 and (stop := _rate_limit_stop(provider, exc, retry_after)):
+                raise ProviderError(provider, 429, stop, failed_attempts=tuple(failures)) from None
+            if exc.code == 400 and _output_off_schema(exc):
+                # the endpoint checked the model's output against the schema and rejected
+                # it (Groq: json_validate_failed): bad output, not a refusal - one more
+                # attempt within max_attempts, then the batch stays unconfirmed
+                last = ProviderError(
+                    provider, 200, "output_off_schema", failed_attempts=tuple(failures)
+                )
+                if attempt == max_attempts:
+                    raise last from None
+                time.sleep(base_delay_s)
+                continue
             last = ProviderError(provider, exc.code, "http_error", failed_attempts=tuple(failures))
             if exc.code not in RETRYABLE or attempt == max_attempts:
                 raise last from None
-            retry_after = exc.headers.get("retry-after") if exc.headers else None
             delay = _retry_after(retry_after) or base_delay_s * 2 ** (attempt - 1)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             failures.append(0)
@@ -129,6 +148,36 @@ def get_json(provider: str, url: str, headers: dict[str, str], timeout_s: float)
         raise ProviderError(provider, exc.code, "http_error") from None
     except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
         raise ProviderError(provider, 0, type(exc).__name__) from None
+
+
+def _head(exc: urllib.error.HTTPError) -> str:
+    """The start of an error body, lower-cased, for classification only: never kept,
+    logged or put in an error."""
+    try:
+        return (exc.read(4096) or b"").decode("utf-8", "replace").lower()
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _output_off_schema(exc: urllib.error.HTTPError) -> bool:
+    return "json_validate_failed" in _head(exc)
+
+
+def _rate_limit_stop(provider: str, exc: urllib.error.HTTPError, retry_after: str | None) -> str:
+    """ "daily_cap", "rate_limit_wait_too_long" or "" (a short limit: back off and retry).
+    The response body is read only to tell a daily quota from a per-minute one (Groq:
+    "tokens per day (TPD)"; Google: "...PerDay..." quota ids); it is never kept, logged or
+    put in the error."""
+    head = _head(exc)
+    # on Groq the request-limit headers are the per-day ones (elsewhere: per minute)
+    remaining = exc.headers.get("x-ratelimit-remaining-requests") if exc.headers else None
+    if any(m in head for m in _DAILY_MARKERS) or (provider == "groq" and remaining == "0"):
+        return "daily_cap"
+    try:
+        wait = float(retry_after) if retry_after else 0.0
+    except ValueError:
+        wait = 0.0
+    return "rate_limit_wait_too_long" if wait > MAX_RATE_LIMIT_WAIT_S else ""
 
 
 def _retry_after(value: str | None) -> float | None:

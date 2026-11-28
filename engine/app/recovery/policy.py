@@ -10,7 +10,11 @@ A document's content goes to a cloud provider only when ALL of these hold:
    public validation corpus may be sent;
 5. customer documents never go to a development-only endpoint (D-036), whatever is
    approved: NVIDIA's free build.nvidia.com trial is one by default
-   (ENGINE_CLOUD_DEVELOPMENT_ONLY overrides the list once a production account exists).
+   (ENGINE_CLOUD_DEVELOPMENT_ONLY overrides the list once a production account exists);
+6. test-only free tiers take public validation documents only, never a document a user
+   uploaded (D-045): Google's free Gemini tier may use inputs for training, and Groq's
+   free tier was approved for testing only. This rule is in code, not configuration:
+   no variable or approval switches it off (``PUBLIC_DOCUMENTS_ONLY``).
 
 Minimum necessary disclosure is enforced by the callers: only gap pages plus one
 neighbouring page of context, page text capped per page, page-subset PDFs without the
@@ -21,6 +25,9 @@ disclosure is recorded in the run's ledger (provider, pages, bytes) - never the 
 import os
 from dataclasses import dataclass, field
 from enum import StrEnum
+
+# Providers that may only ever see the public validation corpus (D-045). Not configurable.
+PUBLIC_DOCUMENTS_ONLY = frozenset({"google", "groq"})
 
 
 class DocumentClass(StrEnum):
@@ -72,6 +79,11 @@ class CloudPolicy:
             (
                 auth is not None and provider not in auth.providers,
                 "provider_not_authorized_for_document",
+            ),
+            (
+                provider in PUBLIC_DOCUMENTS_ONLY
+                and (auth is None or auth.document_class is not DocumentClass.PUBLIC_CORPUS),
+                "public_documents_only_provider",
             ),
             (
                 customer and provider in self.development_only,

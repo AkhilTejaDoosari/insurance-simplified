@@ -95,6 +95,11 @@ class Engines:
     alt_judge: TextModel | None = None
     alt_judge_provider: str = "nvidia"
     alt_judge_family: str = "nvidia-nemotron"
+    # takes over the batches a judge could not answer (daily cap, refusal, timeout) for
+    # the rest of the document; same different-family rule (e.g. Nemotron behind Groq)
+    backup_judge: TextModel | None = None
+    backup_judge_provider: str = "nvidia"
+    backup_judge_family: str = "nvidia-nemotron"
 
 
 @dataclass(frozen=True)
@@ -323,6 +328,7 @@ class RecoveryPipeline:
         alt = [i for i in judgeable if i not in set(main)]
         main.sort(key=lambda i: (_model_only(pending[i][0].proposed_by_all), i))
         alt.sort(key=lambda i: (_model_only(pending[i][0].proposed_by_all), i))
+        unanswered: list[int] = []  # a judge ran but gave no reply for these
         for idx, model, provider, family in (
             (main, eng.judge, eng.judge_provider, eng.judge_family),
             (alt, eng.alt_judge, eng.alt_judge_provider, eng.alt_judge_family),
@@ -331,10 +337,30 @@ class RecoveryPipeline:
                 continue
             if not self._allowed(provider, "judge", sha, authorization, ledger):
                 continue
-            got = self._judge(
+            got, missed = self._judge(
                 sha, model, [pending[i][2] for i in idx], ledger, provider=provider, family=family
             )
             verdicts.update({idx[k]: v for k, v in got.items()})
+            unanswered += [idx[k] for k in missed]
+        backup = [
+            i
+            for i in unanswered
+            if eng.backup_judge_family not in proposer_families(pending[i][0].proposed_by_all)
+        ]
+        if (
+            eng.backup_judge is not None
+            and backup
+            and self._allowed(eng.backup_judge_provider, "judge", sha, authorization, ledger)
+        ):
+            got, still = self._judge(
+                sha,
+                eng.backup_judge,
+                [pending[i][2] for i in backup],
+                ledger,
+                provider=eng.backup_judge_provider,
+                family=eng.backup_judge_family,
+            )
+            verdicts.update({backup[k]: v for k, v in got.items() if k not in set(still)})
         for i, (fact, code, _item) in enumerate(pending):
             ok, why = confirmed(code, verdicts.get(i), fact.proposed_by_all)
             fact.semantic_confirmed = ok
@@ -351,8 +377,11 @@ class RecoveryPipeline:
         *,
         provider: str,
         family: str,
-    ) -> dict[int, JudgeVerdict]:
+    ) -> tuple[dict[int, JudgeVerdict], list[int]]:
+        """(verdict per item, the items no reply came back for). An unanswered item still
+        gets a not-confirmed verdict here; only a backup judge may replace it."""
         out: dict[int, JudgeVerdict] = {}
+        missed: list[int] = []
         size = max(1, self.limits.judge_facts_per_call)
         for start in range(0, len(items), size):
             batch = items[start : start + size]
@@ -376,9 +405,11 @@ class RecoveryPipeline:
                 data = self._judge_call(judge, provider, request, ledger, sha)
                 if data is not None:
                     self.cache.put(key, data)
+            if data is None:
+                missed += range(start, start + len(batch))
             for k, v in enumerate(parse_judge(data, len(batch), family, judge.model)):
                 out[start + k] = v
-        return out
+        return out, missed
 
     def _judge_call(
         self, judge: TextModel, provider: str, request: str, ledger: Ledger, sha: str

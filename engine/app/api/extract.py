@@ -58,6 +58,7 @@ from app.recovery.plain import PlainItem
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import box_text, column_of, page_text, to_contract
 from app.recovery.restrictions import VerifiedFact
+from app.recovery.semantic import model_family
 from app.schemas.document import ParserInfo
 from app.schemas.extraction import (
     CategoryInfo,
@@ -246,20 +247,40 @@ def extract_pdf(
     spend: SpendLedger | None = None,
     on_ledger: Callable[[Ledger], None] | None = None,
     progress: Callable[[str], None] | None = None,
+    text_provider: str = "anthropic",
+    judge: tuple[TextModel, str] | None = None,
+    backup_judge: tuple[TextModel, str] | None = None,
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
-    (or without a Claude configuration) no model is called."""
+    (or without a text model) no model is called.
+
+    Default (the product): Claude reads and judges the readers' facts, GPT judges Claude's.
+    Evaluation on public documents (D-045) may pass another reader (``text_provider``
+    names it for the cloud policy and prices), one ``judge`` (model, provider) for every
+    fact whose proposers are all of other families, and a ``backup_judge`` for the
+    batches that judge could not answer. Families always come from the model names."""
     primary = OpenDataLoaderPrimary()
     engines = Engines(primary, pdfplumber=PdfplumberTables())
     limits = None
     if authorization is not None and text_model is not None:
-        engines.text_model, engines.text_provider = text_model, "anthropic"
-        # key 2: Claude judges the readers' facts, GPT judges Claude's (never its own)
-        engines.judge, engines.judge_provider = text_model, "anthropic"
-        engines.judge_family = "anthropic-claude"
+        engines.text_model, engines.text_provider = text_model, text_provider
+        if judge is not None:
+            engines.judge, engines.judge_provider = judge
+            engines.judge_family = model_family(judge[0].model)
+        else:
+            # key 2: the reader judges the local readers' facts, GPT judges the reader's
+            engines.judge, engines.judge_provider = text_model, text_provider
+            engines.judge_family = (
+                "anthropic-claude"
+                if text_provider == "anthropic"
+                else model_family(text_model.model)
+            )
         if gpt_model is not None:
             engines.alt_judge, engines.alt_judge_provider = gpt_model, GPT_PROVIDER
             engines.alt_judge_family = GPT_FAMILY
+        if backup_judge is not None:
+            engines.backup_judge, engines.backup_judge_provider = backup_judge
+            engines.backup_judge_family = model_family(backup_judge[0].model)
         limits = RunLimits(**{**CLAUDE_TEXT_LIMITS.__dict__, "max_cost_usd": document_cost_cap()})
     pipeline = RecoveryPipeline(
         engines,
@@ -301,7 +322,7 @@ def extract_pdf(
         lines = pipeline.plain_words(
             sha,
             text_model,
-            "anthropic",
+            text_provider,
             [PlainItem(c.benefit_label, printed[c.id].text) for c in verified],
             authorization,
             result.ledger,

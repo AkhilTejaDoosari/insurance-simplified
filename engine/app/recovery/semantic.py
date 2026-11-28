@@ -457,6 +457,8 @@ def model_family(model: str) -> str:
         return "anthropic-claude"
     if "nemotron" in m:
         return "nvidia-nemotron"
+    if m.startswith("gemini"):
+        return "google-gemini"
     if m.startswith(("gpt-", "o1", "o3", "o4")) or "openai" in model.lower():
         return "openai-gpt"
     return UNKNOWN_FAMILY
@@ -484,6 +486,9 @@ def confirmed(
         return False, ("proposer_family_unknown",)
     if verdict.family in families:
         return False, ("judge_same_family_as_proposer",)
+    if families and verdict.family == UNKNOWN_FAMILY:
+        # a model's fact needs a judge provably of another family (fail-closed)
+        return False, ("judge_family_unknown",)
     return verdict.confirmed, verdict.reasons
 
 
