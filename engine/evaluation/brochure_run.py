@@ -16,8 +16,9 @@ never saved is a miss, not a call. ``--judge groq``: openai/gpt-oss-120b on Groq
 (GROQ_API_KEY) judges every fact - local readers', Gemini's and Claude's (another family
 than each). ``--backup-judge nemotron`` (NVIDIA_API_KEY) takes the batches Groq could not
 answer. These free tiers are priced 0 unless ENGINE_PRICE_<PROVIDER>_* say otherwise;
-the documents run one at a time; a daily cap stops the run cleanly (exit 3), and the same
-command resumes later from the saved replies (OUT_DIR/model-cache) without re-asking.
+the documents run one at a time; a daily cap, or an endpoint still overloaded after its
+retries, stops the run cleanly (exit 3), and the same command resumes later from the
+saved replies (OUT_DIR/model-cache) without re-asking.
 
 Needs the Claude configuration from ``evaluation.eval_env`` in the environment. Only the
 pinned public validation documents of type student/travel are read (corpus-v2 manifest);
@@ -84,6 +85,10 @@ CATEGORIES: list[tuple[str, re.Pattern[str]]] = [
     ("prescription", re.compile(r"prescription|\brx\b|drug|pharmac", re.I)),
     ("pre_existing", re.compile(r"pre-?\s?existing", re.I)),
 ]
+
+
+# a free provider that hit its daily cap or stayed overloaded stops the run (resume later)
+STOPPING = STOPPING_429 | {"overloaded"}
 
 
 class SavedReplies:
@@ -247,7 +252,7 @@ def run_one(  # noqa: PLR0917
     statuses = Counter(f"{e.status}:{e.detail}" if e.detail else e.status for e in model)
     # which provider made (or was asked for) each call: stage:provider:status
     by_provider = Counter(f"{e.stage}:{e.engine}:{e.status}" for e in model)
-    stopped = sorted({e.engine for e in model if e.status == "failed" and e.detail in STOPPING_429})
+    stopped = sorted({e.engine for e in model if e.status == "failed" and e.detail in STOPPING})
     return {
         "sha": sha[:12],
         "pages": x.pages,
@@ -436,7 +441,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     if stopped:
         left = len(pdfs) - len(results)
         print(
-            f"stopped: daily cap reached for {', '.join(stopped)} "
+            f"stopped: daily cap or overload for {', '.join(stopped)} "
             f"({left} document(s) not started); run the same command after the reset - "
             "saved replies are reused, nothing is asked twice"
         )

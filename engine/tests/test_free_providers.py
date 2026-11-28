@@ -326,3 +326,23 @@ def test_output_the_endpoint_rejected_is_bad_output_not_a_refusal(
     with pytest.raises(ProviderError) as err:
         http.post_json("groq", "https://x", {}, {}, timeout_s=1, max_attempts=2)
     assert err.value.status == 400 and err.value.reason == "http_error"
+
+
+def test_an_endpoint_still_overloaded_after_retries_is_not_called_again() -> None:
+    class Overloaded(FakeGemini):
+        def complete_json(self, system: str, user: str, name: str, *_: Any) -> ModelReply:
+            self.calls[name] = self.calls.get(name, 0) + 1
+            raise ProviderError("google", 503, "overloaded")
+
+    gemini = Overloaded()
+    x = extract_pdf(
+        PDF,
+        "p",
+        public(PDF),
+        text_model=gemini,
+        text_provider="google",
+        judge=(FakeJudge("openai/gpt-oss-120b", "groq"), "groq"),
+        policy=POLICY,
+    )
+    assert sum(gemini.calls.values()) == 1  # one failed call, then skipped for the document
+    assert "overloaded" in x.checks_incomplete_reasons

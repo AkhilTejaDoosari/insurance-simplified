@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.parsing.base import sha256
-from app.providers.http import ProviderError
+from app.providers.http import OVERLOADED, ProviderError
 from app.reconcile.engine import Fact, Reconciled, reconcile
 from app.reconcile.layout import PageLayout, norm, read_layouts
 from app.reconcile.verify import Candidate, Status
@@ -1092,11 +1092,14 @@ def _unresolved(rec: Reconciled, gaps: dict[int, PageGaps]) -> list[Unresolved]:
 
 
 def _mark_unavailable(ledger: Ledger, provider: str, exc: Exception) -> None:
-    """A refusal (budget, auth, rate limit, unprocessable) or a timeout: stop calling this
+    """A refusal (budget, auth, rate limit, unprocessable), a timeout, or an endpoint still
+    overloaded after its retries (503/529): stop calling this
     provider for the rest of the document. What is already verified stays; the rest is
     "couldn't confirm" with its page."""
     status = getattr(exc, "status", None)
-    if isinstance(exc, ProviderError) and (status in PROVIDER_REFUSED or status == 0):
+    if isinstance(exc, ProviderError) and (
+        status in PROVIDER_REFUSED or status == 0 or status in OVERLOADED
+    ):
         ledger.unavailable.add(provider)
 
 

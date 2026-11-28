@@ -19,6 +19,7 @@ _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 # stops calling the provider and a later run resumes from the saved replies.
 MAX_RATE_LIMIT_WAIT_S = 60.0
 STOPPING_429 = frozenset({"daily_cap", "rate_limit_wait_too_long"})
+OVERLOADED = frozenset({503, 529})  # "high demand": still failing after the retries
 _DAILY_MARKERS = ("per day", "perday", "(rpd)", "(tpd)", "daily")
 
 
@@ -120,7 +121,8 @@ def post_json(
                     raise last from None
                 time.sleep(base_delay_s)
                 continue
-            last = ProviderError(provider, exc.code, "http_error", failed_attempts=tuple(failures))
+            reason = "overloaded" if exc.code in OVERLOADED else "http_error"
+            last = ProviderError(provider, exc.code, reason, failed_attempts=tuple(failures))
             if exc.code not in RETRYABLE or attempt == max_attempts:
                 raise last from None
             delay = _retry_after(retry_after) or base_delay_s * 2 ** (attempt - 1)
