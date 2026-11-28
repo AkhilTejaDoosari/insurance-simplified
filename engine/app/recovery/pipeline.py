@@ -70,6 +70,7 @@ from app.recovery.semantic import (
     is_column_header,
     judge_request,
     parse_judge,
+    prints_amount,
     proposer_families,
 )
 from app.recovery.visual import ReviewItem, review_items
@@ -291,18 +292,22 @@ class RecoveryPipeline:
             )
             if is_column_header(e.text, e.column):
                 code = CodeCheck([], ["value_is_column_header"])
-            elif e.labelled:
+            elif e.labelled or prints_amount(e.text):
                 # a brochure line is read like a table value when its printed words settle
-                # the number and basis (printed words only); otherwise as printed text
+                # the number and basis (printed words only). Any quote that prints an
+                # amount must settle each amount's basis the same way, or the code reading
+                # fails: printed text is never a way around rule 2 (owner, 2026-11-28)
                 numeric = interpret(
                     e.text,
                     label=e.label,
                     header=e.column,
                     governing=governing,
-                    term_rules=False,
+                    term_rules=not e.labelled,
                 )
-                if numeric.passed:
+                if numeric.passed and e.labelled:
                     code = numeric
+                elif not numeric.passed and prints_amount(e.text):
+                    code = CodeCheck(code.interpretations, [*code.problems, *numeric.problems])
             item = JudgeItem(
                 e.label,
                 e.column,

@@ -48,9 +48,13 @@ _IN = re.compile(
 _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
     (
         Basis.PER_VISIT,
-        re.compile(r"(?:per|/)\s*(?:office\s+)?visit|copay(?:ment)?\s*/\s*visit", re.I),
+        re.compile(
+            r"(?:per|/)\s*(?:office\s+)?visit|copay(?:ment)?\s*/\s*visit"
+            r"|\beach\s+(?:[\w-]+\s+){0,3}?visits?\b",  # "for each Emergency Room visit"
+            re.I,
+        ),
     ),
-    (Basis.PER_DAY, re.compile(r"(?:per|/)\s*day\b", re.I)),
+    (Basis.PER_DAY, re.compile(r"(?:per|/)\s*day\b|\b(?:a|each)\s+day\b", re.I)),
     (Basis.PER_ADMISSION, re.compile(r"(?:per|/)\s*(?:admission|stay|confinement)", re.I)),
     (Basis.LIFETIME, re.compile(r"\blifetime\b", re.I)),
     (
@@ -60,20 +64,27 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
         ),
     ),
     (
-        # travel plans: "per covered trip", "per certificate period", "period of coverage"
+        # only the words themselves: "per period of coverage" / "each coverage period".
+        # A "Period of Coverage Limit" is the name of a limit, not a basis; a trip or a
+        # certificate period is not mapped to it (see _UNREPRESENTED).
         Basis.PER_PERIOD_OF_COVERAGE,
-        re.compile(
-            r"(?:per|/|each)\s*(?:covered\s+)?trip\b"
-            r"|(?:per|each)\s+(?:certificate|policy|coverage|insurance)\s+period"
-            r"|\bperiod\s+of\s+coverage\b",
-            re.I,
-        ),
+        re.compile(r"(?:per|each)\s+(?:period\s+of\s+coverage|coverage\s+period)\b", re.I),
     ),
     (
         Basis.PER_INCIDENT,
         re.compile(r"(?:per|/)\s*(?:prescription|script|fill|service|occurrence|item|test)", re.I),
     ),
 )
+# A printed basis the contract has no value for: the amount's basis is unclear, never
+# mapped to a neighbouring one ("per covered trip" is per trip, not per coverage period).
+_UNREPRESENTED = re.compile(
+    r"(?:per|/|each)\s*(?:covered\s+)?trip\b"
+    r"|(?:per|each)\s+(?:certificate|policy|insurance)\s+period\b",
+    re.I,
+)
+# where one printed statement ends inside a cell: a full stop or semicolon, or a new
+# lead-in such as "Illness:" (several clauses printed in one cell without full stops)
+_SENTENCE_END = re.compile(r"[.;](?=\s|$)|\s(?=[A-Z][\w/-]*:\s)")
 _ANNUAL_TERMS = re.compile(r"deductible|out[\s-]*of[\s-]*pocket", re.I)
 _PER_SERVICE_TERMS = re.compile(r"coinsurance|\bcopay(?:ment)?\b", re.I)
 _NOT_COVERED = re.compile(r"\bnot covered\b|\bno coverage\b|\bexcluded\b", re.I)
@@ -111,27 +122,82 @@ class CodeCheck:
         return bool(self.interpretations) and not self.problems
 
 
+# A negation that holds only for a while or with an exception: "excluded until …",
+# "not covered for the first 12 months", "… unless …", "except …", "after 6 months".
+_NEGATION_CONDITION = re.compile(
+    r"\buntil\b|\bfor\s+the\s+first\b|\bunless\b|\bexcept\b"
+    r"|\bafter\s+(?:\w+\s+){0,2}?(?:\d+|one|two|three|six|twelve)\s+(?:days?|weeks?|months?|years?)\b"
+    r"|\bwaiting\s+period\b",
+    re.I,
+)
+
+
+def _negation(
+    value: str, governing: list[str], prose: bool
+) -> tuple[bool, tuple[str, ...], tuple[str, ...]]:
+    """(negated, conditions, problems). A negation with a condition keeps the condition
+    and is never read as a plain "not covered": the code reading fails (fail-closed)."""
+    conditions = tuple(
+        dict.fromkeys(
+            m.group(0).strip() for t in (value, *governing) for m in _CONDITIONS.finditer(t)
+        )
+    )
+    negated = bool(_NOT_COVERED.search(value)) or (
+        prose and bool(re.match(r"\s*no\b", value, re.I))
+    )
+    if negated and (m := _NEGATION_CONDITION.search(value)):
+        held = sentence_of(value, m.start(), m.end())
+        return True, tuple(dict.fromkeys((*conditions, held))), ("negation_has_condition",)
+    return negated, conditions, ()
+
+
+def prints_amount(text: str) -> bool:
+    """The words print a money amount or a percentage."""
+    return bool(_MONEY.search(text) or _PERCENT.search(text))
+
+
+def sentence_of(value: str, start: int, end: int) -> str:
+    """The printed statement inside ``value`` that holds the characters start..end."""
+    a = 0
+    for m in _SENTENCE_END.finditer(value):
+        if m.end() <= start:
+            a = m.end()
+        elif m.start() >= end:
+            return value[a : m.start()].strip()
+    return value[a:].strip()
+
+
+def _printed_basis(text: str, source: str) -> tuple[Basis, str] | None:
+    """The basis these words print, unclear when they print one the contract cannot hold
+    or two different ones, None when they print none."""
+    if _UNREPRESENTED.search(text):
+        return Basis.UNCLEAR, f"{source}:unrepresented"
+    found = {basis for basis, pattern in _BASIS_WORDS if pattern.search(text)}
+    if len(found) > 1:
+        return Basis.UNCLEAR, f"{source}:ambiguous"
+    return (found.pop(), source) if found else None
+
+
 def _basis(
     value: str, label: str, header: str, governing: list[str], term_rules: bool = True
 ) -> tuple[Basis, str]:
-    """Printed words first (value, header, label), then the named term rules, and only
-    then governing text - a limitation such as "20 visits per year" must never give a
-    copay its basis. ``term_rules=False`` (brochure lines): printed words only - the SBC
-    term rules ("a deductible is per year") do not hold for travel and student plans."""
+    """Printed words only, in this order: the amount's own statement (``value`` - the
+    caller passes the sentence that holds the amount), the column header, the row label;
+    then, for SBC tables, the named term rules. Never governing text printed elsewhere:
+    a limitation such as "20 visits per year" must never give a copay its basis. A basis
+    the contract cannot hold, or two different bases in the same words, is unclear.
+    ``term_rules=False`` (brochure lines): the SBC term rules ("a deductible is per year")
+    do not hold for travel and student plans."""
+    del governing  # kept in the signature: callers pass it; it is never a basis source
     for source, text in (("value", value), ("header", header), ("label", label)):
-        for basis, pattern in _BASIS_WORDS:
-            if pattern.search(text):
-                return basis, source
+        if (printed := _printed_basis(text, source)) is not None:
+            return printed
     if not term_rules:
         return Basis.UNCLEAR, "none"
     if _ANNUAL_TERMS.search(label) or _ANNUAL_TERMS.search(header):
         return Basis.PER_YEAR, "term:annual_limit"
     if m := _PER_SERVICE_TERMS.search(value):
         return Basis.PER_INCIDENT, f"term:{m.group(0).lower()}"
-    for text in governing:
-        for basis, pattern in _BASIS_WORDS:
-            if pattern.search(text):
-                return basis, "restriction"
     return Basis.UNCLEAR, "none"
 
 
@@ -187,16 +253,12 @@ def interpret(
 ) -> CodeCheck:
     """Read the printed value; every field cites printed words or a named term rule."""
     governing = governing or []
-    tier = _tier(header)
-    conditions = tuple(
-        dict.fromkeys(
-            m.group(0).strip() for t in (value, *governing) for m in _CONDITIONS.finditer(t)
-        )
-    )
-    negated = bool(_NOT_COVERED.search(value)) or (
-        prose and bool(re.match(r"\s*no\b", value, re.I))
-    )
-    base: dict[str, Any] = {"network_tier": tier, "negated": negated, "conditions": conditions}
+    negated, conditions, problems = _negation(value, governing, prose)
+    base: dict[str, Any] = {
+        "network_tier": _tier(header),
+        "negated": negated,
+        "conditions": conditions,
+    }
     if prose:
         return CodeCheck(
             [
@@ -211,12 +273,16 @@ def interpret(
                     printed=value,
                     **base,
                 )
-            ]
+            ],
+            list(problems),
         )
     money = list(_MONEY.finditer(value))
     pct = list(_PERCENT.finditer(value))
-    check = CodeCheck([])
-    basis, source = _basis(value, label, header, governing, term_rules)
+    check = CodeCheck([], list(problems))
+    # one amount: its basis comes from the statement it is printed in, not the whole cell
+    first = min([*money, *pct], key=lambda m: m.start(), default=None)
+    own = value if first is None else sentence_of(value, first.start(), first.end())
+    basis, source = _basis(own, label, header, governing, term_rules)
     year = _year_kind(value, label, header, *governing) if basis is Basis.PER_YEAR else None
     if not money and not pct:
         if _NOT_COVERED.search(value):
@@ -276,7 +342,9 @@ def interpret(
         qualifiers.append(qualifier)
         seg_basis, seg_source = (basis, source)
         if several:  # each amount takes the basis its own printed words give
-            seg_basis, seg_source = _basis(segment, label, header, governing)
+            seg_basis, seg_source = _basis(
+                sentence_of(segment, 0, len(m.group(0))), label, header, governing, term_rules
+            )
         seg_year = (
             _year_kind(segment, label, header, *governing) if seg_basis is Basis.PER_YEAR else None
         )
@@ -294,7 +362,7 @@ def interpret(
                 seg_basis,
                 seg_source,
                 seg_year,
-                network_tier=tier,
+                network_tier=base["network_tier"],
                 negated=negated,
                 conditions=conds,
                 person_level=level,
@@ -506,5 +574,6 @@ __all__ = [
     "judge_request",
     "model_family",
     "parse_judge",
+    "prints_amount",
     "proposer_families",
 ]

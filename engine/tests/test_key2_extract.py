@@ -310,10 +310,14 @@ def test_a_cell_that_repeats_its_column_header_is_not_a_value() -> None:
     assert not is_column_header("In-Network Provider", "")
 
 
-def test_trip_wording_is_a_trip_basis_and_brochures_use_printed_words_only() -> None:
-    trip = interpret("$250 per covered trip", label="Deductible", term_rules=False)
-    assert [str(r.basis) for r in trip.interpretations] == ["per_period_of_coverage"]
-    period = interpret("$500 per certificate period", label="Deductible", term_rules=False)
+def test_trip_wording_is_never_mapped_and_brochures_use_printed_words_only() -> None:
+    # owner 2026-11-28: "per covered trip" is per trip, not per coverage period; the
+    # contract has no per-trip basis, so the amount is couldn't confirm (was mapped)
+    for printed in ("$250 per covered trip", "$500 per certificate period"):
+        for rules in (False, True):  # not even the SBC term rule may fill it in
+            x = interpret(printed, label="Deductible", term_rules=rules)
+            assert not x.passed and "basis_unclear" in x.problems
+    period = interpret("$500 per period of coverage", label="Deductible", term_rules=False)
     assert [str(r.basis) for r in period.interpretations] == ["per_period_of_coverage"]
     # SBC term rule ("a deductible is per year") never applies to a brochure line
     bare = interpret("$250", label="Deductible", term_rules=False)

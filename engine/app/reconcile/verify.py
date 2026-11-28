@@ -8,7 +8,11 @@ the column headed H says V. It is VERIFIED only when the PDF itself shows all of
    pages, no other row label starts between them);
 3. a header element of the candidate is printed above V in the same column strip and
    identifies a single column (a header that a vertical rule runs through is a spanning
-   header such as "What You Will Pay" and is not enough on its own).
+   header such as "What You Will Pay" and is not enough on its own), and it sits in the
+   table's header row: no row above it in the same table splits its strip into narrower
+   cells (that row is the real header row; the claimed one is a section title or another
+   cell's value). A value cell that spans several plan columns therefore never matches
+   one plan's header and stays unconfirmed.
 
 The reconciled value is the text of the cell as printed (when ruling lines bound the
 cell), not whichever reader's string was longest. How many readers proposed a value is
@@ -212,6 +216,29 @@ def _identifies_column(layout: PageLayout, header: Occurrence) -> bool:
     return clusters < 2
 
 
+def _finer_row_above(layout: PageLayout, header: Occurrence) -> bool:
+    """Ruled pages: a row above the header, in the same table, splits the header's strip
+    into narrower cells (e4a351: "Standard | Platinum Plan" printed above a full-width
+    section title, or above a first data row a reader took for the header). Same table:
+    the rule on the strip's left edge runs unbroken from that row down to the header."""
+    if not layout.ruled:
+        return False
+    strip = layout.v_strip(header.box.cx, header.box.bottom - 1)
+    if strip is None:
+        return False
+    width = strip[1] - strip[0]
+    edges = [r for r in layout.v_rules if abs(r.at - strip[0]) < 1.5]
+    for w in layout.words:
+        if w.box.bottom > header.box.top + 1 or not strip[0] < w.box.cx < strip[1]:
+            continue
+        above = layout.v_strip(w.box.cx, w.box.top + 1)
+        if above is None or above[1] - above[0] >= width - 1.5:
+            continue
+        if any(r.a - 1 <= w.box.top and r.b + 1 >= header.box.bottom for r in edges):
+            return True
+    return False
+
+
 def _same_strip(a: tuple[float, float] | None, b: tuple[float, float] | None) -> bool:
     return a is not None and b is not None and abs(a[0] - b[0]) < 1.5 and abs(a[1] - b[1]) < 1.5
 
@@ -340,6 +367,9 @@ def _match_header(
                 continue
             if not _identifies_column(page_layout, head):
                 reasons.append("header_spans_several_columns")
+                continue
+            if _finer_row_above(page_layout, head):
+                reasons.append("header_not_in_header_row")
                 continue
             if page_layout is layout and _header_is_continued_data(layout, previous, head):
                 reasons.append("header_is_first_row_of_continued_table")

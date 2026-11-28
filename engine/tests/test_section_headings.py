@@ -117,11 +117,23 @@ def test_generic_labels() -> None:
 
 
 def test_age_bands_carry_their_printed_heading_and_are_verified() -> None:
-    states = read(HEADED)
+    # with a printed basis ("lifetime maximum") the headed band is verified
+    with_basis = [(y, x, lab, f"{v} lifetime maximum" if v else v) for y, x, lab, v in HEADED]
+    states = read(with_basis)
     for band in ("Ages 18 through 69", "Under age 18", "Ages 70 through 74"):
         label = f"Common Carrier Accidental Death — {band}"
         assert states.get(label) == "verified", (label, states)
         assert band not in states  # never shown without its heading
+
+
+def test_a_headed_band_without_a_printed_basis_is_couldnt_confirm() -> None:
+    # owner 2026-11-28 (rule 2): "$50,000" prints no basis - the heading is kept, the
+    # amount is not verified (it was, as printed text, before the rule)
+    states = read(HEADED)
+    for band in ("Ages 18 through 69", "Under age 18", "Ages 70 through 74"):
+        label = f"Common Carrier Accidental Death — {band}"
+        assert states.get(label) == "couldnt_confirm", (label, states)
+        assert band not in states
 
 
 def test_without_a_provable_heading_the_value_is_not_verified() -> None:
