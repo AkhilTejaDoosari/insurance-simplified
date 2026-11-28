@@ -18,6 +18,44 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-28 (g) — free test providers (Gemini reader, gpt-oss judge on Groq)
+
+Owner: Gemini and Groq for testing on public validation brochures only (D-045).
+**Done:** `app/providers/{compat,google,groq}.py` (one Chat Completions call shared with
+OpenAI); `google`/`groq` refused by code for any non-public document
+(`policy.PUBLIC_DOCUMENTS_ONLY`, not configurable; `/v1/extract` consent cannot name them);
+model id checked with one free model-list call (`models/gemini-3.8-flash`); Gemini family
+`google-gemini`, a judge of unknown family never confirms a model's fact; 429: short waits
+retried within max_attempts, a daily cap or a wait over 60 s stops at once; 503/529 after
+the retries = overloaded, not called again for the document; Groq's schema-rejected output
+(`json_validate_failed`) is bad output, not a refusal; backup judge (Nemotron) for batches
+the judge could not answer; `brochure_run --reader gemini|saved-claude --judge groq
+--backup-judge nemotron` (one document at a time, exit 3 at a cap or overload, resumes from
+the saved replies). Fix found by hand-checking: the same words printed in two columns
+shared one verified fact id, so one cell showed the other's column (now one id per cell).
+**Measured (all values checked by hand against their pages):**
+* ada8c8, saved Claude replies (no call to Anthropic) + Groq judge: 28 lines → 27 verified,
+  1 couldn't confirm (Hospital Indemnity, judge rejected). The 3 heading-fixed age-band lines
+  and the earlier 4 are all verified. 26 correct; 1 wrong basis: "Deductible $250 per covered
+  trip" is stored as per period of coverage (existing rule maps per-trip to the coverage
+  period; on a MultiTrip plan the two differ). Calls: Groq judge 3; Claude 0 sent (2 saved
+  text replies read; 2 plain-words requests not in the saved replies, not sent).
+* Gemini + Groq on the 5 brochures: **incomplete** - Gemini made no successful call
+  (4f437c: timeout; e4a351: 503 "high demand"), the run stopped cleanly with 9f0351, ada8c8,
+  f649df not started. The verified values come from the local readers only:
+  4f437c 11 verified / 7 couldn't confirm, values all correct (1 column label wrong before
+  the id fix, 0 after); e4a351 12 verified / 2 not covered / 30 couldn't confirm - **all 12
+  verified carry a wrong column header** (page 7: the section title "Pre-certification/
+  Pre-existing Conditions"; page 8: a value, "Up to the Period of Coverage Limit"; the
+  printed header row is "Standard | Platinum Plan" and the cells span both), the ER line
+  also reads "$250 … for each Emergency Room visit" as $250 per period of coverage, and
+  "Pre-existing Conditions — Platinum: excluded until 6 months of continuous coverage" is
+  shown as not covered without its waiting-period condition. Groq judged 20 of these
+  facts, Nemotron (backup, after a Groq failure) 7. Spend $0.00.
+**Open:** a column header must be proven (not a section title, not a value; spanning plan
+columns named); a cell with several amounts takes each amount's own basis; a
+waiting-period exclusion is not "not covered"; rerun Gemini when it is not overloaded.
+
 ## Session 2026-11-28 (f) — WP5 background jobs
 
 Owner: migration 0008 approved; worker through the web's internal API (D-044); no paid

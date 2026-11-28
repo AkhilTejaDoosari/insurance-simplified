@@ -599,3 +599,26 @@ shared service token, and only the lease holder may. `ENGINE_JOBS=1` turns it on
 the synchronous read (rollback). Amends architecture.md's "no separate workers" for V2
 (scope.md: durable jobs).
 
+
+# D-045 — Free test providers: Gemini reads, gpt-oss on Groq judges, public documents only
+
+**Status: Accepted (owner, 2026-11-28)** · testing only; amends D-041 for measurement runs.
+
+**Decision:** for measurements on the **public validation brochures only**, Gemini
+(`gemini-3.8-flash`, Google's OpenAI-compatible endpoint, `GEMINI_API_KEY`) may read the
+unsettled pages instead of Claude, and `openai/gpt-oss-120b` on Groq (`GROQ_API_KEY`,
+family openai) judges every fact - the local readers', Gemini's and the saved Claude
+proposals' (a different family from each). Nemotron (NVIDIA) is the backup judge for
+batches Groq could not answer. `google` and `groq` are in `ENGINE_CLOUD_PROVIDERS` and the
+retention record as test-only, public-documents-only providers.
+**Why:** Google's free tier may use inputs for training, so a document a user uploaded must
+never reach it; Groq's free tier was approved for testing only. The cloud policy refuses
+both for any non-public document **in code** (`PUBLIC_DOCUMENTS_ONLY` in
+`engine/app/recovery/policy.py`): no variable or approval switches it off, and
+`/v1/extract` consent cannot name them.
+**Free limits:** a short 429 is waited out (retry-after ≤ 60 s, bounded attempts); a daily
+cap or a longer wait stops at once - the provider is not called again for the document,
+the brochure run stops cleanly (exit 3) and the same command resumes from the saved
+replies. An endpoint still overloaded (503/529) after its retries is treated the same way.
+Never a retry loop.
+**Revisit when:** a paid account with a no-training contract exists for either provider.
