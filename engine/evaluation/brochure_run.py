@@ -92,14 +92,32 @@ STOPPING = STOPPING_429 | {"overloaded"}
 
 
 class SavedReplies:
-    """Claude's saved replies and nothing else: the model name is Claude's, so the cache
-    keys match; a reply that was never saved raises instead of calling anyone."""
+    """A model's saved replies and nothing else: same model name, so the cache keys
+    match; a reply that was never saved raises instead of calling anyone."""
 
-    def __init__(self, model: str) -> None:
-        self.model = model
+    def __init__(self, model: str, provider: str = "anthropic") -> None:
+        self.model, self.provider = model, provider
 
     def complete_json(self, *_: Any) -> ModelReply:
-        raise ProviderError("anthropic", 404, "not_in_saved_replies")
+        raise ProviderError(self.provider, 404, "not_in_saved_replies")
+
+
+def replay_only(setup: "Setup") -> "Setup":
+    """``--no-calls``: every model of the setup answers from the saved replies only."""
+
+    def saved(pair: tuple[TextModel, str] | None) -> tuple[TextModel, str] | None:
+        return None if pair is None else (SavedReplies(pair[0].model, pair[1]), pair[1])
+
+    text = setup.text_model
+    return Setup(
+        None if text is None else SavedReplies(text.model, setup.text_provider),
+        setup.text_provider,
+        None if setup.gpt_model is None else SavedReplies(setup.gpt_model.model, "openai"),
+        saved(setup.judge),
+        saved(setup.backup_judge),
+        setup.providers,
+        setup.free,
+    )
 
 
 @dataclass
@@ -301,6 +319,11 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     ap.add_argument(
         "--saved", type=Path, help="an earlier OUT_DIR whose model cache is copied in first"
     )
+    ap.add_argument(
+        "--no-calls",
+        action="store_true",
+        help="saved replies only: no model is called; a reply never saved stays unanswered",
+    )
     args = ap.parse_args(argv)
     tokens, refusal = claude_token_ledger()
     spend, spend_refusal = spend_ledger()
@@ -315,6 +338,11 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     if setup is None:
         print(problem)
         return 2
+    if args.no_calls:
+        setup = replay_only(setup)
+        for provider in setup.providers:  # nothing can be sent: replays cost nothing
+            os.environ[f"ENGINE_PRICE_{provider.upper()}_IN"] = "0"
+            os.environ[f"ENGINE_PRICE_{provider.upper()}_OUT"] = "0"
     manifest = json.loads(PUBLIC_MANIFEST.read_text())
     docs = sorted(
         (
@@ -349,15 +377,20 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     if args.gpt and "openai" not in retention:
         print("--gpt: the retention record (ENGINE_CLOUD_RETENTION_REVIEWED) must name openai")
         return 2
-    sent_to = setup.providers - ({"anthropic"} if args.reader == "saved-claude" else set())
+    sent_to = (
+        frozenset()
+        if args.no_calls
+        else setup.providers - ({"anthropic"} if args.reader == "saved-claude" else set())
+    )
     if not sent_to <= retention:
         print(f"the retention record must name {sorted(sent_to - retention)}")
         return 2
-    # saved-claude: anthropic is "enabled" only so its saved replies are read back
+    # saved replies only (saved-claude, --no-calls): providers are "enabled" only so their
+    # saved replies are read back - nothing can be sent
     policy = CloudPolicy(
         enabled_providers=setup.providers,
         retention_reviewed=retention | setup.providers
-        if args.reader == "saved-claude"
+        if args.reader == "saved-claude" or args.no_calls
         else retention,
     )
     review: list[dict[str, Any]] = []
