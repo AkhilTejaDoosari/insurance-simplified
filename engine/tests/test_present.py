@@ -10,7 +10,7 @@ from app.recovery.present import page_text, to_contract
 from app.schemas.document import ParserInfo
 from app.schemas.facts import Basis, FactState, NetworkTier
 from tests.test_reconcile import _doc, _pdf
-from tests.test_recovery import NET, OPEN, FakeReader, _auth
+from tests.test_recovery import NET, OPEN, OUT, FakeReader, _auth
 from tests.test_semantic import FakeJudge
 
 
@@ -97,3 +97,55 @@ def test_box_text_keeps_only_the_cells_own_words_across_lines() -> None:
     assert box_text(lay, left) == "Yes. See"
     span = span_of(lay, left)
     assert span is not None and page_text(lay)[span.start : span.end] == "Yes. Why See"
+
+
+def _same_text_in_both_columns() -> bytes:
+    """The table of tests.test_reconcile._pdf, with one row printing the same words in the
+    network and the out-of-network column (as "Covered in full" | "Covered in full")."""
+    import io  # noqa: PLC0415
+
+    from reportlab.lib.pagesizes import letter  # noqa: PLC0415
+    from reportlab.pdfgen import canvas  # noqa: PLC0415
+
+    from tests.test_reconcile import H, X, Y  # noqa: PLC0415
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    for y in Y:
+        c.line(X[1] if y == Y[0] else X[0], H - y, X[3], H - y)
+    for x in X:
+        c.line(x, H - (Y[0] if x in (X[1], X[3]) else Y[1]), x, H - Y[-1])
+    for x, y, s in (
+        (X[1] + 40, Y[0] + 14, "What You Will Pay"),
+        (X[1] + 5, Y[1] + 14, "Network Provider"),
+        (X[1] + 5, Y[1] + 28, "(You will pay the least)"),
+        (X[2] + 5, Y[1] + 14, "Out-of-Network Provider"),
+        (X[0] + 5, Y[2] + 14, "Specialist visit"),
+        (X[1] + 5, Y[2] + 14, "$45 copay/visit"),
+        (X[2] + 5, Y[2] + 14, "50% coinsurance"),
+        (X[0] + 5, Y[3] + 14, "Urgent care"),
+        (X[1] + 5, Y[3] + 14, "$90 copay/visit"),
+        (X[2] + 5, Y[3] + 14, "$90 copay/visit"),
+    ):
+        c.drawString(x, H - y, s)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_the_same_words_in_two_columns_are_two_facts_with_their_own_ids() -> None:
+    # 4f437c: "Covered in full" printed under In-Network and under Out-of-Network shared
+    # one fact id, so the in-network cell was shown under the out-of-network header
+    pdf = _same_text_in_both_columns()
+    rows = [("Urgent care", NET, "$90 copay/visit"), ("Urgent care", OUT, "$90 copay/visit")]
+    reader = FakeReader(_doc("opendataloader", rows))
+    result = RecoveryPipeline(Engines(reader, judge=FakeJudge()), policy=OPEN).run(pdf, _auth(pdf))
+    facts = [f for f in result.facts if f.fact.label == "Urgent care"]
+    assert len(facts) == 2
+    out = [c for f in facts for c in _contract(f, pdf, result.document_sha256)]
+    assert {c.state for c in out} == {FactState.VERIFIED}
+    assert len({c.id for c in out}) == 2
+    assert {c.qualifiers.network_tier for c in out} == {
+        NetworkTier.IN_NETWORK,
+        NetworkTier.OUT_OF_NETWORK,
+    }

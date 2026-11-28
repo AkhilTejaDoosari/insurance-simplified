@@ -191,7 +191,11 @@ def to_contract(
         negated_cover = r.kind is ValueKind.COVERED and r.negated
         out.append(
             Fact(
-                id=_ident(document_sha256, page, label, r.printed, r.person_level),
+                # one id per printed cell and reading: the same words under two columns
+                # are two facts (they collided, and one showed the other's column)
+                id=_ident(
+                    document_sha256, page, label, r.printed, r.person_level, column_of(fact), box
+                ),
                 plan_id=plan_id,
                 benefit_label=label,
                 state=FactState.NOT_COVERED if negated_cover else FactState.VERIFIED,
