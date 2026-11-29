@@ -233,7 +233,8 @@ def test_a_day_printed_as_words_is_per_day() -> None:
 
 def test_a_limits_name_is_not_a_basis() -> None:
     x = interpret("$900 up to the Period of Coverage Limit", label="Scans", term_rules=False)
-    assert not x.passed and "basis_unclear" in x.problems
+    (r,) = x.interpretations  # D-047: no basis printed - not stated, never per period
+    assert r.basis is Basis.NOT_STATED
 
 
 def test_two_bases_with_one_amount_are_unclear() -> None:
@@ -287,7 +288,7 @@ class _Gpt(_Reader):
     model = "gpt-5.5"
 
 
-def test_per_trip_is_never_read_as_per_coverage_period() -> None:
+def test_per_trip_is_per_trip_never_per_coverage_period() -> None:
     both = frozenset({"anthropic", "openai"})
     auth = CloudAuthorization(sha256(ADA_PAGE), DocumentClass.PUBLIC_CORPUS, both, "t")
     x = extract_pdf(
@@ -299,7 +300,9 @@ def test_per_trip_is_never_read_as_per_coverage_period() -> None:
         policy=CloudPolicy(enabled_providers=both, retention_reviewed=both),
     )
     by_label = {f.benefit_label: f for f in x.facts}
-    assert by_label["Excess"].state == "couldnt_confirm"  # the judge said yes; code says no
+    excess = by_label["Excess"]  # D-047: per trip has its own value; never the coverage period
+    assert excess.state == "verified" and excess.value is not None
+    assert excess.value.basis == "per_trip"
     shelter = by_label["Shelter Costs"]  # control: a printed per-day basis still verifies
     assert shelter.state == "verified" and shelter.value is not None
     assert shelter.value.basis == "per_day"

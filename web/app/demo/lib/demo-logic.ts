@@ -9,6 +9,11 @@ export const BL: Record<string, string> = {
   incident: "per illness or injury",
   visit: "per visit",
   trip: "per trip",
+  day: "per day",
+  stay: "per hospital stay",
+  period: "per period of coverage",
+  life: "for life",
+  unstated: "basis not stated in document",
 };
 export const LB: Record<DemoState, string> = {
   v: "Verified",
@@ -160,6 +165,10 @@ export function demoModel(B: DemoBundle) {
         li.push({ mark: "unknown", text: lab + " — " + LB[c.s] });
         return;
       }
+      if (nd.b && c.b == "unstated") {
+        li.push({ mark: "basis", text: lab + " — " + BL.unstated + ", not scored" });
+        return;
+      }
       if (nd.b && c.b && c.b != nd.b) {
         li.push({ mark: "basis", text: lab + " — different basis (" + BL[c.b] + "), not scored" });
         return;
@@ -258,6 +267,10 @@ export function demoModel(B: DemoBundle) {
     return ids.map((id) => {
       const c = F(id, "ded");
       if (!c) return { id, fact: undefined, how: "Deductible not mentioned", amount: 0 };
+      if (c.b && !["year", "incident", "trip"].includes(c.b)) {
+        // how often it applies isn't a year, an illness or a trip: never worked out here
+        return { id, fact: undefined, how: "Deductible " + BL[c.b] + " — can't be worked out", amount: 0 };
+      }
       const t = c.b == "incident" ? 2 : 1;
       const how =
         c.b == "incident"

@@ -56,11 +56,13 @@ from app.recovery.plain import (
     plain_request,
 )
 from app.recovery.policy import CloudAuthorization, CloudPolicy
+from app.recovery.present import page_text
 from app.recovery.restrictions import VerifiedFact, link
 from app.recovery.semantic import (
     JUDGE_PROMPT_VERSION,
     JUDGE_SCHEMA,
     JUDGE_SYSTEM,
+    SBC_TITLE,
     UNKNOWN_FAMILY,
     CodeCheck,
     JudgeItem,
@@ -260,8 +262,11 @@ class RecoveryPipeline:
         clauses: list[ClauseFact],
         authorization: CloudAuthorization | None,
         ledger: Ledger,
+        *,
+        sbc: bool = False,
     ) -> None:
         """Code reading for every verified fact; the judge only for those that pass it.
+        ``sbc``: the document is an SBC (its printed title) - only then the SBC term rules.
         semantic_confirmed needs both (semantic.confirmed); the judge alone never does."""
         pending: list[tuple[VerifiedFact | ClauseFact, CodeCheck, JudgeItem]] = []
         for vf in facts:
@@ -273,7 +278,9 @@ class RecoveryPipeline:
             code = (
                 CodeCheck([], ["value_is_column_header"])
                 if is_column_header(f.value, f.header)
-                else interpret(f.value, label=label, header=f.header, governing=governing)
+                else interpret(
+                    f.value, label=label, header=f.header, governing=governing, term_rules=sbc
+                )
             )
             item = JudgeItem(
                 label,
@@ -302,7 +309,7 @@ class RecoveryPipeline:
                     label=e.label,
                     header=e.column,
                     governing=governing,
-                    term_rules=not e.labelled,
+                    term_rules=sbc and not e.labelled,
                 )
                 if numeric.passed and e.labelled:
                     code = numeric
@@ -384,17 +391,33 @@ class RecoveryPipeline:
         family: str,
     ) -> tuple[dict[int, JudgeVerdict], list[int]]:
         """(verdict per item, the items no reply came back for). An unanswered item still
-        gets a not-confirmed verdict here; only a backup judge may replace it."""
+        gets a not-confirmed verdict here; only a backup judge may replace it.
+
+        Replies are cached per fact (D-047): the key is the fact as the judge sees it - its
+        label, column, printed words, governing text and code readings - plus provider,
+        model and prompt version. A fact already judged is never asked again, whatever else
+        changed in the document; only the facts with no saved verdict go to the model, in
+        batches. A reply saved per batch (before D-047) still counts when the same batch
+        comes up again, and is then saved per fact."""
         out: dict[int, JudgeVerdict] = {}
         missed: list[int] = []
+        pending: list[int] = []
+        for i, item in enumerate(items):
+            saved = self.cache.get(self._fact_key(sha, provider, judge.model, item))
+            if saved is None:
+                pending.append(i)
+                continue
+            out[i] = parse_judge({"verdicts": [{**saved, "id": 0}]}, 1, family, judge.model)[0]
+            ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "cached", "fact"))
         size = max(1, self.limits.judge_facts_per_call)
-        for start in range(0, len(items), size):
-            batch = items[start : start + size]
+        for start in range(0, len(pending), size):
+            idx = pending[start : start + size]
+            batch = [items[i] for i in idx]
             if ledger.calls("judge") >= self.limits.max_judge_calls or self._exhausted(ledger):
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "skipped", "limit"))
                 break
             request = judge_request(batch)
-            key = Cache.key(
+            batch_key = Cache.key(
                 sha,
                 "judge",
                 provider,
@@ -403,18 +426,42 @@ class RecoveryPipeline:
                 pages=[],
                 request=hashlib.sha256(request.encode()).hexdigest(),
             )
-            data = self.cache.get(key)
+            data = self.cache.get(batch_key)
             if data is not None:
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "cached"))
             else:
                 data = self._judge_call(judge, provider, request, ledger, sha)
-                if data is not None:
-                    self.cache.put(key, data)
             if data is None:
-                missed += range(start, start + len(batch))
+                missed += idx
+            else:
+                self._save_per_fact(sha, provider, judge.model, batch, data)
             for k, v in enumerate(parse_judge(data, len(batch), family, judge.model)):
-                out[start + k] = v
+                out[idx[k]] = v
         return out, missed
+
+    @staticmethod
+    def _fact_key(sha: str, provider: str, model: str, item: JudgeItem) -> str:
+        return Cache.key(
+            sha,
+            "judge-fact",
+            provider,
+            model,
+            prompt=JUDGE_PROMPT_VERSION,
+            fact=hashlib.sha256(judge_request([item]).encode()).hexdigest(),
+        )
+
+    def _save_per_fact(
+        self, sha: str, provider: str, model: str, batch: list[JudgeItem], data: Any
+    ) -> None:
+        """Each verdict that came back exactly once for its fact, saved under that fact."""
+        verdicts = data.get("verdicts") if isinstance(data, dict) else None
+        if not isinstance(verdicts, list):
+            return
+        ids = [v.get("id") for v in verdicts if isinstance(v, dict)]
+        for v in verdicts:
+            if isinstance(v, dict) and isinstance(i := v.get("id"), int) and ids.count(i) == 1:
+                if 0 <= i < len(batch):
+                    self.cache.put(self._fact_key(sha, provider, model, batch[i]), v)
 
     def _judge_call(
         self, judge: TextModel, provider: str, request: str, ledger: Ledger, sha: str
@@ -996,7 +1043,8 @@ class RecoveryPipeline:
         clauses, clause_verdicts = self._clauses(docs, layouts, rec, extra_clauses)
         facts = link(rec.facts, layouts, rec.verdicts)
         _governing(facts, clauses, layouts)
-        self._semantic(sha, facts, clauses, authorization, ledger)
+        sbc = any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2])
+        self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc)
         return RecoveryResult(
             document_sha256=sha,
             facts=facts,

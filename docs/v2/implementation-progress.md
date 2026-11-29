@@ -18,6 +18,27 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-29 (i) — D-047 basis rules measured; brochure hand check
+
+D-047 in code (`per_trip`, `not_stated`, SBC term rules on SBC documents only, no
+copay/coinsurance term rule, judge replies cached per fact). **SBCs (no model calls):**
+395/454, 0 false verified; basis scored against the draft key column
+(`evaluation/score_basis.py`): 95 correct, 173 not stated, **0 wrong basis** (36 values
+shown verified with a wrong basis at 96b3e23; 165 code readings with a wrong basis at
+b52fb11). **Brochures** (saved Claude replies only - nothing sent to Anthropic; Groq judge,
+Nemotron backup; run resumed once from the saved replies): 4f437c 17 verified, e4a351 63,
+9f0351 11, ada8c8 24, f649df 15. **Hand check of all 130 against their pages found false
+verified (60), all newly verified by `not_stated`** (each was couldn't confirm at b52fb11):
+e4a351 53 monthly premium cells shown "basis not stated" under a printed "Monthly rates"
+heading, without their Student/Spouse/Child column or plan; e4a351 4 Platinum-column
+values shown without a plan (the contract `Fact` carries no column: `present.py`); ada8c8 2
+amounts shown "not stated" where a governing line on the page prints a per-certificate-period
+basis; 4f437c 1 deductible amount printed inside a copay cell shown as the office-visit
+value. **Open:** a printed table heading or
+governing basis must make `not_stated` unclear; a plan/person column the contract cannot
+carry must not verify; multi-amount cells; Rx tier qualifiers shifted by one (9f0351, all
+$0). App push held for owner decision.
+
 ## Session 2026-11-28 (h) — fail-closed column, basis and negation rules (D-046)
 
 Owner: fix the rules so false verified is 0 in code, whatever the judge says; no new model

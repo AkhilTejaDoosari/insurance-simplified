@@ -89,10 +89,13 @@ export interface components {
         };
         /**
          * Basis
-         * @description What an amount applies to. Amounts are never shown without one.
+         * @description What an amount applies to. Amounts are never shown without one. ``not_stated``: the
+         *     amount is printed and proven but no basis is printed with it (shown as "basis not
+         *     stated in document", never a guessed basis; D-047). ``unclear``: the printed words
+         *     give two bases, or one the contract cannot hold - never verified.
          * @enum {string}
          */
-        Basis: "per_year" | "per_incident" | "per_visit" | "per_day" | "per_admission" | "per_period_of_coverage" | "lifetime" | "not_applicable" | "unclear";
+        Basis: "per_year" | "per_incident" | "per_visit" | "per_day" | "per_admission" | "per_period_of_coverage" | "per_trip" | "lifetime" | "not_stated" | "not_applicable" | "unclear";
         /** Block */
         Block: {
             /** @default null */

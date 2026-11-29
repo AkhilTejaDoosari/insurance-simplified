@@ -17,7 +17,21 @@ export type DemoTier = 1 | 2 | 3;
 export type DemoCategory = [tier: DemoTier, name: string, explain: string];
 /** v = Verified, x = Not covered, u = Couldn't confirm, k = Conflicting. */
 export type DemoState = "v" | "x" | "u" | "k";
-export type DemoBasis = "" | "year" | "incident" | "visit" | "trip";
+/**
+ * The basis of an amount. "unstated": the amount is printed but no basis is (shown as
+ * "basis not stated in document", never scored against a need; D-047).
+ */
+export type DemoBasis =
+  | ""
+  | "year"
+  | "incident"
+  | "visit"
+  | "trip"
+  | "day"
+  | "stay"
+  | "period"
+  | "life"
+  | "unstated";
 
 export interface DemoFact {
   /** state */
@@ -70,7 +84,7 @@ export interface DemoBundle {
 }
 
 const STATES = new Set(["v", "x", "u", "k"]);
-const BASES = new Set(["", "year", "incident", "visit", "trip"]);
+const BASES = new Set(["", "year", "incident", "visit", "trip", "day", "stay", "period", "life", "unstated"]);
 
 function fail(path: string, what: string): never {
   throw new Error(`demo bundle: ${path} ${what}`);
@@ -167,19 +181,28 @@ const STATE: Partial<Record<V2Fact["state"], DemoState>> = {
   // not_mentioned is never a cell value: absence is decided below, never "Not covered"
 };
 const RANK: Record<DemoState, number> = { v: 0, x: 1, k: 2, u: 3 };
+// every basis the engine can verify has its own value: a basis is never dropped, so an
+// amount on one basis is never scored against a need on another (D-047)
 const BASIS: Partial<Record<EngineValue["basis"], DemoBasis>> = {
   per_year: "year",
   per_incident: "incident",
   per_visit: "visit",
-  per_period_of_coverage: "trip",
+  per_trip: "trip",
+  per_day: "day",
+  per_admission: "stay",
+  per_period_of_coverage: "period",
+  lifetime: "life",
+  not_stated: "unstated",
 };
+export const NOT_STATED_WORDS = "basis not stated in document";
 const BASIS_WORDS: Partial<Record<EngineValue["basis"], string>> = {
   per_year: "per year",
   per_incident: "per illness or injury",
   per_visit: "per visit",
   per_day: "per day",
   per_admission: "per hospital stay",
-  per_period_of_coverage: "per trip",
+  per_period_of_coverage: "per period of coverage",
+  per_trip: "per trip",
   lifetime: "for life",
 };
 /** The single plan "level" of an uploaded document until plan levels are read (WP6). */
@@ -209,9 +232,12 @@ function display(v: EngineValue): string {
 function factOf(f: V2Fact, s: DemoState): DemoFact {
   const look = f.column ? `Row ${f.label} · Column ${f.column}` : `Row ${f.label}`;
   if (s === "v" && f.value) {
+    // basis not stated: the printed words as they stand ("Up to $300 not subject to
+    // deductible"), then the note - never a guessed basis
+    const unstated = f.value.basis === "not_stated";
     return {
       s,
-      d: display(f.value),
+      d: unstated ? `${f.quote || display(f.value)} (${NOT_STATED_WORDS})` : display(f.value),
       n: f.value.number == null ? 0 : Number(f.value.number),
       b: BASIS[f.value.basis] ?? "",
       w: f.quote,

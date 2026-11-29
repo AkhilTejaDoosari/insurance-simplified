@@ -26,15 +26,20 @@ class FactState(StrEnum):
 
 
 class Basis(StrEnum):
-    """What an amount applies to. Amounts are never shown without one."""
+    """What an amount applies to. Amounts are never shown without one. ``not_stated``: the
+    amount is printed and proven but no basis is printed with it (shown as "basis not
+    stated in document", never a guessed basis; D-047). ``unclear``: the printed words
+    give two bases, or one the contract cannot hold - never verified."""
 
     PER_YEAR = "per_year"
-    PER_INCIDENT = "per_incident"
+    PER_INCIDENT = "per_incident"  # per illness or injury
     PER_VISIT = "per_visit"
     PER_DAY = "per_day"
     PER_ADMISSION = "per_admission"
     PER_PERIOD_OF_COVERAGE = "per_period_of_coverage"
+    PER_TRIP = "per_trip"
     LIFETIME = "lifetime"
+    NOT_STATED = "not_stated"
     NOT_APPLICABLE = "not_applicable"
     UNCLEAR = "unclear"
 

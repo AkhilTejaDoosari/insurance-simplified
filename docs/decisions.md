@@ -647,3 +647,35 @@ Never a retry loop.
 a section title or a value used as the column heading, an emergency-room amount read per
 period of coverage, a per-trip deductible read per coverage period, and a waiting-period
 exclusion shown as "not covered" - and both free judges passed them.
+
+# D-047 — Basis: "per trip" and "not stated"; SBC term rules on SBCs only; judge cached per fact
+
+**Status: Accepted (owner, 2026-11-28)** · contract change (`Basis`), evidence rule.
+
+**Decision:**
+1. **SBC term rules on SBC documents only** (identified by the printed title "Summary of
+   Benefits and Coverage"): the deductible and out-of-pocket questions are per year.
+   Elsewhere a basis is printed with the amount (its statement, row label with its group
+   and section headings, or column heading) or it is not filled in.
+   **The copay/coinsurance → per incident term rule is removed everywhere**, SBCs included:
+   per incident means per illness or injury (`docs/v2/scope.md`); scored against the SBC
+   keys with the basis added, the rule gave 97 wrong bases (a $30 copay, a 20% coinsurance
+   shown "per illness or injury"), and the owner's "SBC must stay 0 false verified" holds
+   only without it. "Per prescription / service / test" has no contract value: unclear.
+2. **Two contract values:** `per_trip` (printed "per (covered) trip", "/trip"); `not_stated`:
+   the amount is printed and proven but no basis is printed with it - shown as "basis not
+   stated in document" after the printed words (qualifiers such as "up to", "not subject to
+   deductible" kept), never a guessed basis, never scored against a need; both keys still
+   required. When governing text linked to the fact prints a basis, it may define this
+   amount's: unclear (couldn't confirm), not "not stated". `per_period_of_coverage` is no
+   longer shown as "per trip" on the web.
+3. **Judge replies cached per fact:** key = the fact as the judge sees it (label, column,
+   printed words, governing text, code readings) + provider + model + prompt version. A
+   fact already judged is never asked again; replies saved per batch before D-047 still
+   count when the same batch comes up, and were split per fact for the validation runs.
+4. **SBC answer keys carry a basis per printed amount** (`basis` column, draft, owner review
+   pending; `per_service` = per prescription/test/service, which only "not stated" may
+   answer; two cells left unscored as "?"). `evaluation/score_basis.py` counts a wrong
+   basis as false verified (the frozen `score_keys.py` is unchanged).
+**Why:** the D-045/D-046 hand checks found amounts shown with a guessed or mapped basis; the
+keys now make a wrong basis measurable.

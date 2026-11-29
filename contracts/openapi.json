@@ -35,7 +35,7 @@
         "type": "object"
       },
       "Basis": {
-        "description": "What an amount applies to. Amounts are never shown without one.",
+        "description": "What an amount applies to. Amounts are never shown without one. ``not_stated``: the\namount is printed and proven but no basis is printed with it (shown as \"basis not\nstated in document\", never a guessed basis; D-047). ``unclear``: the printed words\ngive two bases, or one the contract cannot hold - never verified.",
         "enum": [
           "per_year",
           "per_incident",
@@ -43,7 +43,9 @@
           "per_day",
           "per_admission",
           "per_period_of_coverage",
+          "per_trip",
           "lifetime",
+          "not_stated",
           "not_applicable",
           "unclear"
         ],

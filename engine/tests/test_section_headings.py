@@ -98,6 +98,17 @@ def read(lines: list[tuple[float, float, str, str]]) -> dict[str, str]:
     return {f.benefit_label: str(f.state) for f in x.facts}
 
 
+def read_bases(lines: list[tuple[float, float, str, str]]) -> dict[str, tuple[str, str]]:
+    pdf = page(lines)
+    auth = CloudAuthorization(
+        sha256(pdf), DocumentClass.CUSTOMER, frozenset({"anthropic", "openai"}), "c"
+    )
+    x = extract_pdf(
+        pdf, "p", auth, text_model=ProposingClaude(lines), gpt_model=FakeGPT(), policy=ALLOW
+    )
+    return {f.benefit_label: (str(f.state), str(f.value.basis) if f.value else "") for f in x.facts}
+
+
 def test_generic_labels() -> None:
     for label in (
         "Ages 18 through 69",
@@ -126,14 +137,14 @@ def test_age_bands_carry_their_printed_heading_and_are_verified() -> None:
         assert band not in states  # never shown without its heading
 
 
-def test_a_headed_band_without_a_printed_basis_is_couldnt_confirm() -> None:
-    # owner 2026-11-28 (rule 2): "$50,000" prints no basis - the heading is kept, the
-    # amount is not verified (it was, as printed text, before the rule)
-    states = read(HEADED)
+def test_a_headed_band_without_a_printed_basis_shows_basis_not_stated() -> None:
+    # owner 2026-11-28 (D-047): "$50,000" prints no basis - the heading is kept, and the
+    # amount is shown with its basis not stated, never a guessed one
+    bases = read_bases(HEADED)
     for band in ("Ages 18 through 69", "Under age 18", "Ages 70 through 74"):
         label = f"Common Carrier Accidental Death — {band}"
-        assert states.get(label) == "couldnt_confirm", (label, states)
-        assert band not in states
+        assert bases.get(label) == ("verified", "not_stated"), (label, bases)
+        assert band not in bases
 
 
 def test_without_a_provable_heading_the_value_is_not_verified() -> None:

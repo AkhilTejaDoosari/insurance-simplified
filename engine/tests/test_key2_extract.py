@@ -311,18 +311,21 @@ def test_a_cell_that_repeats_its_column_header_is_not_a_value() -> None:
 
 
 def test_trip_wording_is_never_mapped_and_brochures_use_printed_words_only() -> None:
-    # owner 2026-11-28: "per covered trip" is per trip, not per coverage period; the
-    # contract has no per-trip basis, so the amount is couldn't confirm (was mapped)
-    for printed in ("$250 per covered trip", "$500 per certificate period"):
-        for rules in (False, True):  # not even the SBC term rule may fill it in
-            x = interpret(printed, label="Deductible", term_rules=rules)
-            assert not x.passed and "basis_unclear" in x.problems
+    # owner 2026-11-28 (D-046, D-047): "per covered trip" is per trip - never the coverage
+    # period; a certificate period has no contract value and is unclear
+    for rules in (False, True):  # not even the SBC term rule may change a printed basis
+        trip = interpret("$250 per covered trip", label="Deductible", term_rules=rules)
+        assert [str(r.basis) for r in trip.interpretations] == ["per_trip"]
+        cert = interpret("$500 per certificate period", label="Deductible", term_rules=rules)
+        assert not cert.passed and "basis_unclear" in cert.problems
     period = interpret("$500 per period of coverage", label="Deductible", term_rules=False)
     assert [str(r.basis) for r in period.interpretations] == ["per_period_of_coverage"]
-    # SBC term rule ("a deductible is per year") never applies to a brochure line
+    # the SBC term rule ("a deductible is per year") never applies outside an SBC: the
+    # amount is shown with its basis not stated, never a guessed one
     bare = interpret("$250", label="Deductible", term_rules=False)
-    assert not bare.passed and "basis_unclear" in bare.problems
-    assert interpret("$250", label="Deductible").passed  # SBC tables keep the term rule
+    assert [str(r.basis) for r in bare.interpretations] == ["not_stated"]
+    sbc = interpret("$250", label="Deductible", term_rules=True)
+    assert [str(r.basis) for r in sbc.interpretations] == ["per_year"]
 
 
 def test_brochure_line_with_printed_basis_reads_as_an_amount() -> None:
@@ -331,5 +334,7 @@ def test_brochure_line_with_printed_basis_reads_as_an_amount() -> None:
     assert ded.value is not None and ded.value.kind == "amount" and ded.value.basis == "per_year"
     assert str(ded.value.number) == "250"
     coins = next(f for f in x.facts if f.benefit_label == "Coinsurance")
-    # "80% after Deductible": no printed basis - verified as the printed words, not a number
-    assert coins.state != "verified" or (coins.value is not None and coins.value.kind == "text")
+    # "80% after Deductible": no printed basis - the percent with its basis not stated
+    # (D-047), never a guessed basis
+    assert coins.state == "verified" and coins.value is not None
+    assert coins.value.kind == "percent" and coins.value.basis == "not_stated"

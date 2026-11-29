@@ -70,23 +70,31 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
         Basis.PER_PERIOD_OF_COVERAGE,
         re.compile(r"(?:per|each)\s+(?:period\s+of\s+coverage|coverage\s+period)\b", re.I),
     ),
+    (Basis.PER_TRIP, re.compile(r"(?:per|/|each)\s*(?:covered\s+)?trip\b", re.I)),
     (
+        # per illness or injury (docs/v2/scope.md) - never "per prescription" or "per test"
         Basis.PER_INCIDENT,
-        re.compile(r"(?:per|/)\s*(?:prescription|script|fill|service|occurrence|item|test)", re.I),
+        re.compile(
+            r"(?:per|/|each)\s*(?:new\s+)?(?:incident|occurrence|illness|injury|accident)\b",
+            re.I,
+        ),
     ),
 )
 # A printed basis the contract has no value for: the amount's basis is unclear, never
-# mapped to a neighbouring one ("per covered trip" is per trip, not per coverage period).
+# mapped to a neighbouring one (a certificate period is not the period of coverage; a
+# prescription or a test is not an illness or injury).
 _UNREPRESENTED = re.compile(
-    r"(?:per|/|each)\s*(?:covered\s+)?trip\b"
-    r"|(?:per|each)\s+(?:certificate|policy|insurance)\s+period\b",
+    r"(?:per|each)\s+(?:certificate|policy|insurance)\s+period\b"
+    r"|(?:per|/|each)\s*(?:prescription|script|fill|service|item|test|supply)\b",
     re.I,
 )
+# SBC documents only (owner 2026-11-28, D-047): the uniform SBC form, identified by its
+# printed title. Elsewhere the term rules never fill in a basis.
+SBC_TITLE = re.compile(r"summary\s+of\s+benefits\s+and\s+coverage", re.I)
 # where one printed statement ends inside a cell: a full stop or semicolon, or a new
 # lead-in such as "Illness:" (several clauses printed in one cell without full stops)
 _SENTENCE_END = re.compile(r"[.;](?=\s|$)|\s(?=[A-Z][\w/-]*:\s)")
 _ANNUAL_TERMS = re.compile(r"deductible|out[\s-]*of[\s-]*pocket", re.I)
-_PER_SERVICE_TERMS = re.compile(r"coinsurance|\bcopay(?:ment)?\b", re.I)
 _NOT_COVERED = re.compile(r"\bnot covered\b|\bno coverage\b|\bexcluded\b", re.I)
 _NO_CHARGE = re.compile(r"\bno charge\b|\bfree\b", re.I)
 _CONDITIONS = re.compile(
@@ -179,26 +187,27 @@ def _printed_basis(text: str, source: str) -> tuple[Basis, str] | None:
 
 
 def _basis(
-    value: str, label: str, header: str, governing: list[str], term_rules: bool = True
+    value: str, label: str, header: str, governing: list[str], term_rules: bool = False
 ) -> tuple[Basis, str]:
     """Printed words only, in this order: the amount's own statement (``value`` - the
-    caller passes the sentence that holds the amount), the column header, the row label;
-    then, for SBC tables, the named term rules. Never governing text printed elsewhere:
-    a limitation such as "20 visits per year" must never give a copay its basis. A basis
-    the contract cannot hold, or two different bases in the same words, is unclear.
-    ``term_rules=False`` (brochure lines): the SBC term rules ("a deductible is per year")
-    do not hold for travel and student plans."""
-    del governing  # kept in the signature: callers pass it; it is never a basis source
+    caller passes the sentence that holds the amount), the column header, the row label
+    (with its printed group and section headings); then, on SBC documents only
+    (``term_rules``), the named SBC term rules. A basis the contract cannot hold, or two
+    different bases in the same words, is unclear. Governing text printed elsewhere never
+    gives a basis - a limitation such as "20 visits per year" is not a copay's basis - but
+    when it prints one, it may define this amount's: unclear, never "not stated". Nothing
+    printed anywhere near the amount: ``not_stated`` (shown so, never guessed; D-047)."""
     for source, text in (("value", value), ("header", header), ("label", label)):
         if (printed := _printed_basis(text, source)) is not None:
             return printed
-    if not term_rules:
-        return Basis.UNCLEAR, "none"
-    if _ANNUAL_TERMS.search(label) or _ANNUAL_TERMS.search(header):
+    if term_rules and (_ANNUAL_TERMS.search(label) or _ANNUAL_TERMS.search(header)):
+        # the SBC form's deductible and out-of-pocket questions are per year. There is no
+        # copay/coinsurance term rule: per incident means per illness or injury
+        # (docs/v2/scope.md), which a $30 copay or a 20% coinsurance is not (D-047)
         return Basis.PER_YEAR, "term:annual_limit"
-    if m := _PER_SERVICE_TERMS.search(value):
-        return Basis.PER_INCIDENT, f"term:{m.group(0).lower()}"
-    return Basis.UNCLEAR, "none"
+    if any(_printed_basis(t, "governing") is not None for t in governing):
+        return Basis.UNCLEAR, "governing:may_define"
+    return Basis.NOT_STATED, "none"
 
 
 def _segments(value: str, starts: list[int]) -> list[str]:
@@ -242,6 +251,21 @@ def is_column_header(value: str, header: str) -> bool:
     return bool(header) and key == re.sub(r"\W+", "", header).lower()
 
 
+def _without_amount(
+    value: str, basis: Basis, source: str, year: YearKind | None, base: dict[str, Any]
+) -> Interpretation:
+    """A value that prints no number: not covered, "No charge" (an amount of 0 with its
+    basis), or printed text."""
+    common: dict[str, Any] = {"person_level": PersonLevel.UNSPECIFIED, "printed": value, **base}
+    if _NOT_COVERED.search(value):
+        return Interpretation(
+            ValueKind.COVERED, None, None, Basis.NOT_APPLICABLE, "none", None, **common
+        )
+    if _NO_CHARGE.search(value):
+        return Interpretation(ValueKind.AMOUNT, Decimal(0), "USD", basis, source, year, **common)
+    return Interpretation(ValueKind.TEXT, None, None, Basis.NOT_APPLICABLE, "none", None, **common)
+
+
 def interpret(
     value: str,
     *,
@@ -249,7 +273,7 @@ def interpret(
     header: str = "",
     governing: list[str] | None = None,
     prose: bool = False,
-    term_rules: bool = True,
+    term_rules: bool = False,
 ) -> CodeCheck:
     """Read the printed value; every field cites printed words or a named term rule."""
     governing = governing or []
@@ -285,48 +309,9 @@ def interpret(
     basis, source = _basis(own, label, header, governing, term_rules)
     year = _year_kind(value, label, header, *governing) if basis is Basis.PER_YEAR else None
     if not money and not pct:
-        if _NOT_COVERED.search(value):
-            check.interpretations.append(
-                Interpretation(
-                    ValueKind.COVERED,
-                    None,
-                    None,
-                    Basis.NOT_APPLICABLE,
-                    "none",
-                    None,
-                    person_level=PersonLevel.UNSPECIFIED,
-                    printed=value,
-                    **base,
-                )
-            )
-        elif _NO_CHARGE.search(value):
-            check.interpretations.append(
-                Interpretation(
-                    ValueKind.AMOUNT,
-                    Decimal(0),
-                    "USD",
-                    basis,
-                    source,
-                    year,
-                    person_level=PersonLevel.UNSPECIFIED,
-                    printed=value,
-                    **base,
-                )
-            )
-        else:
-            check.interpretations.append(
-                Interpretation(
-                    ValueKind.TEXT,
-                    None,
-                    None,
-                    Basis.NOT_APPLICABLE,
-                    "none",
-                    None,
-                    person_level=PersonLevel.UNSPECIFIED,
-                    printed=value,
-                    **base,
-                )
-            )
+        check.interpretations.append(_without_amount(value, basis, source, year, base))
+        if check.interpretations[0].kind is ValueKind.AMOUNT and basis is Basis.UNCLEAR:
+            check.problems.append("basis_unclear")  # "No charge" is an amount: same rule
         return check
     found = sorted([*money, *pct], key=lambda m: m.start())
     segments = _segments(value, [m.start() for m in found])
@@ -564,6 +549,7 @@ __all__ = [
     "FIELDS",
     "JUDGE_SCHEMA",
     "JUDGE_SYSTEM",
+    "SBC_TITLE",
     "UNKNOWN_FAMILY",
     "CodeCheck",
     "Interpretation",

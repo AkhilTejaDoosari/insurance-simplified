@@ -31,16 +31,24 @@ def test_amount_basis_and_tier_come_from_printed_words() -> None:
 
 def test_out_of_network_header() -> None:
     (r,) = interpret("50% coinsurance", header="Out-of-Network Provider").interpretations
-    assert r.network_tier is NetworkTier.OUT_OF_NETWORK and r.basis is Basis.PER_INCIDENT
+    assert r.network_tier is NetworkTier.OUT_OF_NETWORK
+    # D-047: no copay/coinsurance term rule - coinsurance is not per illness or injury
+    assert r.basis is Basis.NOT_STATED
 
 
 def test_a_limitation_never_gives_a_copay_its_basis() -> None:
-    (r,) = interpret("$45 copay", governing=["Limited to 20 visits per year."]).interpretations
-    assert r.basis is Basis.PER_INCIDENT and r.basis_source == "term:copay"
+    c = interpret("$45 copay", governing=["Limited to 20 visits per year."], term_rules=True)
+    (r,) = c.interpretations
+    # the limitation's "per year" is never the copay's basis; since it may define one,
+    # the basis is unclear (couldn't confirm), not "not stated"
+    assert r.basis is Basis.UNCLEAR and r.basis_source == "governing:may_define"
+    assert not c.passed
 
 
 def test_annual_limits_take_their_basis_from_the_printed_label() -> None:
-    c = interpret("$500 individual $1,000 family", label="What is the overall deductible?")
+    c = interpret(
+        "$500 individual $1,000 family", label="What is the overall deductible?", term_rules=True
+    )
     assert c.passed
     assert [(r.number, r.person_level, r.basis) for r in c.interpretations] == [
         (Decimal(500), PersonLevel.INDIVIDUAL, Basis.PER_YEAR),
@@ -63,7 +71,11 @@ def test_amounts_nobody_can_tell_apart_are_not_read() -> None:
 
 
 def test_unknown_basis_is_never_verified() -> None:
-    c = interpret("$1,500", label="Something", header="Plan A")
+    # D-047: nothing printed - shown as not stated, never a guessed basis
+    (r,) = interpret("$1,500", label="Something", header="Plan A").interpretations
+    assert r.basis is Basis.NOT_STATED
+    # two printed bases for one amount: unclear, never verified
+    c = interpret("$1,500 per visit per day", label="Something", header="Plan A")
     assert not c.passed and c.problems == ["basis_unclear"]
 
 
@@ -108,7 +120,7 @@ def test_judge_output_is_parsed_strictly() -> None:
 
 def test_the_judge_alone_never_confirms() -> None:
     (yes,) = parse_judge({"verdicts": [_verdict(0)]}, 1, "anthropic-claude", "m")
-    failed_code = interpret("$1,500", label="x", header="y")
+    failed_code = interpret("$1,500 per visit per day", label="x", header="y")
     assert confirmed(failed_code, yes, set()) == (False, ("basis_unclear",))
     passed_code = interpret("$45 copay/visit", header=NET)
     assert confirmed(passed_code, None, set()) == (False, ("judge_not_run",))

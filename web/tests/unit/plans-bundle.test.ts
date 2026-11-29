@@ -143,4 +143,38 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
     expect(sq.p).toBe(0);
     expect(sq.li[3].text).toMatch(/different basis \(per illness or injury\), not scored/);
   });
+
+  it("shows a basis not stated as printed, with the note, and never scores it (D-047)", () => {
+    const value = (basis: string, n = "300") =>
+      ({ kind: "amount", number: n, currency: "USD", basis, year_kind: null, text: null, counts_toward_deductible: null }) as V2Fact["value"];
+    const R = doc("r", [
+      fact({ id: "r1", categoryKey: "ded", state: "verified", value: value("not_stated"), quote: "Up to $300 not subject to deductible" }),
+    ], {});
+    const T = doc("t", [
+      fact({ id: "t1", categoryKey: "ded", state: "verified", value: value("per_trip", "250"), quote: "$250 per covered trip" }),
+    ], {});
+    const U = doc("u", [
+      fact({ id: "u1", categoryKey: "ded", state: "verified", value: value("per_period_of_coverage", "250"), quote: "$250 per period of coverage" }),
+    ], {});
+    const B = bundleFromEngine([R, T, U]);
+    // the printed qualifiers stay in the shown words; no basis is guessed
+    expect(B.FACTS.r.ded).toMatchObject({
+      d: "Up to $300 not subject to deductible (basis not stated in document)",
+      b: "unstated",
+    });
+    expect(B.FACTS.t.ded).toMatchObject({ d: "$250 per trip", b: "trip" });
+    // a period of coverage is not a trip
+    expect(B.FACTS.u.ded).toMatchObject({ d: "$250 per period of coverage", b: "period" });
+    const M = demoModel(B);
+    const sr = M.score("r", ["r", "t", "u"], initialNeeds());
+    const ded = sr.li.find((l) => l.text.startsWith("Deductible"));
+    expect(ded).toMatchObject({ mark: "basis" });
+    expect(ded?.text).toMatch(/basis not stated in document, not scored/);
+    // the two-illness example never assumes how often an unstated deductible applies
+    const w = M.whatIf(["r", "t", "u"]);
+    expect(w[0]).toMatchObject({ fact: undefined, amount: 0 });
+    expect(w[0].how).toMatch(/basis not stated in document/);
+    expect(w[1]).toMatchObject({ how: "Once for the whole trip", amount: 250 });
+    expect(w[2].fact).toBeUndefined();
+  });
 });
