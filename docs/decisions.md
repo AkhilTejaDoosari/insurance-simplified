@@ -872,3 +872,28 @@ sweep finds and deletes the object.
    stays refused. Hand check: 34 of 34 added facts right.
 **Why:** P4: SBC 395 → 399 of 454 with 0 false verified. **Open (owner):** whether the generic
 "Except as expressly provided for in the BENEFIT SUMMARY" lead-in blocks every item (today yes).
+
+# D-057 — V2 chat: router in the web app, from saved engine facts, no model (WP10)
+
+**Status: Accepted (owner, 2026-11-29)** · amends `docs/v2/scope.md` (chat routing in the engine)
+for V2-preview. No contract change (`ChatRoute` already in the contract).
+
+**Decision** (`web/app/api/chat/**`, `web/app/lib/chat/**`):
+1. `/api/chat`: capability → session → the session's saved result (fingerprint check) →
+   read-back gate → answer. A plan id outside the session's results is refused (400). No model
+   call, no retrieval, no V1 rows; evidence ids are minted in code.
+2. Six routes (comparison, document fact, calculation, general term, not mentioned, refuse),
+   route tag on every answer; every line names its plan and level (D-049); a level name two
+   documents share → "Which plan?". Calculation only from verified facts with a stated basis.
+3. **Label-match guard:** a value is stated only when the fact's row label matches the asked
+   benefit (dictionary synonym or own-word overlap ≥ 0.5, no distinguishing word such as "not",
+   "other", "except" unless asked; a printed yes/no question never answers a cost question).
+   Otherwise "Couldn't confirm - check page N" with that fact's page.
+4. The 24 deleted V1 chat tests (+1 removed, 2 rewritten) are mapped to the trust property each
+   covered and the V2 test that covers it (`web/tests/CHAT-V1-TEST-MAP.md`); 19 of 19
+   protections fail their test when turned off.
+**Why:** an engine endpoint would change the contract; a model-free router keeps every stated
+value a saved, verified fact. **Evidence:** pinned fixed set (181 questions, sha256 `3cae86bf…`):
+run 1 48/62 stated values correct; run 4b (tuned on the same set) 49/49 on hand review, refusals
+43/44 (q159 is a question-set error); owner grading sheet pending. A fresh pinned set by a new
+subagent gives the honest number before P9.
