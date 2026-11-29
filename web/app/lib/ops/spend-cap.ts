@@ -103,13 +103,6 @@ export interface SpendDeps {
   nowMs?: number;
 }
 
-/** Vitest runs the existing provider tests against mocked fetch with no budget
- *  configured; they are not spend tests. Never true outside vitest (NODE_ENV=test and
- *  VITEST=true both required); tests/ops set OPS_SPEND_GUARD=enforce to test the guard. */
-function vitestBypass(env: Env): boolean {
-  return env.VITEST === "true" && env.NODE_ENV === "test" && env.OPS_SPEND_GUARD !== "enforce";
-}
-
 function log(event: string, fields: Record<string, unknown>): void {
   console.warn(JSON.stringify({ event, ...fields }));
 }
@@ -118,7 +111,6 @@ function log(event: string, fields: Record<string, unknown>): void {
  *  throw SpendCapError. Call it immediately before the provider request. */
 export async function reservePaidCall(kind: PaidCallKind, units = 1, deps: SpendDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
-  if (deps.env === undefined && vitestBypass(env)) return;
   if (!isPaidTarget(kind, env)) return;
   if (!Number.isSafeInteger(units) || units < 1) throw new RangeError("units must be a positive integer");
 

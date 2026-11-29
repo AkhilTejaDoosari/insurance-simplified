@@ -103,7 +103,9 @@ describe("reservePaidCall (explicit configuration)", () => {
 });
 
 // The real call paths with process.env, the PostgREST counter store and a fake network.
-describe("hooks in the paid call paths (OPS_SPEND_GUARD=enforce)", () => {
+// The budget the vitest setup file gives every test (tests/setup/spend-guard.ts) is
+// removed below, so these see the production default: no cap, no paid call.
+describe("hooks in the paid call paths (process.env, no test budget)", () => {
   const saved = { ...process.env };
   let calls: string[];
   let spentMicro: number;
@@ -112,7 +114,6 @@ describe("hooks in the paid call paths (OPS_SPEND_GUARD=enforce)", () => {
     calls = [];
     spentMicro = 0;
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    process.env.OPS_SPEND_GUARD = "enforce";
     process.env.LLM_BASE_URL = "https://llm.example/v1";
     process.env.LLM_API_KEY = "test-key";
     process.env.EMBEDDING_BASE_URL = "https://embed.example/v1";
@@ -146,6 +147,14 @@ describe("hooks in the paid call paths (OPS_SPEND_GUARD=enforce)", () => {
     process.env = { ...saved };
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("has no test-only branch: under vitest with no cap configured the guard still refuses", async () => {
+    expect(process.env.VITEST).toBe("true");
+    expect(process.env.NODE_ENV).toBe("test");
+    await expect(reservePaidCall("llm")).rejects.toMatchObject({ reason: "cap_not_configured" });
+    await expect(reservePaidCall("embedding")).rejects.toMatchObject({ reason: "cap_not_configured" });
+    await expect(reservePaidCall("engine")).rejects.toMatchObject({ reason: "cap_not_configured" });
   });
 
   it("completeJson: no cap configured -> refused, the provider is never called", async () => {

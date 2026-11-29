@@ -14,5 +14,7 @@ export default defineConfig({
       "tests/ops/**/*.test.ts",
     ],
     environment: "node",
+    // spend budget + in-memory counter store for tests (the spend guard has no test branch)
+    setupFiles: ["tests/setup/spend-guard.ts"],
   },
 });
