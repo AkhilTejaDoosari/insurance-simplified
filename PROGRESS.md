@@ -13,8 +13,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 | --- | --- | --- | --- | --- |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
-| P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Running** |
-| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | Blocked |
+| P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Partial** (brochures final; SBC basis: 9 questions to owner) |
+| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 (brochure keys) | **Running** |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
@@ -143,19 +143,25 @@ Gap: plan family names and document classification (WP6 rest).
 errors 0 on the 5 brochures · contract test green.
 
 ### P2 — Answer keys final
-**Lane:** C · **Status:** Running · 🔒 owner answers the decision lists
+**Lane:** C · **Status:** Partial — brochure keys final (corpus `main` `6962db6`); SBC basis
+waits for the owner · 🔒 owner answers the decision lists
 
-- [x] Brochure keys drafted, 543 lines (`answer-keys/brochure_cells.tsv`, status draft)
-- [ ] Document contradictions marked `conflicting` with both pages
-- [ ] Owner answers the numbered decision list (brochure review groups)
-- [ ] Owner checks the SBC basis review sheet (2 "?" + 17 unsure)
-- [ ] Status draft → final; disagreement rate recorded
+- [x] Brochure keys drafted, 543 lines (`answer-keys/brochure_cells.tsv`)
+- [x] Document contradictions marked `conflicting` with both pages (5 groups, checked)
+- [x] Owner answered the brochure decision list (2026-11-29: Q1 yes but "Per Person" on
+      deductible lines only; Q2–13 yes; Q14 no → `per_night`; "$750 … per Injury" unclear
+      like Q6); applied, brochure status → **final**
+- [x] Disagreement rate in `answer-keys/README.md`: 2 of 14 questions (14%); 27 of 102
+      reviewed lines (26.5%); 32 of 543 lines (5.9%); basis vocabulary table key → contract
+- [ ] Owner answers the SBC basis questions (`answer-keys/sbc_basis_review.md`, 9 questions
+      covering the 2 "?" + 17 unsure) and 3 vocabulary questions (per_condition, per_item,
+      conflicting); then SBC status → final
 
 **Done when:** both key files say `final`; every owner decision applied; disagreement rate
 written in the keys README.
 
 ### P3 — Brochure scorer
-**Lane:** A · **Depends:** P1, P2 · **Status:** Blocked
+**Lane:** A · **Depends:** P1, P2 · **Status:** Running (subagent, `lane/a-p3`)
 
 - [ ] `evaluation/score_brochures.py`: per document and per type — verified, correct,
       false verified, couldn't confirm, not covered, conflicting, wrong basis, wrong plan
@@ -248,8 +254,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 
 | # | Decision | Blocks |
 | --- | --- | --- |
-| 1 | Brochure key decision list (from P2) | P2 → P3 |
-| 2 | SBC basis review sheet: 2 "?" + 17 unsure | P2 |
+| 1 | ~~Brochure key decision list~~ answered 2026-11-29 | — |
+| 2 | SBC basis: 9 questions in `answer-keys/sbc_basis_review.md` + 3 basis-vocabulary questions | P2 |
 | 3 | Engine host (Starkwolf VPS or a managed host) | P8 |
 | 4 | Production AI provider and billing for user uploads; daily spend cap | P8, P9 |
 | 5 | "Not covered" colour #B42536 (AA) | P7a |
