@@ -85,7 +85,20 @@ Couldn't-confirm and conflicting facts are counted; they mark the key lines they
 **Core recall** = key lines with ``expected=printed_value`` shown correct (verified, or
 not covered for a ``kind=not_covered`` line) over all such key lines, unscored lines left
 out of both. Lines whose basis is ``unclear`` stay in the denominator (they can never be
-shown Verified, so core recall stays below 100% by design).
+shown Verified, so core recall stays below 100% by design). This is the **old definition**
+(P3); it is still printed beside the owner's.
+
+**Core recall, owner definition** (frozen 2026-11-29, written before any result was
+measured with it; owner answer 1 of 2026-11-29), printed next to the old one every time:
+
+* **Denominator:** key lines with ``expected=printed_value`` except premium lines
+  (``kind=premium``, the ``per_month`` rate lines): premiums are "Not now" in
+  ``docs/v2/scope.md``. Unscored lines are left out of both, as before.
+* **Hit:** a line shown correct (as above), **or** a line whose key basis is ``unclear``
+  (every ``|`` entry ``unclear``) shown Couldn't confirm - a couldn't-confirm fact meets it
+  (rules 1-2, and 3 where the quote can be compared) and no shown fact scores it false
+  verified. Couldn't confirm is the only right answer for such a line (rule 7). A line
+  with no fact at all is a miss.
 """
 
 import argparse
@@ -467,14 +480,37 @@ class DocScore:
     doc: str
     type: str
     counts: Counter[str] = field(default_factory=Counter)
-    core_hit: int = 0
+    core_hit: int = 0  # old definition (P3)
     core_total: int = 0
+    owner_hit: int = 0  # owner definition (2026-11-29): no premiums; unclear shown CC is right
+    owner_total: int = 0
     facts: list[dict[str, Any]] = field(default_factory=list)  # private per-line file
     lines: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def core_recall(self) -> float | None:
         return round(self.core_hit / self.core_total, 4) if self.core_total else None
+
+    @property
+    def owner_recall(self) -> float | None:
+        return round(self.owner_hit / self.owner_total, 4) if self.owner_total else None
+
+
+PREMIUM = "premium"  # key kind of the per-month rate lines (premiums: "Not now", scope.md)
+
+
+def unclear_line(k: KeyLine) -> bool:
+    """Every basis entry of the key line is ``unclear``: only couldn't confirm is right."""
+    entries = [b.strip() for b in k.basis.split("|")] if k.basis.strip() else []
+    return bool(entries) and all(e == UNCLEAR for e in entries)
+
+
+def owner_core(k: KeyLine, state: str) -> tuple[int, int]:
+    """(hit, counted) of one key line under the owner's core-recall definition."""
+    if k.expected != "printed_value" or state == "unscored" or k.kind == PREMIUM:
+        return 0, 0
+    hit = state == "correct" or (state == "couldnt_confirm" and unclear_line(k))
+    return int(hit), 1
 
 
 def score_document(
@@ -514,6 +550,9 @@ def score_document(
         if k.expected == "printed_value" and state != "unscored":
             s.core_total += 1
             s.core_hit += state == "correct"
+        hit, counted = owner_core(k, state)
+        s.owner_hit += hit
+        s.owner_total += counted
         s.lines.append({"line": k.line, "doc": doc, "page": k.page, "outcome": state})
     s.counts["key_lines"] = len(keys)
     s.counts["key_lines_unclear_basis"] = sum(UNCLEAR in k.basis.split("|") for k in keys)
@@ -548,18 +587,23 @@ def total(scores: Iterable[DocScore], name: str, doc_type: str) -> DocScore:
         t.counts.update(s.counts)
         t.core_hit += s.core_hit
         t.core_total += s.core_total
+        t.owner_hit += s.owner_hit
+        t.owner_total += s.owner_total
     return t
 
 
 def table(scores: Sequence[DocScore]) -> str:
     """The scorecard table (markdown): aggregates only."""
-    heads = ("doc", "type", *COLUMNS, "core recall")
+    heads = ("doc", "type", *COLUMNS, "core recall (old)", "core recall (owner)")
     rows = ["| " + " | ".join(heads) + " |", "|" + " --- |" * len(heads)]
+
+    def ratio(hit: int, n: int, r: float | None) -> str:
+        return f"{hit}/{n}" + (f" ({r:.0%})" if r is not None else "")
+
     for s in scores:
-        recall = f"{s.core_hit}/{s.core_total}"
-        if s.core_recall is not None:
-            recall += f" ({s.core_recall:.0%})"
-        cells = [s.doc, s.type, *(str(s.counts[c]) for c in COLUMNS), recall]
+        recall = ratio(s.core_hit, s.core_total, s.core_recall)
+        owner = ratio(s.owner_hit, s.owner_total, s.owner_recall)
+        cells = [s.doc, s.type, *(str(s.counts[c]) for c in COLUMNS), recall, owner]
         rows.append("| " + " | ".join(cells) + " |")
     return "\n".join(rows)
 
@@ -659,7 +703,16 @@ def main(argv: list[str]) -> int:
     print(table(card))
     print(
         json.dumps(
-            {s.doc: {**dict(sorted(s.counts.items())), "core_recall": s.core_recall} for s in card},
+            {
+                s.doc: {
+                    **dict(sorted(s.counts.items())),
+                    "core_recall": s.core_recall,
+                    "core_old": [s.core_hit, s.core_total],
+                    "core_owner": [s.owner_hit, s.owner_total],
+                    "core_recall_owner": s.owner_recall,
+                }
+                for s in card
+            },
             indent=1,
         )
     )

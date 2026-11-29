@@ -258,6 +258,49 @@ def test_document_counts_and_core_recall() -> None:
     assert "1/3 (33%)" in out
 
 
+def test_owner_core_recall_leaves_out_premiums_and_counts_unclear_shown_unconfirmed() -> None:
+    # owner definition (2026-11-29): premium lines (kind=premium) are not in the
+    # denominator; an unclear-basis line shown couldn't confirm is a hit. The old
+    # definition is unchanged and still reported
+    keys = [
+        key(),  # verified, correct
+        key(row_label="Gadget Repair", value="$75", basis="unclear"),  # couldn't confirm
+        key(row_label="Bolt Repair", value="$80", basis="unclear"),  # no fact: missed
+        key(row_label="Sprocket Fees", value="$5", basis="per_visit"),  # couldn't confirm
+        key(row_label="Monthly Rate", value="$90", basis="per_month", kind="premium"),
+        key(row_label="Spring Fees", value="$7", basis="per_visit|unclear"),  # cc: miss
+    ]
+    facts = [
+        shown(),
+        shown(id="f2", state="couldnt_confirm", label="Gadget Repair", quote="$75", kind=None),
+        shown(id="f3", state="couldnt_confirm", label="Sprocket Fees", quote="$5", kind=None),
+        shown(id="f4", state="verified", label="Monthly Rate", quote="$90", number=Decimal(90)),
+        shown(id="f5", state="couldnt_confirm", label="Spring Fees", quote="$7", kind=None),
+    ]
+    s = score_document("abc123", "student", keys, facts)
+    assert (s.core_hit, s.core_total) == (1, 6)  # old: the premium line is a miss here
+    assert (s.owner_hit, s.owner_total) == (2, 5)
+    out = table(scorecard([s]))
+    assert "1/6 (17%)" in out and "2/5 (40%)" in out
+
+
+def test_owner_core_recall_unclear_line_shown_verified_is_no_hit() -> None:
+    k = key(row_label="Gadget Repair", value="$75", basis="unclear")
+    wrong = shown(label="Gadget Repair", quote="$75", number=Decimal(75), basis="not_stated")
+    both = shown(id="f2", state="couldnt_confirm", label="Gadget Repair", quote="$75", kind=None)
+    s = score_document("abc123", "student", [k], [wrong, both])
+    assert s.counts["false_verified"] == 1
+    assert (s.owner_hit, s.owner_total) == (0, 1)
+
+
+def test_owner_core_recall_premium_shown_correct_is_left_out() -> None:
+    k = key(row_label="Monthly Rate", value="$90", basis="per_month", kind="premium")
+    f = shown(label="Monthly Rate", quote="$90", number=Decimal(90), basis="not_stated")
+    s = score_document("abc123", "student", [k], [f])
+    assert (s.core_hit, s.core_total) == (1, 1)
+    assert (s.owner_hit, s.owner_total) == (0, 0)
+
+
 def _extraction(*facts: Any, printed: dict[str, Printed]) -> Extraction:
     level = PlanLevel(id="lvl-gold", name="Gold", order=0, evidence=[fx.evidence(page=2)])
     return Extraction(
