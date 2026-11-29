@@ -35,7 +35,7 @@ import {
 import { buildReportPdf } from "@/app/lib/report/pdf";
 import { confirmStoredResult } from "@/app/lib/evidence/read-back";
 
-const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+import { sessionExpired } from "@/app/lib/ops/session-lifetime";
 
 /** Overview scopes mirror the workspace view exactly: one scope per selected
  *  plan with its tier (null = All tiers). Legacy tables without proven plans
@@ -83,12 +83,9 @@ export async function POST(request: NextRequest) {
       message: "Unknown session",
     });
   }
-  const createdAt = Date.parse(session.createdAt);
-  if (
-    !Number.isFinite(createdAt) ||
-    createdAt > Date.now() ||
-    Date.now() - createdAt >= SESSION_LIFETIME_MS
-  ) {
+  // 24-hour session lifetime (app/lib/ops/session-lifetime.ts); also enforced by the
+  // capability check and loadSession, kept here so an export never outlives it.
+  if (sessionExpired(session.createdAt)) {
     return errorResponse("SESSION_AUTH_REQUIRED", 401);
   }
 

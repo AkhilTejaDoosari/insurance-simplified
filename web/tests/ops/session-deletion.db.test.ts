@@ -7,7 +7,7 @@
 // chunks (vectors), pages, extraction_jobs, comparison_results, document rows and PDF
 // objects are gone, the session row is DELETED with its context cleared, and a second
 // session is untouched. Does NOT prove hosted Supabase behaviour (backups, replication,
-// storage soft-delete windows) or the DELETE /api/upload route (not wired yet).
+// storage soft-delete windows); the route itself: upload-delete-route.db.test.ts.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { deleteSessionData } from "@/app/lib/ops/session-deletion";

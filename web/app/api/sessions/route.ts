@@ -20,6 +20,7 @@ import {
   SESSION_CAPABILITY_COOKIE,
 } from "@/app/lib/session-db";
 import { errorResponse, newRequestId } from "@/app/lib/api-errors";
+import { SESSION_LIFETIME_SECONDS } from "@/app/lib/ops/session-lifetime";
 
 const CONTEXT_FIELDS = [
   "age",
@@ -77,13 +78,14 @@ export async function POST(request: NextRequest) {
 
   // Set the capability cookie: Secure, HttpOnly, SameSite=Lax (default for cross-site safety)
   // Path=/ so it's sent with all requests to the application.
-  // Max-Age: 30 days (session lifetime bound by explicit deletion, not cookie expiry).
+  // Max-Age: 24 hours, the session lifetime (app/lib/ops/session-lifetime.ts). The server
+  // also refuses a session older than that on every read, whatever the browser keeps.
   response.cookies.set(SESSION_CAPABILITY_COOKIE, capability, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_LIFETIME_SECONDS,
   });
 
   return response;

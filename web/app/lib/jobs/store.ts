@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { isSessionDbConfigured } from "@/app/lib/session-db";
 import { isEngineConfigured } from "@/app/lib/engine/client";
 import type { components } from "@/app/lib/engine/contract.gen";
+import { lifetimeExpiresAt } from "@/app/lib/ops/session-lifetime";
 
 export type Extraction = components["schemas"]["Extraction"];
 export type JobStatus =
@@ -128,6 +129,9 @@ export function supabaseJobStore(): JobStore {
   return {
     async enqueue(sessionId, documentIds, cloudConsent) {
       if (documentIds.length) {
+        // 24-hour session lifetime, set here rather than relying on the column default
+        // (0008 still defaults to 30 days); a job past it is never claimed.
+        const expiresAt = lifetimeExpiresAt();
         await call("/rest/v1/extraction_jobs?on_conflict=session_id,document_id", {
           method: "POST",
           headers: { prefer: "resolution=ignore-duplicates,return=minimal" },
@@ -137,6 +141,7 @@ export function supabaseJobStore(): JobStore {
               session_id: sessionId,
               document_id: documentId,
               cloud_consent: cloudConsent,
+              expires_at: expiresAt,
             })),
           ),
         });

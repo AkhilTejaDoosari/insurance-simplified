@@ -31,20 +31,27 @@ import { getDocumentBytes } from "@/app/lib/storage/objects";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
 import { loadComparisonResult } from "@/app/lib/comparison-result-db";
 import type { EvidenceCitation } from "@/app/lib/extraction/types";
+import { sessionExpired } from "@/app/lib/ops/session-lifetime";
 
 function shortId(sessionId: string, durableId: string): string {
   const prefix = `${sessionId}--`;
   return durableId.startsWith(prefix) ? durableId.slice(prefix.length) : durableId;
 }
 
+// A session older than its 24-hour lifetime is never served, even before the expiry
+// sweep (/api/internal/expire-sessions) has deleted it (docs/operations.md §2).
 function isLive(row: SessionRow | null): row is SessionRow {
-  return !!row && !row.deleted_at && row.status !== "DELETING" && row.status !== "DELETED";
+  return !!row && !row.deleted_at && row.status !== "DELETING" && row.status !== "DELETED" && !sessionExpired(row.created_at);
 }
 
 export async function loadSession(sessionId: string): Promise<Session | undefined> {
   const cached = getSession(sessionId);
   if (cached) {
-    if (!isSessionDbConfigured()) return cached;
+    if (!isSessionDbConfigured()) {
+      if (!sessionExpired(cached.createdAt)) return cached;
+      deleteSession(sessionId);
+      return undefined;
+    }
     // The durable row stays authoritative: a session deleted elsewhere (or
     // mid-deletion) must not keep being served from this instance's cache.
     if (isLive(await getSessionDb(sessionId))) return cached;

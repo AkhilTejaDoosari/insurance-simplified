@@ -58,10 +58,13 @@ beforeAll(async () => {
   pages = (await extractPages(bytes, "alpha.pdf")).pages;
 });
 
+// A live session: created now, inside the 24-hour lifetime (app/lib/ops/session-lifetime.ts).
+const CREATED = new Date().toISOString();
+
 function row(overrides: Partial<SessionRow> = {}): SessionRow {
   return {
     id: SID, status: "READY", context_json: {}, capability_hash: hashCapability(CAP),
-    created_at: "2026-11-20T00:00:00.000Z", updated_at: "2026-11-20T00:00:00.000Z", deleted_at: null, owner_user_id: null,
+    created_at: CREATED, updated_at: CREATED, deleted_at: null, owner_user_id: null,
     ...overrides,
   } as SessionRow;
 }

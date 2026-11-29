@@ -4,12 +4,13 @@
 //
 // Authorization stays on sessions.capability_hash (app/lib/session-auth.ts).
 // This module stores NO capability or secret material — only the validated
-// payload + a document-version fingerprint + timestamps + 30-day expiry.
+// payload + a document-version fingerprint + timestamps + 24-hour expiry.
 //
 // Storage: same PostgREST seam as session-db.ts (service key, server-only).
 // Fail-closed: reads/writes throw ComparisonResultError; callers decide
-// degradation. Retention: rows carry expires_at = now + 30d and are treated
-// as absent once expired (matches SESSION_LIFETIME_MS in the export route).
+// degradation. Retention: rows carry expires_at = now + 24 h and are treated
+// as absent once expired (the session lifetime, app/lib/ops/session-lifetime.ts);
+// the expiry sweep deletes them with the rest of the session.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,8 +31,9 @@ import type {
 import { withEvidenceId } from "@/app/lib/evidence-ids";
 import type { V2Document } from "@/app/lib/engine/client";
 import { contentDigest } from "@/app/lib/evidence/canonical";
+import { SESSION_LIFETIME_MS } from "@/app/lib/ops/session-lifetime";
 
-export const COMPARISON_RESULT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const COMPARISON_RESULT_TTL_MS = SESSION_LIFETIME_MS;
 
 export type ComparisonResultStatus = "READY" | "STALE";
 
@@ -169,7 +171,7 @@ function resolveConfig(): SessionDbConfig | null {
 }
 
 // Local fallback (dev/tests without Supabase): mirrors the session store's
-// tmpdir layout. Same record shape, same 30-day expiry, same fail-closed
+// tmpdir layout. Same record shape, same 24-hour expiry, same fail-closed
 // reads. Never authoritative in production — Supabase is the durable owner.
 function resultDir(): string {
   const dir = join(tmpdir(), "insurance-simplified-sessions");
@@ -247,7 +249,7 @@ export function isUsable(record: ComparisonResultRecord, now = Date.now()): bool
   return Number.isFinite(expires) && now < expires;
 }
 
-/** Upsert the validated result for a session (READY, fresh 30-day expiry). */
+/** Upsert the validated result for a session (READY, fresh 24-hour expiry). */
 export async function saveComparisonResult(input: {
   sessionId: string;
   documentFingerprint: string;
@@ -296,7 +298,7 @@ export async function saveComparisonResult(input: {
     }
     throw err;
   }
-  /** Opportunistic retention sweep: physical rows outlive their 30-day
+  /** Opportunistic retention sweep: physical rows outlive their 24-hour
    *  expiry without a scheduled job, so piggyback expired-row removal on
    *  each save. Best-effort only — a sweep failure must never fail the
    *  save itself (the new row above is the priority). */

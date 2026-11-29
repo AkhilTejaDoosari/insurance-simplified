@@ -30,6 +30,7 @@ import {
 } from "@/app/lib/session-db";
 import { errorResponse, newRequestId } from "@/app/lib/api-errors";
 import { timeAsync, timeSync } from "@/app/lib/observability/timing";
+import { SESSION_LIFETIME_SECONDS } from "@/app/lib/ops/session-lifetime";
 
 const MIN_FILES = 1;
 const MAX_FILES = 5;
@@ -237,7 +238,7 @@ export async function POST(request: NextRequest) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: SESSION_LIFETIME_SECONDS, // 24 h, like everything else of the session
   });
 
   return response;
@@ -254,78 +255,47 @@ export async function DELETE(request: NextRequest) {
     return errorResponse("VALIDATION_ERROR", 400, { requestId, message: "sessionId required" });
   }
 
-  // Verify capability before allowing deletion
+  // Verify capability before allowing deletion (an expired session may still be closed)
   const { requireSessionCapability } = await import("@/app/lib/session-auth");
-  const auth = await requireSessionCapability(request, sessionId);
+  const auth = await requireSessionCapability(request, sessionId, { allowExpired: true });
   if (!auth.ok) {
     return auth.errorResponse!;
   }
 
   const { deleteSession } = await import("@/app/lib/session");
-  // Snapshot object keys BEFORE metadata removal so every durable object is
-  // cleaned up alongside metadata + chunks/vectors (existing seam below).
+
+  // Durable deletion (docs/operations.md §2): DELETING -> derived rows and vectors ->
+  // PDF objects -> document rows and context -> DELETED. The object keys come from the
+  // durable `documents` rows, so this works on any instance (no cache needed), and a
+  // second call finishes a deletion an earlier one left DELETING. An already deleted
+  // session still verifies (its capability hash is kept) and deletes again as a no-op.
+  const { isDurableConfigured } = await import("@/app/lib/rag/persist-session");
+  if (isDurableConfigured()) {
+    const { deleteSessionData } = await import("@/app/lib/ops/session-deletion");
+    const result = await deleteSessionData(sessionId);
+    if (!result.ok) {
+      return errorResponse("INTERNAL_ERROR", 503, {
+        requestId,
+        retryable: true,
+        message: "Session deletion did not finish. Please try again.",
+      });
+    }
+    deleteSession(sessionId); // this instance's cache, if it has one
+    return NextResponse.json({ deleted: true });
+  }
+
+  // Legacy temp-only path (no durable store): the instance cache is the only copy.
   const snapshot = getSession(sessionId)?.documents ?? [];
   const objectKeys = snapshot
     .map((d) => d.objectKey)
     .filter((k): k is string => typeof k === "string");
 
-  // Runtime persistence cutover: durable cleanup runs BEFORE metadata
-  // removal so a failed step keeps every identifier needed for retry.
-  const { isDurableConfigured, deleteDurableObjects, deleteDurableVectors } = await import(
-    "@/app/lib/rag/persist-session"
-  );
-  if (isDurableConfigured()) {
-    try {
-      await deleteDurableVectors(sessionId);
-    } catch {
-      return errorResponse("INTERNAL_ERROR", 503, {
-        requestId,
-        retryable: true,
-        message: "Durable vector cleanup failed.",
-      });
-    }
-    try {
-      await deleteDurableObjects(sessionId, objectKeys);
-    } catch {
-      return errorResponse("INTERNAL_ERROR", 503, {
-        requestId,
-        retryable: true,
-        message: "Durable object cleanup failed.",
-      });
-    }
-    try {
-      await deleteSessionDb(sessionId);
-    } catch {
-      return errorResponse("INTERNAL_ERROR", 503, {
-        requestId,
-        retryable: true,
-        message: "Durable session cleanup failed.",
-      });
-    }
-    try {
-      const { deleteComparisonResult } = await import(
-        "@/app/lib/comparison-result-db"
-      );
-      await deleteComparisonResult(sessionId);
-    } catch {
-      return errorResponse("INTERNAL_ERROR", 503, {
-        requestId,
-        retryable: true,
-        message: "Comparison result cleanup failed.",
-      });
-    }
-  }
-
   if (!deleteSession(sessionId)) {
     return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
   }
 
-  if (isDurableConfigured()) {
-    return NextResponse.json({ deleted: true });
-  }
-
-  // Legacy temp-only path: object + vector deletes stay best-effort so a
-  // store outage never masks the authoritative metadata delete above.
+  // Object + vector deletes stay best-effort so a store outage never masks the
+  // authoritative metadata delete above.
   try {
     await deleteDocumentObjects(sessionId, objectKeys, getDefaultObjectStore());
   } catch {

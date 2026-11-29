@@ -15,8 +15,8 @@
 // The session row itself stays (status DELETED, capability_hash kept) so a repeated
 // delete stays authorized and idempotent; its context values are cleared in step 4.
 //
-// Not wired yet: DELETE /api/upload (lane B's route) still runs its own older sequence;
-// see docs/operations.md §2 "Deletion: code status" for the gap and the one-call change.
+// Callers: DELETE /api/upload (the user closes a session) and the 24-hour expiry sweep
+// (app/lib/ops/session-expiry.ts, /api/internal/expire-sessions).
 
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { evidenceIdFor, type EvidenceRecord } from "@/app/lib/evidence-ids";
 import type { LayoutTable } from "@/app/lib/pdf/layout-tables";
 import type { PageReadability } from "@/app/lib/pdf/page-readability";
+import { sessionExpired } from "@/app/lib/ops/session-lifetime";
 
 export interface SessionDocument {
   documentId: string;
@@ -235,15 +236,19 @@ export function deleteSession(sessionId: string): boolean {
   return true;
 }
 
-/** Verify a presented capability against the stored hash in the tmpdir session. */
+/** Verify a presented capability against the stored hash in the tmpdir session. Like the
+ *  database check, a session past its 24-hour lifetime no longer authorizes (except a
+ *  deletion, `allowExpired`). */
 export function verifySessionCapabilityTmpdir(
   sessionId: string,
-  presentedCapability: string
+  presentedCapability: string,
+  options: { allowExpired?: boolean } = {}
 ): boolean {
   if (!isSafeId(sessionId)) return false;
   const session = getSession(sessionId);
   if (!session?.capabilityHash) return false;
-  return verifyCapability(presentedCapability, session.capabilityHash);
+  if (!verifyCapability(presentedCapability, session.capabilityHash)) return false;
+  return options.allowExpired === true || !sessionExpired(session.createdAt);
 }
 
 export function sessionCount(): number {

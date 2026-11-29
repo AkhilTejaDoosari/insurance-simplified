@@ -39,11 +39,14 @@ export interface CapabilityVerificationResult {
 
 /**
  * Extract and verify the session capability for a given sessionId.
- * Returns the verified sessionId on success, or a 401 error response on failure.
+ * Returns the verified sessionId on success, or a 401 error response on failure
+ * (also when the session is older than its 24-hour lifetime; `allowExpired` is for
+ * deletion only, so a user can still close an expired session).
  */
 export async function requireSessionCapability(
   request: NextRequest,
   sessionId: string,
+  options: { allowExpired?: boolean } = {},
 ): Promise<CapabilityVerificationResult> {
   const requestId = newRequestId();
 
@@ -80,14 +83,17 @@ export async function requireSessionCapability(
     };
   }
 
-  // 2. Verify capability against stored hash (DB first, tmpdir fallback)
+  // 2. Verify capability against stored hash (DB first, tmpdir fallback). A session past
+  // its 24-hour lifetime fails here (401) unless the caller is deleting it.
   let verified: boolean;
   try {
-    verified = await verifySessionCapability(sessionId, capability);
+    verified = options.allowExpired
+      ? await verifySessionCapability(sessionId, capability, { allowExpired: true })
+      : await verifySessionCapability(sessionId, capability);
   } catch (err) {
     if (err instanceof SessionDbUnconfiguredError) {
       // Fallback to tmpdir store for tests and local dev without DB
-      verified = verifySessionCapabilityTmpdir(sessionId, capability);
+      verified = verifySessionCapabilityTmpdir(sessionId, capability, options);
     } else {
       return {
         ok: false,

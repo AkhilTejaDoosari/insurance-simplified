@@ -7,7 +7,7 @@
 // another session is untouched; a failure at ANY step leaves DELETING (or the prior
 // state) with a retryable result, and running it again finishes from durable state alone.
 // Does NOT prove: real Supabase/PostgREST semantics (see session-deletion.db.test.ts, run
-// against a local stack), Supabase Storage, or the DELETE /api/upload route (not wired).
+// against a local stack), Supabase Storage, or the DELETE /api/upload route (upload-delete-route*.test.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETION_STEPS, deleteSessionData, postgrestDeletionPorts, type DeletionStep } from "@/app/lib/ops/session-deletion";
 import type { ObjectStore } from "@/app/lib/storage/objects";

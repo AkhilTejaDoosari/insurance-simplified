@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import { generateCapability, hashCapability, verifyCapability } from "@/app/lib/session-capability";
 import { requireScopeId } from "@/app/lib/rag/ownership";
+import { sessionExpired } from "@/app/lib/ops/session-lifetime";
 
 export interface SessionRow {
   id: string;
@@ -223,10 +224,14 @@ export async function updateSessionStatusDb(
   });
 }
 
-/** Verify a presented capability against the stored hash for a session. */
+/** Verify a presented capability against the stored hash for a session. A session older
+ *  than the 24-hour lifetime (app/lib/ops/session-lifetime.ts) no longer authorizes
+ *  anything, even before the expiry sweep has deleted it; only deletion passes
+ *  `allowExpired` so a user can still close an expired session. */
 export async function verifySessionCapability(
   sessionId: string,
   presentedCapability: string,
+  options: { allowExpired?: boolean } = {},
 ): Promise<boolean> {
   const config = resolveSessionDbConfig();
   if (!config) throw new SessionDbUnconfiguredError();
@@ -234,11 +239,12 @@ export async function verifySessionCapability(
   requireScopeId(sessionId, "SessionDb.verifySessionCapability");
   const res = await restRequest(
     config,
-    `/rest/v1/sessions?id=eq.${encodeURIComponent(sessionId)}&select=capability_hash`,
+    `/rest/v1/sessions?id=eq.${encodeURIComponent(sessionId)}&select=capability_hash,created_at`,
   );
-  const rows = (await res.json()) as { capability_hash: string }[];
+  const rows = (await res.json()) as { capability_hash: string; created_at?: string }[];
   if (rows.length === 0) return false;
-  return verifyCapability(presentedCapability, rows[0].capability_hash);
+  if (!verifyCapability(presentedCapability, rows[0].capability_hash)) return false;
+  return options.allowExpired === true || !sessionExpired(rows[0].created_at);
 }
 
 /** Delete a session (marks DELETED, retains capability_hash for idempotency). */

@@ -2,10 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 // Real path under test: DELETE /api/upload (session close) with durable
-// persistence configured. Retention contract (30-day comparison_results):
+// persistence configured. Retention contract (24-hour comparison_results):
 // closing a session must also remove its durable + local comparison result,
 // and a cleanup failure must return 503 retryable WITHOUT deleting the
 // session, so the retry keeps every identifier it needs.
+//
+// The route deletes through deleteSessionData (app/lib/ops/session-deletion.ts),
+// which talks to PostgREST: it gets a configuration and a network that accepts
+// every request, so this file keeps testing the comparison-result step.
+// tests/ops/upload-delete-route.test.ts covers the whole deletion.
+vi.mock("@/app/lib/rag/postgres-vector", async (orig) => ({
+  ...(await orig<typeof import("@/app/lib/rag/postgres-vector")>()),
+  resolvePostgresConfig: () => ({ url: "https://supabase.example", serviceKey: "test-key" }),
+}));
 vi.mock("@/app/lib/rag/persist-session", () => ({
   isDurableConfigured: vi.fn(() => true),
   persistSessionUpload: vi.fn(async () => []),
@@ -46,6 +55,8 @@ describe("DELETE /api/upload session close — comparison result retention", () 
 
   beforeEach(() => {
     deleteComparisonResultMock.mockReset().mockResolvedValue();
+    vi.stubGlobal("fetch", async () => new Response("[]", { status: 200 }));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const created = createSession([], {});
     sessionId = created.session.sessionId;
     capability = created.capability;
@@ -53,6 +64,8 @@ describe("DELETE /api/upload session close — comparison result retention", () 
 
   afterEach(() => {
     if (sessionId) deleteSession(sessionId);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("removes the durable comparison result on session close", async () => {
