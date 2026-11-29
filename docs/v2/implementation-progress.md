@@ -18,6 +18,21 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-29 (l) — lead with subagent lanes: CI green, keys final, P3, P7a, P8
+
+One lead session; lanes ran as subagents in worktrees and the lead merged one at a time.
+**P0 done:** web license check allows OFL-1.1 for `@fontsource*` only (D-050); CI green on
+`aa9dbad`. **P2:** brochure keys final with the owner's answers (corpus `6962db6`;
+disagreement 2/14 questions, 27/102 reviewed lines); SBC basis turned into 9 questions
+(`answer-keys/sbc_basis_review.md`), not applied. **P3:** `evaluation/score_brochures.py`
+replays the D-049 run (saved replies, 0 model calls): verified 49 + 1 not covered as hand
+checked, but **5 false verified under the final keys** (3 deductibles without the header's
+"Per Person", 2 Platinum $750 two-basis values shown per incident) - handed to P4. **P7a:**
+fonts, upload checks, email drafts, find page, phone panels, 1366 px check; 24-hour notice
+not shown (no 24 h deletion exists) and the live 24 h claims removed. **P8 (code only):**
+rate limits, daily spend cap (fail closed), deletion in the documented order (not yet wired
+into `DELETE /api/upload`, which has a privacy defect), Terraform skeleton; nothing deployed.
+
 ## Session 2026-11-29 (k) — WP6 plan levels and person columns (D-049)
 
 Owner approved WP6 with a contract change. **Done:** `Extraction.plan_levels`,

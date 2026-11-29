@@ -14,13 +14,13 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Partial** (brochures final; SBC basis: 9 questions to owner) |
-| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 (brochure keys) | **Running** |
+| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 (brochure keys) | **Partial** (scorer merged; finds 5 false verified under the final keys → P4) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
-| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Running** (code only) |
+| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (code merged `6bcc277`; owner decisions; route deletion defect) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
@@ -161,12 +161,26 @@ waits for the owner · 🔒 owner answers the decision lists
 written in the keys README.
 
 ### P3 — Brochure scorer
-**Lane:** A · **Depends:** P1, P2 · **Status:** Running (subagent, `lane/a-p3`)
+**Lane:** A · **Depends:** P1, P2 · **Status:** Partial — scorer merged (`ff61b20`); the
+verified counts reproduce, but under the final keys it finds **5 false verified** the D-049
+hand check did not apply (fix is engine work → P4)
 
-- [ ] `evaluation/score_brochures.py`: per document and per type — verified, correct,
+- [x] `evaluation/score_brochures.py`: per document and per type — verified, correct,
       false verified, couldn't confirm, not covered, conflicting, wrong basis, wrong plan
-      level, core recall (stated in the key and shown Verified)
-- [ ] Hand-check replaced by the scorer; one hand-checked document kept as a control
+      level, wrong person, unscored, unkeyed, core recall. Matching rules frozen in the
+      docstring before scoring (`a74a479`); saved replies only, 0 model calls
+- [x] Control document 4f437c: scorer = re-check under final keys 6/6; = D-049 hand check
+      4/6 (the 2 differences are finding 1 below)
+- [ ] 0 false verified under the final keys:
+      1. 4f437c p2 + 9f0351 p2 Annual Deductible (3 facts): shown without the header's
+         "Per Person" (key Q1) → wrong person
+      2. e4a351 p9 Platinum $750 "Period of Coverage Limit per Injury/Illness" (2 facts):
+         shown per incident; owner ruled couldn't confirm (two bases)
+
+Evidence (2026-11-29, replay of the D-049 run's saved replies, 0 Groq calls): verified 49 +
+1 not covered (= hand check per document) · correct 43 · false verified 5 · wrong basis 2 ·
+wrong person 3 · wrong plan level 0 · unkeyed 2 · core recall 31/532 (5.8%). Engine checks:
+ruff, mypy, pytest 392 passed / 1 skipped, licenses ok.
 
 **Done when:** the scorer reproduces the last hand check exactly (0 false verified) and
 prints the table used by the scorecard.
@@ -179,6 +193,10 @@ prints the table used by the scorecard.
 - [ ] Cross-document matching with the dictionary; below cutoff kept separate
 - [ ] Search before "not mentioned"; unverifiable candidate → "Couldn't confirm, page X"
 - [ ] Conflicting state for contradictions inside one document
+- [ ] Clear the 5 P3 false verified: a table-wide "Per Person" header carried as the person
+      (or couldn't confirm); a cell printing a period-limit name and "per injury/illness"
+      read as unclear
+- [ ] Labels that join neighbouring printed lines (2 unkeyed facts in P3)
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -237,14 +255,29 @@ Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
 **Done when:** match-score correctness 100% on keyed cases; screenshots approved.
 
 ### P8 — Operations and hosting (WP12)
-**Lane:** D · **Depends:** P0 · **Status:** Running, code only (subagent, `lane/d-p8`) · 🔒 owner picks host, provider, billing
+**Lane:** D · **Depends:** P0 · **Status:** Partial — code merged (`6bcc277`); waits for owner
+decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
 
 - [ ] Owner decisions: engine host · production AI provider for user uploads (paid,
       no-training terms) · daily spend cap · privacy notice naming providers
-- [ ] Rate limits, bot protection, daily spend cap with "busy, try again later"
-- [ ] Verified session deletion test (storage + DB + vectors)
-- [ ] Vercel project + engine host via Terraform; production Supabase; keep-alive
+- [x] Rate limits per IP and per session (`web/middleware.ts` → `app/lib/ops/guard.ts`):
+      429 + Retry-After; no counter store → production answers 503 "busy" (fail closed)
+- [x] Daily spend cap before every web paid call (`reservePaidCall`: LLM, embeddings,
+      engine with cloud consent); no cap configured → no paid call. Gap: job retries and
+      lease re-claims are not reserved again on the web side
+- [ ] Bot protection (needs a new service, §4 #13)
+- [~] Session deletion in the documented order (`app/lib/ops/session-deletion.ts`), tested
+      with fakes (13) and on a local Postgres + PostgREST + Storage (1, in CI e2e job).
+      **Not wired into `DELETE /api/upload`**, which today skips DELETING, deletes rows
+      before objects, can leave PDFs and `extraction_jobs` behind, and keeps `context_json`
+      (privacy defect, §4 #11)
+- [~] Terraform skeleton `infra/terraform/` (Vercel, production Supabase, engine host; off by
+      default, no backend, no credentials); fmt / validate pass; nothing applied
 - [ ] Budget alerts; daily test upload job
+
+Evidence (lead, after rebase): `npm test` 1495 passed / 27 skipped (ops tests now in the root
+suite) · tsc ok · build ok (middleware 36.3 kB) · licenses ok · DB suites incl. deletion
+9 passed / 2 skipped · e2e with local Supabase 27 passed / 9 skipped.
 
 **Done when:** deletion test green; spend-cap test green; staging link works end to end;
 nothing deployed to production without the owner's yes.
@@ -274,10 +307,18 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 6 | One-plan "Worth asking the insurer" box: keep or drop | P7a |
 | 7 | Session lifetime: scope says deleted after 24 h; code keeps up to 30 days, no scheduled deletion; `operations.md` says 7 days | P7a notice, P8 |
 | 8 | P7a screenshots (`~/insurance-review/p7a-2026-11-29/`) | P7a |
+| 9 | Counter store: `infra/proposals/ops-counters.sql` as migration 0009 in the existing Supabase | P8 (until then production guarded routes answer 503) |
+| 10 | Daily cap value and per-call cost estimates (`OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_*`) | P8, P9 |
+| 11 | Wire `deleteSessionData` into `DELETE /api/upload` (privacy defect) — lane B or D | P8 |
+| 12 | 24-hour deletion scheduler (new runtime component) | P7a notice, P8 |
+| 13 | Bot protection service (e.g. Turnstile) and provider budget alerts | P8 |
+| 14 | Engine fails closed without `ENGINE_SPEND_CAP_USD`; where job retries are reserved | P8 |
+| 15 | Vercel plan (Hobby is non-commercial), Supabase plan / keep-alive, Terraform state backend; vitest-only spend-guard skip vs setup file | P8 |
+| 16 | P3 findings: missing "Per Person" = false verified; $750 two-basis stays couldn't confirm; f649df "option (as indicated on the declaration)" read as a plan column | P3, P4 |
 
 ## 5. Numbers now (2026-11-29)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys) | 395 (87%) | 0 | 0 |
-| Brochures (5 docs) | 22 of 165 lines read (13%) | 0 (hand-checked) | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 49 + 1 not covered; core recall 31/532 (5.8%) | **5** (3 wrong person, 2 wrong basis) | 2 |
