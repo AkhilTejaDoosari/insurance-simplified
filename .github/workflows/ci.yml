@@ -80,6 +80,9 @@ jobs:
       - name: Generated engine types match contracts/openapi.json
         run: npm run contract:types && git diff --exit-code -- app/lib/engine/contract.gen.ts
       - run: npm test
+      # Ops tests (P8: rate limits, spend cap, session deletion); own config until
+      # tests/ops/** is in the root vitest include. DB-backed ones skip here.
+      - run: npx vitest run -c tests/ops/vitest.config.ts
       - run: npx tsc --noEmit
       - run: npm run build
       - run: bash scripts/check-licenses.sh
@@ -111,6 +114,10 @@ jobs:
       # FILT-1 (M5) and the pgvector round-trip against the local stack.
       - name: Database integration tests (FILT-1, pgvector, WP5 jobs)
         run: npx vitest run tests/integration/m5-filt1.test.ts tests/integration/postgres-vector.test.ts tests/integration/extraction-jobs.test.ts
+        working-directory: web
+      # P8: verified session deletion on real Postgres + PostgREST + Storage (local stack)
+      - name: Session deletion against the local stack
+        run: npx vitest run -c tests/ops/vitest.config.ts tests/ops/session-deletion.db.test.ts
         working-directory: web
       - run: npm run test:e2e
         working-directory: web

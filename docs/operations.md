@@ -58,6 +58,33 @@ state with retry.
   processing must not be sent to an external LLM, telemetry, storage or
   database without separate owner approval.
 
+**Deletion: code status (P8, 2026-11-29).**
+`web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
+order above from durable state alone: `sessions.status = DELETING` → chunks (with
+their vectors), pages, `extraction_jobs` (engine facts and printed words),
+`comparison_results` (row and local cache file) → the PDF objects, keys read from the
+`documents` rows → the `documents` rows and the session's `context_json` → `DELETED`
+with `deleted_at`. Each step is idempotent; a failure returns `{ ok: false, step,
+retryable: true }` and leaves DELETING; calling it again finishes. Evidence:
+`web/tests/ops/session-deletion.test.ts` (order, every failure step, retry, other
+session untouched, logs without ids) and `web/tests/ops/session-deletion.db.test.ts`
+(local Supabase: Postgres + PostgREST + Storage; skips without a local stack; CI e2e
+job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
+
+Open gaps, owner/lead action needed:
+- **`DELETE /api/upload` does not use it yet** (route owned by lane B). The route
+  today: no DELETING mark; deletes the `documents` rows (cascading pages and chunks)
+  *before* the objects; takes the object keys from the instance cache, so on a cold
+  instance (any other Vercel function) the PDFs stay in Storage with no row naming
+  them; never deletes `extraction_jobs` rows; keeps `context_json`; marks DELETED
+  before removing `comparison_results`; answers 404 after durable deletes on a cold
+  instance. Fix: replace the durable block with `deleteSessionData(sessionId)`
+  (503 retryable when `ok` is false), keeping the capability check and the local
+  cache removal.
+- The 24-hour deletion of session data (`docs/v2/scope.md` "Data") needs a scheduler
+  that calls `deleteSessionData` for expired sessions: not built (a new runtime
+  component, owner decision).
+
 ## 3. Configuration
 
 Server variables (names only; values never in git): `APP_ENV`, `SUPABASE_URL`,
@@ -65,7 +92,11 @@ Server variables (names only; values never in git): `APP_ENV`, `SUPABASE_URL`,
 `LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`,
 `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION=1024`, `LOG_LEVEL`. Only values the
 browser truly needs may be `NEXT_PUBLIC_*`. Migration credentials are
-operator-only. Without LLM credentials the app runs the deterministic engine
+operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
+`OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
+`OPS_COST_EMBEDDING_CALL_USD`, `OPS_COST_ENGINE_DOCUMENT_USD`,
+`OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_IP`,
+`OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
@@ -102,6 +133,56 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 - **CI target:** on PRs and main run `npm ci`, `npm test`, `npx tsc --noEmit`,
   `npm run build`, Docker build; provider and production smoke tests are
   separate, explicitly authorized stages. No auto-deploy.
+
+**V2 hosting (P8 code, nothing deployed).** V2 targets Vercel for `web/`, an engine
+host (owner decision) and a production Supabase project (`docs/v2/scope.md`). The
+Terraform skeleton is `infra/terraform/` (every part off by default, no backend, no
+credentials; `infra/README.md` says how it would be applied). The Cloud Run text above
+describes the V1 single-service deployment.
+
+### Abuse and spend controls (P8, 2026-11-29)
+
+**Rate limits** (`web/middleware.ts` → `web/app/lib/ops/guard.ts`, `rate-limit.ts`).
+POST `/api/upload`, `/api/extract`, `/api/jobs/[id]/retry` (counts as extraction) and
+`/api/chat` are counted per client IP and per session in fixed windows (defaults per
+10 minutes: upload 10/IP, 5/session; extraction 20/10; chat 60/30; `OPS_RATE_*`
+change them, an invalid value keeps the default). The session key is a hash of the
+presented capability, never the caller-named session id; IPs and capabilities are
+hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
+limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`
+with `Retry-After`. The client IP is `x-real-ip` / the first `x-forwarded-for` entry,
+which Vercel sets; behind another proxy that header must be overwritten by the proxy.
+Closing a session (`DELETE`) is never limited.
+
+**Daily spend cap** (`web/app/lib/ops/spend-cap.ts`). Every paid model call reserves
+its worst-case cost against today's (UTC) budget immediately before the provider
+request: `llm/client.ts` (each attempt), `rag/embeddings.ts` (each attempt),
+`engine/client.ts` for a read with cloud consent, and `api/extract/route.ts` before
+queuing consented engine jobs (one engine document ceiling per document,
+`OPS_COST_ENGINE_DOCUMENT_USD`, default $1.00 = the engine's maximum). The call is
+refused (fail closed, no provider contact) when `OPS_DAILY_SPEND_CAP_USD` is unset or
+not positive (the $0 limit above), the per-call estimate is unset, the counter store
+is missing or fails, or the reservation would exceed the cap. Providers on this
+machine (localhost) are free and not counted. Reservations are never returned
+(conservative). When today's budget is used up the middleware answers chat and
+extraction with **503** "We're busy right now. Please try again later." and
+`Retry-After` until 00:00 UTC; a refusal inside a route surfaces as that route's
+existing retryable error (extract: 503; chat: falls back to the no-model answer).
+Test seam: under vitest only (`VITEST=true` and `NODE_ENV=test`) the call-path guard is
+skipped unless `OPS_SPEND_GUARD=enforce`, so existing provider tests with mocked
+`fetch` keep running; `web/tests/ops` enforces it.
+
+Known gaps: consented jobs re-run by `/api/jobs/[id]/retry` or re-claimed after a lease
+expiry are not reserved again in the web (the engine's own per-document cap and, if
+set, `ENGINE_SPEND_CAP_USD` still apply); the engine runs model calls without a
+cumulative cap when `ENGINE_SPEND_CAP_USD` is unset (lane A decision).
+
+**Counters store.** Counters must be durable (never memory or `/tmp`). The proposed
+store is a table and function in the existing Supabase Postgres,
+`infra/proposals/ops-counters.sql` (validated on a throwaway local stack only; **not
+in `db/migrations/`**, owner decision). It is used only when `OPS_COUNTER_STORE=postgrest`.
+Without it: in production every guarded route answers 503 busy and paid calls are
+refused; in development and tests the rate limiter is off.
 
 ## 5. Reliability
 
