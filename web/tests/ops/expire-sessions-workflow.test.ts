@@ -53,7 +53,8 @@ chmodSync(path.join(bin, "curl"), 0o755);
 function runStep(env: Record<string, string>, curlExit = 0) {
   const dir = mkdtempSync(path.join(work, "run-"));
   const r = spawnSync("bash", [script], {
-    env: { PATH: `${bin}:${process.env.PATH}`, FAKE_CURL_DIR: dir, FAKE_CURL_EXIT: String(curlExit), ...env },
+    // only these variables: no CRON_SECRET/APP_BASE_URL leaks in from the test runner
+    env: { NODE_ENV: "test", PATH: `${bin}:${process.env.PATH}`, FAKE_CURL_DIR: dir, FAKE_CURL_EXIT: String(curlExit), ...env },
     encoding: "utf8",
   });
   const args = existsSync(path.join(dir, "args")) ? readFileSync(path.join(dir, "args"), "utf8").split("\n") : null;
@@ -96,7 +97,8 @@ describe("expire-sessions workflow (static)", () => {
 
 describe("expire-sessions workflow step (fake curl)", () => {
   it("skips with a notice, and calls nothing, when the secret or the URL is missing", () => {
-    for (const env of [{}, { CRON_SECRET: SECRET }, { APP_BASE_URL: "https://app.example" }]) {
+    const partial: Array<Record<string, string>> = [{}, { CRON_SECRET: SECRET }, { APP_BASE_URL: "https://app.example" }];
+    for (const env of partial) {
       const r = runStep(env);
       expect(r.status).toBe(0);
       expect(r.out).toContain("::notice");
