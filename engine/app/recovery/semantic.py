@@ -283,6 +283,21 @@ def _basis(
     return Basis.NOT_STATED, "none"
 
 
+def norm_space(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _lead_in_before(value: str, start: int, floor: int) -> str:
+    """The lead-in printed right before an amount ("... per Accident: $500"): the words
+    from the last full stop or semicolon (or the previous amount) to the amount, when they
+    end with a colon; "" otherwise."""
+    before = value[floor:start]
+    if not before.rstrip().endswith(":"):
+        return ""
+    cut = max((m.end() for m in re.finditer(r"[.;](?=\s|$)", before)), default=0)
+    return before[cut:].strip()
+
+
 def _segments(value: str, starts: list[int]) -> list[str]:
     """The printed text from each amount to the next one (its own qualifier)."""
     bounds = [*starts, len(value)]
@@ -436,7 +451,8 @@ def interpret(
     several = len(found) > 1
     levels: list[PersonLevel] = []
     qualifiers: list[str] = []
-    for m, segment in zip(found, segments, strict=True):
+    floors = [0, *(m.end() for m in found[:-1])]
+    for m, segment, floor in zip(found, segments, floors, strict=True):
         is_money = m.re is _MONEY
         # the qualifier stops at a lead-in naming the next amount ("Tier 2:")
         lead = _LEAD_IN.search(segment, len(m.group(0)))
@@ -456,6 +472,17 @@ def interpret(
                 term_rules,
                 context=context,
             )
+        lead_words = _lead_in_before(value, m.start(), floor)
+        read = own if not several else sentence_of(segment, 0, len(m.group(0)))
+        if (
+            lead_words
+            and norm_space(lead_words) not in norm_space(read)
+            and _printed_basis(lead_words, "lead_in") is not None
+        ):
+            # "Coverage Period Maximum per Accident: $500": the lead-in naming this amount
+            # prints a basis its own statement lost (a lead-in starts a new statement) -
+            # it may define the amount's: unclear, never "not stated" (owner 2026-11-29)
+            seg_basis, seg_source = Basis.UNCLEAR, "lead_in:may_define"
         seg_year = (
             _year_kind(own_words, label, header, *governing)
             if seg_basis is Basis.PER_YEAR

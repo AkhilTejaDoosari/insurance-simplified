@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from app.reconcile.layout import PageLayout, Word
+from app.reconcile.layout import PageLayout, Word, norm
 from app.recovery.clauses import ClauseFact
 from app.recovery.labelled import TIER_WORDS
 from app.recovery.page_context import Column, level_key
@@ -47,6 +47,63 @@ from app.schemas.facts import (
 )
 
 STRUCTURAL = "reconcile.verify.R6"
+_INDENT = 3.0  # a label-cell line starting this much right of the label's first line
+
+
+def split_label(
+    layout: PageLayout, label: str, value_box: tuple[float, float, float, float]
+) -> tuple[str, list[str]]:
+    """A row label whose printed cell holds indented lines under its name ("Acute Onset
+    ..." / "   Insured Person must be under 70 years of age" / "   Refer to the ...
+    provision"): (the name - its first line and the lines aligned under it, the indented
+    lines). Those lines are conditions and cross-references printed with the row, never
+    part of its name; they travel with the fact as conditions (never dropped). Found
+    only when the label's printed lines left of the value spell the label exactly and the
+    value sits beside them; otherwise (label, []) - nothing is guessed (P4, 2026-11-29)."""
+    target = norm(label)
+    x0, top, _, bottom = value_box
+    rows: list[list[Word]] = []
+    for w in sorted(layout.words, key=lambda w: (w.box.top, w.box.x0)):
+        if w.box.x1 >= x0 - 1:
+            continue  # the label column only
+        if rows and abs(rows[-1][0].box.top - w.box.top) <= 2.5:
+            rows[-1].append(w)
+        else:
+            rows.append([w])
+    for i in range(len(rows)):
+        acc, used = "", []
+        for r in rows[i:]:
+            text = norm(" ".join(w.text for w in sorted(r, key=lambda w: w.box.x0)))
+            if not target.startswith(acc + text):
+                break
+            acc += text
+            used.append(sorted(r, key=lambda w: w.box.x0))
+            if acc == target:
+                break
+        if acc != target or len(used) < 2:
+            continue
+        first_top, last_bottom = used[0][0].box.top, max(w.box.bottom for w in used[-1])
+        if not (first_top - 12 <= top <= last_bottom + 12 and bottom >= first_top - 12):
+            continue  # the value is not beside these lines
+        start = used[0][0].box.x0
+        cut = next((k for k, r in enumerate(used) if r[0].box.x0 > start + _INDENT), None)
+        if cut is None or cut == 0:
+            return label, []
+        name = " ".join(w.text for r in used[:cut] for w in r)
+        return name, [" ".join(w.text for w in r) for r in used[cut:]]
+    return label, []
+
+
+def _contract_label(fact: VerifiedFact, layout: PageLayout) -> tuple[str, list[str]]:
+    """The label a person reads for a table fact, and the label-cell lines that are its
+    conditions (split_label). A group label that the row's name repeats is printed once."""
+    f = fact.fact
+    name, lines = split_label(layout, f.label, f.value_box)
+    groups = list(f.group_labels)
+    if groups and norm(name).startswith(norm(groups[-1])):
+        groups = groups[:-1]  # a section heading printed again as the row's name
+    label = " ".join((*groups, name)).strip() or f.header
+    return label, lines
 
 
 def _order(layout: PageLayout) -> list[Word]:
@@ -155,11 +212,12 @@ def to_contract(
     to (a proven spanning cell applies to each), naming its level and person and carrying
     the printed header as evidence; a level the document's levels do not list is never
     named (couldn't confirm)."""
+    label_lines: list[str] = []  # label-cell lines printed under the row's name
     if isinstance(fact, VerifiedFact):
         f = fact.fact
-        # the printed row label; a row without one is named by its printed group or column
-        label = " ".join((*f.group_labels, f.label)).strip() or f.header
         page, box = f.page, f.value_box
+        # the printed row label; a row without one is named by its printed group or column
+        label, label_lines = _contract_label(fact, layouts[page])
     else:
         page, label, box = fact.page, fact.evidence.label, fact.evidence.text_boxes[0]
     layout = layouts[page]
@@ -279,7 +337,10 @@ def to_contract(
                         plan_level_id=w.level,
                         covered_person=w.person,
                     ),
-                    semantics=Semantics(negated=r.negated, conditions=list(r.conditions)),
+                    semantics=Semantics(
+                        negated=r.negated,
+                        conditions=list(dict.fromkeys([*r.conditions, *label_lines])),
+                    ),
                     evidence=[evidence] if evidence is not None else [],
                     provenance=provenance,
                 )
