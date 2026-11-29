@@ -1,16 +1,18 @@
 // The 24-hour expiry sweep (docs/v2/scope.md "Data"; docs/operations.md §2), run by
 // /api/internal/expire-sessions (Vercel Cron, web/vercel.json). Each run:
 //   1. finds sessions to delete, from durable state only:
-//      - sessions left DELETING (a deletion that failed earlier; any age): retried first,
+//      - sessions left DELETING (a deletion that failed earlier; any age) and untouched
+//        for STUCK_DELETING_MS, so a deletion still in flight is not raced: retried first,
 //      - sessions created more than 24 hours ago that are not DELETED yet,
 //      - sessions owning document rows uploaded more than 24 hours ago (whatever the
 //        session's status: e.g. an upload whose cleanup only marked the session),
 //   2. runs deleteSessionData on each (the verified order; idempotent),
-// at most `limit` sessions per run, so one run stays short. Running it twice, or two
-// runs at once, deletes nothing twice and never fails a deletion the other finished:
-// every step of deleteSessionData is idempotent. What a run leaves is picked up by the
-// next one. The read path already refuses an expired session (session-lifetime.ts), so
-// a late or missed run delays the physical deletion only, never the refusal.
+// at most `limit` sessions per run, so one run stays short. Every step of
+// deleteSessionData is idempotent, so a repeated or overlapping run is harmless: two
+// deletions of one session both end DELETED (one may briefly re-mark DELETING while the
+// other has finished). What a run leaves is picked up by the next one. The read path
+// already refuses an expired session (session-lifetime.ts), so a late or missed run
+// delays the physical deletion only, never the refusal.
 //
 // Logs counts only: never session ids, object keys or filenames.
 
@@ -22,6 +24,10 @@ import { expiryCutoff } from "@/app/lib/ops/session-lifetime";
 /** Sessions deleted per run at most (each is a handful of small requests). */
 export const EXPIRY_BATCH_SIZE = 25;
 
+/** A DELETING session not updated for this long is treated as a failed deletion and
+ *  retried (a deletion takes seconds; each step updates `updated_at`). */
+export const STUCK_DELETING_MS = 15 * 60 * 1000;
+
 export interface ExpiryCandidates {
   ids: string[];
   /** True when a query returned a full page: more may wait for the next run. */
@@ -29,7 +35,9 @@ export interface ExpiryCandidates {
 }
 
 export interface ExpiryPorts {
-  findExpired(cutoffIso: string, limit: number): Promise<ExpiryCandidates>;
+  /** `cutoffIso`: created/uploaded before this is expired; `stuckBeforeIso`: a DELETING
+   *  session last updated before this is retried. */
+  findExpired(cutoffIso: string, limit: number, stuckBeforeIso: string): Promise<ExpiryCandidates>;
 }
 
 export interface ExpiryRun {
@@ -67,10 +75,11 @@ export function postgrestExpiryPorts(options: { config?: PostgresConfig | null; 
   };
 
   return {
-    async findExpired(cutoffIso, limit) {
+    async findExpired(cutoffIso, limit, stuckBeforeIso) {
       const before = encodeURIComponent(cutoffIso);
+      const stuck = encodeURIComponent(stuckBeforeIso);
       const lists = [
-        await get("sessions", `status=eq.DELETING&select=id&order=updated_at.asc&limit=${limit}`, "id"),
+        await get("sessions", `status=eq.DELETING&updated_at=lt.${stuck}&select=id&order=updated_at.asc&limit=${limit}`, "id"),
         await get("sessions", `created_at=lt.${before}&status=neq.DELETED&select=id&order=created_at.asc&limit=${limit}`, "id"),
         await get("documents", `uploaded_at=lt.${before}&owner_session=not.is.null&select=owner_session&order=uploaded_at.asc&limit=${limit}`, "owner_session"),
       ];
@@ -100,7 +109,8 @@ export async function expireSessions(deps: ExpiryDeps = {}): Promise<ExpiryRun> 
   const ports = deps.ports ?? postgrestExpiryPorts();
   const remove = deps.deleteSession ?? ((id: string) => deleteSessionData(id));
   const limit = deps.limit ?? EXPIRY_BATCH_SIZE;
-  const { ids, more } = await ports.findExpired(expiryCutoff(deps.nowMs ?? Date.now()), limit);
+  const nowMs = deps.nowMs ?? Date.now();
+  const { ids, more } = await ports.findExpired(expiryCutoff(nowMs), limit, new Date(nowMs - STUCK_DELETING_MS).toISOString());
   let deleted = 0;
   let failed = 0;
   for (const id of ids) {

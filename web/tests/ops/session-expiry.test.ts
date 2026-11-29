@@ -168,6 +168,14 @@ describe("expiry sweep route (/api/internal/expire-sessions)", () => {
     expectKept("sess-new");
   });
 
+  it("leaves a fresh session that is DELETING right now alone (a deletion in flight is not raced)", async () => {
+    addSession("sess-inflight", 1 * HOUR, "DELETING");
+    tables.sessions.find((r) => r.id === "sess-inflight")!.updated_at = iso(60_000); // updated a minute ago
+    expect(await (await cron("GET", `Bearer ${SECRET}`)).json()).toMatchObject({ found: 0 });
+    expect(status("sess-inflight")).toBe("DELETING");
+    expect(of("documents", "sess-inflight")).toHaveLength(1);
+  });
+
   it("a failed deletion answers 503, stays DELETING and the next run finishes it", async () => {
     addSession("sess-old", 25 * HOUR);
     failures.add("DELETE documents");
