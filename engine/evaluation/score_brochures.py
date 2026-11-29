@@ -57,13 +57,19 @@ All text comparisons use ``norm`` (lower case; letters, digits, ``$`` and ``%`` 
    value's ``$``/``%`` amounts; a single entry applies to all) maps through the keys
    README table: ``per_period`` -> ``per_period_of_coverage``, ``per_lifetime`` ->
    ``lifetime``, the other contract values as named. A mapped basis is right when the fact
-   gives it or ``not_stated`` (never a wrong claim). ``per_service``, ``per_occurrence``,
-   ``per_night``, ``per_month`` (no contract value): only ``not_stated`` is right.
-   ``unclear``: only couldn't confirm is right - any verified basis is wrong. The owner
-   questions ``per_condition``, ``per_item`` and ``conflicting`` as a basis: **unscored**
-   (counted, not decided). No entry (covered / text / count / days facts, or ``-``): not
-   scored on basis (counted as ``basis_not_keyed``).
+   gives it or ``not_stated`` (never a wrong claim). Key bases the contract cannot hold -
+   ``per_service``, ``per_occurrence``, ``per_night``, ``per_month``, ``per_condition``,
+   ``per_item`` - are right only as couldn't confirm or ``not_stated``; any other basis is
+   wrong (owner rule, 2026-11-29; ``per_condition`` is not ``per_incident``).
+   ``unclear``: only couldn't confirm is right - any verified basis is wrong.
+   ``conflicting`` is not a basis: a contradiction is scored through
+   ``expected=conflicting``; a basis entry that reads ``conflicting`` scores like
+   ``unclear`` (owner, 2026-11-29). A key value the README table does not list:
+   **unscored** (counted, not decided). No entry (covered / text / count / days facts, or
+   ``-``): not scored on basis (counted as ``basis_not_keyed``).
    A wrong basis, an ``unclear`` key basis or ``expected=conflicting`` = **wrong basis**.
+   (Until the owner's rule of 2026-11-29, ``per_condition``, ``per_item`` and
+   ``conflicting`` were left unscored as owner questions.)
 8. **Choice.** When several candidates pass 1-6 the fact is correct if any one of them
    is; else unscored if any is; else the first one's error. The error reported is the
    first rule a fact fails, in the order value, plan level, person, network, basis.
@@ -107,9 +113,12 @@ TO_CONTRACT = {
     "per_period": "per_period_of_coverage",
     "per_lifetime": "lifetime",
 }
-NO_CONTRACT = frozenset({"per_service", "per_occurrence", "per_night", "per_month"})
-OWNER_QUESTION = frozenset({"per_condition", "per_item", "conflicting"})
+# key bases the contract cannot hold: right only as couldn't confirm or not_stated (owner)
+NO_CONTRACT = frozenset(
+    {"per_service", "per_occurrence", "per_night", "per_month", "per_condition", "per_item"}
+)
 UNCLEAR = "unclear"
+CONFLICTING = "conflicting"  # not a basis: scored like unclear (owner, 2026-11-29)
 
 ERRORS = (
     "wrong_value",
@@ -352,9 +361,7 @@ def basis_outcome(key: KeyLine, f: Shown) -> str:  # noqa: PLR0911 - one return 
     entry = basis_entry(key, f)
     if entry is None:
         return "unkeyed_basis"
-    if entry in OWNER_QUESTION:
-        return "unscored"
-    if entry == UNCLEAR:
+    if entry in (UNCLEAR, CONFLICTING):
         return "wrong_basis"
     if entry in NO_CONTRACT:
         return "correct" if f.basis == "not_stated" else "wrong_basis"
@@ -367,7 +374,7 @@ def basis_outcome(key: KeyLine, f: Shown) -> str:  # noqa: PLR0911 - one return 
 @dataclass
 class FactScore:
     outcome: str  # correct | false_verified | unscored | unkeyed
-    reason: str = ""  # the error (false verified) or the owner question (unscored)
+    reason: str = ""  # the error (false verified) or the unlisted key basis (unscored)
     key: KeyLine | None = None
     note: str = ""
     basis_not_keyed: bool = False
@@ -410,7 +417,7 @@ def score_shown(keys: Sequence[KeyLine], f: Shown) -> FactScore:
                 )
     for got, k in outcomes:
         if got == "unscored":
-            return FactScore("unscored", f"owner_question:{basis_entry(k, f)}", k)
+            return FactScore("unscored", f"key_basis_not_listed:{basis_entry(k, f)}", k)
     _, k = outcomes[0]
     why = "expected_conflicting" if k.expected == "conflicting" else f"key {basis_entry(k, f)}"
     return FactScore("false_verified", "wrong_basis", k, note=why)

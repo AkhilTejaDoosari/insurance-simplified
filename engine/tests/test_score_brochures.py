@@ -121,11 +121,15 @@ def test_key_not_stated_with_a_basis_shown_is_wrong_basis() -> None:
 
 
 def test_no_contract_bases_accept_only_not_stated() -> None:
-    for b in ("per_service", "per_occurrence", "per_night", "per_month"):
+    # owner rule 2026-11-29: per_condition and per_item join the bases the contract
+    # cannot hold (per_condition is not per_incident)
+    bases = ("per_service", "per_occurrence", "per_night", "per_month", "per_condition")
+    for b in (*bases, "per_item"):
         k = key(basis=b)
         assert outcome([k], shown(basis="not_stated"))[0] == "correct", b
         assert outcome([k], shown(basis="per_visit")) == ("false_verified", "wrong_basis"), b
         assert outcome([k], shown(basis="per_day")) == ("false_verified", "wrong_basis"), b
+        assert outcome([k], shown(basis="per_incident")) == ("false_verified", "wrong_basis"), b
 
 
 def test_unclear_key_basis_verified_is_false_verified_even_not_stated() -> None:
@@ -139,11 +143,22 @@ def test_expected_conflicting_verified_is_false_verified() -> None:
     assert outcome([k], shown()) == ("false_verified", "wrong_basis")
 
 
-def test_owner_question_bases_are_unscored_and_counted() -> None:
+def test_former_owner_question_bases_are_scored() -> None:
+    # owner rule 2026-11-29 (replaces "owner questions are unscored"): per_condition and
+    # per_item are scored like the other bases the contract cannot hold; "conflicting" as
+    # a basis entry is not a basis and scores like unclear (expected=conflicting decides)
     for b in ("per_condition", "per_item", "conflicting"):
         r = score_shown([key(basis=b)], shown(basis="per_incident"))
-        assert (r.outcome, r.reason) == ("unscored", f"owner_question:{b}"), b
-    s = score_document("abc123", "travel", [key(basis="per_item")], [shown()])
+        assert (r.outcome, r.reason) == ("false_verified", "wrong_basis"), b
+    assert outcome([key(basis="conflicting")], shown(basis="not_stated"))[1] == "wrong_basis"
+    s = score_document("abc123", "travel", [key(basis="per_item")], [shown(basis="not_stated")])
+    assert s.counts["unscored"] == 0
+    assert s.counts["correct"] == 1
+    assert s.core_total == 1 and s.core_hit == 1
+
+
+def test_a_key_basis_the_readme_does_not_list_is_unscored() -> None:
+    s = score_document("abc123", "travel", [key(basis="per_widget")], [shown()])
     assert s.counts["unscored"] == 1
     assert s.counts["false_verified"] == 0
     assert s.core_total == 0  # left out of core recall

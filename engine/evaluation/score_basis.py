@@ -5,14 +5,21 @@ wrong counts as false verified.
 
 The frozen matcher (``evaluation.score_keys.judge``) pairs each verified fact with its key,
 unchanged. This module then reads the key's ``basis`` column - one basis per printed
-amount, in printed order, "|"-separated (``per_service`` = per prescription / test /
-service, which the contract cannot hold; ``?`` = not scored, flagged for review) - and
+amount, in printed order, "|"-separated (``?`` = not scored, flagged for review) - maps
+it through the keys README table (``evaluation.score_brochures.TO_CONTRACT``) and
 compares every amount the fact's code reading gives:
 
 * ``correct``: the same basis;
 * ``not_stated``: the engine says the basis is not printed - never a wrong claim;
 * ``wrong_basis``: any other basis - **false verified**;
 * ``unscored`` (key ``?``) and ``unmatched`` (no key amount with that number).
+
+Key bases the contract cannot hold (``per_service`` = per prescription / test / service,
+``per_occurrence``, ``per_night``, ``per_month``, ``per_condition``, ``per_item``): the
+engine is right only when it shows couldn't confirm (such a fact never reaches this
+check) or ``not_stated``; any other basis is wrong (owner rule, 2026-11-29). A key
+``unclear`` (or ``conflicting``) is right only as couldn't confirm: any basis on a fact
+whose code reading passed is wrong.
 
 Only facts whose code reading passed are scored: the others are never shown as verified.
 Replayed readers, no model. Prints aggregates; ``--out`` adds the wrong-basis list (doc
@@ -32,6 +39,7 @@ from typing import Any
 
 from app.recovery.engines import DocumentReader, PageReader
 from app.recovery.pipeline import Engines, RecoveryPipeline
+from evaluation.score_brochures import CONFLICTING, NO_CONTRACT, TO_CONTRACT, UNCLEAR
 from evaluation.score_keys import Key, judge, load_keys
 
 AMOUNT = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?%|\b(no charge)\b", re.I)
@@ -55,6 +63,20 @@ def load_bases(path: Path) -> dict[tuple[str, int, str, str, str], list[str]]:
             for r in csv.DictReader(f, delimiter="\t")
             if r.get("basis")
         }
+
+
+def basis_outcome(want: str, got: str) -> str:
+    """One amount: 'correct' | 'not_stated' | 'unscored' | 'wrong_basis' (module docstring).
+    ``want``: the key's basis entry; ``got``: the basis of a code reading that passed."""
+    if want == "?":
+        return "unscored"
+    if want in (UNCLEAR, CONFLICTING):
+        return "wrong_basis"  # only couldn't confirm is right
+    if want in NO_CONTRACT:
+        return "not_stated" if got == "not_stated" else "wrong_basis"
+    if got == TO_CONTRACT.get(want, want):
+        return "correct"
+    return "not_stated" if got == "not_stated" else "wrong_basis"
 
 
 def _code_passed(reasons: list[str], confirmed: bool) -> bool:
@@ -81,12 +103,9 @@ def _score_readings(
             continue
         used.add(idx)
         want, got = bases[idx], str(r.basis)
-        if want == "?":
-            tally["unscored"] += 1
-        elif got == want:
-            tally["correct"] += 1
-        elif got == "not_stated":
-            tally["not_stated"] += 1
+        outcome = basis_outcome(want, got)
+        if outcome != "wrong_basis":
+            tally[outcome] += 1
         else:
             tally["wrong_basis"] += 1
             wrong.append(
