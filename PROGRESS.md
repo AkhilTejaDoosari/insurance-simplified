@@ -12,22 +12,22 @@ This file is the only plan and status board. Every coding agent reads it first a
 | Phase | Work | Lane | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Running** (CI red, see P0) |
-| P1 | Plan levels and person columns (WP6) | A Engine | — | **Running** |
+| P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Running** |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | Blocked |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
-| P7a | Web: screens that need nothing new from the engine | B Web | P0 | Ready after P0 |
+| P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Running** |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
-| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | Ready after P0 |
+| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Running** (code only) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
-**Run at the same time (at most 3 Claude Code sessions):**
-- **Now:** P1 (A) and P2 (C).
-- **After P0:** A continues P3 → P4 → P5 in order; **B** starts P7a and **D** starts P8 in parallel.
-- **After P1:** E can start P6. Keep 3 sessions at most: start E when C or D is idle.
+**Run at the same time (one lead, at most 3 subagents):**
+- **Now (2026-11-29):** C (P2), B (P7a), D (P8).
+- **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
+- **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
 ```mermaid
 flowchart LR
@@ -52,40 +52,46 @@ flowchart LR
 
 ---
 
-## 2. Rules for running lanes in parallel
+## 2. How work runs: one lead session, subagents in worktrees
 
-1. **One long-lived branch: `main`.** Each running lane has its own folder (`git worktree`)
-   and one short-lived branch `lane/<letter>-<phase>`. The phase ends by merging into
-   `main`, pushing, and deleting the lane branch. At most 3 lane branches exist at once.
-   `backup/*` branches and the recovery tags are frozen and never touched.
-2. **A lane edits only the files it owns** (table below). If it needs a file owned by
-   another lane, it stops and reports. It never "just fixes it".
-3. **Shared files need the lock.** Only the lane named under **Lock holder** may change them.
-   The holder releases the lock when its phase merges to `main`.
-4. **Merge one at a time:** `git fetch && git rebase origin/main`, run the full checks
-   (AGENTS.md), then fast-forward `main` and push. If the push is refused, rebase again.
-   Never force-push `main`.
-5. **Decisions** (D-0xx) are added to `docs/decisions.md` only at merge time, by the
-   merging lane, using the next free number.
-6. **A phase is done only when every success criterion is met with evidence** (command and
-   result, or hand-check count). Not done = stays Running with the gap written down.
-7. **Owner gates** (marked 🔒) wait for the owner: push to `main` the first time (P0),
-   paid calls, new dependencies, migrations, deploys, provider and billing choices.
+1. **One lead session.** Only the lead merges into `main` and pushes. Lanes are subagents
+   the lead starts; a lane commits on its own branch and never pushes, merges, rebases
+   `main` or deletes branches.
+2. **One folder per lane.** Each subagent works in its own `git worktree` on one
+   short-lived branch `lane/<letter>-<phase>` made from `origin/main`. Never two agents in
+   one folder. **At most 3 subagents run at once.** Lane C works in its own worktree of
+   the corpus repo. `backup/*` branches and the recovery tags are frozen and never touched.
+3. **A lane edits only the files it owns** (table below). If it needs a file owned by
+   another lane, it stops and reports to the lead. It never "just fixes it".
+4. **Shared files need the lock.** The lead grants it to one lane at a time and names the
+   holder below; the lock returns to the lead when that lane merges.
+5. **The lead merges one lane at a time:** in the lane's worktree `git fetch && git rebase
+   origin/main`, run the full checks (AGENTS.md), fast-forward `main`, push, then delete
+   the lane branch and remove its worktree. If the push is refused, rebase again. Never
+   force-push `main`.
+6. **Decisions** (D-0xx) are added to `docs/decisions.md` by the lead at merge time,
+   using the next free number.
+7. **A phase is done only when every success criterion is met with evidence** (command and
+   result, or hand-check count). Not done = stays Running/Partial with the gap written down.
+8. **Owner gates** (marked 🔒) wait for the owner: paid calls, deploys, new dependencies,
+   migrations, anything irreversible, provider and billing choices, the decisions in §4.
+   Standing approvals (owner, 2026-11-29): fast-forward pushes to `main` after checks
+   pass; deleting lane branches after merge; free Groq calls on public validation
+   documents only.
+9. **The board:** lanes report to the lead; the lead keeps §1, §3 and §4 current.
 
 | Lane | Folder | Owns (may edit) |
 | --- | --- | --- |
-| A Engine | `~/Repositories/insurance-simplified` | `engine/app/**` (except `engine/app/chat/**`), `engine/evaluation/**`, `engine/tests/**` |
-| B Web | `~/Repositories/is-web` | `web/app/**` (except `web/app/api/chat/**`, `web/app/lib/chat/**`, ops files), `web/tests/**` for those |
-| C Keys | `~/Repositories/insurance-corpus-private` | that repo only; never opens engine output |
-| D Ops | `~/Repositories/is-ops` | `infra/**`, `.github/workflows/**`, `web/middleware.ts`, `web/app/lib/ops/**`, `docs/operations.md` |
-| E Chat | `~/Repositories/is-chat` | `web/app/api/chat/**`, `web/app/lib/chat/**`, `engine/app/chat/**`, their tests |
+| A Engine | subagent worktree, `lane/a-<phase>` | `engine/app/**` (except `engine/app/chat/**`), `engine/evaluation/**`, `engine/tests/**` |
+| B Web | subagent worktree, `lane/b-<phase>` | `web/app/**` (except `web/app/api/chat/**`, `web/app/lib/chat/**`, ops files), `web/tests/**` for those |
+| C Keys | worktree of `~/Repositories/insurance-corpus-private`, `lane/c-<phase>` | that repo only; never opens engine output |
+| D Ops | subagent worktree, `lane/d-<phase>` | `infra/**`, `.github/workflows/**`, `web/middleware.ts`, `web/app/lib/ops/**`, `docs/operations.md`, ops tests (`web/tests/ops/**`, `engine/tests/ops/**`) |
+| E Chat | subagent worktree, `lane/e-<phase>` | `web/app/api/chat/**`, `web/app/lib/chat/**`, `engine/app/chat/**`, their tests |
 
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
-`AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`.
-**Lock holder:** A (P1, plan levels changes the contract).
-
-Make a lane folder (once): `git worktree add ../is-web -b lane/b-p7a origin/main`
+`AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
+**Lock holder:** lead (no lane holds it).
 
 ---
 
@@ -115,7 +121,8 @@ Uncommitted P1 work stays in the A folder's working tree, now on `main`.
 kept data branch); all tags pushed; CI green on `main`; every session works from `main`.
 
 ### P1 — Plan levels and person columns (WP6)
-**Lane:** A · **Status:** Running
+**Lane:** A · **Status:** Partial — levels and persons done (D-049, on `main` d93ab14);
+plan family names and document classification left
 
 - [ ] Contract `Fact` carries plan family, level and person column (proven from layout)
       — level (`Extraction.plan_levels`, `qualifiers.plan_level_id`) and person
@@ -129,7 +136,7 @@ Evidence (2026-11-29): SBC 395/454, 0 false verified, 0 wrong basis · brochures
 6, e4a351 27 + 1 not covered (Standard 14, Platinum 14), 9f0351 2, ada8c8 10, f649df 4 —
 0 false verified, hand-checked (number, label, plan, person, basis) · level-binding errors
 0 · silent plan loss 0 (only e4a351 prints levels; both found) · contract test green.
-Gap: plan family names. Commit on `integration/recovery-r7` (P0 not done yet).
+Gap: plan family names and document classification (WP6 rest).
 
 **Done when:** SBC 395/454, 0 false verified, 0 wrong basis · 5 brochures 0 false verified
 (hand-checked: number, label, plan, person, basis) · silent plan loss 0 and level-binding
@@ -191,7 +198,7 @@ type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 set; every answer cites a page; no contract change made by this lane.
 
 ### P7a — Web, independent screens
-**Lane:** B · **Depends:** P0 · **Status:** Ready after P0
+**Lane:** B · **Depends:** P0 · **Status:** Running (subagent, `lane/b-p7a`)
 
 - [ ] Find-my-documents guide + prompt generator (template only, no AI cost)
 - [ ] Contact-the-insurer email drafts (opens the user's mail app; nothing sent)
@@ -212,7 +219,7 @@ set; every answer cites a page; no contract change made by this lane.
 **Done when:** match-score correctness 100% on keyed cases; screenshots approved.
 
 ### P8 — Operations and hosting (WP12)
-**Lane:** D · **Depends:** P0 · **Status:** Ready after P0 · 🔒 owner picks host, provider, billing
+**Lane:** D · **Depends:** P0 · **Status:** Running, code only (subagent, `lane/d-p8`) · 🔒 owner picks host, provider, billing
 
 - [ ] Owner decisions: engine host · production AI provider for user uploads (paid,
       no-training terms) · daily spend cap · privacy notice naming providers

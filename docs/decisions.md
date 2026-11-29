@@ -739,3 +739,17 @@ additive JSON).
 **Why:** WP6 (owner, 2026-11-29): plan levels count as plans (D-033); e4a351 prints
 Standard/Platinum columns and its merged cells are drawn as such.
 **Not in this decision:** plan family naming and document classification (WP6 rest).
+
+# D-050 — OFL-1.1 allowed for font packages only
+
+**Status: Accepted (owner, 2026-11-29)** · amends the production license policy
+(one-way door #7, `web/scripts/check-licenses.sh`).
+
+**Decision:** packages whose name starts with `@fontsource` (for example
+`@fontsource-variable/bricolage-grotesque`, `@fontsource/atkinson-hyperlegible`) may be
+licensed OFL-1.1 as well as the permissive list. The check runs in two passes: every other
+production package against the permissive list only (OFL-1.1 still fails there), then the
+`@fontsource*` packages against the permissive list plus OFL-1.1.
+**Why:** the V2 fonts (D-038 design system) ship as OFL-1.1 packages; OFL permits bundling
+and serving the fonts with the app. The exception is scoped by package name so no other
+dependency can arrive under OFL unnoticed.
