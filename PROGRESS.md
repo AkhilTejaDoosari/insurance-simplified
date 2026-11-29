@@ -11,7 +11,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 | Phase | Work | Lane | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Running** (CI red, see P0) |
+| P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Running** |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | Blocked |
@@ -98,7 +98,7 @@ flowchart LR
 ## 3. Phases
 
 ### P0 — One branch
-**Lane:** Repo (the A session, between P1 and P3) · **Status:** Running: git work done, CI on `main` red · 🔒 push to `main` approved 2026-11-29
+**Lane:** Repo (the A session, between P1 and P3) · **Status:** Done 2026-11-29 · 🔒 push to `main` approved 2026-11-29
 
 - [x] App: `origin/main` merged into `integration/recovery-r7` with `-s ours` (tree unchanged),
       `main` fast-forwarded to it and pushed (`c027190..15c6f96`)
@@ -109,13 +109,13 @@ flowchart LR
       (local + GitHub); `parser-out/docling` **kept** (`engine/scripts/run_model_eval_mac.sh`
       fetches it); `parser-out/candidates` read by nothing → `archive/parser-out/candidates`, deleted
 - [x] This file committed; `docs/roadmap.md` §0 table replaced by a pointer here
+- [x] CI green on `main`: the web license check allows OFL-1.1 for `@fontsource*` packages
+      only (D-050, `aa9dbad`); CI run 2026-11-29 on `aa9dbad`: all 5 jobs success
+      (web, Playwright e2e, engine, engine image, private-data scan)
 
-**Gap (why not Done):** CI on `main` is red, as on r7 since 2026-11-28: the web license
-check rejects `@fontsource-variable/bricolage-grotesque` (OFL-1.1 is not in the allowlist of
-`web/scripts/check-licenses.sh`). Every other job is green. Needs an owner decision (allow
-OFL-1.1 for fonts, or drop the package); the fonts belong to P7a.
-Local-only stale branches in the app folder (old `feat/*`, `m7/*`, …) were not touched.
-Uncommitted P1 work stays in the A folder's working tree, now on `main`.
+Evidence: GitHub app branches = `main`, `backup/demo-compare-chat`, `backup/gen-unseen-docs`;
+corpus = `main` + `parser-out/docling` (kept). Local-only stale branches in the app folder
+(old `feat/*`, `m7/*`, …) were not touched.
 
 **Done when:** app repo branches = `main` + 2 frozen `backup/*`; corpus = `main` (+ any
 kept data branch); all tags pushed; CI green on `main`; every session works from `main`.
