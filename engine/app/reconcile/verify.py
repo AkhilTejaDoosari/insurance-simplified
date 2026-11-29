@@ -19,6 +19,7 @@ cell), not whichever reader's string was longest. How many readers proposed a va
 recorded but never counts as evidence.
 """
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -286,6 +287,56 @@ def _header_is_continued_data(
     return bool(norm(original)) and norm(original) != norm(column_header(head))
 
 
+_SENTENCE = re.compile(r"[.;!?](?:\s|$)")
+
+
+def _header_shaped(text: str) -> bool:
+    """A column heading, not data: printed words, at most 10 of them, no amount, no
+    sentence (a full stop, semicolon ... inside or at the end)."""
+    return (
+        bool(norm(text))
+        and len(text.split()) <= 10
+        and not has_value(text)
+        and not (_SENTENCE.search(text))
+    )
+
+
+def _carried_header(
+    candidate: Candidate,
+    layout: PageLayout,
+    previous: PageLayout,
+    claimed: Occurrence,
+    rowed: list[tuple[Occurrence, Occurrence]],
+) -> Verdict | None:
+    """A table continued from the previous page whose first data row a reader took for
+    the header row (P4): the column's header is the one the table prints at the top of
+    that column on the previous page - the same ruled strip - when the value sits in
+    that column and is its whole cell. The claimed "header" is data and never used."""
+    prev_rules = _rules_across(previous, claimed.box.cx)
+    original = _strip_header(previous, claimed.box.cx, prev_rules[-1] - 3)
+    if not _header_shaped(original):
+        return None  # the strip's top cell there is data too (a table continued twice)
+    for head in locate(previous, original):
+        if not _identifies_column(previous, head) or _finer_row_above(previous, head):
+            continue
+        for lab, val in rowed:
+            if not _same_column(previous, head, layout, val):
+                continue
+            if val.bounded and _rest_of_cell(val, lab, head, False) != norm(candidate.value):
+                continue
+            return Verdict(
+                candidate,
+                Status.VERIFIED,
+                (),
+                value=val,
+                label=lab,
+                header=head,
+                header_page=previous.number,
+                header_text=original,
+            )
+    return None
+
+
 def _continues_onto(
     layout: PageLayout, following: PageLayout | None, lab: Occurrence, val: Occurrence
 ) -> bool:
@@ -373,6 +424,10 @@ def _match_header(
                 continue
             if page_layout is layout and _header_is_continued_data(layout, previous, head):
                 reasons.append("header_is_first_row_of_continued_table")
+                assert previous is not None  # noqa: S101 - _header_is_continued_data checked
+                carried = _carried_header(candidate, layout, previous, head, rowed)
+                if carried is not None:
+                    return carried, reasons
                 continue
             for lab, val in rowed:
                 if not _same_column(page_layout, head, layout, val):
