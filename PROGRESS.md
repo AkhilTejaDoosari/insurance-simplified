@@ -17,7 +17,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-055, D-056 merged; waits for owner §4 #22–#24, #27) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial**, held on `lane/e-p6` (router in web vs scope: owner §4 #25) |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (deletion fixed, 24 h expiry, 0009 — `63214e6`; hosting decisions before P9) |
@@ -25,9 +25,9 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, fourth round):** E (P6 before merge: trust-test map, label guard, grading
-  sheet). Then A (P4 with the owner's rules) in parallel with C (per_incident key split); then
-  ops items (cleanup schedule, landing notice, V1 retrieval removal).
+- **Now (2026-11-29, fourth round):** A (P4 round 3: frozen denominator, owner rules 4a–d and 5,
+  Gemini then ≤ $6 Claude reads) and C (per_incident key split). Next: ops items (GitHub Actions
+  cleanup schedule, landing notice, V1 retrieval removal).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -229,11 +229,15 @@ type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 **Done when:** contact errors 0 and grouping errors 0 on validation keys.
 
 ### P6 — Chat on V2 data (WP10)
-**Lane:** E · **Depends:** P0, P1 · **Status:** Partial — held on `lane/e-p6` (not merged) until the
-owner rules on §4 #25–#26. Fixed set (181 questions, sha256 `3cae86bf…`, pinned in `fabfff7`):
+**Lane:** E · **Depends:** P0, P1 · **Status:** Partial — merged to `main` `2057428` (D-057: router in
+the web app, label-match guard, V1→V2 trust-test map `web/tests/CHAT-V1-TEST-MAP.md`, 19/19
+protections fail when off). Waits for the owner's grading (`~/insurance-review/p6-grading.md`, 40
+items, seed 20261129) and a fresh pinned set by a new subagent (q159 fixed) before P9. Fixed set (181 questions, sha256 `3cae86bf…`, pinned in `fabfff7`):
 run 1 48/62 stated answers correct; run 3 (tuned on the same set) 49/49 on hand review, 46/49
 pre-grade; refusals 43/44 (q159 is a question-set error); 27/27 stated values cite a page;
-answer rate 49/137 (36%). Chat makes 0 model calls.
+answer rate 49/137 (36%). Chat makes 0 model calls. Run 4b (label guard): every stated value
+identical to run 3. Lead checks after rebase: `npm test` 1559 passed / 35 skipped · tsc · build ·
+licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
 
 - [ ] `/api/chat` reads V2 engine facts (no V1 rows left)
 - [ ] Six routes: comparison, document fact, calculation, general term, not mentioned, refuse
