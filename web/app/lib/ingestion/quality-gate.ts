@@ -24,6 +24,7 @@
 // document_unreadable with copy that says so explicitly. Never claim
 // scanned-PDF support anywhere in this path.
 
+import { MIN_TEXT_CHARS } from "@/app/lib/ingestion/limits";
 import {
   assessPageReadability,
   summarizeReadability,
@@ -42,7 +43,7 @@ export type QualityGateResult =
   | { ok: false; reason: QualityGateReason; detail?: string };
 
 /** Heuristic lower bound: fewer chars than this is not indexable content. */
-export const MIN_EXTRACTED_CHARS = 50;
+export const MIN_EXTRACTED_CHARS = MIN_TEXT_CHARS;
 /** Heuristic upper bound: more chars than this signals mis-extraction. */
 export const MAX_EXTRACTED_CHARS = 20_000_000;
 

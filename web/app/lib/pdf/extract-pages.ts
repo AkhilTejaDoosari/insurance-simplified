@@ -11,8 +11,9 @@ import {
   type PageReadability,
 } from "@/app/lib/pdf/page-readability";
 
-export const MAX_FILE_BYTES = 20 * 1024 * 1024;
-export const MAX_PAGES = 200;
+import { MAX_FILE_BYTES, MAX_PAGES } from "@/app/lib/ingestion/limits";
+
+export { MAX_FILE_BYTES, MAX_PAGES };
 
 export type RejectionReason =
   | "not-pdf"

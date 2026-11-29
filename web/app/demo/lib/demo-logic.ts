@@ -92,6 +92,8 @@ export interface WhatIfRow {
 export interface ContactCard {
   docId: string;
   family: string;
+  /** The selected levels of this document, in column order. */
+  levels: string[];
   contacts: { label: string; value: string; kind: string; page: number }[];
   questions: string[];
   email: string | null;
@@ -306,6 +308,7 @@ export function demoModel(B: DemoBundle) {
       return {
         docId: did,
         family: d.family,
+        levels: mine.map(lv),
         contacts: d.contacts.map((c) => ({ kind: c[0], value: c[1], label: c[2], page: c[3] })),
         questions: qs,
         email: em ? em[1] : null,
