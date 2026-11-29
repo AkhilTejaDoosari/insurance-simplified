@@ -60,7 +60,8 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
     (
         Basis.PER_YEAR,
         re.compile(
-            r"(?:per|/|each)\s*(?:calendar\s+|plan\s+|benefit\s+|policy\s+)?year|\bannual", re.I
+            r"(?:per|/|each)\s*(?:calendar\s+|plan\s+|benefit\s+|policy\s+)?year|\bannual|\byearly\b",
+            re.I,
         ),
     ),
     (
@@ -84,8 +85,10 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
 # mapped to a neighbouring one (a certificate period is not the period of coverage; a
 # prescription or a test is not an illness or injury).
 _UNREPRESENTED = re.compile(
-    r"(?:per|each)\s+(?:certificate|policy|insurance)\s+period\b"
-    r"|(?:per|/|each)\s*(?:prescription|script|fill|service|item|test|supply)\b",
+    r"(?:per|each)\s+(?!coverage\s)[a-z]+\s+period\b"  # a certificate, membership ... period
+    r"|(?:per|/|each)\s*(?:prescription|script|fill|service|item|test|supply)\b"
+    # a month, week or quarter ("Monthly rates", "$40 a month"): no contract value
+    r"|\b(?:monthly|weekly|bi-?weekly|quarterly)\b|(?:per|/|each|a)\s*(?:month|week|quarter)\b",
     re.I,
 )
 # SBC documents only (owner 2026-11-28, D-047): the uniform SBC form, identified by its
@@ -93,7 +96,22 @@ _UNREPRESENTED = re.compile(
 SBC_TITLE = re.compile(r"summary\s+of\s+benefits\s+and\s+coverage", re.I)
 # where one printed statement ends inside a cell: a full stop or semicolon, or a new
 # lead-in such as "Illness:" (several clauses printed in one cell without full stops)
-_SENTENCE_END = re.compile(r"[.;](?=\s|$)|\s(?=[A-Z][\w/-]*:\s)")
+_SENTENCE_END = re.compile(r"[.;](?=\s|$)|\s(?=[A-Z][\w/-]*(?:\s\d+)?:\s)")
+# a lead-in that names the next amount ("Tier 2:", "Illness:"): never the previous one's
+_LEAD_IN = re.compile(r"\s[A-Z][\w/-]*(?:\s\d+)?:(?=\s|$)")
+# an amount printed as a condition of the value, not the value ("after $400 deductible")
+_CONDITION_BEFORE = re.compile(
+    r"\b(?:after|until|once|following|exceed(?:s|ing)?|above|beyond|over)\s+"
+    r"(?:(?:the|a|an|your|any)\s+)?$",
+    re.I,
+)
+# printed words that say what a percentage is (whose share): without them "100%" alone
+# could be the plan's share or yours (owner 2026-11-29)
+_SHARE_WORDS = re.compile(
+    r"co-?insurance|co-?pay|\bpays?\b|\bpaid\b|\bpayable\b|reimburs|covered\s+at|"
+    r"\bbenefit\s+(?:level|percentage)",
+    re.I,
+)
 _ANNUAL_TERMS = re.compile(r"deductible|out[\s-]*of[\s-]*pocket", re.I)
 _NOT_COVERED = re.compile(r"\bnot covered\b|\bno coverage\b|\bexcluded\b", re.I)
 _NO_CHARGE = re.compile(r"\bno charge\b|\bfree\b", re.I)
@@ -186,8 +204,19 @@ def _printed_basis(text: str, source: str) -> tuple[Basis, str] | None:
     return (found.pop(), source) if found else None
 
 
+def prints_basis(text: str) -> bool:
+    """The words print a basis (one the contract holds or not)."""
+    return _printed_basis(text, "context") is not None
+
+
 def _basis(
-    value: str, label: str, header: str, governing: list[str], term_rules: bool = False
+    value: str,
+    label: str,
+    header: str,
+    governing: list[str],
+    term_rules: bool = False,
+    *,
+    context: list[str] | None = None,
 ) -> tuple[Basis, str]:
     """Printed words only, in this order: the amount's own statement (``value`` - the
     caller passes the sentence that holds the amount), the column header, the row label
@@ -196,7 +225,10 @@ def _basis(
     different bases in the same words, is unclear. Governing text printed elsewhere never
     gives a basis - a limitation such as "20 visits per year" is not a copay's basis - but
     when it prints one, it may define this amount's: unclear, never "not stated". Nothing
-    printed anywhere near the amount: ``not_stated`` (shown so, never guessed; D-047)."""
+    printed anywhere near the amount: ``not_stated`` (shown so, never guessed; D-047).
+    ``context``: heading lines above the amount and the document's governing lines
+    (app.recovery.page_context). When one prints a basis, it may define this amount's:
+    unclear (couldn't confirm), never "not stated" and never borrowed (owner 2026-11-29)."""
     for source, text in (("value", value), ("header", header), ("label", label)):
         if (printed := _printed_basis(text, source)) is not None:
             return printed
@@ -207,6 +239,8 @@ def _basis(
         return Basis.PER_YEAR, "term:annual_limit"
     if any(_printed_basis(t, "governing") is not None for t in governing):
         return Basis.UNCLEAR, "governing:may_define"
+    if any(prints_basis(t) for t in context or ()):
+        return Basis.UNCLEAR, "heading:may_define"
     return Basis.NOT_STATED, "none"
 
 
@@ -266,6 +300,42 @@ def _without_amount(
     return Interpretation(ValueKind.TEXT, None, None, Basis.NOT_APPLICABLE, "none", None, **common)
 
 
+def _cell_problems(
+    value: str,
+    names: tuple[str, str],  # label, column header
+    found: list[re.Match[str]],
+    *,
+    levels: list[PersonLevel],
+    qualifiers: list[str],
+    amounts: tuple[list[re.Match[str]], list[re.Match[str]]],
+    term_rules: bool,
+) -> list[str]:
+    """What keeps a cell's amounts from being read (fail-closed, owner 2026-11-29)."""
+    money, pct = amounts
+    problems = []
+    if len(found) > 1:
+        # several amounts are readable only when each is told apart by printed words:
+        # its own person level, or its own qualifier ("office visit", "1-30 day supply")
+        by_level = PersonLevel.UNSPECIFIED not in levels and len(set(levels)) == len(levels)
+        by_qualifier = all(qualifiers) and len({q.lower() for q in qualifiers}) == len(qualifiers)
+        copay_plus_pct = len(money) == 1 and len(pct) == 1
+        if not (by_level or by_qualifier or copay_plus_pct):
+            problems.append("several_amounts_unassigned")
+    starts = [0, *(m.end() for m in found[:-1])]
+    if any(
+        _CONDITION_BEFORE.search(value[a : m.start()]) for a, m in zip(starts, found, strict=True)
+    ):
+        # "$50 copay after $400 deductible": an amount printed as a condition of the value;
+        # code does not prove which amount is the value - the cell is couldn't confirm
+        problems.append("amount_role_unproven")
+    if pct and not term_rules and not any(_SHARE_WORDS.search(t) for t in (value, names[0])):
+        # a bare "100%" without its printed heading (Coinsurance, Plan pays) in the label
+        # or the value: whose share it is is not proven, and the contract shows no column
+        # (a proven "Coinsurance" column heading is not enough). SBCs: the form says (D-047)
+        problems.append("percent_meaning_unproven")
+    return problems
+
+
 def interpret(
     value: str,
     *,
@@ -274,8 +344,10 @@ def interpret(
     governing: list[str] | None = None,
     prose: bool = False,
     term_rules: bool = False,
+    context: list[str] | None = None,
 ) -> CodeCheck:
-    """Read the printed value; every field cites printed words or a named term rule."""
+    """Read the printed value; every field cites printed words or a named term rule.
+    ``context``: printed headings and governing lines that may define a basis (_basis)."""
     governing = governing or []
     negated, conditions, problems = _negation(value, governing, prose)
     base: dict[str, Any] = {
@@ -306,7 +378,7 @@ def interpret(
     # one amount: its basis comes from the statement it is printed in, not the whole cell
     first = min([*money, *pct], key=lambda m: m.start(), default=None)
     own = value if first is None else sentence_of(value, first.start(), first.end())
-    basis, source = _basis(own, label, header, governing, term_rules)
+    basis, source = _basis(own, label, header, governing, term_rules, context=context)
     year = _year_kind(value, label, header, *governing) if basis is Basis.PER_YEAR else None
     if not money and not pct:
         check.interpretations.append(_without_amount(value, basis, source, year, base))
@@ -320,18 +392,28 @@ def interpret(
     qualifiers: list[str] = []
     for m, segment in zip(found, segments, strict=True):
         is_money = m.re is _MONEY
+        # the qualifier stops at a lead-in naming the next amount ("Tier 2:")
+        lead = _LEAD_IN.search(segment, len(m.group(0)))
+        own_words = segment[: lead.start()] if lead else segment
         lvl = _LEVEL_AFTER.match(value[m.end() :]) if is_money else None
         level = _level(lvl.group(1) if lvl else None)
         levels.append(level)
-        qualifier = _qualifier(segment, m.group(0))
+        qualifier = _qualifier(own_words, m.group(0))
         qualifiers.append(qualifier)
         seg_basis, seg_source = (basis, source)
         if several:  # each amount takes the basis its own printed words give
             seg_basis, seg_source = _basis(
-                sentence_of(segment, 0, len(m.group(0))), label, header, governing, term_rules
+                sentence_of(segment, 0, len(m.group(0))),
+                label,
+                header,
+                governing,
+                term_rules,
+                context=context,
             )
         seg_year = (
-            _year_kind(segment, label, header, *governing) if seg_basis is Basis.PER_YEAR else None
+            _year_kind(own_words, label, header, *governing)
+            if seg_basis is Basis.PER_YEAR
+            else None
         )
         conds = conditions + ((qualifier,) if several and qualifier else ())
         if is_money:
@@ -354,14 +436,15 @@ def interpret(
                 printed=m.group(0),
             )
         )
-    if several:
-        # several amounts are readable only when each is told apart by printed words:
-        # its own person level, or its own qualifier ("office visit", "1-30 day supply")
-        by_level = PersonLevel.UNSPECIFIED not in levels and len(set(levels)) == len(levels)
-        by_qualifier = all(qualifiers) and len({q.lower() for q in qualifiers}) == len(qualifiers)
-        copay_plus_pct = len(money) == 1 and len(pct) == 1
-        if not (by_level or by_qualifier or copay_plus_pct):
-            check.problems.append("several_amounts_unassigned")
+    check.problems += _cell_problems(
+        value,
+        (label, header),
+        found,
+        levels=levels,
+        qualifiers=qualifiers,
+        amounts=(money, pct),
+        term_rules=term_rules,
+    )
     if any(i.basis is Basis.UNCLEAR for i in check.interpretations):
         check.problems.append("basis_unclear")
     return check
@@ -561,5 +644,6 @@ __all__ = [
     "model_family",
     "parse_judge",
     "prints_amount",
+    "prints_basis",
     "proposer_families",
 ]

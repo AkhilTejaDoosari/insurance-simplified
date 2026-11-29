@@ -9,7 +9,7 @@ on with what is already verified (fail-closed).
 
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -47,6 +47,7 @@ from app.recovery.coverage import CoverageReport, ItemState, coverage
 from app.recovery.engines import DocumentReader, PageReader, TextModel, VisualModel
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
+from app.recovery.page_context import governing_lines, headings_above, in_plan_columns
 from app.recovery.plain import (
     PLAIN_PROMPT_VERSION,
     PLAIN_SCHEMA,
@@ -73,6 +74,7 @@ from app.recovery.semantic import (
     judge_request,
     parse_judge,
     prints_amount,
+    prints_basis,
     proposer_families,
 )
 from app.recovery.visual import ReviewItem, review_items
@@ -126,6 +128,29 @@ class RecoveryResult:
     clauses: list[ClauseFact] = field(default_factory=list)  # P0-01: verified prose
     clause_verdicts: list[ClauseVerdict] = field(default_factory=list)
     review: list[ReviewItem] = field(default_factory=list)  # P0-03: scanned pages
+
+
+class _PageContext:
+    """What the page prints around a value (app.recovery.page_context), per fact."""
+
+    def __init__(self, layouts: Sequence[PageLayout]) -> None:
+        self.by_page = {lay.number: lay for lay in layouts}
+        self.governing = [t for t in governing_lines(layouts) if prints_basis(t)]
+
+    def __call__(self, page: int, box: tuple[float, float, float, float]) -> tuple[list[str], bool]:
+        """(heading and governing lines that may define a basis, under plan columns)."""
+        layout = self.by_page.get(page)
+        if layout is None:
+            return list(self.governing), False
+        return [*headings_above(layout, box), *self.governing], in_plan_columns(layout, box)
+
+
+def _carried(code: CodeCheck, plan_column: bool) -> CodeCheck:
+    """A value under plan, plan-level or person columns: the contract cannot carry that
+    column yet (WP6), so the code reading fails - never verified, never not covered."""
+    if not plan_column:
+        return code
+    return CodeCheck(code.interpretations, [*code.problems, "column_not_carried"])
 
 
 class RecoveryPipeline:
@@ -264,10 +289,17 @@ class RecoveryPipeline:
         ledger: Ledger,
         *,
         sbc: bool = False,
+        layouts: Sequence[PageLayout] = (),
     ) -> None:
         """Code reading for every verified fact; the judge only for those that pass it.
         ``sbc``: the document is an SBC (its printed title) - only then the SBC term rules.
-        semantic_confirmed needs both (semantic.confirmed); the judge alone never does."""
+        semantic_confirmed needs both (semantic.confirmed); the judge alone never does.
+
+        From the page (owner 2026-11-29, app.recovery.page_context): a value under plan,
+        plan-level or person columns fails the code reading (the contract cannot carry
+        that column yet); headings above the value and the document's governing lines
+        that print a basis keep an amount from "not stated"."""
+        around = _PageContext(layouts)
         pending: list[tuple[VerifiedFact | ClauseFact, CodeCheck, JudgeItem]] = []
         for vf in facts:
             if vf.is_governing_text:
@@ -275,12 +307,19 @@ class RecoveryPipeline:
             f = vf.fact
             label = " ".join((*f.group_labels, f.label))
             governing = [*vf.restrictions, *vf.footnotes, *vf.context]
-            code = (
+            context, plan_column = around(f.page, f.value_box)
+            code = _carried(
                 CodeCheck([], ["value_is_column_header"])
                 if is_column_header(f.value, f.header)
                 else interpret(
-                    f.value, label=label, header=f.header, governing=governing, term_rules=sbc
-                )
+                    f.value,
+                    label=label,
+                    header=f.header,
+                    governing=governing,
+                    term_rules=sbc,
+                    context=context,
+                ),
+                plan_column,
             )
             item = JudgeItem(
                 label,
@@ -294,6 +333,7 @@ class RecoveryPipeline:
         for cf in clauses:
             e = cf.evidence
             governing = [*cf.restrictions, *cf.footnotes, *cf.context]
+            context, plan_column = around(cf.page, e.text_boxes[0])
             code = interpret(
                 e.text, label=e.label, header=e.column, governing=governing, prose=True
             )
@@ -310,6 +350,7 @@ class RecoveryPipeline:
                     header=e.column,
                     governing=governing,
                     term_rules=sbc and not e.labelled,
+                    context=context,
                 )
                 if numeric.passed and e.labelled:
                     code = numeric
@@ -323,7 +364,8 @@ class RecoveryPipeline:
                 tuple(code.interpretations),
                 tuple(cf.possible_exclusions),
             )
-            pending.append((cf, code, item))
+            # the readings the judge sees are unchanged: only the code reading fails
+            pending.append((cf, _carried(code, plan_column), item))
         verdicts: dict[int, JudgeVerdict] = {}
         # a proposer whose family is unknown can never be judged "different" (fail-closed)
         judgeable = [
@@ -1044,7 +1086,7 @@ class RecoveryPipeline:
         facts = link(rec.facts, layouts, rec.verdicts)
         _governing(facts, clauses, layouts)
         sbc = any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2])
-        self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc)
+        self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
         return RecoveryResult(
             document_sha256=sha,
             facts=facts,

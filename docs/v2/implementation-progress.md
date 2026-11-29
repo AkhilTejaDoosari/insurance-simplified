@@ -18,6 +18,22 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-29 (j) — D-048 fail-closed rules; brochures 0 false verified
+
+Owner: fix on top of (i), fail closed, no contract change. **Done (D-048):** values under
+plan/plan-level/person columns are couldn't confirm (verified and not covered); a basis
+printed in a heading above the amount or in a governing line of the document keeps it
+from "not stated" (couldn't confirm unless its own words print one); an amount printed as
+a condition ("after $N deductible") fails the cell; lead-ins never qualify the previous
+amount; bare percentages need share words in the label or value. Tests
+`tests/test_owner_rules_2026_11_29.py`, each checked to fail with its rule off.
+**Measured:** SBCs 395/454, 0 false verified, basis 95 correct / 172 not stated / 0 wrong.
+Brochures (saved Claude replies, nothing sent to Anthropic; Groq 3 calls, Nemotron 0):
+4f437c 6 verified / 12 couldn't confirm, e4a351 0 / 92, 9f0351 2 / 7, ada8c8 10 / 18,
+f649df 4 / 14 (1 basis not stated) - **all 22 verified values hand-checked against their
+pages (number, label, column, basis): 0 false verified.** **Open:** plan-level columns
+(WP6); a heading basis that applies to some rows only is never used (couldn't confirm).
+
 ## Session 2026-11-29 (i) — D-047 basis rules measured; brochure hand check
 
 D-047 in code (`per_trip`, `not_stated`, SBC term rules on SBC documents only, no
@@ -37,7 +53,7 @@ basis; 4f437c 1 deductible amount printed inside a copay cell shown as the offic
 value. **Open:** a printed table heading or
 governing basis must make `not_stated` unclear; a plan/person column the contract cannot
 carry must not verify; multi-amount cells; Rx tier qualifiers shifted by one (9f0351, all
-$0). App push held for owner decision.
+$0). App push held for owner decision; superseded by (j).
 
 ## Session 2026-11-28 (h) — fail-closed column, basis and negation rules (D-046)
 

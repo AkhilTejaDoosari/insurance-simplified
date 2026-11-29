@@ -679,3 +679,28 @@ exclusion shown as "not covered" - and both free judges passed them.
    basis as false verified (the frozen `score_keys.py` is unchanged).
 **Why:** the D-045/D-046 hand checks found amounts shown with a guessed or mapped basis; the
 keys now make a wrong basis measurable.
+
+# D-048 — Fail closed on uncarried columns, printed bases, amount roles and sub-labels
+
+**Status: Accepted (owner, 2026-11-29)** · evidence rule, no contract change.
+
+**Decision** (`app/recovery/page_context.py`, `semantic.interpret`, `pipeline._semantic`):
+1. **Columns the contract cannot carry:** a value (verified or not covered) under a heading
+   row whose columns are plans, plan levels or persons ("Standard || Platinum Plan",
+   "Student || Spouse || Child") is couldn't confirm until plan levels exist (WP6).
+   Network-tier columns are unchanged.
+2. **"Not stated" only when nothing prints a basis:** a heading line above the amount in
+   the label column ("Monthly rates", "(Per Person, Annually)"), its column heading, or a
+   governing line anywhere in the document ("... per certificate period unless
+   specifically indicated otherwise", "Limits per Period of Coverage") that prints a
+   basis makes the amount couldn't confirm, unless the amount's own words, column or label
+   print its basis. A heading or governing basis is never borrowed: the same heading sits
+   over deductibles and copays (stricter than "use it when the contract can hold it";
+   owner may relax). Month/week/quarter and "per <word> period" have no contract value.
+3. **Amount roles:** an amount printed as a condition of the value ("after $400
+   deductible") makes the cell couldn't confirm.
+4. **Sub-labels and percentages:** a lead-in ("Tier 2:") never qualifies the amount
+   before it; a bare percentage outside SBCs needs share words (coinsurance, copay, pays)
+   in its label or value - a column heading the contract does not show is not enough.
+**Why:** the 2026-11-29 hand check found 60 false verified on the brochures, all from
+`not_stated` (D-047) on values whose column, heading basis or amount role was unproven.
