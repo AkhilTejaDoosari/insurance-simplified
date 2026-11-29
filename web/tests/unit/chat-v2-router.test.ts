@@ -109,6 +109,65 @@ describe("network columns", () => {
   });
 });
 
+describe("the row asked, not a neighbour", () => {
+  const EPS = {
+    ...ALPHA,
+    documentId: "d-eps",
+    filename: "eps-sbc.pdf",
+    facts: [
+      fact({ id: "r1", label: "Do you need a referral to see a specialist?", column: "Answers", quote: "No.", page: 1, value: amount(0, "not_applicable", "text") }),
+      fact({ id: "r2", label: "If you visit a health care provider's office or clinic Specialist visit", column: "Network Provider", quote: "$30 copay/visit", page: 2, state: "couldnt_confirm" }),
+      fact({ id: "r3", label: "What is not included in the out-of-pocket limit?", column: "Answers", quote: "Premiums and balance-billing charges.", page: 1, value: amount(0, "not_applicable", "text") }),
+    ],
+  };
+  const pages = { "d-eps": ["Do you need a referral to see a specialist? No. What is not included in the out-of-pocket limit? Premiums and balance-billing charges.", "Specialist visit $30 copay/visit"] };
+  const q = (question: string) => answerChat({ question, documents: [EPS], pages });
+
+  it("a cost question is never answered by a yes/no question row", () => {
+    const r = q("How much is a specialist visit in network?");
+    expect(replyText(r)).not.toContain("referral");
+    expect(replyText(r)).toContain("Couldn't confirm - check page 2");
+    // the yes/no row still answers its own question
+    expect(replyText(q("Do I need a referral to see a specialist?"))).toContain("No.");
+  });
+
+  it("a section heading joined before the row does not name the row", () => {
+    const ZETA = {
+      ...ALPHA,
+      documentId: "d-zeta",
+      filename: "zeta-travel.pdf",
+      facts: [
+        fact({ id: "z1", label: "Coinsurance for Eligible Medical Expenses Coinsurance in addition to deductible", quote: "Plan pays 100%", page: 1, state: "couldnt_confirm" }),
+        fact({ id: "z2", label: "Coinsurance for Eligible Medical Expenses Out of Pocket Maximum", quote: "$0", page: 1, value: amount(0, "not_stated") }),
+      ],
+    };
+    const r = answerChat({ question: "What is the coinsurance?", documents: [ZETA], pages: { "d-zeta": ["Plan pays 100% $0"] } });
+    expect(replyText(r)).toContain("Couldn't confirm - check page 1");
+    expect(replyText(r)).not.toContain("$0");
+  });
+
+  it("a per-visit amount under a 'you will pay' column is calculated", () => {
+    const ETA = {
+      ...ALPHA,
+      documentId: "d-eta",
+      filename: "eta-sbc.pdf",
+      facts: [
+        fact({ id: "e1", label: "Specialist visit", column: "Tier 1 Provider (You will pay the least)", quote: "$40/visit deductible does not apply", page: 1, value: amount(40, "per_visit") }),
+      ],
+    };
+    const r = answerChat({ question: "How much would I pay for 3 specialist visits?", documents: [ETA], pages: { "d-eta": ["Specialist visit $40/visit"] } });
+    expect(r.route).toBe("calculation");
+    expect(replyText(r)).toContain("3 × $40 per visit = $120");
+  });
+
+  it("'not included in the out-of-pocket limit' is not the out-of-pocket limit", () => {
+    const r = q("What is the out-of-pocket limit?");
+    expect(replyText(r)).not.toContain("Premiums");
+    expect(r.factIds).toEqual([]);
+    expect(replyText(q("What is not included in the out-of-pocket limit?"))).toContain("Premiums");
+  });
+});
+
 describe("not mentioned and search before it", () => {
   it("says not mentioned in the document, never not covered, never no", () => {
     const r = ask("Is acupuncture covered?", ["d-alpha"]);

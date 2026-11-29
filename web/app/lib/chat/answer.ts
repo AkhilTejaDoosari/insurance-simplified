@@ -192,7 +192,17 @@ interface Topic {
   /** Words that say which part of the cost (copay, coinsurance ...). */
   cost: string[];
   network: "in" | "out" | null;
+  /** Every word of the question (comparison form). */
+  asked: Set<string>;
+  /** The question asks what something costs. */
+  asksCost: boolean;
 }
+
+/** Label words that make a row a different benefit from the one named. */
+const SETS_APART = new Set(["not", "other", "except", "excluding", "excluded", "exclusion", "before", "separate"]);
+/** A printed label that is itself a yes/no question ("Do you need ...?", "Are there ...?"). */
+const YES_NO_LABEL = /^(?:do|does|are|is|will|can|must)\b.*\?\s*$/;
+const ASKS_COST = /\bhow much\b|\bcosts?\b|\bprice\b|\bpay\b|\bcopay\b|\bcoinsurance\b|\bcharges?\b|\bfees?\b|\$/;
 
 const ROUTE_WORDS = new Set(
   "bill bills billed invoice receipt compare comparison compared difference differences differ differs versus vs between lowest highest cheapest smallest largest biggest lower higher cheaper smaller larger bigger expensive least greatest total altogether calculate again another second twice time times owe spend cost costs mean means meaning define definition explain explanation option options document documents level levels insurer company type kind sort happen happens covered cover coverage include included includes offer offered provide provided".split(
@@ -208,7 +218,13 @@ function topicOf(question: string, nameWords: Set<string>): Topic {
   const rest = all.filter((w) => w !== "innetwork" && w !== "outnetwork" && w !== "network" && w !== "plan");
   const cost = rest.filter((w) => COST_WORDS.has(w));
   const core = rest.filter((w) => !COST_WORDS.has(w) && !GENERIC.has(w));
-  return { core: [...new Set(core)], cost: [...new Set(cost)], network };
+  return {
+    core: [...new Set(core)],
+    cost: [...new Set(cost)],
+    network,
+    asked: new Set(words(question)),
+    asksCost: ASKS_COST.test(normalize(question)),
+  };
 }
 
 /** Cost words specific enough to pick between a plan's lines for one benefit. */
@@ -226,20 +242,38 @@ interface Indexed {
   all: Set<string>;
   /** printed column and label: the network tier */
   cols: Set<string>;
+  /** about, without a section heading the label shares with other rows ("If you visit a
+   *  health care provider's office or clinic | Specialist visit"): the row's own words */
+  row: Set<string>;
+}
+
+/** Leading words a label shares with another, different label of the document: the printed
+ *  section heading the engine joined before the row label. */
+function headingLength(label: string[], others: string[][]): number {
+  let best = 0;
+  for (const o of others) {
+    if (o.join(" ") === label.join(" ")) continue;
+    let n = 0;
+    while (n < label.length && n < o.length && label[n] === o[n]) n++;
+    if (n < label.length) best = Math.max(best, n);
+  }
+  return best;
 }
 
 function index(doc: V2Document): Map<V2Fact, Indexed> {
   const names = new Map(doc.categories.map((c) => [c.key, c.name] as const));
+  const labels = doc.facts.map((f) => words(f.label));
   return new Map(
     doc.facts.map((f, i) => {
-      const about = new Set([
-        ...words(f.label),
+      const extra = [
         ...(f.categoryKey && names.get(f.categoryKey) ? words(names.get(f.categoryKey)!) : []),
         ...(f.person ? words(f.person) : []),
-      ]);
+      ];
+      const about = new Set([...labels[i], ...extra]);
       const all = new Set([...about, ...words(f.quote), ...words(f.column)]);
-      const cols = new Set([...words(f.column), ...words(f.label)]);
-      return [f, { f, i, about, all, cols }] as const;
+      const cols = new Set([...words(f.column), ...labels[i]]);
+      const row = new Set([...labels[i].slice(headingLength(labels[i], labels)), ...extra]);
+      return [f, { f, i, about, all, cols, row }] as const;
     }),
   );
 }
@@ -253,6 +287,9 @@ function match(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact
   let hits = facts.filter((f) => want.every((w) => idx.get(f)!.about.has(w)));
   // a cost word alone ("the coinsurance") may be printed in the value rather than the label
   if (!hits.length && !topic.core.length) hits = facts.filter((f) => want.every((w) => idx.get(f)!.all.has(w)));
+  // the row's own words name the benefit; a shared section heading alone does not
+  const inRow = hits.filter((f) => want.every((w) => idx.get(f)!.row.has(w)));
+  if (inRow.length) hits = inRow;
   const costNamed = topic.cost.filter((w) => COST_FILTER.has(w));
   if (topic.core.length && costNamed.length) {
     const withCost = hits.filter((f) => costNamed.some((w) => idx.get(f)!.all.has(w)));
@@ -265,9 +302,15 @@ function match(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact
     const inTier = hits.filter((f) => (topic.network === "out" ? out(f) : !out(f)));
     if (inTier.length) hits = inTier;
   }
+  // a label that negates or sets the benefit apart ("What is NOT included in the
+  // out-of-pocket limit?", "OTHER deductibles") is another benefit unless the question says so
+  hits = hits.filter((f) => !words(f.label).some((w) => SETS_APART.has(w) && !topic.asked.has(w)));
+  // a cost question is not answered by a yes/no question row ("Do you need a referral to
+  // see a specialist?")
+  if (topic.asksCost) hits = hits.filter((f) => !YES_NO_LABEL.test(normalize(f.label)));
   if (!hits.length) return [];
   const asked = new Set([...topic.core, ...topic.cost]);
-  const extra = (f: V2Fact) => [...idx.get(f)!.about].filter((w) => !GENERIC.has(w) && !asked.has(w)).length;
+  const extra = (f: V2Fact) => [...idx.get(f)!.row].filter((w) => !GENERIC.has(w) && !asked.has(w)).length;
   const best = Math.min(...hits.map(extra));
   return hits.filter((f) => extra(f) === best).sort((a, b) => idx.get(a)!.i - idx.get(b)!.i);
 }
@@ -435,7 +478,10 @@ function distinctValues(facts: V2Fact[]): V2Fact[] {
 
 /* ------------------------------------------------------------------ calculation */
 
-const isCharge = (x: Indexed) => x.all.has("copay") || x.about.has("deductible");
+/** An amount you pay for each event: a copay, a deductible, or a value under a "you will
+ *  pay" column - never a limit ("maximum") the plan pays up to. */
+const isCharge = (x: Indexed) =>
+  !x.all.has("maximum") && (x.all.has("copay") || x.about.has("deductible") || youPay(x.f));
 const youPay = (f: V2Fact) => /\b(you (?:will )?pay|your cost|member pays|what you)\b/i.test(`${f.column} ${f.label}`);
 
 function calculate(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute | null {
@@ -524,7 +570,10 @@ function notCalculated(f: V2Fact, x: Indexed, count: number | null, bills: numbe
   }
   if (basis === "not_stated") return "the document doesn't state what this amount applies to";
   if (basis === "unclear") return "the document's words give more than one basis";
-  if (!isCharge(x)) return "this is a limit, not an amount you pay for each event";
+  if (!isCharge(x))
+    return x.all.has("maximum")
+      ? "this is a limit, not an amount you pay for each event"
+      : "the document doesn't say this is an amount you pay for each event";
   if (count == null) return "the question doesn't say how many times";
   return `it applies ${BASIS_WORDS[basis] ?? "on a basis this calculation can't use"}`;
 }
