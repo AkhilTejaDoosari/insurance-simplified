@@ -4,8 +4,10 @@ import { Check, X } from "lucide-react";
 import s from "../demo.module.css";
 import { SourceButton, cx } from "./shared";
 
-/** ``live``: the app on the user's own documents. It makes no "deleted after 24 hours"
- *  promise (P7a); the upload screen states it since P8b made it code. /demo keeps the approved copy. */
+/** ``live``: the app on the user's own documents. Its "You upload" step says "Deleted after 24
+ *  hours." in the upload screen's words (owner, 2026-11-29): reads refuse a session at 24 hours
+ *  and the hourly sweep deletes it (app/lib/ops/session-lifetime.ts, docs/operations.md §2).
+ *  /demo keeps the approved copy. */
 export function Landing({ go, live = false }: { go: (p: "upload" | "find") => void; live?: boolean }) {
   return (
     <div className={s.page}>
@@ -70,7 +72,7 @@ export function Landing({ go, live = false }: { go: (p: "upload" | "find") => vo
         <ol className={s.steps}>
           <li>
             <b>You upload</b>
-            <span>One to five plan PDFs.{live ? "" : " They're deleted after 24 hours."}</span>
+            <span>One to five plan PDFs. {live ? "Deleted after 24 hours." : "They're deleted after 24 hours."}</span>
           </li>
           <li>
             <b>We read every page</b>

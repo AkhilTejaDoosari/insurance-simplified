@@ -111,11 +111,13 @@ test.describe("desktop 1440", () => {
   });
 
   // P8b: the 24-hour deletion is now code (read refusal + expiry sweep), so the upload
-  // screen states it again; the live landing still makes no such claim (unchanged copy).
-  test("the upload screen says files are deleted after 24 hours; the live landing makes no claim", async ({ page }) => {
+  // screen states it again. Owner 2026-11-29: the live landing states it too, once, in the
+  // upload screen's words (its "You upload" step); before, the landing expected toHaveCount(0).
+  test("the live landing and the upload screen say files are deleted after 24 hours", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Your insurance fine print, in plain words." })).toBeVisible();
-    await expect(page.getByText(/24 hours/)).toHaveCount(0);
+    await expect(page.getByText(/^One to five plan PDFs\. Deleted after 24 hours\.$/)).toBeVisible();
+    await expect(page.getByText(/24 hours/)).toHaveCount(1);
     await page.getByRole("button", { name: "Compare my documents" }).click();
     await expect(page.getByRole("heading", { name: "Compare or understand your plans" })).toBeVisible();
     await expect(page.getByText(/^Deleted after 24 hours\./)).toBeVisible();
