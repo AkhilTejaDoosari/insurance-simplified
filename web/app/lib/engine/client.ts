@@ -180,6 +180,23 @@ export interface V2Document {
   /** Some checks the user consented to couldn't run (a provider refused, timed out or a
    *  cap was reached): what wasn't checked shows as "couldn't confirm" with its page. */
   checksIncomplete: boolean;
+  /** The checks didn't run because the engine has no usable spend cap (D-053): the same
+   *  "busy, try again later" state as the web's own daily cap, never a fact about the
+   *  document. Absent = false. */
+  checksBusy?: boolean;
+}
+
+/** Engine `checks_incomplete_reasons` that mean "no paid call allowed by the spend cap"
+ *  (engine D-053): shown like the web's spend cap refusal. */
+export const SPEND_CAP_REASONS: ReadonlySet<string> = new Set([
+  "spend_cap_not_set",
+  "spend_cap_invalid",
+  "spend_cap_zero_paid_call",
+]);
+
+/** True when any reason is a spend-cap refusal. */
+export function spendCapRefused(reasons: readonly unknown[] | null | undefined): boolean {
+  return (reasons ?? []).some((r) => typeof r === "string" && SPEND_CAP_REASONS.has(r));
 }
 
 export function toV2Documents(
@@ -224,7 +241,9 @@ export function toV2Documents(
         })),
         categories: ex.categories ?? [],
         categorySearch: (ex.category_search ?? {}) as Record<string, number | null>,
-        checksIncomplete: ex.checks_incomplete === true,
+        // a spend-cap refusal means checks did not run: incomplete, and shown as "busy"
+        checksIncomplete: ex.checks_incomplete === true || spendCapRefused(ex.checks_incomplete_reasons),
+        ...(spendCapRefused(ex.checks_incomplete_reasons) ? { checksBusy: true } : {}),
       },
     ];
   });

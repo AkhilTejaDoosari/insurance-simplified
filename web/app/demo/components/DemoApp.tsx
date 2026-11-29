@@ -51,6 +51,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const demoM = useMemo(() => demoModel(loadDemoBundle()), []);
   const [bundle, setBundle] = useState<DemoBundle | null>(null);
   const [incomplete, setIncomplete] = useState(false);
+  const [checksBusy, setChecksBusy] = useState(false);
   const [jobs, setJobs] = useState<JobView[]>([]);
   const M = useMemo(() => (live && bundle ? demoModel(bundle) : demoM), [live, bundle, demoM]);
   const chat = useMemo(() => demoChat(M), [M]);
@@ -120,6 +121,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   /* ---------- live: upload the files, then read them through the engine ---------- */
   const show = useCallback((docs: V2Document[]) => {
     setIncomplete(docs.some((d) => d.checksIncomplete === true));
+    setChecksBusy(docs.some((d) => d.checksBusy === true));
     const b = bundleFromEngine(docs);
     setBundle(b);
     setLoaded(b.DOCS.map((d) => d.id));
@@ -518,6 +520,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               error={readError}
               M={bundle ? M : null}
               incomplete={incomplete}
+              busy={checksBusy}
               onResults={() => go("results")}
               onRetry={read}
               onStartOver={() => go("upload")}
@@ -618,7 +621,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                     </span>
                   </div>
                 )}
-                {live && incomplete && <ChecksNotice />}
+                {live && incomplete && <ChecksNotice busy={checksBusy} />}
                 <ResultsMain
                   ids={ids}
                   needs={needs}

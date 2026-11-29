@@ -74,6 +74,7 @@ export function confirmSavedEngineDocuments(
         ...d,
         ...(d.levels ? { levels } : {}),
         checksIncomplete: d.checksIncomplete === true,
+        ...(d.checksBusy === true ? { checksBusy: true } : {}),
         facts: d.facts.map((f) => confirmFact(f, pages, levels)),
       };
     });

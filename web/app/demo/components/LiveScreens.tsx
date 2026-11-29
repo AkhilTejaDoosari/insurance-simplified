@@ -6,6 +6,7 @@ import s from "../demo.module.css";
 import { READING_STAGES, type DemoModel } from "../lib/demo-logic";
 import { LIMITS_LINE, type Rejected } from "../lib/pdf-check";
 import { cx } from "./shared";
+import { BUSY_MESSAGE } from "@/app/lib/ops/spend-cap";
 
 export { checkFiles, type Rejected } from "../lib/pdf-check";
 
@@ -145,12 +146,14 @@ export function LiveUpload(p: {
 
 /** Shown when some model checks the user consented to couldn't run (a provider refused,
  *  timed out or a cap was reached). Plain words; never an error page. */
-export function ChecksNotice() {
+/** `busy`: the checks were refused by a spend cap (the web's daily cap, or the engine's
+ *  D-053 `spend_cap_*` reasons): the same "busy, try again later" words as a refused call. */
+export function ChecksNotice({ busy = false }: { busy?: boolean }) {
   return (
     <div className={s.checksNotice} role="status">
       <CircleAlert size={18} aria-hidden className={s.icon} />
       <div>
-        <b>Some checks couldn&apos;t run right now</b>
+        <b>{busy ? BUSY_MESSAGE : "Some checks couldn't run right now"}</b>
         <div className={s.small}>
           Anything we couldn&apos;t check is shown as &ldquo;Couldn&apos;t confirm&rdquo; with the page to look at.
           Nothing is marked verified unless both checks passed. You can try again later.
@@ -188,6 +191,8 @@ export function LiveReading(p: {
   error: string;
   M: DemoModel | null;
   incomplete?: boolean;
+  /** The checks were refused by a spend cap: the notice says "busy, try again later". */
+  busy?: boolean;
   /** Background reads: each document's real stage (else the stages advance on a timer). */
   jobs?: JobView[];
   onCancel?: () => void;
@@ -311,7 +316,7 @@ export function LiveReading(p: {
             {cancelling ? "Cancelling…" : "Cancel reading"}
           </button>
         )}
-        {p.phase === "done" && p.incomplete && <ChecksNotice />}
+        {p.phase === "done" && p.incomplete && <ChecksNotice busy={p.busy} />}
         {p.phase === "done" && (
           <button type="button" className={s.btn} style={{ marginTop: "var(--s4)" }} onClick={p.onResults}>
             See results

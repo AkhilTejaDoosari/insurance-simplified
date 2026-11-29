@@ -85,7 +85,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   is late or missed. DELETING and DELETED sessions are never served either.
 - **The sweep.** `GET|POST /api/internal/expire-sessions`
   (`web/app/lib/ops/session-expiry.ts`) runs `deleteSessionData` on: sessions left
-  DELETING (any age, retried first), sessions created 24 hours ago or more that are not
+  DELETING and untouched for 15 minutes (any age, retried first; a deletion still in flight is not raced), sessions created 24 hours ago or more that are not
   DELETED, and sessions owning `documents` rows uploaded 24 hours ago or more (catches
   rows left by an upload whose cleanup only marked the session). At most 25 sessions
   per run; idempotent, so overlapping or repeated runs are harmless; a failure stays
@@ -192,7 +192,7 @@ machine (localhost) are free and not counted. Reservations are never returned
 (conservative). When today's budget is used up the middleware answers chat and
 extraction with **503** "We're busy right now. Please try again later." and
 `Retry-After` until 00:00 UTC; a refusal inside a route surfaces as that route's
-existing retryable error (extract: 503; chat: falls back to the no-model answer).
+existing retryable error (extract: 503; chat: falls back to the no-model answer). The engine refuses its model calls the same way without `ENGINE_SPEND_CAP_USD` (D-053) and reports `spend_cap_not_set`, `spend_cap_invalid` or `spend_cap_zero_paid_call` in `checks_incomplete_reasons`; the web shows those as the same busy notice ("We're busy right now. Please try again later.", `checksBusy`), never as a document result (`web/tests/ops/engine-spend-cap-reasons.test.ts`).
 The guard has no test-only branch: it runs the same under vitest. The vitest setup file
 `web/tests/setup/spend-guard.ts` gives every test file a budget (cap and LLM/embedding
 estimates when unset) and an in-memory counter store unless `OPS_COUNTER_STORE` is set,
