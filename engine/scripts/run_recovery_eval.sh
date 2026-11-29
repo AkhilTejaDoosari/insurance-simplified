@@ -16,6 +16,10 @@ mkdir -p "$OUT_DIR"
 # P0-05: every paid call is reserved against this cumulative ledger before it is made.
 export ENGINE_EVAL_SPEND_LEDGER="${ENGINE_EVAL_SPEND_LEDGER:-$OUT_DIR/spend.jsonl}"
 export ENGINE_EVAL_BUDGET_USD="${ENGINE_EVAL_BUDGET_USD:-25}"
+# The engine refuses every model call without its own cap (owner 2026-11-29): use the
+# evaluation budget, with a separate engine ledger.
+export ENGINE_SPEND_CAP_USD="${ENGINE_SPEND_CAP_USD:-$ENGINE_EVAL_BUDGET_USD}"
+export ENGINE_SPEND_LEDGER="${ENGINE_SPEND_LEDGER:-$OUT_DIR/engine-spend.jsonl}"
 # Per-document cap for these runs (D-036 product gate is 0.05; raising it here is an
 # evaluation choice the owner records, never "none").
 MAX_COST="${MAX_COST_USD_PER_DOC:-0.05}"

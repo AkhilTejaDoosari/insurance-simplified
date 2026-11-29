@@ -63,6 +63,10 @@ else
 fi
 export ENGINE_EVAL_SPEND_LEDGER="${ENGINE_EVAL_SPEND_LEDGER:-$OUT_DIR/spend.jsonl}"  # cumulative
 export ENGINE_EVAL_BUDGET_USD=25
+# The engine refuses every model call without its own cap (owner 2026-11-29): use the
+# evaluation budget, with a separate engine ledger.
+export ENGINE_SPEND_CAP_USD="${ENGINE_SPEND_CAP_USD:-$ENGINE_EVAL_BUDGET_USD}"
+export ENGINE_SPEND_LEDGER="${ENGINE_SPEND_LEDGER:-$OUT_DIR/engine-spend.jsonl}"
 export ENGINE_CACHE_DIR="$OUT_DIR/model-cache"
 unset ENGINE_CLOUD_CUSTOMER_DOCUMENTS  # customer documents stay refused
 # Per-document cap for this measurement. One worst-case Claude reservation at Opus 5.5

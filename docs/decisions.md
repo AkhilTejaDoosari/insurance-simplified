@@ -753,3 +753,55 @@ production package against the permissive list only (OFL-1.1 still fails there),
 **Why:** the V2 fonts (D-038 design system) ship as OFL-1.1 packages; OFL permits bundling
 and serving the fonts with the app. The exception is scoped by package name so no other
 dependency can arrive under OFL unnoticed.
+
+# D-051 — Fail closed on header persons, period-named limits and amounts in labels
+
+**Status: Accepted (owner, 2026-11-29)** · fixes the 5 false verified the P3 scorer found under
+the final brochure keys. No contract change.
+
+**Decision** (`app/recovery/pipeline.py`, `semantic.py`, `page_context.py`):
+1. **Person from a heading:** a deductible or out-of-pocket amount under a heading line that
+   prints a person level ("(Per Person, Annually)", "Individual", "Family", "per Insured
+   Member") is couldn't confirm unless its row proves the person: a proven D-049 person
+   column, its own label or column, or the amount's own words ("$100 per person"). Copays
+   under the same heading are unaffected (brochure key Q1).
+2. **Period-named limits:** a limit named after a period ("Period of Coverage Limit/Maximum",
+   "Calendar/Policy/Plan Year Limit/Maximum") still gives no basis on its own (D-046), but
+   next to another printed basis it makes two bases → unclear ("$750 Period of Coverage
+   Limit per Injury" is couldn't confirm, never per injury; owner ruling with key Q6).
+3. **Amounts in labels:** a label that prints an amount of its own fails the code reading
+   (`label_prints_amount`): it has joined a neighbouring value line.
+4. **SBC "other deductibles for specific services?":** the SBC per-year term rule does not
+   apply to that question (SBC key Q1: not stated); the overall deductible and out-of-pocket
+   questions keep it.
+**Why:** P3 scorer (2026-11-29): 3 deductibles shown without the header's person, 2 two-basis
+values shown per incident, 1 label that joined a value line.
+
+# D-052 — Answer keys final; scoring of bases the contract cannot hold
+
+**Status: Accepted (owner, 2026-11-29)** · corpus `bab02f1`.
+
+**Decision:** both key files are final (brochures: 14 owner answers; SBC: 9 answers, all as
+recommended). For key bases the contract cannot hold, `per_service`, `per_occurrence`,
+`per_night`, `per_month`, `per_condition` and `per_item`, the engine is right when it shows
+couldn't confirm or "basis not stated", and wrong with any other basis. `per_condition` ("per
+injury and/or illness") is **not** mapped to `per_incident`. A contradiction is scored through
+`expected=conflicting`; where a basis value is needed it is `unclear`. Applied in
+`evaluation/score_brochures.py` and `evaluation/score_basis.py`.
+**Why:** a basis the contract cannot express must never be shown as a different basis.
+**Open:** the engine still reads "per illness/injury/accident/occurrence" as `per_incident`
+(`docs/v2/scope.md`); under this rule such a verified fact would score as wrong basis. None is
+shown today; owner to decide whether those words read as unclear.
+
+# D-053 — The engine refuses model calls without a spend cap
+
+**Status: Accepted (owner, 2026-11-29)** · amends the optional `ENGINE_SPEND_CAP_USD`.
+
+**Decision** (`app/recovery/budget.spend_cap`, checked first in `RecoveryPipeline._allowed`):
+unset → every model call refused (`spend_cap_not_set`); not a finite number ≥ 0 → refused
+(`spend_cap_invalid`); `0` → only providers priced 0 (unknown price is not 0), else
+`spend_cap_zero_paid_call`; positive → as before, with `ENGINE_SPEND_LEDGER` required. The
+refusal is reported in `checks_incomplete_reasons`. Evaluation scripts set the cap from the
+evaluation budget with their own engine ledger.
+**Why:** the project's spending limit is $0 until the owner approves otherwise
+(`operations.md` §4); a missing setting must not mean "no limit".
