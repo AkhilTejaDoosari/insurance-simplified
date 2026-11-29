@@ -243,3 +243,43 @@ def test_a_label_value_line_in_the_value_column_is_not_a_sub_line() -> None:
     got = [(c.anchor, c.text) for c in candidates_from_sub_lines(layout)]
     assert ("Maximum limit", "$60") not in got
     assert not any("Kite" in label for label in _by_full_label(_page(SECTIONS)))
+
+
+# ------------------------------------------- 5. limits that contradict, any proposer
+
+# a model proposes the lines (indented 40 pt: beyond the text-layer discovery's reach)
+CLAUDE_LIMITS = [
+    (59, 165, "Rover Trip"),
+    (99, 176, "Maximum limit: $300"),
+    (99, 187, "Limit: $50"),
+    (59, 260, "Jet Trip"),
+    (99, 271, "Maximum limit: $700"),
+    (59, 330, "Limit: $40"),
+]
+CLAUDE_LINES = _lines(
+    ("Maximum limit", "$300", "$300"),
+    ("Limit", "$50", "$50"),
+    ("Maximum limit", "$700", "$700"),
+    ("Limit", "$40", "$40"),
+)
+
+
+def _claude_facts() -> dict[str, Any]:
+    from tests.test_wp6_plan_levels import _extract  # noqa: PLC0415
+
+    return {f.benefit_label: f for f in _extract(_page(CLAUDE_LIMITS), CLAUDE_LINES).facts}
+
+
+def test_model_lines_whose_section_limits_differ_are_unconfirmed() -> None:
+    (layout,) = read_layouts(_page(CLAUDE_LIMITS))
+    assert candidates_from_sub_lines(layout) == []  # the model's lines only
+    facts = _claude_facts()
+    assert facts["Rover Trip — Maximum limit:"].state == "couldnt_confirm"
+    assert facts["Rover Trip — Limit:"].state == "couldnt_confirm"
+    # control: one limit in its section verifies, named by its heading
+    assert facts["Jet Trip — Maximum limit:"].state == "verified"
+
+
+def test_a_limit_without_a_heading_does_not_verify() -> None:
+    # "Limit" alone does not name the benefit: it needs its proven section heading
+    assert _claude_facts()["Limit:"].state == "couldnt_confirm"

@@ -247,7 +247,7 @@ def verify_same_line(
 _GENERIC_WHOLE = re.compile(
     r"^(?:each|per\s+(?:person|family|member|individual|day|visit|trip)|individual|family|"
     r"employee|spouse|child(?:ren)?|dependents?|single|members?|students?|"
-    r"(?:lifetime\s+|overall\s+|annual\s+)?maximum|death|"
+    r"(?:lifetime\s+|overall\s+|annual\s+)?maximum|death|(?:maximum\s+|max\.?\s+)?limits?|"
     r"in[\s-]*network|out[\s-]*of[\s-]*network|non[\s-]*network|"
     r"(?:non[\s-]*)?preferred(?:\s+brand)?|generic|brand(?:\s+name)?|specialty|"
     r"tier\s*\d+|level\s*\d+|option\s*\w)$",
@@ -348,48 +348,80 @@ def sub_lines_from_layout(layout: PageLayout) -> list[tuple[str, str, bool]]:
         m = _SUB_LINE.match(text)
         return m if m is not None and _AMOUNT.search(m.group(2)) else None
 
-    def section_limits(h: int) -> set[str]:
-        """The amounts of every limit-only sub-line printed in the section that starts at
-        heading row h (up to the next line at the heading's indentation or less)."""
-        hx = rows[h][0].box.x0
-        out: set[str] = set()
-        for row in rows[h + 1 :]:
-            if row[0].box.x0 <= hx + 3:
-                break
-            for s in sorted(_segment_starts(row)):
-                seg = row[s : _segment_end(row, s) + 1]
-                m = _SUB_LINE.match(" ".join(w.text for w in seg))
-                if m and _LIMIT_ONLY.match(m.group(1).strip()) and _AMOUNT.search(m.group(2)):
-                    out.add(norm(m.group(2)))
-        return out
-
     found: list[tuple[str, str, bool]] = []
     for r, row in enumerate(rows):
         m = sub_line(row)
         if m is None:
             continue
-        heading = section_heading(layout, row[:1])
-        if not heading:
-            continue
-        h = next(
-            (
-                i
-                for i in range(r - 1, -1, -1)
-                if rows[i][0].box.x0 < row[0].box.x0 - 3
-                and " ".join(w.text for w in rows[i]) in heading
-            ),
-            None,
-        )
+        h = _heading_row(layout, rows, r)
         if h is None or row[0].box.x0 - rows[h][0].box.x0 > _SUB_INDENT:
-            continue  # not in the label column under its heading
+            continue  # no heading, or not in the label column under it
         label = m.group(1).strip()
-        contradicted = bool(_LIMIT_ONLY.match(label)) and len(section_limits(h)) > 1
+        contradicted = bool(_LIMIT_ONLY.match(label)) and len(_section_limits(rows, h)) > 1
         found.append((label, m.group(2).strip(), contradicted))
     return found
 
 
+def _heading_row(layout: PageLayout, rows: list[list[Word]], r: int) -> int | None:
+    """The row index of the proven section heading (``section_heading``) row r sits
+    under, or None."""
+    heading = section_heading(layout, rows[r][:1])
+    if not heading:
+        return None
+    return next(
+        (
+            i
+            for i in range(r - 1, -1, -1)
+            if rows[i][0].box.x0 < rows[r][0].box.x0 - 3
+            and " ".join(w.text for w in rows[i]) in heading
+        ),
+        None,
+    )
+
+
+def _section_limits(rows: list[list[Word]], h: int) -> set[str]:
+    """The amounts of every limit-only "Label: amount" line printed in the section that
+    starts at heading row h (up to the next line at the heading's indentation or less)."""
+    hx = rows[h][0].box.x0
+    out: set[str] = set()
+    for row in rows[h + 1 :]:
+        if row[0].box.x0 <= hx + 3:
+            break
+        for s in sorted(_segment_starts(row)):
+            seg = row[s : _segment_end(row, s) + 1]
+            m = _SUB_LINE.match(" ".join(w.text for w in seg))
+            if m and _LIMIT_ONLY.match(m.group(1).strip()) and _AMOUNT.search(m.group(2)):
+                out.add(norm(m.group(2)))
+    return out
+
+
+def limit_contradicted(layout: PageLayout, label_box: tuple[float, float, float, float]) -> bool:
+    """A brochure line whose label (the words in ``label_box``) names only a limit sits
+    in a section whose limit-only lines print different amounts: the document contradicts
+    itself there (P4, any proposer)."""
+    if layout.ruled:
+        return False
+    x0, top, x1, bottom = label_box
+    rows = _rows(layout)
+    for r, row in enumerate(rows):
+        words = [
+            w
+            for w in row
+            if x0 - 1 <= w.box.cx <= x1 + 1
+            and top - 1 <= (w.box.top + w.box.bottom) / 2 <= bottom + 1
+        ]
+        if not words:
+            continue
+        if not _LIMIT_ONLY.match(" ".join(w.text for w in words).strip(" :")):
+            return False
+        h = _heading_row(layout, rows, r)
+        return h is not None and len(_section_limits(rows, h)) > 1
+    return False
+
+
 __all__ = [
     "generic_label",
+    "limit_contradicted",
     "section_heading",
     "single_column",
     "sub_lines_from_layout",

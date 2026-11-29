@@ -762,10 +762,16 @@ def _qualify(f: ClauseFact, by_page: dict[int, PageLayout]) -> None:
     f.restrictions = list(e.governing)
     if not e.column and not e.single_column:
         f._open("column_unproven")
-    from app.recovery.labelled import generic_label  # noqa: PLC0415 - avoids a cycle
+    from app.recovery.labelled import (  # noqa: PLC0415 - avoids a cycle
+        generic_label,
+        limit_contradicted,
+    )
 
     if generic_label(e.anchor) and not e.heading:
         f._open("heading_unproven")  # the label alone doesn't name the benefit
+    layout = by_page.get(e.pages[0])
+    if e.labelled and layout is not None and limit_contradicted(layout, e.anchor_box):
+        f._open("contradicted_in_section")  # two different limits in one section (P4)
     if any(CROSS_REFERENCE.search(t) for t in (e.text, *e.governing)):
         f._open("cross_reference_unresolved")
     for marker in _markers(e.text, e.anchor):
