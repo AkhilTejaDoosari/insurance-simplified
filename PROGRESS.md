@@ -26,8 +26,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 **Run at the same time (one lead, at most 3 subagents):**
 - **Now (2026-11-29, fourth round):** A (P4 round 3: frozen denominator, owner rules 4a–d and 5,
-  Gemini then ≤ $6 Claude reads) and C (per_incident key split). Next: ops items (GitHub Actions
-  cleanup schedule, landing notice, V1 retrieval removal).
+  Gemini then ≤ $6 Claude reads) and D (GitHub Actions cleanup schedule, landing notice, V1
+  retrieval removal). C's per_incident key split merged (corpus `cb468d4`: 8 lines on e4a351 p6).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -358,6 +358,7 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 25 | ~~P6 router~~ accepted in the web app for V2-preview (2026-11-29); before merge: V1→V2 trust-test map, label-match guard | — |
 | 26 | P6 grading sheet `~/insurance-review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
 | 27 | ~~Exclusion opening~~ allowed as a condition on each item unless a benefit-summary fact in the same document covers the same benefit (then couldn't confirm) (2026-11-29) | — |
+| 28 | Key line 234 (e4a351 p10) "Up to the per Injury or Illness Limit" prints no amount, only refers to the p6 limit: leave its basis blank (lane C's recommendation)? | P4 |
 
 ## 5. Numbers now (2026-11-29)
 
