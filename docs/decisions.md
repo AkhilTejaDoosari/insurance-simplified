@@ -833,3 +833,22 @@ behind and kept the context answers.
 deployed. **Closed 2026-11-29:** a failed `POST /api/upload` runs `deleteSessionData`; each
 `documents` row (naming its object key) is written before its PDF object, so after a crash the
 sweep finds and deletes the object.
+
+# D-055 — P4 first slices: lead-in bases, label conditions, data rows under plan columns, sub-label discovery
+
+**Status: Accepted (lead, within P4 scope; owner rules unchanged), 2026-11-29** · no contract change.
+
+**Decision** (`app/recovery/semantic.py`, `labelled.py`, `pipeline.py`, `present.py`, `clauses.py`):
+1. A lead-in that prints a basis ("… Maximum per Accident: $500") makes the amount unclear
+   (`lead_in:may_define`), never "not stated".
+2. Indented condition or cross-reference lines in a row-label cell become the fact's
+   conditions (never dropped); a section heading the label repeats is printed once. Split only
+   when the label column's printed lines spell the label exactly.
+3. Under proven plan columns (D-049) a reader's non-tier "header" row is unproven: a cell
+   repeating it is a value. A value repeating a plan name or tier is still refused.
+4. Model-free discovery: an indented "Sub-label: amount" line within 30 pt under a benefit name
+   proven by `section_heading` is proposed from the text layer and judged by the same verifiers.
+   Two limit-only sub-labels with different amounts in one section stay couldn't confirm
+   (in-document contradiction). Facts only this discovery proposes that read `per_incident`
+   are held as couldn't confirm until the owner decides §4 #17.
+**Why:** P4 coverage push: recall up with 0 false verified (brochures 31 → 37 of 532 core lines).
