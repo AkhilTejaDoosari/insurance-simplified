@@ -852,3 +852,23 @@ sweep finds and deletes the object.
    (in-document contradiction). Facts only this discovery proposes that read `per_incident`
    are held as couldn't confirm until the owner decides §4 #17.
 **Why:** P4 coverage push: recall up with 0 false verified (brochures 31 → 37 of 532 core lines).
+
+# D-056 — P4 second slices: numbered exclusion lists, limit-only labels, continued-table headers
+
+**Status: Accepted (lead, within P4 scope; owner rules unchanged), 2026-11-29** · no contract change.
+
+**Decision** (`app/recovery/exclusions.py`, `clauses.py`, `labelled.py`, `reconcile/verify.py`):
+1. **Numbered exclusion lists:** a lead-in excluding "the following" and ending in ":", then
+   items in strict order (left column, right column, page by page; lettered sub-items are items).
+   Each item is not covered with the lead-in as second evidence. Couldn't confirm when the
+   lead-in or item prints a condition (D-046, condition kept), the item states its own coverage
+   rule or a plan level, the item runs across a column or page, or the lead-in can't be located.
+2. **Limit-only labels:** a line whose label names only a limit ("Limit", "Maximum limit")
+   verifies only under a proven heading, and is couldn't confirm when its section prints
+   different limit amounts (every proposer).
+3. **Continued tables:** when a reader takes a continued table's first data row as its header,
+   the column header is taken from the top of the same ruled strip on the previous page, only
+   if that cell is heading-shaped (≤ 10 words, no amount, no sentence). A table continued twice
+   stays refused. Hand check: 34 of 34 added facts right.
+**Why:** P4: SBC 395 → 399 of 454 with 0 false verified. **Open (owner):** whether the generic
+"Except as expressly provided for in the BENEFIT SUMMARY" lead-in blocks every item (today yes).
