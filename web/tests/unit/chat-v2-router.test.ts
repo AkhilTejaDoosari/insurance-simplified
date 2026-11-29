@@ -216,6 +216,22 @@ describe("the row asked, not a neighbour", () => {
     );
   });
 
+  it("label-match guard: a shared heading that takes the row's first word does not hide the row", () => {
+    const H = "If you need immediate medical attention";
+    const A = {
+      ...ALPHA,
+      documentId: "d-chi",
+      filename: "chi.pdf",
+      facts: [
+        fact({ id: "h1", label: `${H} Emergency room care`, column: "Network Provider", quote: "$25 copayment/visit", page: 3, value: amount(25, "per_visit") }),
+        fact({ id: "h2", label: `${H} Emergency medical transportation`, column: "Network Provider", quote: "$50 copayment", page: 3, value: amount(50, "not_stated") }),
+      ],
+    };
+    const t = replyText(answerChat({ question: "What do I pay at the emergency room?", documents: [A], pages: { "d-chi": ["x", "y", "z"] } }));
+    expect(t).toContain("$25 copayment/visit");
+    expect(t).not.toContain("$50");
+  });
+
   it("label-match guard: a dictionary category names the benefit when the label words differ", () => {
     const A = {
       ...ALPHA,

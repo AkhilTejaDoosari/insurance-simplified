@@ -90,9 +90,9 @@ fact's row label matches the benefit asked. Otherwise that fact is shown only as
    ("Do you need a referral to see a specialist?");
 3. and either (a) **dictionary synonym**: the fact's engine category name holds every asked
    benefit word and at least `LABEL_OVERLAP_MIN` = 0.5 of the category name's benefit words
-   were asked; or (b) **label overlap**: the row's own words (label without a section
-   heading it shares with other rows, plus its printed person column) hold every asked
-   benefit word, and at least `LABEL_OVERLAP_MIN` = 0.5 of the row label's own benefit
-   words (not generic, not cost words) were asked.
+   were asked; or (b) **label overlap**: the printed label (with its category name and
+   person column) holds every asked benefit word, and at least `LABEL_OVERLAP_MIN` = 0.5 of
+   the row label's own benefit words (the label without a section heading it shares with
+   other rows; not generic, not cost words) were asked.
 
 Words are compared in the chat's comparison form (`app/lib/chat/text.ts`).

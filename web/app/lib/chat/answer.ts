@@ -333,10 +333,10 @@ function match(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact
  *    a. dictionary synonym: the fact's engine category (a verified synonym match of the
  *       printed label, app.categories) names every asked benefit word, and at least
  *       LABEL_OVERLAP_MIN of the category name's own benefit words were asked; or
- *    b. label overlap: the row's own words (label without a section heading it shares
- *       with other rows, plus a printed person column) hold every asked benefit word, and
- *       at least LABEL_OVERLAP_MIN of the row label's own benefit words (not generic,
- *       not a cost word) were asked.
+ *    b. label overlap: the printed label (with its category name and person column) holds
+ *       every asked benefit word, and at least LABEL_OVERLAP_MIN of the row label's own
+ *       benefit words (the label without a section heading it shares with other rows;
+ *       not generic, not cost words) were asked.
  * Words are compared in the chat's comparison form (app/lib/chat/text.ts: lower case,
  * plurals, joined phrases such as "outofpocket", synonyms such as ER = emergency room).
  */
@@ -357,7 +357,10 @@ export function labelMatches(topic: Topic, x: Indexed): boolean {
   const asked = wanted(topic);
   const person = x.f.person ? words(x.f.person) : [];
   if (x.cat.length && overlapOk(asked.filter((w) => !person.includes(w)), x.cat, new Set(x.cat))) return true;
-  return overlapOk(asked, x.own, x.row);
+  // every asked word in the label (a shared heading may take the row's first word:
+  // "...medical attention | Emergency room care" next to "...| Emergency medical
+  // transportation"), and the share is measured on the row's own words
+  return overlapOk(asked, x.own, x.about);
 }
 
 /** A fact the guard refuses: shown only as "Couldn't confirm - check page N" (its page). */
