@@ -2478,7 +2478,7 @@ button {
   --ok-ink-rgb: 31 122 92;
   --ok-bg: #e2f4ec;
   /* Not covered text: logo red #CF3043 on its soft tint is 4.34:1, below AA, so text
-     uses a darker red of the same hue (5.53:1). Owner to confirm (design.md). */
+     uses a darker red of the same hue (5.53:1); owner confirmed #B42536 on 2026-11-29. */
   --bad-ink: #b42536;
   --bad-bg: #fde9eb;
   --warn-ink: #8a5300; /* Couldn't confirm */

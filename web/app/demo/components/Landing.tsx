@@ -5,7 +5,7 @@ import s from "../demo.module.css";
 import { SourceButton, cx } from "./shared";
 
 /** ``live``: the app on the user's own documents. It makes no "deleted after 24 hours"
- *  promise: there is no automatic deletion yet (P7a report); /demo keeps the approved copy. */
+ *  promise (P7a); the upload screen states it since P8b made it code. /demo keeps the approved copy. */
 export function Landing({ go, live = false }: { go: (p: "upload" | "find") => void; live?: boolean }) {
   return (
     <div className={s.page}>

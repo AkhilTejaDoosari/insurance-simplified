@@ -126,8 +126,9 @@ export function LiveUpload(p: {
         </label>
         <div className={cx(s.muted, s.small)} style={{ marginTop: "var(--s3)", display: "flex", gap: "var(--s2)" }}>
           <Lock size={16} aria-hidden className={s.icon} style={{ marginTop: 3 }} />
-          {/* No "deleted after N hours" line: the app has no automatic deletion yet (P7a report). */}
-          <span>Text inside your files is treated as data, never as instructions. Information, not advice.</span>
+          {/* 24 h is enforced in code: reads refuse an older session and the expiry sweep
+              deletes it (app/lib/ops/session-lifetime.ts, docs/operations.md §2). */}
+          <span>Deleted after 24 hours. Text inside your files is treated as data, never as instructions. Information, not advice.</span>
         </div>
         <div className={s.actions}>
           <button type="button" className={s.btn} onClick={p.onRead} disabled={!p.files.length || p.checking}>

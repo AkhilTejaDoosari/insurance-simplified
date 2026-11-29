@@ -17,7 +17,7 @@
   --marker-ink: #14213d;
   --marker-line: #315edb;
   --signal: #cf3043;
-  /* Logo red on its soft tint is 4.34:1, below AA; red text uses #B42536 (5.5:1). */
+  /* Logo red on its soft tint is 4.34:1, below AA; red text ("Not covered") uses #B42536 (5.5:1), owner-confirmed 2026-11-29. */
   --signal-ink: #b42536;
   --signal-soft: #fde9eb;
   --leaf: #1f7a5c;

@@ -110,13 +110,16 @@ test.describe("desktop 1440", () => {
     expect(foreign).toEqual([]); // no font (or anything else) from a third party
   });
 
-  test("no deleted-after-24-hours promise on the live screens (no automatic deletion yet)", async ({ page }) => {
+  // P8b: the 24-hour deletion is now code (read refusal + expiry sweep), so the upload
+  // screen states it again; the live landing still makes no such claim (unchanged copy).
+  test("the upload screen says files are deleted after 24 hours; the live landing makes no claim", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Your insurance fine print, in plain words." })).toBeVisible();
     await expect(page.getByText(/24 hours/)).toHaveCount(0);
     await page.getByRole("button", { name: "Compare my documents" }).click();
     await expect(page.getByRole("heading", { name: "Compare or understand your plans" })).toBeVisible();
-    await expect(page.getByText(/24 hours/)).toHaveCount(0);
+    await expect(page.getByText(/^Deleted after 24 hours\./)).toBeVisible();
+    await expect(page.getByText(/24 hours/)).toHaveCount(1);
   });
 
   test("upload checks: type, size, pages and text layer, before anything is sent", async ({ page }) => {
