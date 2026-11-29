@@ -13,7 +13,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | --- | --- | --- | --- | --- |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
-| P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Partial** (brochures final; SBC basis: 9 questions to owner) |
+| P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 (brochure keys) | **Partial** (scorer merged; finds 5 false verified under the final keys → P4) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
@@ -144,8 +144,7 @@ Gap: plan family names and document classification (WP6 rest).
 errors 0 on the 5 brochures · contract test green.
 
 ### P2 — Answer keys final
-**Lane:** C · **Status:** Partial — brochure keys final (corpus `main` `6962db6`); SBC basis
-waits for the owner · 🔒 owner answers the decision lists
+**Lane:** C · **Status:** Done 2026-11-29 — both key files final (corpus `main` `bab02f1`)
 
 - [x] Brochure keys drafted, 543 lines (`answer-keys/brochure_cells.tsv`)
 - [x] Document contradictions marked `conflicting` with both pages (5 groups, checked)
@@ -154,9 +153,11 @@ waits for the owner · 🔒 owner answers the decision lists
       like Q6); applied, brochure status → **final**
 - [x] Disagreement rate in `answer-keys/README.md`: 2 of 14 questions (14%); 27 of 102
       reviewed lines (26.5%); 32 of 543 lines (5.9%); basis vocabulary table key → contract
-- [ ] Owner answers the SBC basis questions (`answer-keys/sbc_basis_review.md`, 9 questions
-      covering the 2 "?" + 17 unsure) and 3 vocabulary questions (per_condition, per_item,
-      conflicting); then SBC status → final
+- [x] Owner answered the SBC basis questions 1–9 and V1–V3 (all yes): 9 of 454 lines changed
+      basis (Q1, Q2, Q3, Q9), 0 `?` left, SBC status → **final**; owner differed on 0 of 9
+- [x] README: scoring rule for bases the contract cannot hold (per_service, per_occurrence,
+      per_night, per_month, per_condition, per_item → right only as couldn't confirm or "basis
+      not stated"); per_condition not mapped to per_incident; final vocabulary table
 
 **Done when:** both key files say `final`; every owner decision applied; disagreement rate
 written in the keys README.
