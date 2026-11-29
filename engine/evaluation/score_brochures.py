@@ -58,7 +58,8 @@ All text comparisons use ``norm`` (lower case; letters, digits, ``$`` and ``%`` 
    Otherwise the key basis entry of the matched amount (its position among the key
    value's ``$``/``%`` amounts; a single entry applies to all) maps through the keys
    README table: ``per_period`` -> ``per_period_of_coverage``, ``per_lifetime`` ->
-   ``lifetime``, the other contract values as named. A mapped basis is right when the fact
+   ``lifetime``, the other contract values as named (``per_incident`` from keys
+   ``cb468d4``: per illness and injury together). A mapped basis is right when the fact
    gives it or ``not_stated`` (never a wrong claim). Key bases the contract cannot hold -
    ``per_service``, ``per_occurrence``, ``per_night``, ``per_month``, ``per_condition``,
    ``per_item`` - are right only as couldn't confirm or ``not_stated``; any other basis is
@@ -125,6 +126,9 @@ TO_CONTRACT = {
     "per_day": "per_day",
     "per_trip": "per_trip",
     "per_admission": "per_admission",
+    # keys cb468d4 (owner 2026-11-29): "per illness/injury", "per injury or illness" - both
+    # words; "per Injury" alone stays per_condition (can't hold)
+    "per_incident": "per_incident",
     "per_period": "per_period_of_coverage",
     "per_lifetime": "lifetime",
 }

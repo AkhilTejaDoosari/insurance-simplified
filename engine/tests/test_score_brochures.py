@@ -157,6 +157,14 @@ def test_former_owner_question_bases_are_scored() -> None:
     assert s.core_total == 1 and s.core_hit == 1
 
 
+def test_per_incident_key_basis_is_holdable() -> None:
+    # keys cb468d4: per illness and injury together is per_incident, scored like any basis
+    k = key(basis="per_incident")
+    assert outcome([k], shown(basis="per_incident"))[0] == "correct"
+    assert outcome([k], shown(basis="not_stated"))[0] == "correct"
+    assert outcome([k], shown(basis="per_visit")) == ("false_verified", "wrong_basis")
+
+
 def test_a_key_basis_the_readme_does_not_list_is_unscored() -> None:
     s = score_document("abc123", "travel", [key(basis="per_widget")], [shown()])
     assert s.counts["unscored"] == 1
