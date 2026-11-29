@@ -2,7 +2,7 @@
 // store (fake-supabase.ts).
 //
 // Proves: a session older than 24 hours is refused on read (capability check 401,
-// loadSession nothing) before any sweep runs; the sweep route (Vercel Cron) refuses a
+// loadSession nothing) before any sweep runs; the sweep route (hourly GitHub Actions job) refuses a
 // missing or wrong CRON_SECRET (401) and an unset one (503); an authorized run deletes
 // every expired session through deleteSessionData (PDFs, job rows, DB rows, context)
 // and leaves a fresh one untouched; it retries DELETING sessions, cleans document rows

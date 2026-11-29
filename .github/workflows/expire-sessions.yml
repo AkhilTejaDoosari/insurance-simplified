@@ -1,0 +1,57 @@
+# The 24-hour session expiry sweep (D-054; docs/operations.md §2), run from GitHub Actions
+# because Vercel Hobby allows daily crons only (owner, 2026-11-29). Each run POSTs once to
+# the web app's internal route /api/internal/expire-sessions with
+# `Authorization: Bearer <CRON_SECRET>`; the route deletes up to 25 expired sessions and
+# answers counts only. Reads already refuse a session 24 hours old, so a late or skipped
+# run delays only the physical deletion, never the refusal.
+#
+# Configuration (repository settings, names only; values never in git):
+#   secret   CRON_SECRET   the same value as the web app's CRON_SECRET
+#   variable APP_BASE_URL  the deployed app's https origin, e.g. https://example.vercel.app
+# Either one missing -> the job skips with a notice (nothing is deployed yet).
+#
+# GitHub runs schedules on the default branch only, best effort: a run can start late
+# (often minutes, sometimes longer at busy times) or be dropped, and schedules in a
+# public repository are disabled after 60 days without repository activity.
+name: Expire sessions
+
+on:
+  schedule:
+    - cron: "17 * * * *" # hourly, UTC; off the top of the hour, when GitHub queues are longest
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: expire-sessions
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Run the 24-hour expiry sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: POST /api/internal/expire-sessions
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ] || [ -z "${APP_BASE_URL:-}" ]; then
+            echo "::notice title=Expiry sweep skipped::CRON_SECRET secret or APP_BASE_URL variable is not configured."
+            exit 0
+          fi
+          base="${APP_BASE_URL%/}"
+          case "$base" in
+            https://*) ;;
+            *) echo "::error title=Expiry sweep::APP_BASE_URL must start with https://"; exit 1 ;;
+          esac
+          # The header goes to curl on stdin (printf is a shell builtin), so the secret is
+          # never on a command line and never printed. The answer holds counts only.
+          printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
+            --silent --show-error --fail-with-body \
+            --proto '=https' --connect-timeout 10 --max-time 60 \
+            --request POST --header @- \
+            --write-out '\nHTTP %{http_code}\n' \
+            "$base/api/internal/expire-sessions"

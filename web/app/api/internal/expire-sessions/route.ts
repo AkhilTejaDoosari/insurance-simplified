@@ -1,9 +1,9 @@
 // The 24-hour expiry sweep (app/lib/ops/session-expiry.ts): deletes sessions older than
 // their lifetime, and retries deletions left DELETING, at most EXPIRY_BATCH_SIZE per run.
 //
-// Called by Vercel Cron (web/vercel.json), which sends GET with
-// `Authorization: Bearer <CRON_SECRET>`; POST does the same for a manual or other
-// scheduler. The secret is compared in constant time (as SHA-256 digests, so its length
+// Called hourly by the GitHub Actions workflow .github/workflows/expire-sessions.yml
+// (POST with `Authorization: Bearer <CRON_SECRET>`; Vercel Hobby allows daily crons only);
+// GET does the same for a scheduler that can only send GET. The secret is compared in constant time (as SHA-256 digests, so its length
 // is not revealed) and never logged. No CRON_SECRET configured -> 503: the route never
 // runs unauthenticated. The answer carries counts only.
 import { createHash, timingSafeEqual } from "node:crypto";

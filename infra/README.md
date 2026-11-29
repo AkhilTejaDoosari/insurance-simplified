@@ -15,7 +15,20 @@ The external-service spending limit is **$0** until the owner approves a budget.
 
 The durable rate-limit and spend counters are migration `db/migrations/0009_ops_counters.sql`
 (owner-approved 2026-11-29; was `proposals/ops-counters.sql`). The 24-hour session expiry
-runs as a Vercel Cron job (`web/vercel.json`, `CRON_SECRET`; `docs/operations.md` §2).
+runs hourly from GitHub Actions, not Vercel Cron (Vercel Hobby allows daily crons only;
+owner, 2026-11-29): `.github/workflows/expire-sessions.yml` POSTs to
+`/api/internal/expire-sessions` at minute 17 of every hour (UTC) and on manual dispatch
+(`docs/operations.md` §2 "The schedule").
+
+| Repository setting (Actions) | Kind | Value |
+| --- | --- | --- |
+| `CRON_SECRET` | secret | the same value as the web app's `CRON_SECRET` server variable |
+| `APP_BASE_URL` | variable | the deployed app's https origin (no path) |
+
+Until both are set the job ends with a "skipped" notice, not a failure. GitHub runs
+schedules from the default branch only and best effort: a run can start late or be
+dropped, and a public repository's schedules stop after 60 days without activity. Reads
+refuse a session at 24 hours regardless, so a late run only delays the physical deletion.
 
 Pinned versions: Terraform `>= 1.9, < 2`; providers `vercel/vercel ~> 3.17` and
 `supabase/supabase ~> 1.11`, exact versions and hashes in `terraform/.terraform.lock.hcl`.
@@ -32,7 +45,7 @@ terraform validate
 ## How it would be applied (only after the owner's written yes)
 
 1. Owner decisions first (PROGRESS.md §4): engine host; production AI provider and
-   billing; daily spend cap value; Vercel plan (Hobby is non-commercial, Pro is paid);
+   billing; daily spend cap value; Vercel plan (Hobby for now, owner 2026-11-29; Hobby is non-commercial, Pro is paid);
    Supabase plan (free projects pause after a week idle); state backend.
 2. Add a backend block (for example an encrypted bucket with locking) in `versions.tf`.
    State can contain secret values: never commit it.
@@ -47,7 +60,8 @@ terraform validate
 6. Supabase operator steps after creation: enable `vector`, apply `db/migrations/` in
    order (`db/README.md`; 0009 creates the ops counters), create the private bucket, set
    `OPS_COUNTER_STORE=postgrest` and `CRON_SECRET` (the expiry sweep refuses to run
-   without it).
+   without it); then the repository secret `CRON_SECRET` (same value) and the repository
+   variable `APP_BASE_URL`, so the hourly workflow starts calling the sweep.
 7. Then the engine host (once chosen), then the web project with `ENGINE_URL` set.
 8. Smoke test (`docs/operations.md` §4 A-040) on staging; production only on the
    owner's yes. Budget alerts are warnings, not caps: the app's own daily spend cap

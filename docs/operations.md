@@ -104,18 +104,35 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   per run; idempotent, so overlapping or repeated runs are harmless; a failure stays
   DELETING for the next run and makes the run answer 503. Auth: `Authorization:
   Bearer <CRON_SECRET>`, compared in constant time; `CRON_SECRET` unset → 503, never
-  open. Schedule: Vercel Cron in `web/vercel.json`, hourly (`0 * * * *`, UTC; production
-  deployments only; Vercel does not retry a failed run). **Hobby plans allow only daily
-  crons** (an hourly expression fails the deploy); on Hobby the schedule must be daily,
-  and physical deletion can then lag up to about 48 hours while reads are still refused
-  at 24. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
+  open. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
   `session-expiry.db.test.ts` (local stack, CI e2e job).
+- **The schedule (owner, 2026-11-29: stay on Vercel Hobby).** Hobby allows daily crons
+  only (an hourly expression fails the deploy), so `web/vercel.json` has no cron and the
+  sweep runs from GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
+  minute 17 UTC (`17 * * * *`) plus a manual `workflow_dispatch`. One job, no checkout,
+  `permissions: {}`, no third-party action: plain `curl` POSTs to
+  `$APP_BASE_URL/api/internal/expire-sessions` (https only, 10 s connect / 60 s total
+  timeout, `--fail-with-body`), the `Authorization` header passed on stdin so the secret
+  is never on a command line or in the log; the answer (counts only) is printed. A
+  non-2xx answer (including 503 when a deletion failed and stays DELETING) fails the run;
+  the next run retries. Configuration, in the repository's Actions settings: secret
+  `CRON_SECRET` (the same value as the web app's `CRON_SECRET`) and variable
+  `APP_BASE_URL` (the deployed https origin). Either one missing → the job ends green with
+  a "skipped" notice (today: nothing configured, nothing deployed). GitHub scheduling is
+  best effort: runs start only from the default branch, can start late (minutes, longer
+  at busy times) or be dropped, and a public repository's schedules are disabled after
+  60 days without activity. Reads are refused at 24 hours whatever the sweep does, so a
+  late or missed run delays only the physical deletion (normally ≤ about 25 hours after
+  upload; at most 25 sessions per run). Evidence: `web/tests/ops/expire-sessions-workflow.test.ts`
+  (the workflow text, and its shell step against a fake `curl`: skip, https only, the
+  route, the secret on stdin only, failure on a non-2xx answer). Not proven: a run
+  against a deployed app.
 
 Not proven, owner/lead action:
 - Hosted Supabase behaviour: point-in-time backups and storage soft-delete windows
   keep deleted data for the plan's own period; nothing here shortens them.
-- The sweep has never run on a deployed project (nothing deployed); the Vercel plan
-  (hourly vs daily) is open.
+- The sweep has never run on a deployed project (nothing deployed); the GitHub Actions
+  schedule has never run with `CRON_SECRET` and `APP_BASE_URL` configured.
 - Closed (lane B, 2026-11-29; not deployed): a failed upload now deletes what it stored
   (see "A failed upload" above); before, it only marked the session DELETED and a PDF
   object stored before its `documents` row was named by no row. A request that dies
@@ -178,7 +195,10 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 host (owner decision) and a production Supabase project (`docs/v2/scope.md`). The
 Terraform skeleton is `infra/terraform/` (every part off by default, no backend, no
 credentials; `infra/README.md` says how it would be applied). The Cloud Run text above
-describes the V1 single-service deployment.
+describes the V1 single-service deployment. Vercel plan: Hobby (owner, 2026-11-29), so no
+Vercel Cron; the hourly expiry sweep is the GitHub Actions workflow
+`.github/workflows/expire-sessions.yml` (§2 "The schedule"; repository secret
+`CRON_SECRET`, repository variable `APP_BASE_URL`).
 
 ### Abuse and spend controls (P8, 2026-11-29)
 

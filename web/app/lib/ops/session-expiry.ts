@@ -1,5 +1,5 @@
 // The 24-hour expiry sweep (docs/v2/scope.md "Data"; docs/operations.md §2), run by
-// /api/internal/expire-sessions (Vercel Cron, web/vercel.json). Each run:
+// /api/internal/expire-sessions (hourly from .github/workflows/expire-sessions.yml). Each run:
 //   1. finds sessions to delete, from durable state only:
 //      - sessions left DELETING (a deletion that failed earlier; any age) and untouched
 //        for STUCK_DELETING_MS, so a deletion still in flight is not raced: retried first,
