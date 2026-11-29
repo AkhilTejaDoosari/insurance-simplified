@@ -47,18 +47,20 @@ state with retry.
   results. Order: mark DELETING → derived rows/vectors → storage objects →
   remaining metadata → DELETED. Any failure leaves DELETING with a retryable
   error and the identifiers needed to finish.
-- Verified V1 behaviour: sessions have a 7-day lifetime; comparison results a
-  30-day `expires_at`; close removes local temp state, vectors, objects, the
-  session row and the stored result with fail-closed retryable 503s.
-- Accepted limitations: expiry deletion is opportunistic (on the next save; no
-  scheduler); legacy tmp-fallback `*.result.json` files are not wiped at close;
-  provider backups retain deleted rows for their own windows — no claim of
-  immediate physical erasure.
+- **Lifetime: 24 hours** for everything a session holds (owner, 2026-11-29;
+  `docs/v2/scope.md` "Data"). One constant, `web/app/lib/ops/session-lifetime.ts`:
+  capability cookie `maxAge`, the capability check, `loadSession`, the export check,
+  `comparison_results.expires_at` and `extraction_jobs.expires_at` (set by the web on
+  insert; the 0008 column default of 30 days is not used).
+- Accepted limitations: provider backups and storage soft-delete windows keep
+  deleted rows and objects for their own periods (not proven, see below) — no claim
+  of immediate physical erasure; legacy tmp-fallback `*.result.json` files are not
+  wiped at close.
 - Third-party document handling: real PDFs that were authorized only for local
   processing must not be sent to an external LLM, telemetry, storage or
   database without separate owner approval.
 
-**Deletion: code status (P8, 2026-11-29).**
+**Deletion: code status (P8 / P8b, 2026-11-29; nothing deployed).**
 `web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
 order above from durable state alone: `sessions.status = DELETING` → chunks (with
 their vectors), pages, `extraction_jobs` (engine facts and printed words),
@@ -71,19 +73,41 @@ session untouched, logs without ids) and `web/tests/ops/session-deletion.db.test
 (local Supabase: Postgres + PostgREST + Storage; skips without a local stack; CI e2e
 job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
 
-Open gaps, owner/lead action needed:
-- **`DELETE /api/upload` does not use it yet** (route owned by lane B). The route
-  today: no DELETING mark; deletes the `documents` rows (cascading pages and chunks)
-  *before* the objects; takes the object keys from the instance cache, so on a cold
-  instance (any other Vercel function) the PDFs stay in Storage with no row naming
-  them; never deletes `extraction_jobs` rows; keeps `context_json`; marks DELETED
-  before removing `comparison_results`; answers 404 after durable deletes on a cold
-  instance. Fix: replace the durable block with `deleteSessionData(sessionId)`
-  (503 retryable when `ok` is false), keeping the capability check and the local
-  cache removal.
-- The 24-hour deletion of session data (`docs/v2/scope.md` "Data") needs a scheduler
-  that calls `deleteSessionData` for expired sessions: not built (a new runtime
-  component, owner decision).
+- **Closing a session** (`DELETE /api/upload`) runs `deleteSessionData` and then drops
+  this instance's cache. It works on a cold instance (keys from the `documents` rows);
+  a failure answers 503 retryable and leaves DELETING (unreadable); calling it again
+  finishes; an already deleted session answers 200 again. Its owner may close it even
+  after 24 hours. Evidence: `web/tests/ops/upload-delete-route.test.ts` (fakes) and
+  `upload-delete-route.db.test.ts` (local stack, CI e2e job).
+- **Read-side refusal.** A session 24 hours old or more (or with an unparseable or
+  far-future `created_at`) is refused before any sweep runs: the capability check
+  answers 401 and `loadSession` returns nothing, so the promise holds when the sweep
+  is late or missed. DELETING and DELETED sessions are never served either.
+- **The sweep.** `GET|POST /api/internal/expire-sessions`
+  (`web/app/lib/ops/session-expiry.ts`) runs `deleteSessionData` on: sessions left
+  DELETING (any age, retried first), sessions created 24 hours ago or more that are not
+  DELETED, and sessions owning `documents` rows uploaded 24 hours ago or more (catches
+  rows left by an upload whose cleanup only marked the session). At most 25 sessions
+  per run; idempotent, so overlapping or repeated runs are harmless; a failure stays
+  DELETING for the next run and makes the run answer 503. Auth: `Authorization:
+  Bearer <CRON_SECRET>`, compared in constant time; `CRON_SECRET` unset → 503, never
+  open. Schedule: Vercel Cron in `web/vercel.json`, hourly (`0 * * * *`, UTC; production
+  deployments only; Vercel does not retry a failed run). **Hobby plans allow only daily
+  crons** (an hourly expression fails the deploy); on Hobby the schedule must be daily,
+  and physical deletion can then lag up to about 48 hours while reads are still refused
+  at 24. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
+  `session-expiry.db.test.ts` (local stack, CI e2e job).
+
+Not proven, owner/lead action:
+- Hosted Supabase behaviour: point-in-time backups and storage soft-delete windows
+  keep deleted data for the plan's own period; nothing here shortens them.
+- The sweep has never run on a deployed project (nothing deployed); the Vercel plan
+  (hourly vs daily) is open.
+- A failed upload's cleanup (`POST /api/upload`) still only marks the session DELETED;
+  document rows it wrote before failing wait for the sweep (24 hours), and a PDF object
+  stored without its `documents` row is named by no row, so the sweep cannot find it.
+- Documents rows without `owner_session` (pre-session rows) are not session data and
+  are not swept.
 
 ## 3. Configuration
 
@@ -96,7 +120,8 @@ operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
 `OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
 `OPS_COST_EMBEDDING_CALL_USD`, `OPS_COST_ENGINE_DOCUMENT_USD`,
 `OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_IP`,
-`OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Without LLM credentials the app runs the deterministic engine
+`OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
+unset = the sweep refuses to run). Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
@@ -168,21 +193,30 @@ machine (localhost) are free and not counted. Reservations are never returned
 extraction with **503** "We're busy right now. Please try again later." and
 `Retry-After` until 00:00 UTC; a refusal inside a route surfaces as that route's
 existing retryable error (extract: 503; chat: falls back to the no-model answer).
-Test seam: under vitest only (`VITEST=true` and `NODE_ENV=test`) the call-path guard is
-skipped unless `OPS_SPEND_GUARD=enforce`, so existing provider tests with mocked
-`fetch` keep running; `web/tests/ops` enforces it.
+The guard has no test-only branch: it runs the same under vitest. The vitest setup file
+`web/tests/setup/spend-guard.ts` gives every test file a budget (cap and LLM/embedding
+estimates when unset) and an in-memory counter store unless `OPS_COUNTER_STORE` is set,
+so provider tests with mocked `fetch` keep running; `web/tests/ops/spend-cap.test.ts`
+removes them to prove "no cap → refused".
+
+**Cap values (configuration, owner 2026-11-29).** Staging: `OPS_DAILY_SPEND_CAP_USD=2`
+($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
+Production: not decided (unset = $0 = no paid call). The per-call estimates
+`OPS_COST_*` are still owner decisions; an unset LLM or embedding estimate refuses that
+call.
 
 Known gaps: consented jobs re-run by `/api/jobs/[id]/retry` or re-claimed after a lease
 expiry are not reserved again in the web (the engine's own per-document cap and, if
 set, `ENGINE_SPEND_CAP_USD` still apply); the engine runs model calls without a
 cumulative cap when `ENGINE_SPEND_CAP_USD` is unset (lane A decision).
 
-**Counters store.** Counters must be durable (never memory or `/tmp`). The proposed
-store is a table and function in the existing Supabase Postgres,
-`infra/proposals/ops-counters.sql` (validated on a throwaway local stack only; **not
-in `db/migrations/`**, owner decision). It is used only when `OPS_COUNTER_STORE=postgrest`.
-Without it: in production every guarded route answers 503 busy and paid calls are
-refused; in development and tests the rate limiter is off.
+**Counters store.** Counters must be durable (never memory or `/tmp`). The store is a
+table and function in the existing Supabase Postgres, migration
+`db/migrations/0009_ops_counters.sql` (owner-approved 2026-11-29; tested on a local
+stack by `web/tests/ops/counter-store.db.test.ts` in the CI e2e job; not applied to any
+hosted project). It is used only when `OPS_COUNTER_STORE=postgrest`. Without it: in
+production every guarded route answers 503 busy and paid calls are refused; in
+development the rate limiter is off.
 
 ## 5. Reliability
 

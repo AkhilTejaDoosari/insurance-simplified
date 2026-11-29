@@ -11,7 +11,11 @@ The external-service spending limit is **$0** until the owner approves a budget.
 | `terraform/modules/web-vercel/` | `vercel_project` (root directory `web/`, Next.js) and one encrypted server variable per name. Refuses `NEXT_PUBLIC_*` names. |
 | `terraform/modules/supabase-prod/` | `supabase_project` with `prevent_destroy`. Migrations and the bucket are operator steps (below). |
 | `terraform/modules/engine-host/` | Stub with checks only: the host is an owner decision (Starkwolf VPS or a managed host). It lists what the real module must provide. |
-| `proposals/ops-counters.sql` | Proposed table + function for the web app's durable rate-limit and spend counters. **Not a migration**; needs owner approval. |
+| `terraform/staging.tfvars.example` | Staging inputs without secrets, including the staging daily spend cap `OPS_DAILY_SPEND_CAP_USD = "2"` (owner, 2026-11-29). Copy to an untracked `staging.tfvars` and add the secret values there. |
+
+The durable rate-limit and spend counters are migration `db/migrations/0009_ops_counters.sql`
+(owner-approved 2026-11-29; was `proposals/ops-counters.sql`). The 24-hour session expiry
+runs as a Vercel Cron job (`web/vercel.json`, `CRON_SECRET`; `docs/operations.md` §2).
 
 Pinned versions: Terraform `>= 1.9, < 2`; providers `vercel/vercel ~> 3.17` and
 `supabase/supabase ~> 1.11`, exact versions and hashes in `terraform/.terraform.lock.hcl`.
@@ -34,13 +38,16 @@ terraform validate
    State can contain secret values: never commit it.
 3. Credentials only in the operator's shell, never in files: `VERCEL_API_TOKEN`,
    `SUPABASE_ACCESS_TOKEN` (and the engine host's token once chosen).
-4. Secret inputs at plan time only, e.g. `TF_VAR_supabase_db_password`, `TF_VAR_web_env`
-   (a map of the server variable names in `docs/operations.md` §3 and §4).
-5. Staging first: `terraform plan -var environment=staging -var enable_supabase=true`
+4. Secret inputs at plan time only, e.g. `TF_VAR_supabase_db_password`, or in an
+   untracked `staging.tfvars` copied from `terraform/staging.tfvars.example` (`web_env` is
+   one map of the server variable names in `docs/operations.md` §3 and §4: the
+   non-secret ones are in the example, the secret ones are added only in the copy).
+5. Staging first: `terraform plan -var-file=staging.tfvars -var enable_supabase=true`
    then review the plan with the owner, then `terraform apply` of that saved plan.
 6. Supabase operator steps after creation: enable `vector`, apply `db/migrations/` in
-   order (`db/README.md`), apply `proposals/ops-counters.sql` **only if approved** (as a
-   numbered migration), create the private bucket, set `OPS_COUNTER_STORE=postgrest`.
+   order (`db/README.md`; 0009 creates the ops counters), create the private bucket, set
+   `OPS_COUNTER_STORE=postgrest` and `CRON_SECRET` (the expiry sweep refuses to run
+   without it).
 7. Then the engine host (once chosen), then the web project with `ENGINE_URL` set.
 8. Smoke test (`docs/operations.md` §4 A-040) on staging; production only on the
    owner's yes. Budget alerts are warnings, not caps: the app's own daily spend cap
