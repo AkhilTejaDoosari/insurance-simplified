@@ -11,6 +11,7 @@ export default defineConfig({
       "tests/unit/**/*.test.tsx",
       "tests/contract/**/*.test.ts",
       "tests/integration/**/*.test.ts",
+      "tests/ops/**/*.test.ts",
     ],
     environment: "node",
   },
