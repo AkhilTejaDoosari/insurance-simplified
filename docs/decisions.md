@@ -830,5 +830,6 @@ evaluation budget with their own engine ledger.
 delete route skipped DELETING, deleted rows before objects, could leave PDFs and job results
 behind and kept the context answers.
 **Not proven:** hosted Supabase backups and storage soft-delete windows; the sweep has never run
-deployed. **Open:** a failed `POST /api/upload` still only marks the session DELETED (rows
-wait for the sweep; an object stored without its row is never found).
+deployed. **Closed 2026-11-29:** a failed `POST /api/upload` runs `deleteSessionData`; each
+`documents` row (naming its object key) is written before its PDF object, so after a crash the
+sweep finds and deletes the object.
