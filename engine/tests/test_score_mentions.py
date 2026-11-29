@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from app.schemas.document import ParserInfo
 from app.schemas.extraction import Extraction
 from app.schemas.facts import FactState
 from evaluation.score_brochures import KeyLine
@@ -18,7 +19,13 @@ def _x(search: dict[str, int | None], shown: dict[str, str] | None = None) -> An
         fx.fact(category_key=cat, state=FactState.VERIFIED, benefit_label=label)
         for label, cat in (shown or {}).items()
     ]
-    return Extraction.model_construct(facts=facts, category_search=search)
+    return Extraction.model_construct(  # only the fields the scorer reads
+        document_sha256="0" * 64,
+        pages=1,
+        parser=ParserInfo(name="t", version="t"),
+        facts=facts,
+        category_search=search,
+    )
 
 
 def test_a_keyed_category_said_not_mentioned_is_false() -> None:
