@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, Menu, MessageCircle } from "lucide-react";
 import s from "../demo.module.css";
-import { bodyFont, displayFont } from "../fonts";
 import { bundleFromEngine, loadDemoBundle, type DemoBundle, type DemoTier } from "../lib/demo-adapter";
 import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
@@ -13,7 +12,8 @@ import { ChatPanel } from "./ChatPanel";
 import { FindDocuments } from "./FindDocuments";
 import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
-import { ChecksNotice, LiveReading, LiveUpload, checkFiles, type JobView, type ReadPhase, type Rejected } from "./LiveScreens";
+import { ChecksNotice, LiveReading, LiveUpload, type JobView, type ReadPhase } from "./LiveScreens";
+import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
 import { ResultsMain } from "./ResultsMain";
 import { Sidebar } from "./Sidebar";
 import { ReadingScreen, UploadScreen } from "./StepScreens";
@@ -24,6 +24,14 @@ type Panel = "sb" | "ch";
 
 const SHEET_BREAKPOINT = 900; // sidebar and chat become full-screen sheets below this width
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** The upload API's per-file refusals (422), shown next to the files on the upload screen. */
+function uploadFailures(data: unknown): Rejected[] {
+  const d = (data ?? {}) as { failures?: { filename?: unknown; reason?: unknown }[] };
+  return (d.failures ?? [])
+    .filter((f) => typeof f.filename === "string" && typeof f.reason === "string")
+    .map((f) => ({ name: f.filename as string, reason: f.reason as string }));
+}
 
 /** Words shown when the upload API refuses files; never document content. */
 function uploadMessage(data: unknown): string {
@@ -64,6 +72,9 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   // live: the files picked, the session read from them, and the reading state
   const [files, setFiles] = useState<File[]>([]);
   const [rejected, setRejected] = useState<Rejected[]>([]);
+  const [checking, setChecking] = useState(0);
+  const filesRef = useRef<File[]>([]);
+  filesRef.current = files;
   const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<ReadPhase>("uploading");
   const [readError, setReadError] = useState("");
@@ -169,6 +180,14 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       const up = await fetch("/api/upload", { method: "POST", body: form, credentials: "include" });
       const ud = (await up.json().catch(() => null)) as { sessionId?: string } | null;
       if (seq !== readSeq.current) return;
+      const refused = up.status === 422 ? uploadFailures(ud) : [];
+      if (refused.length) {
+        // The server's own checks refused some files: back to the files, with the reasons.
+        setFiles((fs) => fs.filter((f) => !refused.some((r) => r.name === f.name)));
+        setRejected(refused);
+        go("upload");
+        return;
+      }
       if (!up.ok || !ud?.sessionId) throw new Error(uploadMessage(ud));
       setSessionId(ud.sessionId);
       setPhase("reading");
@@ -424,7 +443,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 
   return (
     <DemoContext.Provider value={actions}>
-      <div className={cx(s.root, displayFont.variable, bodyFont.variable)} data-demo-root>
+      <div className={s.root} data-demo-root>
         {!live && (
           <div className={s.strip}>
             <span className={s.demoLabel}>
@@ -460,7 +479,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 
         {screen == "home" && (
           <DemoContext.Provider value={demoActions}>
-            <Landing go={go} />
+            <Landing go={go} live={live} />
           </DemoContext.Provider>
         )}
         {screen == "upload" &&
@@ -468,11 +487,18 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             <LiveUpload
               files={files}
               rejected={rejected}
+              checking={checking > 0}
               consent={consent}
-              onAdd={(added) => {
-                const r = checkFiles(files, added);
-                setFiles(r.files);
-                setRejected(r.rejected);
+              onAdd={async (added) => {
+                setChecking((n) => n + 1);
+                try {
+                  const r = await checkFilesDeep(filesRef.current, added, inspectPdf);
+                  filesRef.current = r.files;
+                  setFiles(r.files);
+                  setRejected(r.rejected);
+                } finally {
+                  setChecking((n) => n - 1);
+                }
               }}
               onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))}
               onConsent={setConsent}
@@ -499,7 +525,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
           ) : (
             <ReadingScreen loaded={loaded} go={go} />
           ))}
-        {screen == "find" && <FindDocuments country={ctry} onCountry={setCtry} />}
+        {screen == "find" && <FindDocuments country={ctry} onCountry={setCtry} onUpload={() => go("upload")} />}
         {screen == "results" && (!live || bundle) && (
           <div className={cx(s.app, !sb && s.nosb, !ch && s.noch)} ref={appRef}>
             {sb ? (
@@ -603,6 +629,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   onShowEverything={() => changeCut(3)}
                   onMove={(id, dir) => setOrder((o) => M.movePlan(o, selected, id, dir))}
                   onOpenSidebar={(opener) => openPanel("sb", opener)}
+                  liveDrafts={live}
                 />
               </main>
             </div>
@@ -623,6 +650,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   onClose={() => closePanel("ch")}
                   onAsk={(i) => setLog((l) => [...l, chat.ask(i, selected)])}
                   onTyped={(q) => setLog((l) => [...l, chat.typed(q, selected)])}
+                  placeholder={live ? "Is dental covered?" : undefined}
                 />
               </aside>
             ) : (

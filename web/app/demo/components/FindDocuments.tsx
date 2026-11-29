@@ -1,12 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { CircleAlert, Copy, Sparkles, TriangleAlert } from "lucide-react";
+import { CircleAlert, Copy, Sparkles, TriangleAlert, Upload } from "lucide-react";
 import s from "../demo.module.css";
 import { OPT, REQUIREMENTS, WHERE, WHO, buildPrompt, type Country } from "../lib/demo-prompt";
 import { cx } from "./shared";
 
-export function FindDocuments({ country, onCountry }: { country: Country; onCountry: (c: Country) => void }) {
+export function FindDocuments({
+  country,
+  onCountry,
+  onUpload,
+}: {
+  country: Country;
+  onCountry: (c: Country) => void;
+  /** "I have my documents now": back to the upload step. */
+  onUpload?: () => void;
+}) {
   const o = OPT[country];
   const [city, setCity] = useState("");
   const [code, setCode] = useState("");
@@ -39,10 +48,22 @@ export function FindDocuments({ country, onCountry }: { country: Country; onCoun
               </div>
             ))}
           </dl>
+          <p className={cx(s.muted, s.small)} style={{ marginTop: "var(--s3)" }}>
+            What you&apos;re told on the phone isn&apos;t a document: we never show it as a checked fact. Ask for it in
+            writing, then upload it.
+          </p>
           <div className={s.notice}>
             <TriangleAlert size={16} aria-hidden className={s.icon} style={{ marginTop: 3 }} />
             <span>If an insurer won&apos;t give you its plan terms in writing, treat that as a warning sign.</span>
           </div>
+          {onUpload && (
+            <div className={s.actions}>
+              <button type="button" className={cx(s.btn, s.sm)} onClick={onUpload}>
+                <Upload size={16} aria-hidden />
+                I have my documents now
+              </button>
+            </div>
+          )}
         </div>
 
         <div className={s.card}>

@@ -4,32 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Lock, RotateCcw, Sparkles, Upload, X } from "lucide-react";
 import s from "../demo.module.css";
 import { READING_STAGES, type DemoModel } from "../lib/demo-logic";
+import { LIMITS_LINE, type Rejected } from "../lib/pdf-check";
 import { cx } from "./shared";
 
-export const MAX_FILES = 5;
-const MAX_BYTES = 20 * 1024 * 1024;
-
-export interface Rejected {
-  name: string;
-  reason: string;
-}
-
-/** Client-side checks before anything is sent (the server checks again). */
-export function checkFiles(current: File[], added: File[]): { files: File[]; rejected: Rejected[] } {
-  const files = [...current];
-  const rejected: Rejected[] = [];
-  for (const f of added) {
-    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf")
-      rejected.push({ name: f.name, reason: "This isn't a PDF, so it was not added." });
-    else if (f.size > MAX_BYTES) rejected.push({ name: f.name, reason: "This file is over 20 MB, so it was not added." });
-    else if (files.some((x) => x.name === f.name && x.size === f.size))
-      rejected.push({ name: f.name, reason: "This file is already in the list." });
-    else if (files.length >= MAX_FILES)
-      rejected.push({ name: f.name, reason: `Up to ${MAX_FILES} files per comparison, so it was not added.` });
-    else files.push(f);
-  }
-  return { files, rejected };
-}
+export { checkFiles, type Rejected } from "../lib/pdf-check";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -37,6 +15,8 @@ const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 102
 export function LiveUpload(p: {
   files: File[];
   rejected: Rejected[];
+  /** Files being opened for the checks (pages, password, text layer). */
+  checking: boolean;
   consent: boolean;
   onAdd: (added: File[]) => void;
   onRemove: (i: number) => void;
@@ -75,7 +55,8 @@ export function LiveUpload(p: {
           <span>
             Drop PDFs here, or <u>browse</u>
           </span>
-          <span className={s.small}>Up to 5 files, 20 MB and 80 pages each</span>
+          <span className={s.small}>{LIMITS_LINE}</span>
+          <span className={s.small}>Scanned PDFs (pictures of pages) can&apos;t be read yet.</span>
         </button>
         <input
           ref={input}
@@ -107,6 +88,11 @@ export function LiveUpload(p: {
             </button>
           </div>
         ))}
+        {p.checking && (
+          <div className={cx(s.file, s.muted, s.small)} role="status">
+            Checking your files: type, size, pages and text…
+          </div>
+        )}
         {p.rejected.map((r) => (
           <div className={s.file} key={"x" + r.name} role="alert">
             <div className={cx(s.fileIc, s.scan)} aria-hidden>
@@ -140,10 +126,11 @@ export function LiveUpload(p: {
         </label>
         <div className={cx(s.muted, s.small)} style={{ marginTop: "var(--s3)", display: "flex", gap: "var(--s2)" }}>
           <Lock size={16} aria-hidden className={s.icon} style={{ marginTop: 3 }} />
-          <span>Deleted after 24 hours. Text inside your files is treated as data, never as instructions. Information, not advice.</span>
+          {/* No "deleted after N hours" line: the app has no automatic deletion yet (P7a report). */}
+          <span>Text inside your files is treated as data, never as instructions. Information, not advice.</span>
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.btn} onClick={p.onRead} disabled={!p.files.length}>
+          <button type="button" className={s.btn} onClick={p.onRead} disabled={!p.files.length || p.checking}>
             Read my documents
           </button>
           <button type="button" className={cx(s.btn, s.sec)} onClick={() => p.go("find")}>

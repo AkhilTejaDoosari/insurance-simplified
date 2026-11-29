@@ -1,10 +1,11 @@
 "use client";
 
-import { Fragment, useRef, type CSSProperties, type RefObject } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, CircleHelp, Mail, Menu, X, type LucideIcon } from "lucide-react";
+import { Fragment, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, CircleHelp, Copy, Mail, Menu, X, type LucideIcon } from "lucide-react";
 import s from "../demo.module.css";
 import type { DemoTier } from "../lib/demo-adapter";
-import { GN, TIERS, money, type BreakdownMark, type NeedState } from "../lib/demo-logic";
+import { GN, TIERS, money, type BreakdownMark, type ContactCard, type NeedState } from "../lib/demo-logic";
+import { MAILTO_SAFE_LENGTH, buildDrafts } from "../lib/email-drafts";
 import { BenefitLabel, Cell, PdfButton, SourceButton, cx, useDemo } from "./shared";
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -215,6 +216,57 @@ function ComparisonTable({
   );
 }
 
+/** Live results: the drafts open with an empty "To" when the document gives no email
+ *  address (contacts aren't read from uploaded documents yet), plus a copy fallback. */
+function DraftActions({ c }: { c: ContactCard }) {
+  const [copied, setCopied] = useState("");
+  const d = buildDrafts({ family: c.family, levels: c.levels, questions: c.questions, email: c.email });
+  const n = c.questions.length;
+  const long = d.ask.href.length > MAILTO_SAFE_LENGTH;
+  const text = `Subject: ${d.ask.subject}\n\n${d.ask.body}`;
+  return (
+    <>
+      {!c.email && (
+        <div className={cx(s.small, s.muted)} style={{ marginTop: "var(--s2)" }}>
+          We don&apos;t read contact details from your documents yet. The draft opens with an empty &ldquo;To&rdquo;:
+          add the insurer&apos;s email address from your document or their website.
+        </div>
+      )}
+      <div className={s.mailRow}>
+        <a className={cx(s.btn, s.sm)} href={d.ask.href}>
+          <Mail size={16} aria-hidden />
+          {n ? `Email my ${n} open question${n == 1 ? "" : "s"}` : "Write to the insurer"}
+        </a>
+        <a className={cx(s.btn, s.sm, s.sec)} href={d.request.href}>
+          Request the plan documents
+        </a>
+      </div>
+      <div className={s.copyRow}>
+        <button
+          type="button"
+          className={s.quiet}
+          onClick={() => {
+            if (!navigator.clipboard) {
+              setCopied("Copying isn't available in this browser.");
+              return;
+            }
+            navigator.clipboard.writeText(text).then(
+              () => setCopied("Copied"),
+              () => setCopied("Copying isn't available in this browser."),
+            );
+          }}
+        >
+          <Copy size={14} aria-hidden />
+          Copy the email text
+        </button>
+        <span className={cx(s.muted, s.small)} aria-live="polite">
+          {copied || (long ? "This draft is long: if your email app cuts it off, paste the copied text instead." : "")}
+        </span>
+      </div>
+    </>
+  );
+}
+
 export interface ResultsMainProps {
   ids: string[];
   needs: NeedState[];
@@ -225,6 +277,8 @@ export interface ResultsMainProps {
   onShowEverything: () => void;
   onMove: (id: string, dir: -1 | 1) => void;
   onOpenSidebar: (opener: HTMLElement) => void;
+  /** Live results: email drafts even without an address in the document (DraftActions). */
+  liveDrafts?: boolean;
 }
 
 export function ResultsMain({
@@ -237,6 +291,7 @@ export function ResultsMain({
   onShowEverything,
   onMove,
   onOpenSidebar,
+  liveDrafts = false,
 }: ResultsMainProps) {
   const { M } = useDemo();
 
@@ -431,7 +486,9 @@ export function ResultsMain({
                 <PdfButton docId={c.docId} page={x.page} label={`Page ${x.page}`} />
               </div>
             ))}
-            {c.questionsHref && c.requestHref ? (
+            {liveDrafts ? (
+              <DraftActions c={c} />
+            ) : c.questionsHref && c.requestHref ? (
               <div className={s.mailRow}>
                 <a className={cx(s.btn, s.sm)} href={c.questionsHref}>
                   <Mail size={16} aria-hidden />

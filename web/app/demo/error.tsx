@@ -2,12 +2,11 @@
 
 import { RotateCcw, TriangleAlert } from "lucide-react";
 import s from "./demo.module.css";
-import { bodyFont, displayFont } from "./fonts";
 
 /** Designed error state for /demo: shown if the demo data fails its shape check or a screen throws. */
 export default function DemoError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <div className={[s.root, displayFont.variable, bodyFont.variable].join(" ")}>
+    <div className={s.root}>
       <div className={s.errorPage} role="alert">
         <div className={s.errorIc}>
           <TriangleAlert size={24} aria-hidden />

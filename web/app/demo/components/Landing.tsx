@@ -4,7 +4,9 @@ import { Check, X } from "lucide-react";
 import s from "../demo.module.css";
 import { SourceButton, cx } from "./shared";
 
-export function Landing({ go }: { go: (p: "upload" | "find") => void }) {
+/** ``live``: the app on the user's own documents. It makes no "deleted after 24 hours"
+ *  promise: there is no automatic deletion yet (P7a report); /demo keeps the approved copy. */
+export function Landing({ go, live = false }: { go: (p: "upload" | "find") => void; live?: boolean }) {
   return (
     <div className={s.page}>
       <section className={s.hero}>
@@ -68,7 +70,7 @@ export function Landing({ go }: { go: (p: "upload" | "find") => void }) {
         <ol className={s.steps}>
           <li>
             <b>You upload</b>
-            <span>One to five plan PDFs. They&apos;re deleted after 24 hours.</span>
+            <span>One to five plan PDFs.{live ? "" : " They're deleted after 24 hours."}</span>
           </li>
           <li>
             <b>We read every page</b>
@@ -102,7 +104,7 @@ export function Landing({ go }: { go: (p: "upload" | "find") => void }) {
           <div>
             <h3>What we won&apos;t do</h3>
             <ul>
-              {["Tell you which plan to buy, or sell you one.", "Fill gaps with guesses.", "Keep your documents after 24 hours."].map(
+              {["Tell you which plan to buy, or sell you one.", "Fill gaps with guesses.", ...(live ? [] : ["Keep your documents after 24 hours."])].map(
                 (t) => (
                   <li key={t}>
                     <X size={18} strokeWidth={3} aria-hidden className={s.noIc} />

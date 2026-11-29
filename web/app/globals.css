@@ -3010,3 +3010,24 @@ button {
     font-size: 14px;
   }
 }
+
+/* V2 type (docs/v2/design.md "Type", D-038) on every page: Bricolage Grotesque for
+   headings, Atkinson Hyperlegible for text. The @font-face rules come from the installed
+   @fontsource packages (imported in app/layout.tsx), so no font is fetched from a third
+   party. Last in the file so it wins over the older --font values above. */
+:root,
+:root[data-theme] {
+  --font-bricolage: "Bricolage Grotesque Variable";
+  --font-atkinson: "Atkinson Hyperlegible";
+  --font: var(--font-atkinson), "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+html,
+body {
+  font-family: var(--font);
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-bricolage), "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}

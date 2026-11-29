@@ -15,6 +15,8 @@ export interface ChatPanelProps {
   onClose: () => void;
   onAsk: (i: number) => void;
   onTyped: (q: string) => void;
+  /** Example in the empty question box (live: no demo plan names). */
+  placeholder?: string;
 }
 
 export function ChatPanel(p: ChatPanelProps) {
@@ -95,7 +97,7 @@ export function ChatPanel(p: ChatPanelProps) {
         >
           <input
             value={q}
-            placeholder="Is dental covered on Globe Gold?"
+            placeholder={p.placeholder ?? "Is dental covered on Globe Gold?"}
             aria-label="Your question"
             aria-invalid={err ? true : undefined}
             aria-describedby="demo-chat-err"
