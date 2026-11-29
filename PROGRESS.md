@@ -1,0 +1,256 @@
+# PROGRESS — the one board
+
+**Updated:** 2026-11-29 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+This file is the only plan and status board. Every coding agent reads it first and updates
+**only its own phase block**. History of finished sessions lives in
+`docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
+
+---
+
+## 1. Board
+
+| Phase | Work | Lane | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Running** (CI red, see P0) |
+| P1 | Plan levels and person columns (WP6) | A Engine | — | **Running** |
+| P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Running** |
+| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | Blocked |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
+| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
+| P7a | Web: screens that need nothing new from the engine | B Web | P0 | Ready after P0 |
+| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
+| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | Ready after P0 |
+| P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
+| P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
+
+**Run at the same time (at most 3 Claude Code sessions):**
+- **Now:** P1 (A) and P2 (C).
+- **After P0:** A continues P3 → P4 → P5 in order; **B** starts P7a and **D** starts P8 in parallel.
+- **After P1:** E can start P6. Keep 3 sessions at most: start E when C or D is idle.
+
+```mermaid
+flowchart LR
+  P1[P1 Plan levels] --> P0[P0 One branch]
+  P0 --> P7a[P7a Web, independent]
+  P0 --> P8[P8 Ops and hosting]
+  P1 --> P3[P3 Brochure scorer]
+  P2[P2 Answer keys] --> P3
+  P3 --> P4[P4 Coverage push]
+  P4 --> P5[P5 Contacts and comparison]
+  P1 --> P6[P6 Chat]
+  P0 --> P6
+  P1 --> P7b[P7b Web, engine-fed]
+  P4 --> P7b
+  P5 --> P7b
+  P5 --> P9[P9 V2-preview]
+  P6 --> P9
+  P7a --> P9
+  P7b --> P9
+  P8 --> P9
+```
+
+---
+
+## 2. Rules for running lanes in parallel
+
+1. **One long-lived branch: `main`.** Each running lane has its own folder (`git worktree`)
+   and one short-lived branch `lane/<letter>-<phase>`. The phase ends by merging into
+   `main`, pushing, and deleting the lane branch. At most 3 lane branches exist at once.
+   `backup/*` branches and the recovery tags are frozen and never touched.
+2. **A lane edits only the files it owns** (table below). If it needs a file owned by
+   another lane, it stops and reports. It never "just fixes it".
+3. **Shared files need the lock.** Only the lane named under **Lock holder** may change them.
+   The holder releases the lock when its phase merges to `main`.
+4. **Merge one at a time:** `git fetch && git rebase origin/main`, run the full checks
+   (AGENTS.md), then fast-forward `main` and push. If the push is refused, rebase again.
+   Never force-push `main`.
+5. **Decisions** (D-0xx) are added to `docs/decisions.md` only at merge time, by the
+   merging lane, using the next free number.
+6. **A phase is done only when every success criterion is met with evidence** (command and
+   result, or hand-check count). Not done = stays Running with the gap written down.
+7. **Owner gates** (marked 🔒) wait for the owner: push to `main` the first time (P0),
+   paid calls, new dependencies, migrations, deploys, provider and billing choices.
+
+| Lane | Folder | Owns (may edit) |
+| --- | --- | --- |
+| A Engine | `~/Repositories/insurance-simplified` | `engine/app/**` (except `engine/app/chat/**`), `engine/evaluation/**`, `engine/tests/**` |
+| B Web | `~/Repositories/is-web` | `web/app/**` (except `web/app/api/chat/**`, `web/app/lib/chat/**`, ops files), `web/tests/**` for those |
+| C Keys | `~/Repositories/insurance-corpus-private` | that repo only; never opens engine output |
+| D Ops | `~/Repositories/is-ops` | `infra/**`, `.github/workflows/**`, `web/middleware.ts`, `web/app/lib/ops/**`, `docs/operations.md` |
+| E Chat | `~/Repositories/is-chat` | `web/app/api/chat/**`, `web/app/lib/chat/**`, `engine/app/chat/**`, their tests |
+
+**Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
+`web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
+`AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`.
+**Lock holder:** A (P1, plan levels changes the contract).
+
+Make a lane folder (once): `git worktree add ../is-web -b lane/b-p7a origin/main`
+
+---
+
+## 3. Phases
+
+### P0 — One branch
+**Lane:** Repo (the A session, between P1 and P3) · **Status:** Running: git work done, CI on `main` red · 🔒 push to `main` approved 2026-11-29
+
+- [x] App: `origin/main` merged into `integration/recovery-r7` with `-s ours` (tree unchanged),
+      `main` fast-forwarded to it and pushed (`c027190..15c6f96`)
+- [x] App: annotated tags `archive/v2/foundation`, `archive/fix/f1-period-word-boundary`,
+      `archive/fix/verdict-semantics`, `archive/ui/section-tabs-full-width`,
+      `archive/integration/recovery-r7` on the GitHub tips, pushed; those branches deleted on GitHub
+- [x] Corpus: `main` already equal to `answer-keys/brochures` (`ddb0027`), branch deleted
+      (local + GitHub); `parser-out/docling` **kept** (`engine/scripts/run_model_eval_mac.sh`
+      fetches it); `parser-out/candidates` read by nothing → `archive/parser-out/candidates`, deleted
+- [x] This file committed; `docs/roadmap.md` §0 table replaced by a pointer here
+
+**Gap (why not Done):** CI on `main` is red, as on r7 since 2026-11-28: the web license
+check rejects `@fontsource-variable/bricolage-grotesque` (OFL-1.1 is not in the allowlist of
+`web/scripts/check-licenses.sh`). Every other job is green. Needs an owner decision (allow
+OFL-1.1 for fonts, or drop the package); the fonts belong to P7a.
+Local-only stale branches in the app folder (old `feat/*`, `m7/*`, …) were not touched.
+Uncommitted P1 work stays in the A folder's working tree, now on `main`.
+
+**Done when:** app repo branches = `main` + 2 frozen `backup/*`; corpus = `main` (+ any
+kept data branch); all tags pushed; CI green on `main`; every session works from `main`.
+
+### P1 — Plan levels and person columns (WP6)
+**Lane:** A · **Status:** Running
+
+- [ ] Contract `Fact` carries plan family, level and person column (proven from layout)
+      — level (`Extraction.plan_levels`, `qualifiers.plan_level_id`) and person
+      (`qualifiers.covered_person`) done (D-049); **plan family name not done**
+- [x] Spanning cell applies to each plan only when the span is proven (ruled merged cell,
+      or a printed line across the boundary on unruled pages; else couldn't confirm)
+- [x] Web types regenerated, labels added (each level is a plan; person rows labelled)
+- [x] Re-measure with saved replies; Groq only for unjudged facts (Groq 6 calls, 3 answered)
+
+Evidence (2026-11-29): SBC 395/454, 0 false verified, 0 wrong basis · brochures 4f437c
+6, e4a351 27 + 1 not covered (Standard 14, Platinum 14), 9f0351 2, ada8c8 10, f649df 4 —
+0 false verified, hand-checked (number, label, plan, person, basis) · level-binding errors
+0 · silent plan loss 0 (only e4a351 prints levels; both found) · contract test green.
+Gap: plan family names. Commit on `integration/recovery-r7` (P0 not done yet).
+
+**Done when:** SBC 395/454, 0 false verified, 0 wrong basis · 5 brochures 0 false verified
+(hand-checked: number, label, plan, person, basis) · silent plan loss 0 and level-binding
+errors 0 on the 5 brochures · contract test green.
+
+### P2 — Answer keys final
+**Lane:** C · **Status:** Running · 🔒 owner answers the decision lists
+
+- [x] Brochure keys drafted, 543 lines (`answer-keys/brochure_cells.tsv`, status draft)
+- [ ] Document contradictions marked `conflicting` with both pages
+- [ ] Owner answers the numbered decision list (brochure review groups)
+- [ ] Owner checks the SBC basis review sheet (2 "?" + 17 unsure)
+- [ ] Status draft → final; disagreement rate recorded
+
+**Done when:** both key files say `final`; every owner decision applied; disagreement rate
+written in the keys README.
+
+### P3 — Brochure scorer
+**Lane:** A · **Depends:** P1, P2 · **Status:** Blocked
+
+- [ ] `evaluation/score_brochures.py`: per document and per type — verified, correct,
+      false verified, couldn't confirm, not covered, conflicting, wrong basis, wrong plan
+      level, core recall (stated in the key and shown Verified)
+- [ ] Hand-check replaced by the scorer; one hand-checked document kept as a control
+
+**Done when:** the scorer reproduces the last hand check exactly (0 false verified) and
+prints the table used by the scorecard.
+
+### P4 — Coverage push (WP7 + rest of WP8)
+**Lane:** A · **Depends:** P3 · **Status:** Blocked
+
+- [ ] Discovery: every benefit a document states, in its own words (no checklist)
+- [ ] Headings in labels where they name the benefit (like the age-band fix)
+- [ ] Cross-document matching with the dictionary; below cutoff kept separate
+- [ ] Search before "not mentioned"; unverifiable candidate → "Couldn't confirm, page X"
+- [ ] Conflicting state for contradictions inside one document
+
+**Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
+false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
+type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
+
+### P5 — Contacts and comparison facts (engine part of WP9)
+**Lane:** A · **Depends:** P4 · **Status:** Blocked
+
+- [ ] Contacts as facts (phone, email, site, address, purpose label, page); boilerplate filtered
+- [ ] In all / in some / only one plan grouping; "differs" and "different basis" markers
+
+**Done when:** contact errors 0 and grouping errors 0 on validation keys.
+
+### P6 — Chat on V2 data (WP10)
+**Lane:** E · **Depends:** P0, P1 · **Status:** Blocked
+
+- [ ] `/api/chat` reads V2 engine facts (no V1 rows left)
+- [ ] Six routes: comparison, document fact, calculation, general term, not mentioned, refuse
+- [ ] Answers name the plan/level; ambiguous plan → asks which; route tag shown
+- [ ] Fixed question set per validation document, written before the run
+
+**Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
+set; every answer cites a page; no contract change made by this lane.
+
+### P7a — Web, independent screens
+**Lane:** B · **Depends:** P0 · **Status:** Ready after P0
+
+- [ ] Find-my-documents guide + prompt generator (template only, no AI cost)
+- [ ] Contact-the-insurer email drafts (opens the user's mail app; nothing sent)
+- [ ] Fonts (Bricolage Grotesque, Atkinson Hyperlegible) everywhere; explained/compact toggle
+- [ ] Upload checks and the "deleted after 24 hours" notice
+- [ ] Phone layout: sidebar and chat as full-screen panels, 2 plans + swipe
+
+**Done when:** e2e journeys green; desktop + phone screenshots approved by the owner;
+5 plans readable at 1366 px (Playwright check).
+
+### P7b — Web, engine-fed screens
+**Lane:** B · **Depends:** P1, P4, P5 · **Status:** Blocked
+
+- [ ] Family name spanning its level columns; "same for all N levels" merge
+- [ ] Importance filter (Show: must know / + important / everything)
+- [ ] Match gauge from verified facts only, breakdown, editable needs
+
+**Done when:** match-score correctness 100% on keyed cases; screenshots approved.
+
+### P8 — Operations and hosting (WP12)
+**Lane:** D · **Depends:** P0 · **Status:** Ready after P0 · 🔒 owner picks host, provider, billing
+
+- [ ] Owner decisions: engine host · production AI provider for user uploads (paid,
+      no-training terms) · daily spend cap · privacy notice naming providers
+- [ ] Rate limits, bot protection, daily spend cap with "busy, try again later"
+- [ ] Verified session deletion test (storage + DB + vectors)
+- [ ] Vercel project + engine host via Terraform; production Supabase; keep-alive
+- [ ] Budget alerts; daily test upload job
+
+**Done when:** deletion test green; spend-cap test green; staging link works end to end;
+nothing deployed to production without the owner's yes.
+
+### P9 — V2-preview (WP13)
+**Lane:** All · **Depends:** P1–P8 · **Status:** Blocked · 🔒 owner approves going live
+
+- [ ] Live link · scorecard published (counts per type, whatever the numbers)
+- [ ] Daily test upload passes
+
+**Done when:** 0 wrong Verified on validation, scorecard public, link live.
+
+### P10 — Blind run → V2.0 (WP14)
+Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
+
+---
+
+## 4. Owner decisions waiting
+
+| # | Decision | Blocks |
+| --- | --- | --- |
+| 1 | Brochure key decision list (from P2) | P2 → P3 |
+| 2 | SBC basis review sheet: 2 "?" + 17 unsure | P2 |
+| 3 | Engine host (Starkwolf VPS or a managed host) | P8 |
+| 4 | Production AI provider and billing for user uploads; daily spend cap | P8, P9 |
+| 5 | "Not covered" colour #B42536 (AA) | P7a |
+| 6 | One-plan "Worth asking the insurer" box: keep or drop | P7a |
+
+## 5. Numbers now (2026-11-29)
+
+| Set | Verified | False verified | Wrong basis |
+| --- | --- | --- | --- |
+| SBCs (17 docs, 454 keys) | 395 (87%) | 0 | 0 |
+| Brochures (5 docs) | 22 of 165 lines read (13%) | 0 (hand-checked) | 0 |
