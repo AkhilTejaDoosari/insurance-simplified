@@ -89,7 +89,8 @@ Migrations (`db/migrations/`, append-only, expand → backfill → contract):
 global HNSW + GIN indexes, migration ledger) · `0002_object_key` · `0003_rls`
 (owner-scoped RLS) · `0004_sessions` · `0005_comparison_results` (+down) ·
 `0006_schema_migrations_lock` (+down; applied to the dev DB, D-026) · `0007_exact_session_match`
-(+down) · `0008_extraction_jobs` (+down; WP5 jobs, leased claim).
+(+down) · `0008_extraction_jobs` (+down; WP5 jobs, leased claim) · `0009_ops_counters`
+(+down; P8 rate-limit and daily spend counters, D-054).
 `db/schema.sql` is the reference schema; `db/README.md` explains applying it.
 
 *Archived target tables* (`plan_products`, `plan_tiers`, `fact_observations`,

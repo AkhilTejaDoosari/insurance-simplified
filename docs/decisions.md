@@ -805,3 +805,30 @@ refusal is reported in `checks_incomplete_reasons`. Evaluation scripts set the c
 evaluation budget with their own engine ledger.
 **Why:** the project's spending limit is $0 until the owner approves otherwise
 (`operations.md` §4); a missing setting must not mean "no limit".
+
+# D-054 — Sessions live 24 hours; deletion in the documented order; ops counters (0009)
+
+**Status: Accepted (owner, 2026-11-29)** · replaces the V1 7-day / 30-day lifetimes; migration
+0009 approved. Nothing deployed.
+
+**Decision** (`web/app/lib/ops/session-lifetime.ts`, `session-deletion.ts`, `session-expiry.ts`):
+1. **One lifetime, 24 hours,** for the capability cookie, export, comparison results and
+   `extraction_jobs.expires_at` (set on insert; the 0008 column default is unchanged). Reads
+   refuse a session 24 h or older before any sweep runs.
+2. **`DELETE /api/upload` runs `deleteSessionData`:** mark DELETING → derived rows and vectors
+   → storage objects (keys from the durable `documents` rows, so a cold instance works) →
+   remaining metadata and `context_json` → DELETED. A failure leaves DELETING and retryable.
+3. **Sweep:** `/api/internal/expire-sessions` (bearer `CRON_SECRET`, constant-time; unset → 503)
+   deletes expired sessions, retries DELETING ones idle 15 min, at most 25 per run; Vercel
+   Cron hourly (`web/vercel.json`). Hobby allows daily crons only.
+4. **Counters:** `0009_ops_counters` holds the rate-limit and daily spend counters (P8).
+   Staging cap `OPS_DAILY_SPEND_CAP_USD=2`. The spend guard has no test-only branch: tests get
+   a cap and an in-memory store from `web/tests/setup/spend-guard.ts`.
+5. **Web:** "Not covered" text colour #B42536 (AA 5.5:1 on its tint); the engine's
+   `spend_cap_*` refusals (D-053) show as "busy", never as a document result.
+**Why:** `docs/v2/scope.md` promises deletion after 24 hours; the 2026-11-29 review found the
+delete route skipped DELETING, deleted rows before objects, could leave PDFs and job results
+behind and kept the context answers.
+**Not proven:** hosted Supabase backups and storage soft-delete windows; the sweep has never run
+deployed. **Open:** a failed `POST /api/upload` still only marks the session DELETED (rows
+wait for the sweep; an object stored without its row is never found).
