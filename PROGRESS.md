@@ -25,8 +25,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, third round):** A (P4 coverage push), E (P6 chat on V2 data), B (failed-upload
-  cleanup, privacy).
+- **Now (2026-11-29, third round):** A (P4 coverage push), E (P6 chat on V2 data).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -279,7 +278,9 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
       Hobby allows daily only); "Deleted after 24 hours" notice back on the upload screen
 - [x] Migration 0009 (ops counters) applied on the local stack; counter-store DB test in CI;
       spend guard has no test-only branch (vitest setup file); staging cap $2/day documented
-- [ ] Failed `POST /api/upload` cleanup (objects written before their row) — lane B running
+- [x] Failed `POST /api/upload` cleans up with `deleteSessionData`; each `documents` row is written
+      before its PDF object, so a crash leaves nothing the sweep can't find (`673e731`; fake + real-stack
+      tests incl. the crash window)
 - [~] Terraform skeleton `infra/terraform/` (Vercel, production Supabase, engine host; off by
       default, no backend, no credentials); fmt / validate pass; nothing applied
 - [ ] Budget alerts; daily test upload job
