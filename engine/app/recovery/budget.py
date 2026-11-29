@@ -1,6 +1,7 @@
 """Execution limits and the cost ledger for one document's recovery run."""
 
 import io
+import math
 import os
 import time
 from collections.abc import Callable
@@ -47,6 +48,35 @@ def price_from_env(provider: str) -> Price | None:
     if i is None or o is None:
         return None
     return Price(float(i), float(o))
+
+
+SPEND_CAP_VAR = "ENGINE_SPEND_CAP_USD"
+
+
+def spend_cap() -> tuple[float | None, str]:
+    """The engine's model spend cap in USD (owner, 2026-11-29): (cap, "") or (None, why
+    every model call is refused before any provider is contacted).
+
+    * unset or empty: ``spend_cap_not_set`` - no model call at all (fail closed);
+    * not a finite number >= 0: ``spend_cap_invalid`` - no model call at all;
+    * ``0``: only providers whose configured price is 0 (the free test providers, D-045);
+    * positive: paid calls too, each reserved against the cap first (its ledger,
+      ENGINE_SPEND_LEDGER, is required by ``app.api.extract.spend_ledger``)."""
+    raw = os.environ.get(SPEND_CAP_VAR, "").strip()
+    if not raw:
+        return None, "spend_cap_not_set"
+    try:
+        cap = float(raw)
+    except ValueError:
+        return None, "spend_cap_invalid"
+    if not math.isfinite(cap) or cap < 0:
+        return None, "spend_cap_invalid"
+    return cap, ""
+
+
+def is_free(price: Price | None) -> bool:
+    """A configured price of zero (a free development tier). An unknown price is not."""
+    return price is not None and price.input_per_mtok == 0 and price.output_per_mtok == 0
 
 
 @dataclass(frozen=True)

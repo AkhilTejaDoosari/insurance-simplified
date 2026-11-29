@@ -20,6 +20,12 @@ the documents run one at a time; a daily cap, or an endpoint still overloaded af
 retries, stops the run cleanly (exit 3), and the same command resumes later from the
 saved replies (OUT_DIR/model-cache) without re-asking.
 
+**The spend cap must be set** (owner, 2026-11-29; the engine refuses every model call
+without it, before any provider is contacted): ``ENGINE_SPEND_CAP_USD=0`` for the free
+test providers and saved replies (``--reader gemini|saved-claude --judge groq``,
+``--no-calls``: only providers priced 0 may run); a positive cap with
+``ENGINE_SPEND_LEDGER=<file>`` for Claude or GPT (every call reserved against it first).
+
 Needs the Claude configuration from ``evaluation.eval_env`` in the environment. Only the
 pinned public validation documents of type student/travel are read (corpus-v2 manifest);
 blind batches are never touched. The policy enables Anthropic only - plus OpenAI with

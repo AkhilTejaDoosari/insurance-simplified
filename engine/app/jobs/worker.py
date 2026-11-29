@@ -90,6 +90,7 @@ def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) 
         tokens=access.tokens,
         spend=access.spend,
         progress=progress,
+        models_refused=access.refusal,
     )
 
 

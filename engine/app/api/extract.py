@@ -48,7 +48,7 @@ from app.providers.openai import FAMILY as GPT_FAMILY
 from app.providers.openai import PROVIDER as GPT_PROVIDER
 from app.providers.openai import OpenAIClient, OpenAIConfig
 from app.reconcile.layout import PageLayout, read_layouts
-from app.recovery.budget import Ledger, RunLimits, SpendLedger
+from app.recovery.budget import Ledger, RunLimits, SpendLedger, spend_cap
 from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
 from app.recovery.coverage import ItemState
@@ -122,19 +122,23 @@ class ModelAccess:
     gpt_model: TextModel | None = None
     tokens: SpendLedger | None = None
     spend: SpendLedger | None = None
+    # why no model may run ("spend_cap_not_set", ...): reported in
+    # checks_incomplete_reasons so the caller can say the checks are unavailable (busy)
+    refusal: str = ""
 
 
 def model_access(document_sha256: str, consent: frozenset[str] | None) -> ModelAccess:
     """Consent names the providers the user agreed to for this document ("anthropic",
     optionally "openai"); None: no consent, no model. The cloud policy still decides each
-    call. A misconfigured token or spend allowance means no model call at all."""
+    call. A missing or misconfigured spend cap or token allowance means no model call at
+    all (fail closed, owner 2026-11-29)."""
     if consent is None:
         return ModelAccess()
     auth = CloudAuthorization(document_sha256, DocumentClass.CUSTOMER, consent, "caller_consent")
     tokens, refusal = claude_token_ledger()
     spend, spend_refusal = spend_ledger()
     if refusal or spend_refusal:
-        return ModelAccess(authorization=auth)
+        return ModelAccess(authorization=auth, refusal=spend_refusal or refusal)
     return ModelAccess(
         authorization=auth,
         text_model=claude_text_model(),
@@ -169,18 +173,16 @@ def claude_token_ledger() -> tuple[SpendLedger | None, str]:
 
 def spend_ledger() -> tuple[SpendLedger | None, str]:
     """(the cumulative model spend allowance across documents or None, why models may not
-    run or ""). ENGINE_SPEND_CAP_USD with a ledger file at ENGINE_SPEND_LEDGER: every call
-    reserves its worst case against it first (testing; a hard stop across runs). A cap that
-    is invalid or has no ledger: no model call at all."""
-    raw = os.environ.get("ENGINE_SPEND_CAP_USD", "").strip()
-    if not raw:
-        return None, ""
-    try:
-        cap = float(raw)
-    except ValueError:
-        return None, "spend_cap_invalid"
-    if cap <= 0:
-        return None, "spend_cap_invalid"
+    run or ""). ENGINE_SPEND_CAP_USD is required (owner, 2026-11-29; budget.spend_cap):
+    unset or invalid - no model call at all; ``0`` - only providers priced 0, no ledger
+    needed; positive - with a ledger file at ENGINE_SPEND_LEDGER, every call reserves its
+    worst case against it first (a hard stop across documents and runs). A positive cap
+    without a ledger: no model call at all."""
+    cap, refusal = spend_cap()
+    if cap is None:
+        return None, refusal
+    if cap == 0:
+        return None, ""  # the pipeline admits only providers priced 0
     path = os.environ.get("ENGINE_SPEND_LEDGER", "").strip()
     if not path:
         return None, "spend_ledger_not_configured"
@@ -215,9 +217,10 @@ def model_usage(ledger: Ledger) -> list[ModelUsage]:
 
 
 def incomplete_checks(
-    ledger: Ledger, consented: bool, models_configured: bool
+    ledger: Ledger, consented: bool, models_configured: bool, models_refused: str = ""
 ) -> tuple[bool, list[str]]:
-    """Whether checks the user consented to could not all run, and why (short codes)."""
+    """Whether checks the user consented to could not all run, and why (short codes).
+    ``models_refused``: why the deployment gave this read no model (ModelAccess.refusal)."""
     if not consented:
         return False, []
     reasons = {
@@ -227,7 +230,7 @@ def incomplete_checks(
         and e.status in ("failed", "invalid_output", "skipped", "refused")
     }
     if not models_configured:
-        reasons.add("models_not_configured")
+        reasons.add(models_refused or "models_not_configured")
     return bool(reasons), sorted(reasons)
 
 
@@ -252,6 +255,7 @@ def extract_pdf(
     text_provider: str = "anthropic",
     judge: tuple[TextModel, str] | None = None,
     backup_judge: tuple[TextModel, str] | None = None,
+    models_refused: str = "",
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
     (or without a text model) no model is called.
@@ -337,7 +341,9 @@ def extract_pdf(
         for i in (result.coverage.items if result.coverage else [])
         if i.state in OPEN_STATES
     ]
-    incomplete = incomplete_checks(result.ledger, authorization is not None, text_model is not None)
+    incomplete = incomplete_checks(
+        result.ledger, authorization is not None, text_model is not None, models_refused
+    )
     calls = sum(
         e.stage in MODEL_STAGES and e.status in ("ok", "failed", "invalid_output")
         for e in result.ledger.entries
@@ -468,6 +474,7 @@ async def extract(
             gpt_model=access.gpt_model,
             tokens=access.tokens,
             spend=access.spend,
+            models_refused=access.refusal,
         )
     except HTTPException:
         raise

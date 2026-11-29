@@ -8,7 +8,10 @@ Readers can be live (``--live``: OpenDataLoader runs here, Docling through a run
 hybrid backend given by ``--hybrid-url``) or replayed from converted reader output in
 ``--readers <dir>/<reader>/<sha>.json`` (how the workspace runs Docling, whose models it
 cannot download). Model stages run only with ``--text`` / ``--visual``, their provider
-variables set, and the cloud policy allowing them (see ``app/recovery/policy.py``).
+variables set, and the cloud policy allowing them (see ``app/recovery/policy.py``), and
+only with the engine's spend cap set (owner, 2026-11-29; unset or invalid refuses every
+model call): ``ENGINE_SPEND_CAP_USD=0`` for providers priced 0, a positive cap for paid
+ones. Reader-only runs (no ``--text`` / ``--visual``) call no model and need no cap.
 
     uv run python -m evaluation.recovery_eval --keys K --pdfs P --readers R \\
         --stages primary,docling [--text] [--visual] [--out results.json]

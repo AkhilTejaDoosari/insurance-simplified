@@ -7,8 +7,10 @@ Replays the public validation brochures (student + travel) that have key lines t
 the real ``/v1/extract`` code path from a saved run's model replies only (``RUN_DIR``
 holds ``model-cache``, as written by ``evaluation.brochure_run``): every model answers
 from the saved replies, a reply that was never saved stays unanswered - **this module
-never calls a model.** To judge facts that have no saved judgment, run
-``brochure_run --reader saved-claude --judge groq --saved RUN_DIR`` first (free Groq, D-045).
+never calls a model.** Every provider is priced 0 and the engine's spend cap is set to 0
+in this process (nothing can cost money; owner rule 2026-11-29: no model call without a
+cap). To judge facts that have no saved judgment, run ``ENGINE_SPEND_CAP_USD=0
+brochure_run --reader saved-claude --judge groq --saved RUN_DIR`` first (free Groq, D-045).
 
 Prints aggregates only (the scorecard table and JSON counts), never document text.
 ``--out`` writes one line per fact and per key line with its outcome: derived document
@@ -595,6 +597,9 @@ def replay(corpus: Path, saved: Path, shas: Sequence[str]) -> dict[str, Extracti
     for p in providers:  # replays cost nothing
         os.environ[f"ENGINE_PRICE_{p.upper()}_IN"] = "0"
         os.environ[f"ENGINE_PRICE_{p.upper()}_OUT"] = "0"
+    # saved replies only: a cap of 0 admits providers priced 0 - every one here, and none
+    # of them can be called (SavedReplies never sends anything)
+    os.environ["ENGINE_SPEND_CAP_USD"] = "0"
     policy = CloudPolicy(enabled_providers=providers, retention_reviewed=providers)
     cache = Cache(saved / "model-cache")
     claude = os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE

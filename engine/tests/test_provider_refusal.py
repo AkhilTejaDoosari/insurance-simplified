@@ -146,7 +146,8 @@ def test_consent_without_a_configured_model_is_incomplete() -> None:
 
 def test_spend_cap_configuration(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.delenv("ENGINE_SPEND_CAP_USD", raising=False)
-    assert api.spend_ledger() == (None, "")
+    # owner rule 2026-11-29: no cap set refuses every model call (was (None, ""))
+    assert api.spend_ledger() == (None, "spend_cap_not_set")
     monkeypatch.setenv("ENGINE_SPEND_CAP_USD", "5")
     monkeypatch.delenv("ENGINE_SPEND_LEDGER", raising=False)
     assert api.spend_ledger() == (None, "spend_ledger_not_configured")

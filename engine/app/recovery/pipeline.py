@@ -28,8 +28,10 @@ from app.recovery.budget import (
     SpendLedger,
     estimate_text_tokens,
     estimate_visual_tokens,
+    is_free,
     price_from_env,
     retry_charge_usd,
+    spend_cap,
     token_cost,
     worst_case_usd,
 )
@@ -778,9 +780,14 @@ class RecoveryPipeline:
     def _allowed(
         self, provider: str, stage: str, sha: str, auth: CloudAuthorization | None, ledger: Ledger
     ) -> bool:
-        refusal = self.policy.refusal(provider, sha, auth)
-        capped = self.limits.max_cost_usd is not None or self.spend is not None
+        # the engine's spend cap first (owner 2026-11-29): unset or invalid refuses every
+        # model call; 0 admits only providers priced 0 - before any provider is contacted
+        cap, refusal_reason = spend_cap()
+        refusal = refusal_reason or self.policy.refusal(provider, sha, auth)
         price = price_from_env(provider)
+        if refusal is None and cap == 0 and not is_free(price):
+            refusal = "spend_cap_zero_paid_call"
+        capped = self.limits.max_cost_usd is not None or self.spend is not None
         if refusal is None and capped and price is None:
             refusal = "price_not_configured_under_cost_cap"
         if (
