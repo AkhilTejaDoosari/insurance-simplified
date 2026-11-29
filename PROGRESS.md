@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (`lane/a-p4`) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (first slices merged `c91b344`; `lane/a-p4b`) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Running** (`lane/e-p6`) |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -197,10 +197,17 @@ prints the table used by the scorecard.
 - [ ] Cross-document matching with the dictionary; below cutoff kept separate
 - [ ] Search before "not mentioned"; unverifiable candidate → "Couldn't confirm, page X"
 - [ ] Conflicting state for contradictions inside one document
-- [ ] Labels that join neighbouring printed lines: split condition and cross-reference lines
-      into conditions; drop a section heading that repeats the row label (f649df p4)
-- [ ] A lead-in that prints a basis ("Period of Coverage Limit per Injury: $500") makes the
-      amount unclear (e4a351 p10; not verified today)
+- [x] Labels that join neighbouring printed lines: condition lines → conditions (D-055)
+- [x] A lead-in that prints a basis makes the amount unclear (D-055)
+- [x] `evaluation/score_mentions.py`: false "not mentioned" 0, false "unique" 0 (5 brochures,
+      same-type pairs); SBCs not measured yet
+
+Evidence (2026-11-29, `c91b344`; replay + 4 Groq calls, cap 0): brochure core recall **37/532
+(7.0%)** (student 20/298, travel 17/234), verified 57 + 1 not covered, 0 false verified, 0 wrong
+basis · SBC 395/454, 0 false verified, 0 wrong basis · pytest 435 passed / 1 skipped.
+**Ceiling:** 116 key lines can never verify by design (44 `unclear`, 72 `per_month`) → at most
+416/532 (78%); ≥ 90% is not reachable with these keys and rules. 284 lines have no item (pages no
+saved Claude reply covers). Owner questions: §4 #22–#24.
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -330,10 +337,13 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 19 | Vercel plan vs cron: Pro keeps the hourly sweep; Hobby → daily (physical deletion up to ~48 h, reads still refused at 24 h) | P9 |
 | 20 | Restore "deleted after 24 hours" on the live landing page now that it is enforced? | P7a |
 | 21 | Align the 0008 `extraction_jobs.expires_at` default (30 days) to 24 h, and index `sessions.created_at`, in a future migration | later |
+| 22 | Paid Claude reads for P4: ~11–12 text calls on public validation pages, est. $2–3 (cap ~$6 with ledger); expected +40–90 core lines | P4 |
+| 23 | D-048 rule 2 scope (heading basis only for the amount kinds it names; "unless stated as Maximum Limit" exempts those lines) · rule 4 (bare % under a "Coinsurance" column) | P4 |
+| 24 | Frozen scorer label rule 2 (≥ 60% overlap) scores some correct heading-prefixed labels as unkeyed: revise? | P4 |
 
 ## 5. Numbers now (2026-11-29)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 395 (87%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 43 + 1 not covered; core recall 31/532 (5.8%) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 57 + 1 not covered; core recall 37/532 (7.0%) | 0 | 0 |
