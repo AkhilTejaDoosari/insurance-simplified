@@ -18,7 +18,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
-| P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Running** |
+| P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Running** (code only) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
@@ -204,13 +204,25 @@ type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 set; every answer cites a page; no contract change made by this lane.
 
 ### P7a — Web, independent screens
-**Lane:** B · **Depends:** P0 · **Status:** Running (subagent, `lane/b-p7a`)
+**Lane:** B · **Depends:** P0 · **Status:** Partial — merged to `main` `09d4dca` 2026-11-29;
+waits for the owner's screenshot review and the session-lifetime decision (§4 #7)
 
-- [ ] Find-my-documents guide + prompt generator (template only, no AI cost)
-- [ ] Contact-the-insurer email drafts (opens the user's mail app; nothing sent)
-- [ ] Fonts (Bricolage Grotesque, Atkinson Hyperlegible) everywhere; explained/compact toggle
-- [ ] Upload checks and the "deleted after 24 hours" notice
-- [ ] Phone layout: sidebar and chat as full-screen panels, 2 plans + swipe
+- [x] Find-my-documents guide + prompt generator (template only; e2e: no `/api` request)
+- [x] Contact-the-insurer email drafts (`mailto:`, empty To until P5 contacts; copy fallback)
+- [x] Fonts (Bricolage Grotesque, Atkinson Hyperlegible) on every page from `@fontsource`
+      (D-050); explained/compact toggle covered by e2e
+- [~] Upload checks done (type, size, duplicates, count, pages, password, text PDF; one
+      limits module for browser and server; 422 reasons per file). **"Deleted after 24 hours"
+      notice not shown:** nothing deletes sessions after 24 h (cookie and results 30 days,
+      uploads no expiry; `operations.md` says 7 days). Existing 24 h claims removed from the
+      live landing and upload screens (`/demo` copy kept, D-040)
+- [x] Phone layout: sidebar and chat full-screen 390 px panels, 2 plans + swipe (e2e)
+- [x] 5 plans readable at 1366 px (`tests/e2e/p7a.spec.ts`)
+
+Evidence (lead, after rebase on `cca167d`): `npm test` 1453 passed / 23 skipped (real-PDF,
+`REAL_PDFS_DIR` unset) · tsc ok · build ok · licenses ok · DB integration 8 passed / 2
+skipped · `npm run test:e2e` with local Supabase 27 passed / 9 skipped (screenshot-only).
+Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
 
 **Done when:** e2e journeys green; desktop + phone screenshots approved by the owner;
 5 plans readable at 1366 px (Playwright check).
@@ -260,6 +272,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 4 | Production AI provider and billing for user uploads; daily spend cap | P8, P9 |
 | 5 | "Not covered" colour #B42536 (AA) | P7a |
 | 6 | One-plan "Worth asking the insurer" box: keep or drop | P7a |
+| 7 | Session lifetime: scope says deleted after 24 h; code keeps up to 30 days, no scheduled deletion; `operations.md` says 7 days | P7a notice, P8 |
+| 8 | P7a screenshots (`~/insurance-review/p7a-2026-11-29/`) | P7a |
 
 ## 5. Numbers now (2026-11-29)
 
