@@ -111,6 +111,55 @@ test("uploaded plans line up on the same rows, in their own words", async ({ pag
   );
 });
 
+// WP6: a document that prints plan levels as table columns (made-up words); the engine
+// bound each value to its level's column, or to a person column
+const amount = (n: string, basis: string) => ({
+  kind: "amount", number: n, currency: "USD", text: null, basis, year_kind: basis === "per_year" ? "policy" : null, counts_toward_deductible: null,
+});
+const v = (id: string, label: string, quote: string, categoryKey: string | null, n: string, basis: string, more: object) => ({
+  ...f(id, label, quote, 1, categoryKey), state: "verified", value: amount(n, basis), plain: "", ...more,
+});
+const LEVELS_DOC = {
+  documentId: "d3",
+  filename: "gamma-student-plan.pdf",
+  pages: 2,
+  levels: ["Basic", "Premium Plan"],
+  facts: [
+    v("c1", "Deductible", "$100 per Policy Year", "ded", "100", "per_year", { planLevel: "Basic" }),
+    v("c2", "Deductible", "$25 per Policy Year", "ded", "25", "per_year", { planLevel: "Premium Plan" }),
+    f("c3", "Coinsurance", "80% after Deductible", 1, "coins"), // shared by both levels
+    v("c4", "Clinic Pass", "$10 per visit", null, "10", "per_visit", { planLevel: "Basic", person: "Kid" }),
+  ],
+  openItems: [],
+  categories: CATS,
+  categorySearch: {},
+};
+
+test("a document's plan levels are plans of their own, each value under its level", async ({ page }) => {
+  await page.route("**/api/upload", (r) =>
+    r.fulfill({ status: 201, json: { sessionId: "s1", documents: [{ documentId: "d3", filename: LEVELS_DOC.filename, pageCount: 2 }] } }),
+  );
+  await page.route("**/api/extract", (r) => r.fulfill({ status: 200, json: { engine: { documents: [LEVELS_DOC] } } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Compare my documents" }).click();
+  await page.getByLabel("Choose plan PDFs").setInputFiles([{ name: LEVELS_DOC.filename, mimeType: "application/pdf", buffer: PDF }]);
+  await page.getByRole("button", { name: "Read my documents" }).click();
+  await page.getByRole("button", { name: "See results" }).click();
+  const all = page.locator("table").first();
+  await expect(all.getByRole("columnheader", { name: /Basic/ })).toBeVisible();
+  await expect(all.getByRole("columnheader", { name: /Premium Plan/ })).toBeVisible();
+  const deductible = all.getByRole("row", { name: /^Deductible/ });
+  await expect(deductible).toContainText("$100 per year");
+  await expect(deductible).toContainText("$25 per year");
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect(page.getByText("Clinic Pass (Kid)")).toBeVisible(); // the person column, as printed
+  if (process.env.WP6_SHOTS) {
+    await page.screenshot({ path: `${process.env.WP6_SHOTS}/levels-desktop.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.WP6_SHOTS}/levels-mobile.png`, fullPage: true });
+  }
+});
+
 test("consent is sent only when the user ticks it", async ({ page }) => {
   const bodies = await mock(page, { status: 200, body: { engine: { documents: DOCS } } });
   await upload(page, false);

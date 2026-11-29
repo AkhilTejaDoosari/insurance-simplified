@@ -58,4 +58,30 @@ describe("toV2Documents", () => {
     ]);
     expect(d.categorySearch).toEqual({ rx: 1, mat: null });
   });
+
+  it("carries the plan level and person columns the engine proved (WP6)", () => {
+    const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
+    const ex = {
+      document_sha256: "a".repeat(64),
+      pages: 1,
+      parser: { name: "opendataloader", version: "t" },
+      plan_levels: [
+        { id: "lvl-a", name: "Basic", order: 0, evidence: [] },
+        { id: "lvl-b", name: "Premium Plan", order: 1, evidence: [] },
+      ],
+      facts: [
+        { id: "l", benefit_label: "Scans", state: "couldnt_confirm", scope: "level_specific", qualifiers: { plan_level_id: "lvl-b" }, evidence: [{ page: 1 }] },
+        { id: "p", benefit_label: "Clinic Pass", state: "couldnt_confirm", qualifiers: { covered_person: "Kid" }, evidence: [{ page: 1 }] },
+        { id: "s", benefit_label: "Dental", state: "couldnt_confirm", evidence: [{ page: 1 }] },
+      ],
+      printed: { l: { text: "$900 per visit" }, p: { text: "$10" }, s: { text: "$40" } },
+    };
+    const [d] = toV2Documents(docs, new Map([["d1", ex as never]]));
+    expect(d.levels).toEqual(["Basic", "Premium Plan"]);
+    expect(d.facts.map((f) => [f.id, f.planLevel, f.person])).toEqual([
+      ["l", "Premium Plan", undefined],
+      ["p", undefined, "Kid"],
+      ["s", undefined, undefined], // shared: no level, no person
+    ]);
+  });
 });

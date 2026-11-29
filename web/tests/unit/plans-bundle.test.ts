@@ -178,3 +178,45 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
     expect(w[2].fact).toBeUndefined();
   });
 });
+
+describe("bundleFromEngine with plan levels (WP6: levels count as plans)", () => {
+  const verified = (o: Partial<V2Fact>) =>
+    fact({
+      state: "verified",
+      value: { kind: "amount", number: "500", currency: "USD", basis: "per_visit", year_kind: null, text: null, counts_toward_deductible: null },
+      ...o,
+    });
+  const L: V2Document = {
+    ...doc(
+      "l",
+      [
+        verified({ id: "l1", categoryKey: "ded", quote: "$500 per visit", planLevel: "Basic" }),
+        verified({ id: "l2", categoryKey: "ded", quote: "$900 per visit", planLevel: "Premium Plan" }),
+        fact({ id: "l3", categoryKey: "coins", quote: "80%", page: 2 }), // shared by both levels
+        verified({ id: "l4", label: "Clinic Pass", categoryKey: "ded", quote: "$10 per visit", person: "Kid", planLevel: "Basic" }),
+      ],
+      {},
+    ),
+    levels: ["Basic", "Premium Plan"],
+  };
+  const { CAT, DOCS, FACTS, PLANS } = bundleFromEngine([L, A]);
+
+  it("gives one plan per printed level, in document order", () => {
+    expect(PLANS).toEqual({ "l~1": ["l", "Basic"], "l~2": ["l", "Premium Plan"], a: ["a", "Plan"] });
+    expect(DOCS[0]).toMatchObject({ levels: ["Basic", "Premium Plan"], plans: ["l~1", "l~2"] });
+  });
+
+  it("puts a level's value under that level only, a shared value under every level", () => {
+    expect(FACTS["l~1"]?.ded).toMatchObject({ s: "v", w: "$500 per visit", look: "Row Deductible · Column Basic" });
+    expect(FACTS["l~2"]?.ded).toMatchObject({ s: "v", w: "$900 per visit", look: "Row Deductible · Column Premium Plan" });
+    expect(FACTS["l~1"]?.coins).toMatchObject({ s: "u", w: "80%" });
+    expect(FACTS["l~2"]?.coins).toMatchObject({ s: "u", w: "80%" });
+  });
+
+  it("shows a person column's value on its own row, labelled with the person", () => {
+    const own = Object.entries(CAT).find(([k]) => k === "p:l:3");
+    expect(own?.[1]).toEqual([3, "Clinic Pass (Kid)", ""]);
+    expect(FACTS["l~1"]?.["p:l:3"]).toMatchObject({ w: "$10 per visit", look: "Row Clinic Pass · Column Basic · Kid" });
+    expect(FACTS["l~2"]?.["p:l:3"]).toBeUndefined(); // a Basic value, never Premium's
+  });
+});

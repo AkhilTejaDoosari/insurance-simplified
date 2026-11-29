@@ -701,6 +701,14 @@
             "title": "Plain",
             "type": "object"
           },
+          "plan_levels": {
+            "description": "The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.",
+            "items": {
+              "$ref": "#/components/schemas/PlanLevel"
+            },
+            "title": "Plan Levels",
+            "type": "array"
+          },
           "printed": {
             "additionalProperties": {
               "$ref": "#/components/schemas/Printed"
@@ -1640,6 +1648,21 @@
             "default": null,
             "title": "Condition"
           },
+          "covered_person": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The printed person column the value sits under (Student, Spouse, Child), proven from the layout; None when it is not under person columns.",
+            "title": "Covered Person"
+          },
           "network_tier": {
             "$ref": "#/components/schemas/NetworkTier",
             "default": "unspecified"
@@ -1659,6 +1682,7 @@
               }
             ],
             "default": null,
+            "description": "The plan level (Extraction.plan_levels) whose column the value sits under, proven from the layout; None for a value shared by every level.",
             "title": "Plan Level Id"
           }
         },

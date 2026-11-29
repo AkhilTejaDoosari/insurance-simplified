@@ -205,7 +205,7 @@ const BASIS_WORDS: Partial<Record<EngineValue["basis"], string>> = {
   per_trip: "per trip",
   lifetime: "for life",
 };
-/** The single plan "level" of an uploaded document until plan levels are read (WP6). */
+/** The single plan "level" of an uploaded document that prints no plan levels. */
 export const ENGINE_LEVEL = "Plan";
 
 const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -229,8 +229,12 @@ function display(v: EngineValue): string {
   }
 }
 
+/** The printed columns a fact sits under: network tier, plan level, person (WP6). */
+const columnsOf = (f: V2Fact) => [f.column, f.planLevel, f.person].filter(Boolean).join(" · ");
+
 function factOf(f: V2Fact, s: DemoState): DemoFact {
-  const look = f.column ? `Row ${f.label} · Column ${f.column}` : `Row ${f.label}`;
+  const column = columnsOf(f);
+  const look = column ? `Row ${f.label} · Column ${column}` : `Row ${f.label}`;
   if (s === "v" && f.value) {
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
     // deductible"), then the note - never a guessed basis
@@ -266,13 +270,24 @@ function family(filename: string): string {
   return base ? base.charAt(0).toUpperCase() + base.slice(1) : filename;
 }
 
+/** The plans of one uploaded document: one per printed plan level (in document order),
+ *  else the document itself. */
+function plansOf(doc: V2Document): { id: string; level: string }[] {
+  const levels = doc.levels ?? [];
+  if (!levels.length) return [{ id: doc.documentId, level: ENGINE_LEVEL }];
+  return levels.map((level, i) => ({ id: `${doc.documentId}~${i + 1}`, level }));
+}
+
 /**
  * The real engine results of the uploaded session as { CAT, DOCS, FACTS, PLANS }, in the
- * demo's exact shape. Each document is one plan until plan levels are read (WP6).
+ * demo's exact shape. A document that prints plan levels as table columns gives one plan
+ * per level (WP6; levels count as plans, D-033): a value the engine bound to a level's
+ * column goes to that plan only, a shared value to every level of its document.
  *
  * - categories: the engine's dictionary (synonym matches only); a fact the engine did not
- *   map - or a second fact in a category this plan already fills - becomes a plan-specific
- *   row in the document's own words (tier 3, no general explanation);
+ *   map - a second fact in a category this plan already fills, or a value under a person
+ *   column (Student, Spouse ...) - becomes a plan-specific row in the document's own words
+ *   with its printed columns (tier 3, no general explanation);
  * - a category another plan states but this one has no fact for: "Couldn't confirm -
  *   check page N" when the engine's wording search found it printed on page N, else
  *   absent ("Not mentioned", wording searched). Never "Not covered".
@@ -283,36 +298,44 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
   );
   const facts: Record<string, Partial<Record<string, DemoFact>>> = {};
   const plans: Record<string, DemoPlanRef> = {};
-  const own: [string, DemoCategory][] = [];
+  const own = new Map<string, DemoCategory>();
   const used = new Set<string>();
   for (const doc of docs) {
     const id = doc.documentId;
-    plans[id] = [id, ENGINE_LEVEL];
-    const mine: Partial<Record<string, DemoFact>> = (facts[id] = {});
     const ranked = doc.facts
       .map((f, i) => ({ f, i, s: STATE[f.state] }))
       .filter((x): x is { f: V2Fact; i: number; s: DemoState } => x.s !== undefined)
       .sort((a, b) => RANK[a.s] - RANK[b.s] || a.i - b.i);
-    const extra: { f: V2Fact; s: DemoState; i: number }[] = [];
-    for (const x of ranked) {
-      const key = x.f.categoryKey;
-      if (key && dictionary.has(key) && !mine[key]) {
-        mine[key] = factOf(x.f, x.s);
-        used.add(key);
-      } else extra.push(x);
-    }
-    for (const { f, s, i } of extra.sort((a, b) => a.i - b.i)) {
-      const key = `p:${id}:${i}`;
-      own.push([key, [3, f.column ? `${f.label} (${f.column})` : f.label, ""]]);
-      mine[key] = factOf(f, s);
+    for (const plan of plansOf(doc)) {
+      plans[plan.id] = [id, plan.level];
+      const mine: Partial<Record<string, DemoFact>> = (facts[plan.id] = {});
+      // a shared value belongs to every level; a level's value to that level only
+      const here = ranked.filter((x) => !x.f.planLevel || x.f.planLevel === plan.level);
+      const extra: { f: V2Fact; s: DemoState; i: number }[] = [];
+      for (const x of here) {
+        const key = x.f.categoryKey;
+        if (key && dictionary.has(key) && !mine[key] && !x.f.person) {
+          mine[key] = factOf(x.f, x.s);
+          used.add(key);
+        } else extra.push(x);
+      }
+      for (const { f, s, i } of extra.sort((a, b) => a.i - b.i)) {
+        // one row per printed fact of the document (its index), shared by its levels
+        const key = `p:${id}:${i}`;
+        const columns = [f.column, f.person].filter(Boolean).join(" · ");
+        own.set(key, [3, columns ? `${f.label} (${columns})` : f.label, ""]);
+        mine[key] = factOf(f, s);
+      }
     }
   }
   for (const doc of docs) {
-    const mine = facts[doc.documentId];
-    for (const key of used) {
-      const page = doc.categorySearch[key];
-      if (mine[key] || page == null) continue;
-      mine[key] = { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
+    for (const plan of plansOf(doc)) {
+      const mine = facts[plan.id];
+      for (const key of used) {
+        const page = doc.categorySearch[key];
+        if (mine[key] || page == null) continue;
+        mine[key] = { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
+      }
     }
   }
   const cat: Record<string, DemoCategory> = {};
@@ -330,8 +353,8 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       type: "Uploaded document",
       pages: d.pages,
       offset: 0,
-      levels: [ENGINE_LEVEL],
-      plans: [d.documentId],
+      levels: plansOf(d).map((p) => p.level),
+      plans: plansOf(d).map((p) => p.id),
       initial: true,
       contacts: [],
     })),

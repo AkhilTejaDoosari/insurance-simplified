@@ -47,7 +47,16 @@ from app.recovery.coverage import CoverageReport, ItemState, coverage
 from app.recovery.engines import DocumentReader, PageReader, TextModel, VisualModel
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
-from app.recovery.page_context import governing_lines, headings_above, in_plan_columns
+from app.recovery.labelled import TIER_WORDS
+from app.recovery.page_context import (
+    Binding,
+    governing_lines,
+    headings_above,
+    level_headings,
+    names_a_level,
+    plan_binding,
+    plan_levels,
+)
 from app.recovery.plain import (
     PLAIN_PROMPT_VERSION,
     PLAIN_SCHEMA,
@@ -130,27 +139,67 @@ class RecoveryResult:
     review: list[ReviewItem] = field(default_factory=list)  # P0-03: scanned pages
 
 
+Box4 = tuple[float, float, float, float]
+
+
 class _PageContext:
     """What the page prints around a value (app.recovery.page_context), per fact."""
 
     def __init__(self, layouts: Sequence[PageLayout]) -> None:
         self.by_page = {lay.number: lay for lay in layouts}
         self.governing = [t for t in governing_lines(layouts) if prints_basis(t)]
+        self.levels = [c.name for _, c in plan_levels(layouts)] + level_headings(layouts)
 
-    def __call__(self, page: int, box: tuple[float, float, float, float]) -> tuple[list[str], bool]:
-        """(heading and governing lines that may define a basis, under plan columns)."""
+    def __call__(self, page: int, box: Box4) -> tuple[list[str], Binding]:
+        """(heading and governing lines that may define a basis, the value's plan-level
+        and person columns). A value with no level column under a heading that names a
+        plan level is level-specific without a proven column: not proven (WP6)."""
         layout = self.by_page.get(page)
         if layout is None:
-            return list(self.governing), False
-        return [*headings_above(layout, box), *self.governing], in_plan_columns(layout, box)
+            return list(self.governing), Binding()
+        headings = headings_above(layout, box)
+        binding = plan_binding(layout, box)
+        has_level = any(c.kind == "level" for cell in binding.cells for c in cell)
+        if (
+            binding.proven
+            and not has_level
+            and any(names_a_level(h, self.levels) for h in headings)
+        ):
+            binding = Binding(proven=False, reason="level_heading_not_carried")
+        return [*headings, *self.governing], binding
+
+    def bind(
+        self, fact: VerifiedFact | ClauseFact, page: int, box: Box4, header: str
+    ) -> tuple[list[str], str]:
+        """Sets the fact's plan-level and person columns; returns (the lines that may define
+        its basis, the column words it is read and judged with)."""
+        context, fact.binding = self(page, box)
+        if fact.binding.cells and "column_unproven" in fact.open_conditions:
+            # the layout proves the value's plan-level or person column: that is the
+            # column the clause reader could not name (never a network-tier column)
+            fact.open_conditions.remove("column_unproven")
+        return context, _bound_header(header, fact.binding)
 
 
-def _carried(code: CodeCheck, plan_column: bool) -> CodeCheck:
-    """A value under plan, plan-level or person columns: the contract cannot carry that
-    column yet (WP6), so the code reading fails - never verified, never not covered."""
-    if not plan_column:
+def _carried(code: CodeCheck, binding: Binding) -> CodeCheck:
+    """A value under plan-level or person columns that the layout does not bind to one
+    (or a proven span of them) fails the code reading - never verified, never not
+    covered (WP6, owner 2026-11-29)."""
+    if binding.proven:
         return code
-    return CodeCheck(code.interpretations, [*code.problems, "column_not_carried"])
+    return CodeCheck(code.interpretations, [*code.problems, f"column_not_proven:{binding.reason}"])
+
+
+def _bound_header(header: str, binding: Binding) -> str:
+    """The column words a bound value is read and judged with: its proven plan-level and
+    person headers, then its network-tier header when it has one. Any other header the
+    table reader gave it under plan columns is unproven and dropped ("365 Days Maximum
+    Limit" read as a column header)."""
+    if not binding.under_columns:
+        return header
+    names = list(dict.fromkeys(c.name for cell in binding.cells for c in cell))
+    tier = [header] if header and TIER_WORDS.search(header) else []
+    return " / ".join([", ".join(names), *tier] if names else tier)
 
 
 class RecoveryPipeline:
@@ -295,10 +344,10 @@ class RecoveryPipeline:
         ``sbc``: the document is an SBC (its printed title) - only then the SBC term rules.
         semantic_confirmed needs both (semantic.confirmed); the judge alone never does.
 
-        From the page (owner 2026-11-29, app.recovery.page_context): a value under plan,
-        plan-level or person columns fails the code reading (the contract cannot carry
-        that column yet); headings above the value and the document's governing lines
-        that print a basis keep an amount from "not stated"."""
+        From the page (owner 2026-11-29, WP6; app.recovery.page_context): a value under
+        plan-level or person columns carries the column the layout proves, or fails the
+        code reading; headings above the value and the document's governing lines that
+        print a basis keep an amount from "not stated"."""
         around = _PageContext(layouts)
         pending: list[tuple[VerifiedFact | ClauseFact, CodeCheck, JudgeItem]] = []
         for vf in facts:
@@ -307,23 +356,23 @@ class RecoveryPipeline:
             f = vf.fact
             label = " ".join((*f.group_labels, f.label))
             governing = [*vf.restrictions, *vf.footnotes, *vf.context]
-            context, plan_column = around(f.page, f.value_box)
+            context, header = around.bind(vf, f.page, f.value_box, f.header)
             code = _carried(
                 CodeCheck([], ["value_is_column_header"])
                 if is_column_header(f.value, f.header)
                 else interpret(
                     f.value,
                     label=label,
-                    header=f.header,
+                    header=header,
                     governing=governing,
                     term_rules=sbc,
                     context=context,
                 ),
-                plan_column,
+                vf.binding,
             )
             item = JudgeItem(
                 label,
-                f.header,
+                header,
                 f.value,
                 tuple(governing),
                 tuple(code.interpretations),
@@ -333,10 +382,8 @@ class RecoveryPipeline:
         for cf in clauses:
             e = cf.evidence
             governing = [*cf.restrictions, *cf.footnotes, *cf.context]
-            context, plan_column = around(cf.page, e.text_boxes[0])
-            code = interpret(
-                e.text, label=e.label, header=e.column, governing=governing, prose=True
-            )
+            context, column = around.bind(cf, cf.page, e.text_boxes[0], e.column)
+            code = interpret(e.text, label=e.label, header=column, governing=governing, prose=True)
             if is_column_header(e.text, e.column):
                 code = CodeCheck([], ["value_is_column_header"])
             elif e.labelled or prints_amount(e.text):
@@ -347,7 +394,7 @@ class RecoveryPipeline:
                 numeric = interpret(
                     e.text,
                     label=e.label,
-                    header=e.column,
+                    header=column,
                     governing=governing,
                     term_rules=sbc and not e.labelled,
                     context=context,
@@ -358,14 +405,14 @@ class RecoveryPipeline:
                     code = CodeCheck(code.interpretations, [*code.problems, *numeric.problems])
             item = JudgeItem(
                 e.label,
-                e.column,
+                column,
                 e.text,
                 tuple(governing),
                 tuple(code.interpretations),
                 tuple(cf.possible_exclusions),
             )
             # the readings the judge sees are unchanged: only the code reading fails
-            pending.append((cf, _carried(code, plan_column), item))
+            pending.append((cf, _carried(code, cf.binding), item))
         verdicts: dict[int, JudgeVerdict] = {}
         # a proposer whose family is unknown can never be judged "different" (fail-closed)
         judgeable = [

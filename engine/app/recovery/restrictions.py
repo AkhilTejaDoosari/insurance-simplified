@@ -45,6 +45,7 @@ from app.reconcile.engine import Fact
 from app.reconcile.layout import PageLayout, Word, norm
 from app.reconcile.verify import Status, Verdict
 from app.recovery.labelled import generic_label
+from app.recovery.page_context import Binding
 
 GOVERNING_COLUMN = re.compile(
     r"limitation|exception|important information|restriction|prior auth|notes?\b|why this matters",
@@ -87,6 +88,8 @@ class VerifiedFact:
     context: list[str] = field(default_factory=list)  # P1-01 governing text elsewhere
     definitions: list[str] = field(default_factory=list)
     possible_exclusions: list[str] = field(default_factory=list)
+    # its plan-level and person columns, from the layout (WP6; set by the code reading)
+    binding: Binding = field(default_factory=Binding)
 
     @property
     def is_governing_text(self) -> bool:

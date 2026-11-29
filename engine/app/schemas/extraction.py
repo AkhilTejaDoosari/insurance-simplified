@@ -1,10 +1,13 @@
 """Result of reading one uploaded plan document (POST /v1/extract)."""
 
-from pydantic import Field
+from typing import Self
+
+from pydantic import Field, model_validator
 
 from app.schemas.common import ContractModel, PageNumber
 from app.schemas.document import ParserInfo
 from app.schemas.facts import Fact
+from app.schemas.plans import PlanLevel
 
 
 class OpenItem(ContractModel):
@@ -55,6 +58,13 @@ class Extraction(ContractModel):
     facts: list[Fact] = Field(
         description="Verified facts (both keys) and couldn't-confirm facts with their page."
     )
+    plan_levels: list[PlanLevel] = Field(
+        default_factory=list,
+        description="The plan levels this document prints as table column headers, in "
+        "document order (never ranked by name), each with its printed header as evidence. "
+        "Empty when it prints none. A level-specific fact names one in "
+        "qualifiers.plan_level_id; a shared fact applies to every level.",
+    )
     printed: dict[str, Printed] = Field(
         default_factory=dict,
         description="Fact id -> the exact printed words (and column) of its evidence (quotes).",
@@ -100,3 +110,26 @@ class Extraction(ContractModel):
         description="USD charged for this document's model calls at list price "
         "(capped per document); null when a call's cost could not be known.",
     )
+
+    @model_validator(mode="after")
+    def _levels(self) -> Self:
+        ids = [lvl.id for lvl in self.plan_levels]
+        if len(set(ids)) != len(ids):
+            raise ValueError("plan level ids are unique")
+        if [lvl.order for lvl in self.plan_levels] != list(range(len(ids))):
+            raise ValueError("plan levels are listed in document order 0..n-1")
+        if any(lvl.name is None for lvl in self.plan_levels):
+            raise ValueError("every printed plan level has its printed name")
+        if any(
+            e.document_sha256 != self.document_sha256
+            for lvl in self.plan_levels
+            for e in lvl.evidence
+        ):
+            raise ValueError("a plan level's evidence is in this document")
+        known = set(ids)
+        if any(
+            f.qualifiers.plan_level_id is not None and f.qualifiers.plan_level_id not in known
+            for f in self.facts
+        ):
+            raise ValueError("a fact names a plan level this document does not print")
+        return self

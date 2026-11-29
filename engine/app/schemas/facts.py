@@ -110,7 +110,18 @@ class Qualifiers(ContractModel):
     network_tier: NetworkTier = NetworkTier.UNSPECIFIED
     person_level: PersonLevel = PersonLevel.UNSPECIFIED
     condition: str | None = None
-    plan_level_id: Identifier | None = None
+    plan_level_id: Identifier | None = Field(
+        default=None,
+        description="The plan level (Extraction.plan_levels) whose column the value sits "
+        "under, proven from the layout; None for a value shared by every level.",
+    )
+    covered_person: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        description="The printed person column the value sits under (Student, Spouse, "
+        "Child), proven from the layout; None when it is not under person columns.",
+    )
 
 
 class Semantics(ContractModel):
@@ -210,13 +221,18 @@ class Fact(ContractModel):
                     raise ValueError("conflicting needs at least two pieces of evidence")
         if self.state is not FactState.NOT_MENTIONED and self.mentioned_by_plan_ids:
             raise ValueError("mentioned_by_plan_ids is only for not mentioned")
-        if self.scope is FactScope.LEVEL_SPECIFIC:
-            if self.qualifiers.plan_level_id is None:
-                raise ValueError("level-specific facts name their plan level")
-            if self.state is FactState.VERIFIED and not all(
-                e.column_header_spans for e in self.evidence
-            ):
-                raise ValueError("a level-specific value is verified only with its column header")
+        if (self.scope is FactScope.LEVEL_SPECIFIC) != (self.qualifiers.plan_level_id is not None):
+            raise ValueError("level-specific facts, and only they, name their plan level")
+        columns = self.scope is FactScope.LEVEL_SPECIFIC or self.qualifiers.covered_person
+        if (
+            columns
+            and self.state in {FactState.VERIFIED, FactState.NOT_COVERED}
+            and not all(e.column_header_spans for e in self.evidence)
+        ):
+            raise ValueError(
+                "a plan-level or person value is verified or not covered only with its "
+                "column header as evidence"
+            )
         return self
 
     def _require_both_keys(self) -> None:

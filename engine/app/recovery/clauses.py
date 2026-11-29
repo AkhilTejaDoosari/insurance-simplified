@@ -50,6 +50,7 @@ from app.reconcile.verify import (
     _same_strip,
     candidates_from,
 )
+from app.recovery.page_context import Binding
 from app.recovery.restrictions import (
     _EMPTY,
     CROSS_REFERENCE,
@@ -145,6 +146,8 @@ class ClauseFact:
     context: list[str] = field(default_factory=list)  # P1-01 governing text elsewhere
     definitions: list[str] = field(default_factory=list)
     possible_exclusions: list[str] = field(default_factory=list)
+    # its plan-level and person columns, from the layout (WP6; set by the code reading)
+    binding: Binding = field(default_factory=Binding)
 
     @property
     def page(self) -> int:

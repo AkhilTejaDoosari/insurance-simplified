@@ -43,14 +43,20 @@ function numberPrinted(n: string, quote: string): boolean {
   return printed.some((x) => canon(x) === canon(n));
 }
 
-function confirmFact(f: V2Fact, pages: string[]): V2Fact {
+function confirmFact(f: V2Fact, pages: string[], levels: string[]): V2Fact {
   const page = pages[f.page - 1];
   const onPage = page !== undefined && printedOn(f.quote, page);
   const valueOk =
     f.state !== "verified" ||
     (f.value !== null && (f.value.number == null || numberPrinted(String(f.value.number), f.quote)));
-  if (onPage && valueOk) return f;
-  return { ...f, state: "couldnt_confirm", value: null, plain: "", quote: onPage ? f.quote : "" };
+  // a plan level or person column is one the document prints, as a header on that page
+  const columnsOk =
+    (!f.planLevel || (levels.includes(f.planLevel) && page !== undefined && printedOn(f.planLevel, page))) &&
+    (!f.person || (page !== undefined && printedOn(f.person, page)));
+  if (onPage && valueOk && columnsOk) return f;
+  // never placed under a column it can't be shown to have: no level, no person
+  const { planLevel: _level, person: _person, ...rest } = f;
+  return { ...rest, state: "couldnt_confirm", value: null, plain: "", quote: onPage ? f.quote : "" };
 }
 
 export function confirmSavedEngineDocuments(
@@ -60,11 +66,17 @@ export function confirmSavedEngineDocuments(
   const byId = new Map(session.map((d) => [d.documentId, d.pages] as const));
   return saved
     .filter((d) => byId.has(d.documentId))
-    .map((d) => ({
-      ...d,
-      checksIncomplete: d.checksIncomplete === true,
-      facts: d.facts.map((f) => confirmFact(f, byId.get(d.documentId)!)),
-    }));
+    .map((d) => {
+      const pages = byId.get(d.documentId)!;
+      // a saved level is kept only when the document prints its name
+      const levels = (d.levels ?? []).filter((l) => pages.some((p) => printedOn(l, p)));
+      return {
+        ...d,
+        ...(d.levels ? { levels } : {}),
+        checksIncomplete: d.checksIncomplete === true,
+        facts: d.facts.map((f) => confirmFact(f, pages, levels)),
+      };
+    });
 }
 
 /** The words a surface shows for a fact that is not VERIFIED (V2 state name). */
@@ -80,7 +92,8 @@ export function tableFromEngineDocuments(
   const rows = new Map<string, RegisteredTableRow>();
   for (const d of confirmed)
     for (const f of d.facts) {
-      const name = f.column ? `${f.label} - ${f.column}` : f.label;
+      const column = [f.column, f.planLevel, f.person].filter(Boolean).join(" · ");
+      const name = column ? `${f.label} - ${column}` : f.label;
       const row = rows.get(name) ?? { factName: name, verdict: "SUPPORTED", values: [] };
       const verified = f.state === "verified";
       if (!verified && row.verdict !== "CONFLICTED") row.verdict = verdictFor(f.state);

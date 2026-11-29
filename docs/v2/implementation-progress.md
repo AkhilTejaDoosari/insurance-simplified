@@ -18,6 +18,26 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-29 (k) — WP6 plan levels and person columns (D-049)
+
+Owner approved WP6 with a contract change. **Done:** `Extraction.plan_levels`,
+`qualifiers.covered_person`, level-specific facts with their printed header as evidence;
+columns proven by ruled cells (merged cells apply to each level) or, without rules, by
+alignment and filled neighbours; level headings and persons printed inside a cell stay
+couldn't confirm. Web: each printed level is a plan of its own (shared values under every
+level), person values on their own labelled row, the read-back gate re-checks level and
+person labels. Tests `engine/tests/test_wp6_plan_levels.py` (each rule checked to fail
+with it off), web unit + one e2e. **Measured** (saved Claude replies, nothing sent to
+Anthropic; Groq 6 calls - 3 answered, 3 failed - only for facts not judged before;
+Nemotron 1): SBCs 395/454, 0 false verified, basis 95 correct / 172 not stated / 0 wrong.
+Brochures: 4f437c 6 verified / 12 couldn't confirm, e4a351 27 verified + 1 not covered /
+83 (14 Standard, 14 Platinum), 9f0351 2 / 7, ada8c8 10 / 18, f649df 4 / 14 (1 basis not
+stated) - **every verified value hand-checked against its page (number, label, plan,
+person, basis): 0 false verified.** The hand check caught "$500,000 Student / $100,000
+Dependent" shown without its person; rule 4 above now holds it. Brochure answer keys not
+used. **Open:** plan family names and document classification; "$750 Period of Coverage
+Limit per Injury" reads as per injury (a limit's name is not a basis, D-046).
+
 ## Session 2026-11-29 (j) — D-048 fail-closed rules; brochures 0 false verified
 
 Owner: fix on top of (i), fail closed, no contract change. **Done (D-048):** values under

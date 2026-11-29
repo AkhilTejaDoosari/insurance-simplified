@@ -27,6 +27,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
+from app.recovery.page_context import names_a_person
 from app.schemas.facts import Basis, NetworkTier, PersonLevel, ValueKind, YearKind
 
 CHECKER = "semantic_code"
@@ -328,6 +329,13 @@ def _cell_problems(
         # "$50 copay after $400 deductible": an amount printed as a condition of the value;
         # code does not prove which amount is the value - the cell is couldn't confirm
         problems.append("amount_role_unproven")
+    if any(names_a_person(_LEVEL_AFTER.sub("", q, count=1)) for q in qualifiers):
+        # "$500,000 Student / $100,000 Dependent", "$250,000 per person Primary Insured":
+        # an amount whose own words name who it is for. The contract carries a person only
+        # as a proven column (WP6); a coverage level right after the amount ("employee or
+        # $14,700 family", "per person") is its person level, not a person - couldn't
+        # confirm, or the amount would be shown for everyone
+        problems.append("person_not_carried")
     if pct and not term_rules and not any(_SHARE_WORDS.search(t) for t in (value, names[0])):
         # a bare "100%" without its printed heading (Coinsurance, Plan pays) in the label
         # or the value: whose share it is is not proven, and the contract shows no column

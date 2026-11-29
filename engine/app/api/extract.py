@@ -53,10 +53,11 @@ from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
+from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline
 from app.recovery.plain import PlainItem
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
-from app.recovery.present import box_text, column_of, page_text, to_contract
+from app.recovery.present import box_text, column_of, level_id, page_text, span_of, to_contract
 from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import model_family
 from app.schemas.document import ParserInfo
@@ -68,7 +69,8 @@ from app.schemas.extraction import (
     Printed,
     TokenAllowance,
 )
-from app.schemas.facts import Fact, FactState
+from app.schemas.facts import Evidence, Fact, FactState
+from app.schemas.plans import PlanLevel
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 _PLAN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -300,6 +302,7 @@ def extract_pdf(
         *(f for f in result.facts if not f.is_governing_text),
         *result.clauses,
     ]
+    levels = _plan_levels(layouts, sha)
     facts: list[Fact] = []
     printed: dict[str, Printed] = {}
     for f in items:
@@ -311,6 +314,7 @@ def extract_pdf(
             document_sha256=sha,
             plan_id=plan_id,
             parser=parser,
+            levels={level_key(lvl.name or ""): lvl.id for lvl in levels},
         ):
             facts.append(c)
             if c.evidence and (text := _printed(f, layouts)):
@@ -343,6 +347,7 @@ def extract_pdf(
         pages=max(1, len(layouts)),
         parser=parser,
         facts=facts,
+        plan_levels=levels,
         open_items=open_items,
         printed=printed,
         model_calls=calls,
@@ -365,6 +370,25 @@ def extract_pdf(
         ],
         category_search=search,
     )
+
+
+def _plan_levels(layouts: dict[int, PageLayout], sha: str) -> list[PlanLevel]:
+    """The plan levels the document prints as column headers (WP6), in document order,
+    each with its first printed header as evidence."""
+    out: list[PlanLevel] = []
+    for page, col in plan_levels(layouts[n] for n in sorted(layouts)):
+        span = span_of(layouts[page], col.box)
+        if span is None:
+            continue
+        evidence = Evidence(
+            document_sha256=sha, page=page, value_span=span, column_header_spans=[span]
+        )
+        out.append(
+            PlanLevel(
+                id=level_id(sha, col.name), name=col.name, order=len(out), evidence=[evidence]
+            )
+        )
+    return out
 
 
 def categorise(

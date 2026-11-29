@@ -88,10 +88,17 @@ export function toComparisonTable(
       const ev = fact.evidence?.[0];
       if (!printed || !ev) continue;
       const quote = printed.text;
-      // The row is the printed label plus its printed column, so one document's
-      // in- and out-of-network cells stay apart without interpreting either.
-      const column = printed.column_header ?? "";
-      const name = column && column !== "Answers" ? `${fact.benefit_label} — ${column}` : fact.benefit_label;
+      // The row is the printed label plus its printed column (network tier, plan level,
+      // person), so one document's cells stay apart without interpreting any of them.
+      const header = printed.column_header ?? "";
+      const column = [
+        header !== "Answers" ? header : "",
+        levelName(ex, fact),
+        fact.qualifiers?.covered_person ?? "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const name = column ? `${fact.benefit_label} — ${column}` : fact.benefit_label;
       const row = rows.get(name) ?? { verdicts: [], values: [] };
       row.verdicts.push(verdictFor(fact.state));
       row.values.push({
@@ -124,6 +131,12 @@ export function toComparisonTable(
   };
 }
 
+/** The printed name of the plan level a fact's column proves ("" for a shared fact). */
+function levelName(ex: Extraction, fact: EngineFact): string {
+  const id = fact.qualifiers?.plan_level_id;
+  return (id && ex.plan_levels?.find((l) => l.id === id)?.name) || "";
+}
+
 /** One engine fact as the V2 results screen shows it: the printed label and
  *  column, the state, the exact printed words and their page. Nothing here is
  *  interpreted; `evidenceId` is added by the route when it registers the quote. */
@@ -131,6 +144,12 @@ export interface V2Fact {
   id: string;
   label: string;
   column: string;
+  /** The printed plan level whose column the engine proved for this value (WP6); absent
+   *  for a value shared by every level of its document. */
+  planLevel?: string;
+  /** The printed person column the engine proved (Student, Spouse, Child); absent when
+   *  the value is not under person columns. */
+  person?: string;
   state: EngineFact["state"];
   quote: string;
   page: number;
@@ -147,6 +166,9 @@ export interface V2Document {
   documentId: string;
   filename: string;
   pages: number;
+  /** The plan levels the document prints as column headers, in document order (WP6);
+   *  absent when it prints none. Each level is a plan of its own. */
+  levels?: string[];
   facts: V2Fact[];
   /** Printed lines the engine could not settle: "check page N". */
   openItems: { page: number; state: string; line: string }[];
@@ -171,10 +193,14 @@ export function toV2Documents(
       const printed = ex.printed?.[fact.id];
       const ev = fact.evidence?.[0];
       if (!printed || !ev) continue;
+      const planLevel = levelName(ex, fact);
+      const person = fact.qualifiers?.covered_person ?? "";
       facts.push({
         id: fact.id,
         label: fact.benefit_label,
         column: printed.column_header ?? "",
+        ...(planLevel ? { planLevel } : {}),
+        ...(person ? { person } : {}),
         state: fact.state,
         quote: printed.text,
         page: ev.page,
@@ -188,6 +214,7 @@ export function toV2Documents(
         documentId: doc.documentId,
         filename: doc.filename,
         pages: ex.pages,
+        ...(ex.plan_levels?.length ? { levels: ex.plan_levels.map((l) => l.name ?? "") } : {}),
         facts,
         openItems: (ex.open_items ?? []).map((i) => ({
           page: i.page,

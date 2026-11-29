@@ -704,3 +704,38 @@ keys now make a wrong basis measurable.
    in its label or value - a column heading the contract does not show is not enough.
 **Why:** the 2026-11-29 hand check found 60 false verified on the brochures, all from
 `not_stated` (D-047) on values whose column, heading basis or amount role was unproven.
+
+# D-049 — Plan levels and person columns, carried only when the layout proves them (WP6)
+
+**Status: Accepted (owner, 2026-11-29)** · contract change approved by the owner; replaces
+D-048 rule 1 for columns the layout proves. No migration (saved engine results are
+additive JSON).
+
+**Decision** (`app/recovery/page_context.py`, `pipeline._semantic`, `present.to_contract`):
+1. **Contract:** `Extraction.plan_levels` lists the levels the document prints as table
+   column headers, in document order, each with its printed header as evidence. A fact
+   bound to a level is `level_specific` with `qualifiers.plan_level_id`; a person column
+   is `qualifiers.covered_person` (printed, e.g. "Spouse"). Verified or not covered with
+   either needs the printed header span as evidence; a fact never names a level the
+   document does not list; a shared fact names none.
+2. **Proof from the layout,** from the nearest plan or person heading row above the value
+   (at least two distinct short headers, no amount, no tier word; a leading label-column
+   header is allowed). On a ruled table the rules decide: the value's cell is framed by the
+   same vertical rules as the header cells it covers - a merged cell with no rule between
+   two plan columns applies to each. Without rules: the value is aligned with exactly one
+   header and every other column prints something beside it; it spans columns only when
+   its own printed line runs across the boundary in one piece. A level row above a person
+   row (nesting), mixed rows, or anything else: couldn't confirm.
+3. **Level headings:** a value with no level column under a section heading that names one
+   of the document's levels (its level columns, or two or more headings such as "Gold
+   Plan" / "Silver Plan"), alone or after the family's name ("ISI Advantage Standard
+   Plan"), is couldn't confirm. One such heading alone is the plan's own name.
+4. **Persons inside a cell:** an amount whose own words name who it is for ("$500,000
+   Student / $100,000 Dependent", "per person Primary Insured") is couldn't confirm; a
+   coverage level right after the amount ("employee or $14,700 family") stays its person
+   level.
+5. A proven column clears the clause reader's `column_unproven` (the same question,
+   answered by the layout). Network-tier columns are unchanged.
+**Why:** WP6 (owner, 2026-11-29): plan levels count as plans (D-033); e4a351 prints
+Standard/Platinum columns and its merged cells are drawn as such.
+**Not in this decision:** plan family naming and document classification (WP6 rest).

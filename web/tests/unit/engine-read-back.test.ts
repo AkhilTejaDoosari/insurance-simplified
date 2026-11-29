@@ -42,4 +42,28 @@ describe("saved engine results are re-checked before a reload shows them (TB-3 f
   it("drops documents that are not in the session", () => {
     expect(confirmSavedEngineDocuments([{ ...doc([]), documentId: "other" }], SESSION)).toEqual([]);
   });
+
+  it("a saved plan level or person not printed on its page is no longer verified, nor placed (WP6)", () => {
+    const pages = ["Cover", "Basic  Premium Plan  Kid  Scans $900 per visit"];
+    const session = [{ documentId: "d1", pages }];
+    const scans = fact({ label: "Scans", quote: "$900 per visit", value: value("900"), plain: "", planLevel: "Premium Plan" });
+    const withLevels = (facts: V2Fact[], levels: string[]): V2Document => ({ ...doc(facts), levels });
+    // printed: kept as it is
+    let [d] = confirmSavedEngineDocuments([withLevels([scans, { ...scans, id: "k", planLevel: undefined, person: "Kid" }], ["Basic", "Premium Plan"])], session);
+    expect(d.facts.map((f) => [f.state, f.planLevel, f.person])).toEqual([
+      ["verified", "Premium Plan", undefined],
+      ["verified", undefined, "Kid"],
+    ]);
+    // altered after the engine returned it: a level or person the page does not print
+    [d] = confirmSavedEngineDocuments(
+      [withLevels([{ ...scans, planLevel: "Gold Plan" }, { ...scans, id: "k", planLevel: undefined, person: "Spouse" }], ["Basic", "Premium Plan", "Gold Plan"])],
+      session,
+    );
+    expect(d.levels).toEqual(["Basic", "Premium Plan"]); // a saved level the document doesn't print
+    for (const f of d.facts) {
+      expect(f).toMatchObject({ state: "couldnt_confirm", value: null });
+      expect(f.planLevel).toBeUndefined();
+      expect(f.person).toBeUndefined();
+    }
+  });
 });

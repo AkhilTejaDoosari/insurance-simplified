@@ -377,6 +377,11 @@ export interface components {
                 [key: string]: string;
             };
             /**
+             * Plan Levels
+             * @description The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.
+             */
+            plan_levels?: components["schemas"]["PlanLevel"][];
+            /**
              * Printed
              * @description Fact id -> the exact printed words (and column) of its evidence (quotes).
              */
@@ -770,12 +775,19 @@ export interface components {
              * @default null
              */
             condition: string | null;
+            /**
+             * Covered Person
+             * @description The printed person column the value sits under (Student, Spouse, Child), proven from the layout; None when it is not under person columns.
+             * @default null
+             */
+            covered_person: string | null;
             /** @default unspecified */
             network_tier: components["schemas"]["NetworkTier"];
             /** @default unspecified */
             person_level: components["schemas"]["PersonLevel"];
             /**
              * Plan Level Id
+             * @description The plan level (Extraction.plan_levels) whose column the value sits under, proven from the layout; None for a value shared by every level.
              * @default null
              */
             plan_level_id: string | null;
