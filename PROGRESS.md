@@ -14,7 +14,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
-| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 (brochure keys) | **Partial** (scorer merged; finds 5 false verified under the final keys → P4) |
+| P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
@@ -163,9 +163,8 @@ errors 0 on the 5 brochures · contract test green.
 written in the keys README.
 
 ### P3 — Brochure scorer
-**Lane:** A · **Depends:** P1, P2 · **Status:** Partial — scorer merged (`ff61b20`); the
-verified counts reproduce, but under the final keys it finds **5 false verified** the D-049
-hand check did not apply (fix is engine work → P4)
+**Lane:** A · **Depends:** P1, P2 · **Status:** Done 2026-11-29 — scorer merged (`ff61b20`);
+the 5 false verified it found are fixed (D-051, `c65d433`)
 
 - [x] `evaluation/score_brochures.py`: per document and per type — verified, correct,
       false verified, couldn't confirm, not covered, conflicting, wrong basis, wrong plan
@@ -173,7 +172,7 @@ hand check did not apply (fix is engine work → P4)
       docstring before scoring (`a74a479`); saved replies only, 0 model calls
 - [x] Control document 4f437c: scorer = re-check under final keys 6/6; = D-049 hand check
       4/6 (the 2 differences are finding 1 below)
-- [ ] 0 false verified under the final keys:
+- [x] 0 false verified under the final keys (fixed by D-051; owner scoring rule D-052):
       1. 4f437c p2 + 9f0351 p2 Annual Deductible (3 facts): shown without the header's
          "Per Person" (key Q1) → wrong person
       2. e4a351 p9 Platinum $750 "Period of Coverage Limit per Injury/Illness" (2 facts):
@@ -183,6 +182,10 @@ Evidence (2026-11-29, replay of the D-049 run's saved replies, 0 Groq calls): ve
 1 not covered (= hand check per document) · correct 43 · false verified 5 · wrong basis 2 ·
 wrong person 3 · wrong plan level 0 · unkeyed 2 · core recall 31/532 (5.8%). Engine checks:
 ruff, mypy, pytest 392 passed / 1 skipped, licenses ok.
+After D-051/D-052 (replay, 0 Groq calls; keys corpus `bab02f1`): brochures verified 43 + 1 not
+covered, **0 false verified**, 0 wrong basis/person/plan level, 1 unkeyed (f649df p4 label →
+P4), core recall 31/532 (5.8%) · SBCs 395/454, 0 false verified, basis 95 correct / 173 not
+stated / **0 wrong** · pytest 420 passed / 1 skipped.
 
 **Done when:** the scorer reproduces the last hand check exactly (0 false verified) and
 prints the table used by the scorecard.
@@ -195,10 +198,10 @@ prints the table used by the scorecard.
 - [ ] Cross-document matching with the dictionary; below cutoff kept separate
 - [ ] Search before "not mentioned"; unverifiable candidate → "Couldn't confirm, page X"
 - [ ] Conflicting state for contradictions inside one document
-- [ ] Clear the 5 P3 false verified: a table-wide "Per Person" header carried as the person
-      (or couldn't confirm); a cell printing a period-limit name and "per injury/illness"
-      read as unclear
-- [ ] Labels that join neighbouring printed lines (2 unkeyed facts in P3)
+- [ ] Labels that join neighbouring printed lines: split condition and cross-reference lines
+      into conditions; drop a section heading that repeats the row label (f649df p4)
+- [ ] A lead-in that prints a basis ("Period of Coverage Limit per Injury: $500") makes the
+      amount unclear (e4a351 p10; not verified today)
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -316,11 +319,13 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 13 | Bot protection and provider budget alerts: later, before P9 | P9 |
 | 14 | ~~Engine cap~~ engine refuses model calls when no cap is set (2026-11-29); job-retry reservation open | P8 |
 | 15 | Vercel/Supabase plans, Terraform state backend: later, before P9 · spend-guard skip → test setup file (2026-11-29) | P9 |
-| 16 | ~~P3 findings~~ fix the 5 now; f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
+| 16 | ~~P3 findings~~ fixed (D-051); f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
+| 17 | The engine still reads "per illness/injury/accident/occurrence" as `per_incident`; under D-052 a verified one would score wrong basis (none today). Read those words as unclear? | P4 |
+| 18 | Web: show the engine's `spend_cap_not_set` / `spend_cap_invalid` / `spend_cap_zero_paid_call` as "busy" | P8 |
 
 ## 5. Numbers now (2026-11-29)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
-| SBCs (17 docs, 454 keys) | 395 (87%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 49 + 1 not covered; core recall 31/532 (5.8%) | **5** (3 wrong person, 2 wrong basis) | 2 |
+| SBCs (17 docs, 454 keys, final) | 395 (87%) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 43 + 1 not covered; core recall 31/532 (5.8%) | 0 | 0 |
