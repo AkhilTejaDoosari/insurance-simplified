@@ -1,0 +1,15 @@
+# Terraform working files and state: never committed (state can hold secret values)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# variable values (secrets) stay outside git; only the example is committed
+*.tfvars
+*.tfvars.json
+!*.tfvars.example

@@ -1,0 +1,47 @@
+# infra/ — hosting as code (P8 skeleton, NOT applied)
+
+Nothing in this folder has been applied. There is no state backend, no account, no
+credential and no deploy job. Creating these files is not permission to deploy, push,
+change cloud resources or enable billing (`docs/operations.md` §4 "Approval boundary").
+The external-service spending limit is **$0** until the owner approves a budget.
+
+| Path | What |
+| --- | --- |
+| `terraform/` | Root module: Vercel project for `web/`, the engine host, the production Supabase project. Every part is **off** by default (`enable_web`, `enable_engine`, `enable_supabase`). |
+| `terraform/modules/web-vercel/` | `vercel_project` (root directory `web/`, Next.js) and one encrypted server variable per name. Refuses `NEXT_PUBLIC_*` names. |
+| `terraform/modules/supabase-prod/` | `supabase_project` with `prevent_destroy`. Migrations and the bucket are operator steps (below). |
+| `terraform/modules/engine-host/` | Stub with checks only: the host is an owner decision (Starkwolf VPS or a managed host). It lists what the real module must provide. |
+| `proposals/ops-counters.sql` | Proposed table + function for the web app's durable rate-limit and spend counters. **Not a migration**; needs owner approval. |
+
+Pinned versions: Terraform `>= 1.9, < 2`; providers `vercel/vercel ~> 3.17` and
+`supabase/supabase ~> 1.11`, exact versions and hashes in `terraform/.terraform.lock.hcl`.
+
+## Checking it (no account needed)
+
+```bash
+cd infra/terraform
+terraform fmt -recursive -check
+terraform init -backend=false     # downloads the pinned providers only
+terraform validate
+```
+
+## How it would be applied (only after the owner's written yes)
+
+1. Owner decisions first (PROGRESS.md §4): engine host; production AI provider and
+   billing; daily spend cap value; Vercel plan (Hobby is non-commercial, Pro is paid);
+   Supabase plan (free projects pause after a week idle); state backend.
+2. Add a backend block (for example an encrypted bucket with locking) in `versions.tf`.
+   State can contain secret values: never commit it.
+3. Credentials only in the operator's shell, never in files: `VERCEL_API_TOKEN`,
+   `SUPABASE_ACCESS_TOKEN` (and the engine host's token once chosen).
+4. Secret inputs at plan time only, e.g. `TF_VAR_supabase_db_password`, `TF_VAR_web_env`
+   (a map of the server variable names in `docs/operations.md` §3 and §4).
+5. Staging first: `terraform plan -var environment=staging -var enable_supabase=true`
+   then review the plan with the owner, then `terraform apply` of that saved plan.
+6. Supabase operator steps after creation: enable `vector`, apply `db/migrations/` in
+   order (`db/README.md`), apply `proposals/ops-counters.sql` **only if approved** (as a
+   numbered migration), create the private bucket, set `OPS_COUNTER_STORE=postgrest`.
+7. Then the engine host (once chosen), then the web project with `ENGINE_URL` set.
+8. Smoke test (`docs/operations.md` §4 A-040) on staging; production only on the
+   owner's yes. Budget alerts are warnings, not caps: the app's own daily spend cap
+   (`OPS_DAILY_SPEND_CAP_USD`) and the engine's caps are the hard stops.
