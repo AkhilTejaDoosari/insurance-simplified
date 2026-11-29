@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (first slices merged `c91b344`; `lane/a-p4b`) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-055, D-056 merged; waits for owner §4 #22–#24, #27) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial**, held on `lane/e-p6` (router in web vs scope: owner §4 #25) |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -208,6 +208,11 @@ basis · SBC 395/454, 0 false verified, 0 wrong basis · pytest 435 passed / 1 s
 **Ceiling:** 116 key lines can never verify by design (44 `unclear`, 72 `per_month`) → at most
 416/532 (78%); ≥ 90% is not reachable with these keys and rules. 284 lines have no item (pages no
 saved Claude reply covers). Owner questions: §4 #22–#24.
+Second slices (D-056, 0 Groq calls): numbered exclusion lists (e4a351: 86 items read, all held
+couldn't confirm by D-046 because the lead-in says "Except as expressly provided…"), limit-only
+labels, continued-table headers (34 of 34 added facts hand-checked right). **SBC 399/454**, 0 false
+verified, basis 95 correct / 176 not stated / 0 wrong · brochures unchanged 37/532 · false not
+mentioned 0 and false unique 0 on 5 brochures and 17 SBCs · pytest 444 passed / 1 skipped.
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -346,10 +351,11 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 24 | Frozen scorer label rule 2 (≥ 60% overlap) scores some correct heading-prefixed labels as unkeyed: revise? | P4 |
 | 25 | P6 chat router in the web app (no model) vs `scope.md` (engine); accept for V2-preview, incl. deleting the V1 chat tests (`3838ee4`)? | P6 merge |
 | 26 | P6 grading: rule on q003, q037, q093; 20% random sample of `~/insurance-eval-out/p6/run3.jsonl`; q159 fixed in a new set for P9 | P6 |
+| 27 | Exclusion lead-in "Except as expressly provided for in the BENEFIT SUMMARY": allow it (shown as a condition on each item)? Up to +27 core lines on e4a351 (57 of 86 items pass the code reading) | P4 |
 
 ## 5. Numbers now (2026-11-29)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
-| SBCs (17 docs, 454 keys, final) | 395 (87%) | 0 | 0 |
+| SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
 | Brochures (5 docs, 543 final key lines; scorer) | 57 + 1 not covered; core recall 37/532 (7.0%) | 0 | 0 |
