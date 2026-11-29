@@ -76,6 +76,33 @@ def score(
     }
 
 
+def sbc_documents(
+    corpus: Path, keys_path: Path, manifest: dict[str, Any]
+) -> dict[str, tuple[str, Extraction, list[KeyLine]]]:
+    """The validation SBCs through ``extract_pdf`` without a model (local readers only):
+    "not mentioned" depends only on the facts read and the printed wordings. With no
+    judge nothing is verified, so a false "unique" cannot arise here (counted all the
+    same)."""
+    from app.api.extract import extract_pdf  # noqa: PLC0415 - heavy imports
+    from evaluation.score_keys import load_keys as load_sbc_keys  # noqa: PLC0415
+
+    sbc = load_sbc_keys(keys_path)
+    docs: dict[str, tuple[str, Extraction, list[KeyLine]]] = {}
+    for d in manifest["documents"]:
+        if d["split"] != "validation" or d["type"] != "sbc":
+            continue
+        mine = [k for k in sbc if d["sha256"].startswith(k.doc)]
+        if not mine:
+            continue
+        lines = [
+            KeyLine(k.doc, k.page, k.group, k.row_label, "", "", k.column, k.value, "", "", "")
+            for k in mine
+        ]
+        x = extract_pdf((corpus / f"{d['sha256']}.pdf").read_bytes(), "eval")
+        docs[d["sha256"][:6]] = ("sbc", x, lines)
+    return docs
+
+
 def main(argv: list[str]) -> int:
     from evaluation.corpus import PUBLIC_MANIFEST  # noqa: PLC0415
     from evaluation.score_brochures import replay  # noqa: PLC0415 - heavy imports
@@ -83,11 +110,20 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("corpus", type=Path)
     ap.add_argument("--keys", type=Path, required=True)
-    ap.add_argument("--saved", type=Path, required=True)
+    ap.add_argument("--saved", type=Path, help="brochures: a run folder with model-cache/")
+    ap.add_argument("--sbc", action="store_true", help="--keys is sbc_cells.tsv (no models)")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
-    keys = load_keys(args.keys)
     manifest = json.loads(PUBLIC_MANIFEST.read_text())
+    if args.sbc:
+        out = score(sbc_documents(args.corpus, args.keys, manifest))
+        print(json.dumps({k: v for k, v in out.items() if k != "detail"}, indent=1))
+        if args.out:
+            args.out.write_text(json.dumps(out["detail"], indent=1))
+        return 1 if out["false_not_mentioned"] or out["false_unique"] else 0
+    if args.saved is None:
+        ap.error("--saved is required for the brochures")
+    keys = load_keys(args.keys)
     meta = [
         d
         for d in manifest["documents"]
