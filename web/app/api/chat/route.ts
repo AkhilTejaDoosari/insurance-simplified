@@ -1,353 +1,124 @@
-// RAG endpoint: session-scoped Q&A with citations or fixed refusal
-// (contracts/chat-api.md). Corpus is the session uploads only — never any
-// other source (FR-017). Picks the best available engine: the LLM whenever
-// LLM_BASE_URL and LLM_API_KEY are set, else the deterministic fallback.
-// `engine` in the body ("llm" | "fallback") is an explicit override for testing.
+// V2 chat (WP10): questions about the session's own saved engine results.
 //
-// Requires valid session capability (cookie / Authorization: Bearer / x-session-capability).
-// Session ID alone is insufficient for authorization.
+// Requires a valid session capability (cookie / Authorization: Bearer /
+// x-session-capability); a session id alone is never authorization. The session scope is
+// resolved here, in code, before any fact or page is read: the answer reads only this
+// session's saved engine facts, re-checked against this session's own page text by the
+// read-back gate (app/lib/engine/read-back.ts, TB-3), and this session's page text for the
+// search before "not mentioned". No model is called and no other session is read.
 //
-// R4 DEGRADATION (semantic-selected per VALIDATION):
-// - Semantic retriever is the selected path (semantic MRR@10=0.8438 > RRF MRR@10=0.6875).
-// - Embeddings are separate keys: EMBEDDING_BASE_URL + EMBEDDING_API_KEY.
-// - Semantic configured + healthy -> semantic retriever (top-5 cosine).
-// - Semantic unavailable/error/unconfigured -> lexical line-overlap fallback.
-// - Both empty -> fixed refusal. NO whole-document LLM fallback.
+// Body: { sessionId, question, planIds? }. planIds narrows the answer to the plans selected
+// on the results screen; every id must be one of this session's plans (else 400) - it
+// only narrows, it never grants. The answer (app/lib/chat/answer.ts) carries one of the six
+// routes and its tag; every line that states something from a document cites its page,
+// with an evidence id minted here and registered for the session's viewer.
 
-import { loadSession } from "@/app/lib/session-store";
 import { NextRequest, NextResponse } from "next/server";
-import { registerEvidence } from "@/app/lib/session";
-import { withEvidenceId } from "@/app/lib/evidence-ids";
-import { verifyEvidenceCitation } from "@/app/lib/evidence-verification";
-import { REFUSAL_TEXT } from "@/app/lib/rag/answer";
-import {
-  answerQuestion,
-  answerQuestionSemantic,
-  answerViaLlm,
-  validateChatResponse,
-} from "@/app/lib/rag/answer";
-import { isLlmConfigured } from "@/app/lib/llm/client";
-import { buildTraceEvent, emitTrace } from "@/app/lib/observability/trace";
 import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { documentFingerprint, loadComparisonResult } from "@/app/lib/comparison-result-db";
+import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
+import { withEvidenceId } from "@/app/lib/evidence-ids";
+import { buildTraceEvent, emitTrace } from "@/app/lib/observability/trace";
+import { requireScopeId } from "@/app/lib/rag/ownership";
+import { registerEvidence } from "@/app/lib/session";
 import { requireSessionCapability } from "@/app/lib/session-auth";
-import {
-  recordTiming,
-  timeAsync,
-  timeSync,
-} from "@/app/lib/observability/timing";
-import {
-  comparisonTableFromPayload,
-  documentFingerprint,
-  loadComparisonResult,
-  type ComparisonResultRecord,
-} from "@/app/lib/comparison-result-db";
-import { exclusionOutcomeViews, resolveExclusionOutcomes } from "@/app/lib/evidence/exclusion-outcomes";
-import {
-  confirmStoredResult,
-  resolutionsForCitations,
-  type ConfirmedResult,
-} from "@/app/lib/evidence/read-back";
-import {
-  parseSelectionRequest,
-  selectionMatchesResultFingerprint,
-  validateSelectionScope,
-  activeViewFromSelection,
-} from "@/app/lib/extraction/selection-request";
-import { scopeDocumentsForChat } from "@/app/lib/rag/selection-scope";
+import { loadSession } from "@/app/lib/session-store";
+import { answerChat, MAX_QUESTION_CHARS, replyText } from "@/app/lib/chat/answer";
+import { chatPlans } from "@/app/lib/chat/plans";
+
+const MAX_PLAN_IDS = 25;
 
 export async function POST(request: NextRequest) {
   const requestId = newRequestId();
+  const startedAt = Date.now();
   const body = (await request.json().catch(() => null)) as {
-    sessionId?: string;
-    question?: string;
-    engine?: string;
-    selection?: unknown;
+    sessionId?: unknown;
+    question?: unknown;
+    planIds?: unknown;
   } | null;
+  const sessionId = typeof body?.sessionId === "string" ? body.sessionId : "";
+  const question = typeof body?.question === "string" ? body.question : "";
+  const planIds = body?.planIds;
   if (
-    !body?.sessionId ||
-    typeof body.question !== "string" ||
-    !body.question.trim()
+    !sessionId ||
+    !question.trim() ||
+    question.length > MAX_QUESTION_CHARS * 2 ||
+    (planIds !== undefined &&
+      (!Array.isArray(planIds) || planIds.length > MAX_PLAN_IDS || !planIds.every((p) => typeof p === "string")))
   ) {
     return errorResponse("BAD_INPUT", 400, { requestId });
   }
 
-  // Verify capability before accessing session data
-  const auth = await requireSessionCapability(request, body.sessionId);
-  if (!auth.ok) {
-    return auth.errorResponse!;
+  // session scope first: capability, then the session, before any result or page is read
+  const auth = await requireSessionCapability(request, sessionId);
+  if (!auth.ok) return auth.errorResponse!;
+  try {
+    requireScopeId(sessionId, "POST /api/chat");
+  } catch {
+    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
   }
+  const session = await loadSession(sessionId);
+  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
 
-  const session = await loadSession(body.sessionId);
-  if (!session) {
-    return errorResponse("NOT_FOUND", 404, {
-      requestId,
-      message: "Unknown session",
-    });
-  }
-
-  // M5 task 17: when a selection payload is present it is validated against
-  // the server-side stored result BEFORE any retrieval happens. The client
-  // names a scope (opaque fingerprint + plan IDs + tiers); it never supplies
-  // facts. Absent selection keeps the previous whole-document behaviour.
-  let scopedDocuments = session.documents;
-  // AT-PERSIST: a stored result is used only after re-derivation from the
-  // session's stored page text under this request's authority (read-back.ts).
-  let storedRecord: ComparisonResultRecord | null | undefined;
-  const loadStored = async () => {
-    if (storedRecord === undefined) {
-      storedRecord = await loadComparisonResult(session.sessionId).catch(() => null);
+  try {
+    const record = await loadComparisonResult(sessionId).catch(() => null);
+    // a result saved for other documents than the session holds now is stale: never read
+    const saved =
+      record && record.documentFingerprint === documentFingerprint(session.documents)
+        ? record.payload.engine?.documents
+        : undefined;
+    if (!saved?.length) {
+      return errorResponse("STATE_CONFLICT", 409, {
+        requestId,
+        message: "There are no results to ask about yet. Read your documents first.",
+      });
     }
-    return storedRecord;
-  };
-  let confirmed: ConfirmedResult | null = null;
-  const confirmStored = (record: ComparisonResultRecord) =>
-    (confirmed ??= confirmStoredResult({
-      sessionId: session.sessionId,
-      documents: session.documents,
-      record,
-    }));
-  if (body.selection !== undefined) {
-    const parsed = parseSelectionRequest(body.selection);
-    if (!parsed) {
+    const documents = confirmSavedEngineDocuments(saved, session.documents);
+    const known = new Set(chatPlans(documents).map((p) => p.id));
+    const selected = (planIds as string[] | undefined) ?? [];
+    if (selected.some((id) => !known.has(id))) {
       return errorResponse("BAD_INPUT", 400, {
         requestId,
-        message: "Malformed selection payload",
+        message: "The selection names a plan that is not in this session's results.",
       });
     }
-    const record = await loadStored();
-    if (!record) {
-      return errorResponse("STATE_CONFLICT", 409, {
-        requestId,
-        message:
-          "Selected result is no longer available. Re-run the comparison.",
-      });
-    }
-    if (record.documentFingerprint !== documentFingerprint(session.documents)) {
-      return errorResponse("STATE_CONFLICT", 409, {
-        requestId,
-        message: "Selected result does not match the current documents.",
-      });
-    }
-    if (
-      !selectionMatchesResultFingerprint(
-        parsed,
-        record.payload.resultFingerprint,
-      )
-    ) {
-      return errorResponse("STATE_CONFLICT", 409, {
-        requestId,
-        message: "Selection is stale: a newer comparison result exists.",
-      });
-    }
-    // Scope only narrows retrieval to the user's own session documents; it
-    // renders no conclusion. Any comparison result shown with the answer is
-    // re-derived first (see `resolutionsForCitations` below).
-    const table = comparisonTableFromPayload(record);
-    const scopeError = validateSelectionScope(parsed, table);
-    if (scopeError) {
-      return errorResponse("BAD_INPUT", 400, {
-        requestId,
-        message:
-          scopeError === "foreign-plan"
-            ? "Selection names a plan outside the verified result."
-            : scopeError === "unsupported-tier"
-              ? "Selection names a tier without verified evidence."
-              : scopeError === "too-many-plans"
-                ? "At most three plans can be selected at once."
-                : "Invalid selection payload.",
-      });
-    }
-    // Scope BEFORE retrieval: only selected-scope and evidenced shared
-    // passages are eligible; eligible lines stay verbatim so citation
-    // verification below keeps failing closed against session documents.
-    const scoped = scopeDocumentsForChat(
-      session.documents.map((d) => ({
-        documentId: d.documentId,
-        filename: d.filename,
-        pageCount: d.pageCount,
-        pages: d.pages,
-      })),
-      table,
-      parsed.planIds,
-      body.question, // validated non-empty string above
-      activeViewFromSelection(parsed),
-    );
-    scopedDocuments = scoped.documents;
-  }
-
-  const useLlm =
-    body.engine === "llm" || (body.engine !== "fallback" && isLlmConfigured());
-  const startedAt = Date.now();
-  const sessionId = body.sessionId!; // validated above
-  const question = body.question; // validated non-empty string above
-
-  // Sanitized trace helper: metadata only (ids/pages/counts/latencies).
-  // Never includes user text, prompts, document text, or keys.
-  const trace = (init: {
-    candidateCount: number;
-    topK: { documentId: string; page: number }[];
-    citationCount: number;
-    verification?: "pass" | "fail";
-    refusalReason?: string;
-    fallbackReason?: string;
-    errorCategory?: string;
-  }) => {
+    const pages = Object.fromEntries(session.documents.map((d) => [d.documentId, d.pages] as const));
+    const reply = answerChat({ question, documents, pages, planIds: selected });
+    const citations = reply.citations.map(withEvidenceId);
+    if (citations.length) registerEvidence(session.sessionId, reply.citations);
     try {
+      // metadata only: never the question, the answer or document text
       emitTrace(
         buildTraceEvent({
           scopeId: sessionId,
-          strategy: useLlm ? "llm" : "semantic",
-          candidateCount: init.candidateCount,
-          topK: init.topK.map((c, i) => ({ ...c, rank: i + 1 })),
-          llmModel: useLlm ? (process.env.LLM_MODEL ?? "default") : undefined,
-          verification: init.verification,
-          refusalReason: init.refusalReason,
-          fallbackReason: init.fallbackReason,
-          errorCategory: init.errorCategory,
-          citationCount: init.citationCount,
+          strategy: `v2-${reply.route}`,
+          candidateCount: reply.factIds.length,
+          topK: citations.map((c, i) => ({ documentId: c.documentId, page: c.page, rank: i + 1 })),
+          citationCount: citations.length,
           totalLatencyMs: Date.now() - startedAt,
+          ...(reply.route === "refuse" ? { refusalReason: reply.clarify ? "ambiguous-plan" : "refused" } : {}),
         }),
       );
     } catch {
       // tracing never breaks the response
     }
-  };
-
-  try {
-    let response;
-    if (useLlm) {
-      try {
-        response = await timeAsync("chat.answerViaLlm", () =>
-          answerViaLlm(scopedDocuments, question, {
-            sessionId,
-          }),
-        );
-      } catch (err) {
-        // Contract: degraded successes above stay 200; only a total failure lands
-        // here. Raw error text is logged server-side only — the client gets the
-        // fixed CHAT_FAILED message (no secret/structure leakage).
-        logFailure(requestId, "chat", err);
-        console.warn(
-          `[chat] llm engine failed; degrading to semantic: ${err instanceof Error ? err.message : "unknown"}`,
-        );
-        response = await timeAsync("chat.answerQuestionSemantic", () =>
-          answerQuestionSemantic(scopedDocuments, question, {
-            sessionId,
-          }),
-        );
-      }
-    } else {
-      response = await timeAsync("chat.answerQuestionSemantic", () =>
-        answerQuestionSemantic(scopedDocuments, question, {
-          sessionId,
-        }),
-      );
-    }
-    const validated = validateChatResponse(response);
-    if (validated.kind === "answer") {
-      // Server/session boundary: verify every citation against the session
-      // documents and canonicalize to verbatim source spans. The answer text
-      // may depend on every citation, so ANY unverifiable citation fails the
-      // whole answer closed — return the existing refusal shape rather than
-      // a partially unsupported answer. No new response states.
-      //
-      // P3-E ACCESS INVARIANT: access/scope decisions live ONLY in this route
-      // (loadSession above) and ownership/session code — NEVER in model output.
-      // Model-supplied documentIds/quotes grant nothing; citations below are
-      // re-verified against session.documents, and evidenceIds are minted here
-      // via withEvidenceId, never accepted from the model.
-      const canonical = [];
-      let allVerified = true;
-      for (const citation of validated.citations) {
-        const verified = timeSync("chat.verifyEvidenceCitation", () =>
-          verifyEvidenceCitation(session.documents, citation),
-        );
-        const inScope = verifyEvidenceCitation(scopedDocuments, citation);
-        if (!verified.ok || !inScope.ok) {
-          console.warn(
-            `[chat-refusal] stage=verifyEvidenceCitation page=${citation.page} citationCount=${validated.citations.length}`,
-          );
-          allVerified = false;
-          break;
-        }
-        canonical.push({ ...citation, quote: verified.quote });
-      }
-      if (!allVerified) {
-        trace({
-          candidateCount: validated.citations.length,
-          topK: validated.citations.map((c) => ({
-            documentId: c.documentId,
-            page: c.page,
-          })),
-          citationCount: 0,
-          verification: "fail",
-          refusalReason: "verification-failed",
-        });
-        return NextResponse.json({
-          schemaVersion: "v1",
-          kind: "refusal",
-          refusalText: REFUSAL_TEXT,
-        });
-      }
-      registerEvidence(session.sessionId, canonical);
-      // Comparison results this answer's citations relate to, each re-derived
-      // first; an altered one is labelled "cannot be confirmed" (TB-3).
-      const stored = await loadStored();
-      const current =
-        stored && stored.documentFingerprint === documentFingerprint(session.documents)
-          ? confirmStored(stored)
-          : null;
-      const related = current ? resolutionsForCitations(current, canonical) : [];
-      // Exclusion/applicability outcomes for services the question names,
-      // resolved over the re-derived store and shown only through
-      // displayIssuedResolution (exclusion-outcomes.ts).
-      const exclusionOutcomes = current?.evidence
-        ? exclusionOutcomeViews(
-            current.evidence.authority,
-            session.sessionId,
-            resolveExclusionOutcomes(current.evidence.store, current.evidence.authority, question),
-          )
-        : [];
-      trace({
-        candidateCount: canonical.length,
-        topK: canonical.map((c) => ({
-          documentId: c.documentId,
-          page: c.page,
-        })),
-        citationCount: canonical.length,
-        verification: "pass",
-      });
-      return NextResponse.json({
-        ...validated,
-        citations: canonical.map(withEvidenceId),
-        ...(related.length ? { resolutions: related } : {}),
-        ...(exclusionOutcomes.length ? { exclusionOutcomes } : {}),
-      });
-    }
-    trace({
-      candidateCount: 0,
-      topK: [],
-      citationCount: 0,
-      refusalReason: "no-evidence",
-    });
-    return NextResponse.json(validated);
+    return NextResponse.json(
+      {
+        schemaVersion: "v2",
+        route: reply.route,
+        tag: reply.tag,
+        text: replyText(reply),
+        lines: reply.lines,
+        planIds: reply.planIds,
+        factIds: reply.factIds,
+        citations,
+        assumptions: reply.assumptions,
+        ...(reply.clarify ? { clarify: reply.clarify } : {}),
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (err) {
-    try {
-      emitTrace(
-        buildTraceEvent({
-          scopeId: sessionId ?? "unknown",
-          strategy: useLlm ? "llm" : "semantic",
-          candidateCount: 0,
-          topK: [],
-          citationCount: 0,
-          totalLatencyMs: Date.now() - startedAt,
-          errorCategory:
-            err instanceof Error ? err.message.slice(0, 120) : "chat-failed",
-        }),
-      );
-    } catch {
-      // tracing never breaks the response
-    }
+    logFailure(requestId, "chat", err);
     return errorResponse("CHAT_FAILED", 500, { retryable: true, requestId });
   }
 }

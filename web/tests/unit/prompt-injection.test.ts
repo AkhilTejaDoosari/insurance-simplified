@@ -149,16 +149,19 @@ describe("P3-E cross-owner data unreachable even when the doc demands it", () =>
     expect(requireScopeId("sess-owner-b-02", "chat")).toBe("sess-owner-b-02");
   });
 
-  it("route resolves session scope in code before any generation call", () => {
+  it("route resolves session scope in code before any result or answer is read", () => {
+    // WP10: the V2 chat answers from the session's saved engine facts (no model call);
+    // capability and session are resolved before the result is loaded or answered.
     const routeSrc = src("app/api/chat/route.ts");
-    // Session scope is resolved by the read-through loader (session-store.ts).
+    const authAt = routeSrc.indexOf("requireSessionCapability(");
     const sessionAt = routeSrc.indexOf("loadSession(");
-    const genAt = Math.min(
-      routeSrc.indexOf("answerViaLlm("),
-      routeSrc.indexOf("answerQuestionSemantic(")
-    );
-    expect(sessionAt).toBeGreaterThanOrEqual(0);
-    expect(genAt).toBeGreaterThan(sessionAt);
+    const readAt = routeSrc.indexOf("loadComparisonResult(");
+    const answerAt = routeSrc.indexOf("answerChat(");
+    expect(authAt).toBeGreaterThanOrEqual(0);
+    expect(sessionAt).toBeGreaterThan(authAt);
+    expect(readAt).toBeGreaterThan(sessionAt);
+    expect(answerAt).toBeGreaterThan(readAt);
+    expect(routeSrc).not.toMatch(/answerViaLlm|answerQuestionSemantic|completeJson/);
   });
 });
 
@@ -206,14 +209,14 @@ describe("P3-E model output cannot mint evidenceIds or widen scope", () => {
     }
   });
 
-  it("model-claimed citations grant nothing: route re-verifies + mints ids in code", () => {
+  it("citations grant nothing: the route re-checks saved facts and mints ids in code", () => {
+    // WP10: chat citations come from saved engine facts re-checked against the session's
+    // own page text (read-back gate, TB-3); ids are minted and registered in the route.
     const routeSrc = src("app/api/chat/route.ts");
-    expect(routeSrc).toContain("verifyEvidenceCitation");
+    expect(routeSrc).toContain("confirmSavedEngineDocuments");
     expect(routeSrc).toContain("withEvidenceId");
     expect(routeSrc).toContain("registerEvidence");
-    // Model output flows through validation first; access decisions
-    // (getSession/verify/register) all live in route code.
-    expect(routeSrc.indexOf("validateChatResponse")).toBeGreaterThanOrEqual(0);
+    expect(routeSrc.indexOf("confirmSavedEngineDocuments(")).toBeLessThan(routeSrc.indexOf("answerChat("));
   });
 });
 

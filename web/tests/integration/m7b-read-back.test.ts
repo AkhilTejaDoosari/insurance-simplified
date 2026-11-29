@@ -1,11 +1,10 @@
-// M7 (agent B): /api/extract seals provisions and issues rows; /api/export and
-// /api/chat re-derive a stored result (AT-PERSIST) before showing it.
+// M7 (agent B): /api/extract seals provisions and issues rows; /api/export re-derives a
+// stored result (AT-PERSIST) before showing it.
 // Synthetic documents only; provider env blanked; local result store only.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { POST as exportPdf } from "@/app/api/export/route";
-import { POST as chat } from "@/app/api/chat/route";
 import { deleteComparisonResult, loadComparisonResult } from "@/app/lib/comparison-result-db";
 import { deleteSession } from "@/app/lib/session";
 import { verifyComparisonTable } from "@/app/lib/extraction/verify-table";
@@ -110,14 +109,7 @@ describe("m7b extract → store → read-back", () => {
     expect(confirmed.cannotBeConfirmed.length).toBe(record.payload.rows.length);
     expect(confirmed.table.rows.every((r) => r.values.length === 0)).toBe(true);
   });
-
-  it("chat attaches related comparison results, confirmed when unaltered", async () => {
-    const { sessionId, capability } = await extractedSession();
-    const res = await chat(post("/api/chat", { sessionId, question: "What is the annual deductible?", engine: "fallback" }, capability));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    if (body.kind !== "answer") throw new Error("expected an answer from the synthetic document");
-    const deductible = (body.resolutions ?? []).find((r: { factName: string }) => r.factName === "annual-deductible");
-    expect(deductible?.status).toBe("confirmed");
-  });
+  // The V1 chat's "related comparison results" (resolutions on a RAG answer) are gone with
+  // WP10: /api/chat now answers from the saved V2 engine facts through the V2 read-back
+  // gate, tested in tests/unit/chat-v2-route.test.ts (TB-3 on chat).
 });
