@@ -79,6 +79,19 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   finishes; an already deleted session answers 200 again. Its owner may close it even
   after 24 hours. Evidence: `web/tests/ops/upload-delete-route.test.ts` (fakes) and
   `upload-delete-route.db.test.ts` (local stack, CI e2e job).
+- **A failed upload** (`POST /api/upload`: parsing, the documents row, the PDF object,
+  pages, chunks or a later document fails) runs `deleteSessionData` before answering its
+  error, so it leaves no PDF object, no document/page/chunk/job/comparison row and no
+  context answers (the session row stays DELETED with `context_json` cleared). Each
+  `documents` row is written **before** its PDF object (the key derives from session,
+  document id and sha256, so the row can name it first): every stored object is named by
+  a durable row, so a request that dies between the two writes leaves a session the sweep
+  deletes after 24 hours, object included. A row whose object was never written is
+  harmless (deleting a missing key is a no-op) and never served (the capability is issued
+  only on success). If the cleanup itself fails, the session stays DELETING (unreadable)
+  and the sweep retries it after 15 minutes. Evidence: `web/tests/ops/upload-failure-cleanup.test.ts`
+  (fakes: each failure step, a retry, cleanup failure, the crash window) and
+  `upload-failure-cleanup.db.test.ts` (local stack, CI e2e job).
 - **Read-side refusal.** A session 24 hours old or more (or with an unparseable or
   far-future `created_at`) is refused before any sweep runs: the capability check
   answers 401 and `loadSession` returns nothing, so the promise holds when the sweep
@@ -103,9 +116,11 @@ Not proven, owner/lead action:
   keep deleted data for the plan's own period; nothing here shortens them.
 - The sweep has never run on a deployed project (nothing deployed); the Vercel plan
   (hourly vs daily) is open.
-- A failed upload's cleanup (`POST /api/upload`) still only marks the session DELETED;
-  document rows it wrote before failing wait for the sweep (24 hours), and a PDF object
-  stored without its `documents` row is named by no row, so the sweep cannot find it.
+- Closed (lane B, 2026-11-29; not deployed): a failed upload now deletes what it stored
+  (see "A failed upload" above); before, it only marked the session DELETED and a PDF
+  object stored before its `documents` row was named by no row. A request that dies
+  mid-upload still waits for the sweep (up to 24 hours, plus the cron lag); nothing
+  can delete it earlier without a record outside the request.
 - Documents rows without `owner_session` (pre-session rows) are not session data and
   are not swept.
 
