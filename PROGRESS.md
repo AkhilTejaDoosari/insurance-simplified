@@ -25,7 +25,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29):** C (P2), B (P7a), D (P8).
+- **Now (2026-11-29, second round):** D (P8b: deletion fix, 24 h expiry, 0009), A (fix the 5 P3
+  false verified, scorer rule, engine cap), C (SBC answers). Then A → P4 and E → P6.
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -91,7 +92,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** lead (no lane holds it).
+**Lock holder:** D for `db/migrations/**` (migration 0009, owner-approved 2026-11-29); everything else the lead.
 
 ---
 
@@ -300,21 +301,21 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | # | Decision | Blocks |
 | --- | --- | --- |
 | 1 | ~~Brochure key decision list~~ answered 2026-11-29 | — |
-| 2 | SBC basis: 9 questions in `answer-keys/sbc_basis_review.md` + 3 basis-vocabulary questions | P2 |
-| 3 | Engine host (Starkwolf VPS or a managed host) | P8 |
-| 4 | Production AI provider and billing for user uploads; daily spend cap | P8, P9 |
-| 5 | "Not covered" colour #B42536 (AA) | P7a |
-| 6 | One-plan "Worth asking the insurer" box: keep or drop | P7a |
-| 7 | Session lifetime: scope says deleted after 24 h; code keeps up to 30 days, no scheduled deletion; `operations.md` says 7 days | P7a notice, P8 |
+| 2 | ~~SBC basis 1–9, V1–V3~~ answered 2026-11-29: all yes; no one-by-one check of the 40 `per_year` lines | — |
+| 3 | Engine host (Starkwolf VPS or a managed host): later, before P9 | P9 |
+| 4 | Production AI provider, billing, privacy notice naming providers: later, before P9 | P9 |
+| 5 | ~~"Not covered" colour #B42536~~ yes (2026-11-29) | — |
+| 6 | ~~"Worth asking the insurer" box~~ dropped (2026-11-29) | — |
+| 7 | ~~Session lifetime~~ 24 h for results, uploads and cookies; internal route + Vercel Cron, not deployed (2026-11-29) | — |
 | 8 | P7a screenshots (`~/insurance-review/p7a-2026-11-29/`) | P7a |
-| 9 | Counter store: `infra/proposals/ops-counters.sql` as migration 0009 in the existing Supabase | P8 (until then production guarded routes answer 503) |
-| 10 | Daily cap value and per-call cost estimates (`OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_*`) | P8, P9 |
-| 11 | Wire `deleteSessionData` into `DELETE /api/upload` (privacy defect) — lane B or D | P8 |
-| 12 | 24-hour deletion scheduler (new runtime component) | P7a notice, P8 |
-| 13 | Bot protection service (e.g. Turnstile) and provider budget alerts | P8 |
-| 14 | Engine fails closed without `ENGINE_SPEND_CAP_USD`; where job retries are reserved | P8 |
-| 15 | Vercel plan (Hobby is non-commercial), Supabase plan / keep-alive, Terraform state backend; vitest-only spend-guard skip vs setup file | P8 |
-| 16 | P3 findings: missing "Per Person" = false verified; $750 two-basis stays couldn't confirm; f649df "option (as indicated on the declaration)" read as a plan column | P3, P4 |
+| 9 | ~~Counter store~~ migration 0009 approved (2026-11-29) | — |
+| 10 | Staging cap $2/day (2026-11-29); production cap and per-call estimates later | P9 |
+| 11 | ~~Deletion route fix~~ ordered first (2026-11-29), lane D | — |
+| 12 | ~~24-hour scheduler~~ as code (see #7) | — |
+| 13 | Bot protection and provider budget alerts: later, before P9 | P9 |
+| 14 | ~~Engine cap~~ engine refuses model calls when no cap is set (2026-11-29); job-retry reservation open | P8 |
+| 15 | Vercel/Supabase plans, Terraform state backend: later, before P9 · spend-guard skip → test setup file (2026-11-29) | P9 |
+| 16 | ~~P3 findings~~ fix the 5 now; f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
 
 ## 5. Numbers now (2026-11-29)
 
