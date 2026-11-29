@@ -10,10 +10,17 @@ its rule turned off.
 3. Under proven plan-level columns, a value equal to a reader's "column header" that is
    really the first data row (e4a351 p8) is a value, not a heading; a value equal to a
    proven header (a plan's name, a network tier) still is a heading.
+4. Discovery without a model: an indented "Sub-label: amount" line under a benefit name
+   on an unruled page (f649df p6-p10) is proposed from the text layer and verified only
+   under its proven heading, by the same rules as any brochure line. One that only the
+   discovery proposed and that reads per incident stays unconfirmed (owner question).
 """
+
+from typing import Any
 
 from app.reconcile.engine import Fact
 from app.reconcile.layout import read_layouts
+from app.recovery.clauses import candidates_from_sub_lines
 from app.recovery.page_context import Binding, Column
 from app.recovery.pipeline import Engines, RecoveryPipeline, _repeats_header
 from app.recovery.present import _contract_label, split_label
@@ -21,9 +28,11 @@ from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import interpret
 from app.schemas.facts import Basis
 from tests.test_owner_rules_2026_11_28 import _page as _ruled
-from tests.test_owner_rules_2026_11_29 import _page
+from tests.test_owner_rules_2026_11_29 import _free, _lines, _page
 from tests.test_reconcile import _doc
 from tests.test_recovery import OPEN, FakeReader, _auth
+
+__all__ = ["_free"]  # the autouse fixture: no priced model in these tests
 
 # ------------------------------------------- 1. a lead-in that prints a basis
 
@@ -151,3 +160,86 @@ def test_a_proven_header_repeated_as_the_value_is_still_a_heading() -> None:
     assert not _repeats_header(term, term, _binding())
     # outside plan columns the reader's header decides, as before
     assert _repeats_header(term, term, Binding())
+
+
+# ------------------------------------------- 4. discovery: "Sub-label: amount" lines
+
+# f649df p7: a benefit name at x=59, its indented sub-lines at x=67; a share column at
+# x=401 printing "100%" beside one sub-line; a flush-left "Label: amount" line with no
+# heading; a sub-line whose amount reads per incident
+SECTIONS = [
+    (127, 87, "Benefit"),
+    (382, 87, "Cover"),
+    (59, 165, "Widget Return"),
+    (67, 176, "Upper limit: $400"),
+    (67, 187, "Upper days: 10"),
+    (67, 198, "Snack upper per day: $20"),
+    (59, 260, "Gadget Rescue"),
+    (67, 271, "Upper limit: $900"),
+    (401, 271, "100%"),
+    (59, 330, "Hobby Cover"),
+    (67, 341, "Upper limit per mishap: $70"),
+    (67, 352, "Upper limit per accident: $80"),
+    (59, 420, "Overall limit: $5,000"),
+    # two limit-only sub-lines under one heading with different amounts: a contradiction
+    (59, 470, "Rover Trip"),
+    (67, 481, "Maximum limit: $300"),
+    (67, 492, "Limit: $50"),
+    # a "Label: amount" line in the value column, far right of the label column
+    (59, 540, "Kite Cover"),
+    (67, 551, "Kites must be flown low"),
+    (300, 562, "Maximum limit: $60"),
+    # the second limit sits after a share-column line: still the same section
+    (59, 600, "Jet Trip"),
+    (67, 611, "Maximum limit: $700"),
+    (401, 616, "100%"),
+    (67, 621, "Limit: $90"),
+]
+NO_MODEL_LINES = _lines()
+
+
+def _by_full_label(pdf: bytes) -> dict[str, Any]:
+    from tests.test_wp6_plan_levels import _extract  # noqa: PLC0415
+
+    return {f.benefit_label: f for f in _extract(pdf, NO_MODEL_LINES).facts}
+
+
+def test_sub_lines_under_a_benefit_name_are_proposed_from_the_text_layer() -> None:
+    (layout,) = read_layouts(_page(SECTIONS))
+    got = [(c.anchor, c.text) for c in candidates_from_sub_lines(layout)]
+    assert ("Upper limit", "$400") in got and ("Snack upper per day", "$20") in got
+    assert ("Upper days", "10") not in got  # no amount
+    assert ("Overall limit", "$5,000") not in got  # no section heading above it
+
+
+def test_a_proven_sub_line_verifies_under_its_heading() -> None:
+    facts = _by_full_label(_page(SECTIONS))
+    upper = facts["Widget Return — Upper limit:"]
+    assert upper.state == "verified" and upper.value is not None
+    assert upper.value.number == 400 and upper.value.basis == Basis.NOT_STATED
+    snack = facts["Widget Return — Snack upper per day:"]
+    assert snack.state == "verified" and snack.value is not None
+    assert snack.value.basis == Basis.PER_DAY
+
+
+def test_a_sub_line_beside_another_column_or_reading_per_incident_is_unconfirmed() -> None:
+    facts = _by_full_label(_page(SECTIONS))
+    assert facts["Gadget Rescue — Upper limit:"].state == "couldnt_confirm"  # 100% beside
+    # per incident wording: an open owner question - the discovery adds none of them
+    assert facts["Hobby Cover — Upper limit per accident:"].state == "couldnt_confirm"
+    assert facts["Hobby Cover — Upper limit per mishap:"].state == "verified"
+    assert not any(label.startswith("Overall limit") for label in facts)
+
+
+def test_two_limits_under_one_heading_that_differ_are_unconfirmed() -> None:
+    facts = _by_full_label(_page(SECTIONS))
+    assert facts["Rover Trip — Maximum limit:"].state == "couldnt_confirm"
+    assert facts["Rover Trip — Limit:"].state == "couldnt_confirm"
+    assert facts["Jet Trip — Maximum limit:"].state == "couldnt_confirm"
+
+
+def test_a_label_value_line_in_the_value_column_is_not_a_sub_line() -> None:
+    (layout,) = read_layouts(_page(SECTIONS))
+    got = [(c.anchor, c.text) for c in candidates_from_sub_lines(layout)]
+    assert ("Maximum limit", "$60") not in got
+    assert not any("Kite" in label for label in _by_full_label(_page(SECTIONS)))

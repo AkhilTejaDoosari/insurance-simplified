@@ -41,6 +41,7 @@ from app.recovery.clauses import (
     ClauseFact,
     ClauseVerdict,
     candidates_from_layout,
+    candidates_from_sub_lines,
     candidates_from_tables,
     clause_facts,
 )
@@ -92,7 +93,7 @@ from app.recovery.semantic import (
 )
 from app.recovery.visual import ReviewItem, review_items
 from app.schemas.document import Document
-from app.schemas.facts import PersonLevel, ValueKind
+from app.schemas.facts import Basis, PersonLevel, ValueKind
 
 ROUTABLE = {GapKind.UNSETTLED_ROW, GapKind.CONFLICT, GapKind.TABLE_NOT_FOUND}
 
@@ -196,7 +197,7 @@ class _PageContext:
         code = _carried(code, fact.binding)
         headings = self.person_headings(page, box)
         code = _person_carried(code, headings, label, own, fact.binding)
-        return _label_without_amount(code, label)
+        return _new_discovery_held(_label_without_amount(code, label), fact.proposed_by_all)
 
     def bind(
         self, fact: VerifiedFact | ClauseFact, page: int, box: Box4, header: str
@@ -249,6 +250,19 @@ def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
     if not prints_amount(label):
         return code
     return CodeCheck(code.interpretations, [*code.problems, "label_prints_amount"])
+
+
+def _new_discovery_held(code: CodeCheck, proposed_by: set[str]) -> CodeCheck:
+    """A fact only the text-layer discovery proposed ("layout" sub-lines, P4) whose amount
+    reads per incident fails the code reading: whether "per occurrence / accident /
+    injury / illness" may be shown as per incident is an open owner question (PROGRESS
+    §4 #17, scored wrong under the owner's rule of 2026-11-29). Facts the engine already
+    read are unchanged; the new discovery adds none of them until the owner decides."""
+    if proposed_by != {"layout"}:
+        return code
+    if not any(r.basis is Basis.PER_INCIDENT for r in code.interpretations):
+        return code
+    return CodeCheck(code.interpretations, [*code.problems, "per_incident_owner_question"])
 
 
 def _repeats_header(value: str, header: str, binding: Binding) -> bool:
@@ -393,6 +407,7 @@ class RecoveryPipeline:
             cands += candidates_from_tables(name, [t for p in doc.pages for t in p.tables])
         for layout in layouts:
             cands += candidates_from_layout(layout)
+            cands += candidates_from_sub_lines(layout)
         facts, verdicts = clause_facts([*cands, *extra], layouts)
         table = {(f.page, norm(f.label), norm(f.value)) for f in rec.facts}
         facts = [

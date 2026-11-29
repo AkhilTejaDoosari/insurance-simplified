@@ -97,6 +97,10 @@ class ClauseCandidate:
     structure: str = "any"  # "table": a reader's table cell (ruled pages only);
     # "labelled": a model's (label, value, quote) line - see app.recovery.labelled
     value: str = ""  # labelled only: the value, a whole-word part of ``text`` (the quote)
+    # labelled only: verified only under its proven section heading (a sub-label such as
+    # "Maximum limit" read from the layout, labelled.sub_lines_from_layout)
+    heading_required: bool = False
+    held: str = ""  # an open condition the fact keeps (a contradiction on the page)
 
 
 @dataclass(frozen=True)
@@ -578,7 +582,7 @@ def verify_clause(
     return _verify_unruled(c, layout)
 
 
-def _verify_labelled(
+def _verify_labelled(  # noqa: PLR0911 - one return per rule
     c: ClauseCandidate,
     layout: PageLayout,
     following: PageLayout | None,
@@ -598,6 +602,10 @@ def _verify_labelled(
     status, reasons, found = verify_same_line(layout, c.anchor, c.value, c.text)
     if status is Status.VERIFIED and found is not None:
         label_words, quote_words, printed = found
+        needs_heading = c.heading_required or generic_label(_text(label_words))
+        heading = section_heading(layout, label_words) if needs_heading else ""
+        if c.heading_required and not heading:
+            return ClauseVerdict(c, Status.UNRESOLVED, ("heading_unproven",))
         return ClauseVerdict(
             c,
             Status.VERIFIED,
@@ -612,11 +620,11 @@ def _verify_labelled(
                 layout.ruled,
                 single_column=single_column(layout, label_words, quote_words),
                 labelled=True,
-                heading=section_heading(layout, label_words)
-                if generic_label(_text(label_words))
-                else "",
+                heading=heading,
             ),
         )
+    if c.heading_required:  # only the same-line form: never the prose rules
+        return ClauseVerdict(c, Status.UNRESOLVED, reasons)
     under = verify_clause(
         ClauseCandidate(c.source, c.page, c.anchor, c.text), layout, following, previous
     )
@@ -689,6 +697,27 @@ def candidates_from_layout(layout: PageLayout) -> list[ClauseCandidate]:
     return out
 
 
+def candidates_from_sub_lines(layout: PageLayout) -> list[ClauseCandidate]:
+    """Indented "Sub-label: amount" lines under a benefit name, read from the text layer
+    (labelled.sub_lines_from_layout): each a labelled line that verifies only under its
+    proven section heading."""
+    from app.recovery.labelled import sub_lines_from_layout  # noqa: PLC0415 - a cycle
+
+    return [
+        ClauseCandidate(
+            "layout",
+            layout.number,
+            label,
+            quote,
+            "labelled",
+            quote,
+            heading_required=True,
+            held="contradicted_in_section" if contradicted else "",
+        )
+        for label, quote, contradicted in sub_lines_from_layout(layout)
+    ]
+
+
 # ---------------------------------------------------------------------- facts
 
 
@@ -713,6 +742,8 @@ def clause_facts(
         if fact is None:
             fact = facts[key] = ClauseFact(e, clause_kind(e.anchor))
         fact.proposed_by.add(c.source)
+        if c.held:
+            fact._open(c.held)
     out = list(facts.values())
     for f in out:
         _qualify(f, by_page)
@@ -755,6 +786,7 @@ __all__ = [
     "ClauseKind",
     "ClauseVerdict",
     "candidates_from_layout",
+    "candidates_from_sub_lines",
     "candidates_from_tables",
     "clause_facts",
     "clause_kind",

@@ -319,4 +319,79 @@ def section_heading(layout: PageLayout, label_words: Sequence[Word]) -> str:
     return " ".join(w.text for line in lines for w in line).strip()
 
 
-__all__ = ["generic_label", "section_heading", "single_column", "verify_same_line"]
+# "Sub-label: value" printed as one line ("Maximum limit: $100,000"): the sub-label, then
+# the printed text after the colon (it must print an amount)
+_SUB_LINE = re.compile(r"^([A-Za-z][\w/&,'()\- ]{1,60}?):\s+(\S.*)$")
+_AMOUNT = re.compile(r"\$\s?\d|\d\s?%")
+_SUB_INDENT = 30.0  # a sub-line starts at most this far right of its heading
+# a sub-label that names only a limit ("Limit", "Maximum limit"): two of them under one
+# heading with different amounts contradict each other
+_LIMIT_ONLY = re.compile(r"^(?:(?:the|maximum|max\.?|limit|limits)\s*)+$", re.I)
+
+
+def sub_lines_from_layout(layout: PageLayout) -> list[tuple[str, str, bool]]:
+    """Discovery without a model (P4): on an unruled page, every line whose first segment
+    is "<sub-label>: <text with an amount>" in the label column under a section heading -
+    a line indented (by at most 30 pt) under a less-indented benefit name, proven by
+    ``section_heading`` - as (label, quote, contradicted). A proposer like any other: the
+    same verifiers decide (same line, whole text, heading, code reading, judge). Lines
+    outside such a section, or in a value column far right of it, are not proposed: a
+    sub-label such as "Maximum limit" does not name the benefit on its own.
+    ``contradicted``: two limit-only sub-labels ("Maximum limit", "Limit") under the same
+    heading print different amounts - the document contradicts itself there."""
+    if layout.ruled:
+        return []
+    rows = _rows(layout)
+
+    def sub_line(row: list[Word]) -> re.Match[str] | None:
+        text = " ".join(w.text for w in row[: _segment_end(row, 0) + 1])
+        m = _SUB_LINE.match(text)
+        return m if m is not None and _AMOUNT.search(m.group(2)) else None
+
+    def section_limits(h: int) -> set[str]:
+        """The amounts of every limit-only sub-line printed in the section that starts at
+        heading row h (up to the next line at the heading's indentation or less)."""
+        hx = rows[h][0].box.x0
+        out: set[str] = set()
+        for row in rows[h + 1 :]:
+            if row[0].box.x0 <= hx + 3:
+                break
+            for s in sorted(_segment_starts(row)):
+                seg = row[s : _segment_end(row, s) + 1]
+                m = _SUB_LINE.match(" ".join(w.text for w in seg))
+                if m and _LIMIT_ONLY.match(m.group(1).strip()) and _AMOUNT.search(m.group(2)):
+                    out.add(norm(m.group(2)))
+        return out
+
+    found: list[tuple[str, str, bool]] = []
+    for r, row in enumerate(rows):
+        m = sub_line(row)
+        if m is None:
+            continue
+        heading = section_heading(layout, row[:1])
+        if not heading:
+            continue
+        h = next(
+            (
+                i
+                for i in range(r - 1, -1, -1)
+                if rows[i][0].box.x0 < row[0].box.x0 - 3
+                and " ".join(w.text for w in rows[i]) in heading
+            ),
+            None,
+        )
+        if h is None or row[0].box.x0 - rows[h][0].box.x0 > _SUB_INDENT:
+            continue  # not in the label column under its heading
+        label = m.group(1).strip()
+        contradicted = bool(_LIMIT_ONLY.match(label)) and len(section_limits(h)) > 1
+        found.append((label, m.group(2).strip(), contradicted))
+    return found
+
+
+__all__ = [
+    "generic_label",
+    "section_heading",
+    "single_column",
+    "sub_lines_from_layout",
+    "verify_same_line",
+]
