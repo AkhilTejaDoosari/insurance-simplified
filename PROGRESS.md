@@ -17,7 +17,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (first slices merged `c91b344`; `lane/a-p4b`) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Running** (`lane/e-p6`) |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial**, held on `lane/e-p6` (router in web vs scope: owner §4 #25) |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (deletion fixed, 24 h expiry, 0009 — `63214e6`; hosting decisions before P9) |
@@ -222,7 +222,11 @@ type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 **Done when:** contact errors 0 and grouping errors 0 on validation keys.
 
 ### P6 — Chat on V2 data (WP10)
-**Lane:** E · **Depends:** P0, P1 · **Status:** Blocked
+**Lane:** E · **Depends:** P0, P1 · **Status:** Partial — held on `lane/e-p6` (not merged) until the
+owner rules on §4 #25–#26. Fixed set (181 questions, sha256 `3cae86bf…`, pinned in `fabfff7`):
+run 1 48/62 stated answers correct; run 3 (tuned on the same set) 49/49 on hand review, 46/49
+pre-grade; refusals 43/44 (q159 is a question-set error); 27/27 stated values cite a page;
+answer rate 49/137 (36%). Chat makes 0 model calls.
 
 - [ ] `/api/chat` reads V2 engine facts (no V1 rows left)
 - [ ] Six routes: comparison, document fact, calculation, general term, not mentioned, refuse
@@ -340,6 +344,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 22 | Paid Claude reads for P4: ~11–12 text calls on public validation pages, est. $2–3 (cap ~$6 with ledger); expected +40–90 core lines | P4 |
 | 23 | D-048 rule 2 scope (heading basis only for the amount kinds it names; "unless stated as Maximum Limit" exempts those lines) · rule 4 (bare % under a "Coinsurance" column) | P4 |
 | 24 | Frozen scorer label rule 2 (≥ 60% overlap) scores some correct heading-prefixed labels as unkeyed: revise? | P4 |
+| 25 | P6 chat router in the web app (no model) vs `scope.md` (engine); accept for V2-preview, incl. deleting the V1 chat tests (`3838ee4`)? | P6 merge |
+| 26 | P6 grading: rule on q003, q037, q093; 20% random sample of `~/insurance-eval-out/p6/run3.jsonl`; q159 fixed in a new set for P9 | P6 |
 
 ## 5. Numbers now (2026-11-29)
 
