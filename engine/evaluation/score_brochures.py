@@ -61,7 +61,8 @@ All text comparisons use ``norm`` (lower case; letters, digits, ``$`` and ``%`` 
    ``per_night``, ``per_month`` (no contract value): only ``not_stated`` is right.
    ``unclear``: only couldn't confirm is right - any verified basis is wrong. The owner
    questions ``per_condition``, ``per_item`` and ``conflicting`` as a basis: **unscored**
-   (counted, not decided). No entry (count / days, or ``-``): not scored on basis.
+   (counted, not decided). No entry (covered / text / count / days facts, or ``-``): not
+   scored on basis (counted as ``basis_not_keyed``).
    A wrong basis, an ``unclear`` key basis or ``expected=conflicting`` = **wrong basis**.
 8. **Choice.** When several candidates pass 1-6 the fact is correct if any one of them
    is; else unscored if any is; else the first one's error. The error reported is the
@@ -523,6 +524,7 @@ def _fact_row(doc: str, f: Shown, r: FactScore) -> dict[str, Any]:
         "basis": f.basis,
         "level": f.level,
         "person": f.person,
+        "person_level": f.person_level,
         "network_tier": f.network_tier,
         "outcome": r.outcome,
         "reason": r.reason,
