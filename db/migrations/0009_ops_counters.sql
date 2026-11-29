@@ -1,18 +1,18 @@
--- PROPOSAL (P8, lane D) - NOT a migration. Needs the owner's approval; if approved,
--- the lead copies it to db/migrations/0009_ops_counters.sql (+ a .down.sql) under the
--- migration lock. Nothing reads this file at runtime.
---
--- Durable counters for the web app's rate limits and daily spend cap
--- (web/app/lib/ops/counter-store.ts, docs/operations.md §4). Production state may not
--- live in process memory or /tmp, and Vercel functions share no memory, so the counters
--- live in the existing Supabase Postgres: no new service, no new dependency.
+-- Migration 0009_ops_counters (P8, owner-approved 2026-11-29): durable counters for the
+-- web app's rate limits and daily spend cap (web/app/lib/ops/counter-store.ts,
+-- docs/operations.md §4). Production state may not live in process memory or /tmp, and
+-- Vercel functions share no memory, so the counters live in the existing Supabase
+-- Postgres: no new service, no new dependency. Was infra/proposals/ops-counters.sql.
 --
 -- Keys are opaque: "rl:<bucket>:ip|sess:<sha256 prefix>:<window>" and
 -- "spend:day:<YYYY-MM-DD>". No raw IP, capability, session id, filename or document
 -- content is ever stored. Values are integers (requests, or micro-USD for spend).
 --
 -- After applying, set OPS_COUNTER_STORE=postgrest on the web service.
--- Validated 2026-11-29 on a throwaway local Supabase stack only (see docs/operations.md).
+--
+-- Idempotent up; reversible down (0009_ops_counters.down.sql).
+-- Procedure (up):   psql "$SUPABASE_DB_URL" -f db/migrations/0009_ops_counters.sql
+-- Procedure (down): psql "$SUPABASE_DB_URL" -f db/migrations/0009_ops_counters.down.sql
 
 BEGIN;
 
@@ -75,7 +75,8 @@ $$;
 REVOKE ALL ON FUNCTION ops_counter_hit(TEXT, BIGINT, BIGINT, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION ops_counter_hit(TEXT, BIGINT, BIGINT, INTEGER) TO service_role;
 
-COMMIT;
+INSERT INTO schema_migrations (version)
+VALUES ('0009_ops_counters')
+ON CONFLICT (version) DO NOTHING;
 
--- Down (if applied): DROP FUNCTION IF EXISTS ops_counter_hit(TEXT, BIGINT, BIGINT, INTEGER);
---                    DROP TABLE IF EXISTS ops_counters;
+COMMIT;

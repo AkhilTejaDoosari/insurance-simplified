@@ -38,9 +38,10 @@ psql "$SUPABASE_DB_URL" -f db/migrations/0005_comparison_results.sql
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0006_schema_migrations_lock.sql
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0007_exact_session_match.sql
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0008_extraction_jobs.sql
+psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0009_ops_counters.sql
 # 3. Verify:
 psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations;"
-#    expect eight rows: 0001_init, 0002_object_key, 0003_rls, 0004_sessions, 0005_comparison_results, 0006_schema_migrations_lock, 0007_exact_session_match, 0008_extraction_jobs
+#    expect nine rows: 0001_init, 0002_object_key, 0003_rls, 0004_sessions, 0005_comparison_results, 0006_schema_migrations_lock, 0007_exact_session_match, 0008_extraction_jobs, 0009_ops_counters
 ```
 
 `db/schema.sql` is the canonical readable reference; `db/migrations/*.sql`
@@ -86,3 +87,10 @@ handles this automatically on next upsert).
   (`claim_extraction_job`, `FOR UPDATE SKIP LOCKED`; an expired lease makes the
   job claimable again until `max_attempts`), heartbeat, finish, idempotent
   cancel and retry. Server-only (service role); `.down.sql` reverses it.
+  `expires_at` still defaults to 30 days; the web app sets it to 24 hours on every
+  insert (the session lifetime, `web/app/lib/ops/session-lifetime.ts`).
+- `migrations/0009_ops_counters.sql` — durable counters for the web app's rate
+  limits and daily spend cap: `ops_counters` (opaque keys, integer values,
+  `expires_at`) and `ops_counter_hit` (atomic add-within-limit under a row lock).
+  Server-only (service role; RLS on, no policies); `.down.sql` reverses it.
+  Then set `OPS_COUNTER_STORE=postgrest` on the web service.

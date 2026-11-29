@@ -1,6 +1,6 @@
 // In-memory CounterStore: TESTS ONLY (production counters are durable, see
 // app/lib/ops/counter-store.ts). Same contract as ops_counter_hit in
-// infra/proposals/ops-counters.sql: add only if the result stays within the limit.
+// db/migrations/0009_ops_counters.sql: add only if the result stays within the limit.
 import { assertCounterArgs, isCounterKey, type CounterHit, type CounterStore } from "@/app/lib/ops/counter-store";
 
 export class MemoryCounterStore implements CounterStore {

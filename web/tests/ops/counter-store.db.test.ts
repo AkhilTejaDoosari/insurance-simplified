@@ -1,7 +1,7 @@
-// The proposed durable counters (infra/proposals/ops-counters.sql) on a LOCAL Supabase
-// stack through the real PostgrestCounterStore. SKIPS unless SUPABASE_URL points at this
-// machine AND the proposal has been applied to that throwaway database (it is not in
-// db/migrations/ until the owner approves it, so CI skips this file).
+// The durable counters (db/migrations/0009_ops_counters.sql) on a LOCAL Supabase stack
+// through the real PostgrestCounterStore. SKIPS unless SUPABASE_URL points at this
+// machine (scripts/e2e-local-supabase.sh applies every migration; CI e2e job). On a local
+// stack without 0009 applied the first test fails instead of skipping.
 import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
@@ -20,8 +20,12 @@ const tableExists = LOCAL
 
 const run = randomUUID().slice(0, 8);
 
-describe.skipIf(!tableExists)("ops counters on local Postgres (proposal applied)", () => {
+describe.skipIf(!LOCAL)("ops counters on local Postgres (migration 0009)", () => {
   const store = new PostgrestCounterStore({ url, serviceKey: key });
+
+  it("migration 0009 is applied (ops_counters answers through PostgREST)", () => {
+    expect(tableExists).toBe(true);
+  });
 
   it("adds only within the limit, atomically under concurrency", async () => {
     const k = `rl:chat:ip:${run}a:1`;

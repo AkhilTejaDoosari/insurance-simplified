@@ -3,10 +3,10 @@
 // Production state is never in process memory, module globals or /tmp (AGENTS.md), so
 // every counter lives behind this interface in a durable store. The only production
 // implementation is PostgREST over the existing Supabase project, calling the
-// `ops_counter_hit` function proposed in infra/proposals/ops-counters.sql. That table is
-// NOT in db/migrations/ yet (owner decision): until it is applied and
-// OPS_COUNTER_STORE=postgrest is set, resolveCounterStore() returns null and callers
-// fail closed (rate limits: 503 "busy" in production; spend cap: no paid call).
+// `ops_counter_hit` function from db/migrations/0009_ops_counters.sql (owner-approved
+// 2026-11-29). Until 0009 is applied and OPS_COUNTER_STORE=postgrest is set,
+// resolveCounterStore() returns null and callers fail closed (rate limits: 503 "busy" in
+// production; spend cap: no paid call).
 //
 // Edge-safe: plain fetch, no node: imports (middleware runs on the Edge runtime).
 // Keys are opaque (hashed client IP / capability, UTC day); never raw IPs, capabilities,
@@ -42,7 +42,7 @@ export interface PostgrestCounterConfig {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Counters in Postgres through PostgREST (proposal: infra/proposals/ops-counters.sql). */
+/** Counters in Postgres through PostgREST (db/migrations/0009_ops_counters.sql). */
 export class PostgrestCounterStore implements CounterStore {
   constructor(
     private readonly config: PostgrestCounterConfig,

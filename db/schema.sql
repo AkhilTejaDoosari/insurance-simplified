@@ -356,3 +356,17 @@ CREATE INDEX IF NOT EXISTS extraction_jobs_claim_idx
   ON extraction_jobs (status, lease_expires_at, created_at);
 
 ALTER TABLE extraction_jobs ENABLE ROW LEVEL SECURITY;
+
+-- ------------------------------------------------- ops_counters (P8)
+-- Durable counters for the web app's rate limits and daily spend cap (canonical form,
+-- with the ops_counter_hit function, in db/migrations/0009_ops_counters.sql).
+-- Server-only (RLS on, no policies, no anon/authenticated grants).
+CREATE TABLE IF NOT EXISTS ops_counters (
+  key        TEXT        PRIMARY KEY CHECK (char_length(key) <= 200),
+  value      BIGINT      NOT NULL DEFAULT 0 CHECK (value >= 0),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS ops_counters_expires_at_idx ON ops_counters (expires_at);
+
+ALTER TABLE ops_counters ENABLE ROW LEVEL SECURITY;
