@@ -31,9 +31,30 @@ import {
 import { errorResponse, newRequestId } from "@/app/lib/api-errors";
 import { timeAsync, timeSync } from "@/app/lib/observability/timing";
 import { SESSION_LIFETIME_SECONDS } from "@/app/lib/ops/session-lifetime";
+import { deleteSessionData } from "@/app/lib/ops/session-deletion";
 
 const MIN_FILES = 1;
 const MAX_FILES = 5;
+
+/**
+ * A failed upload deletes everything it stored, in the documented order
+ * (docs/operations.md §2): PDF objects, document/page/chunk rows and the context
+ * answers; the session ends DELETED. persistSessionUpload writes each `documents` row
+ * before its object, so the keys are always found from durable rows. If the cleanup
+ * itself fails the session stays DELETING (never served) and the expiry sweep retries
+ * it. The answer to the user is the upload's own error either way.
+ */
+async function cleanUpFailedUpload(sessionId: string, requestId: string): Promise<void> {
+  let step: string | undefined;
+  try {
+    const result = await deleteSessionData(sessionId);
+    if (result.ok) return;
+    step = result.step;
+  } catch {
+    // deleteSessionData reports failures as a result; this only guards the unexpected
+  }
+  console.error("[UPLOAD] failed-upload cleanup did not finish; the sweep retries it", { requestId, step });
+}
 
 const CONTEXT_FIELDS = [
   "age",
@@ -153,12 +174,8 @@ export async function POST(request: NextRequest) {
 
   // Never produce a silent partial comparison: any failure fails the set.
   if (failures.length > 0) {
-    // Clean up the session we created
-    try {
-      await deleteSessionDb(sessionId);
-    } catch {
-      // Best effort
-    }
+    // No document was stored; the session row still holds the context answers.
+    await cleanUpFailedUpload(sessionId, requestId);
     failures.sort((a, b) => a.filename.localeCompare(b.filename));
     return errorResponse("UNPROCESSABLE_DOCUMENTS", 422, {
       requestId,
@@ -198,11 +215,8 @@ export async function POST(request: NextRequest) {
       code: e?.code ?? e?.cause?.code,
       status: e?.status,
     });
-    try {
-      await deleteSessionDb(sessionId);
-    } catch {
-      // Cleanup failure must not mask the retryable persistence failure.
-    }
+    // A cleanup failure must not mask the retryable persistence failure.
+    await cleanUpFailedUpload(sessionId, requestId);
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
@@ -243,9 +257,6 @@ export async function POST(request: NextRequest) {
 
   return response;
 }
-
-// Import deleteSessionDb for the error cleanup path
-import { deleteSessionDb } from "@/app/lib/session-db";
 
 export async function DELETE(request: NextRequest) {
   const requestId = newRequestId();

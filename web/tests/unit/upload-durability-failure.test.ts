@@ -7,6 +7,9 @@ vi.mock("@/app/lib/session-db", async (original) => ({
   createSessionDb: vi.fn(),
   deleteSessionDb: vi.fn(),
 }));
+vi.mock("@/app/lib/ops/session-deletion", () => ({
+  deleteSessionData: vi.fn(),
+}));
 vi.mock("@/app/lib/rag/persist-session", () => ({
   isDurableConfigured: vi.fn(),
   persistSessionUpload: vi.fn(),
@@ -25,6 +28,7 @@ vi.mock("@/app/lib/storage/objects", () => ({
 
 import { POST } from "@/app/api/upload/route";
 import { createSessionDb, deleteSessionDb, SessionDbUnconfiguredError } from "@/app/lib/session-db";
+import { deleteSessionData } from "@/app/lib/ops/session-deletion";
 import { isDurableConfigured, persistSessionUpload } from "@/app/lib/rag/persist-session";
 import * as localSession from "@/app/lib/session";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
@@ -45,6 +49,7 @@ describe("upload requires durable storage, never a tmpdir fallback", () => {
     vi.mocked(isDurableConfigured).mockReturnValue(true);
     vi.mocked(createSessionDb).mockResolvedValue({ sessionId: SID, capability: "test-only-capability", status: "DRAFT" });
     vi.mocked(deleteSessionDb).mockResolvedValue(true);
+    vi.mocked(deleteSessionData).mockResolvedValue({ ok: true, documents: 0, objects: 0 });
     vi.mocked(persistSessionUpload).mockResolvedValue([{ documentId: "doc-1", sha256: "0".repeat(64), objectKey: "test-object" }]);
     vi.spyOn(localSession, "createSession");
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -84,14 +89,16 @@ describe("upload requires durable storage, never a tmpdir fallback", () => {
 
   it.each([false, true])("returns retryable 503 without writing a cache when persistence fails (cleanup fails: %s)", async (cleanupFails) => {
     vi.mocked(persistSessionUpload).mockRejectedValueOnce(new Error("object storage unavailable"));
-    if (cleanupFails) vi.mocked(deleteSessionDb).mockRejectedValueOnce(new Error("cleanup unavailable"));
+    if (cleanupFails) vi.mocked(deleteSessionData).mockResolvedValueOnce({ ok: false, step: "objects", retryable: true });
     const response = await POST(request());
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: { retryable: true } });
     expect(response.headers.has("set-cookie")).toBe(false);
     expect(localSession.createSession).not.toHaveBeenCalled();
     expect(localSession.getSession(SID)).toBeUndefined();
-    expect(deleteSessionDb).toHaveBeenCalledWith(SID);
+    // failed-upload cleanup runs the full deletion (D-054 order), not a status-only mark
+    expect(deleteSessionData).toHaveBeenCalledWith(SID);
+    expect(deleteSessionDb).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -22,6 +22,8 @@ import {
   getDefaultObjectStore,
   isSupabaseStorageConfigured,
   putDocumentBytes,
+  sessionObjectKeyFor,
+  sha256Hex,
 } from "@/app/lib/storage/objects";
 
 export interface PersistInputDocument {
@@ -100,29 +102,22 @@ async function restPostgrest(path: string, init: RequestInit): Promise<void> {
   }
 }
 
-async function rollbackDocument(
-  durableId: string,
-  objectKey: string | null,
-): Promise<void> {
-  try {
-    await restPostgrest(
-      `/rest/v1/documents?id=eq.${encodeURIComponent(durableId)}`,
-      {
-        method: "DELETE",
-      },
-    );
-  } catch {
-    // Rollback is best-effort; the original error below is what matters.
-  }
-  if (objectKey) {
-    try {
-      await getDefaultObjectStore().delete(objectKey);
-    } catch {
-      // Same: best-effort only.
-    }
-  }
-}
-
+/**
+ * Writes each document's durable state: its `documents` row, then the PDF object, then
+ * pages and chunks.
+ *
+ * The row is written BEFORE the object (docs/operations.md §2). The object key is derived
+ * from the session, the document id and the bytes' sha256, so the row can name it before
+ * the bytes exist. Every object this writes is therefore named by a durable row first:
+ * deletion (`deleteSessionData`) and the 24-hour sweep find it from the row even when the
+ * request dies between the two writes. A row whose object was never written is harmless
+ * (deleting a missing key is a no-op) and is never served: the capability is returned
+ * only after the whole upload succeeds.
+ *
+ * On a failure this throws and removes nothing itself: the caller (POST /api/upload)
+ * runs `deleteSessionData`, which deletes in the documented order (objects before the
+ * rows that name them), so a failed cleanup still leaves the keys durable for a retry.
+ */
 export async function persistSessionUpload(
   sessionId: string,
   docs: PersistInputDocument[],
@@ -138,10 +133,10 @@ export async function persistSessionUpload(
   const out: PersistedDocumentMeta[] = [];
   for (const doc of docs) {
     const durableId = durableDocumentId(scope, doc.documentId);
-    let objectKey: string | null = null;
     try {
-      const stored = await putDocumentBytes(doc.bytes, scope, doc.documentId, getDefaultObjectStore());
-      objectKey = stored.objectKey;
+      const sha256 = sha256Hex(doc.bytes);
+      const objectKey = sessionObjectKeyFor(scope, doc.documentId, sha256);
+      // 1. the durable record of the object key, before the object exists
       await restPostgrest("/rest/v1/documents", {
         method: "POST",
         body: JSON.stringify([
@@ -149,12 +144,17 @@ export async function persistSessionUpload(
             id: durableId,
             owner_session: scope,
             filename: doc.filename,
-            sha256: stored.sha256,
-            object_key: stored.objectKey,
+            sha256,
+            object_key: objectKey,
             status: "active",
           },
         ]),
       });
+      // 2. the object itself, under the key the row already names
+      const stored = await putDocumentBytes(doc.bytes, scope, doc.documentId, getDefaultObjectStore());
+      if (stored.objectKey !== objectKey || stored.sha256 !== sha256) {
+        throw new PersistenceError("objects", "stored object key differs from the documents row", doc.documentId);
+      }
       await restPostgrest("/rest/v1/pages", {
         method: "POST",
         body: JSON.stringify(
@@ -202,7 +202,7 @@ export async function persistSessionUpload(
         objectKey: stored.objectKey,
       });
     } catch (err) {
-      await rollbackDocument(durableId, objectKey);
+      // No rollback here (see above): the caller deletes in the documented order.
       if (err instanceof PersistenceError) throw err;
       throw new PersistenceError(
         "persist",
