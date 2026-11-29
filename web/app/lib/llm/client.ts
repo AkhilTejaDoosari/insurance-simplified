@@ -62,6 +62,7 @@ export async function completeJson(
   const baseDelayMs = opts.baseDelayMs ?? 1500;
   let res: Response | undefined;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("llm"); // P8 daily spend cap, fail closed
     res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: {

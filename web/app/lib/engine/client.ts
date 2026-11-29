@@ -47,6 +47,7 @@ export async function callEngine(
   planId: string,
   options: EngineOptions = {},
 ): Promise<Extraction> {
+  if (options.cloudConsent) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine"); // P8 daily spend cap
   const base = (process.env.ENGINE_URL ?? "").replace(/\/+$/, "");
   // explicit deadline matching the engine's own limit (fetch would give up at 300 s)
   const res = await postToEngine(`${base}/v1/extract?plan_id=${encodeURIComponent(planId)}`, {

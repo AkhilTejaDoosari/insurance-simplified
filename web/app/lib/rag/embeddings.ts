@@ -157,6 +157,7 @@ async function postBatch(
   const url = `${config.baseUrl.replace(/\/$/, "")}/embeddings`;
   let res: Response | undefined;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("embedding"); // P8 daily spend cap, fail closed
     res = await fetch(url, {
       method: "POST",
       headers: {

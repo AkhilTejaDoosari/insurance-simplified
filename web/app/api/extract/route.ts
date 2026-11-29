@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
   // read below (the rollback path).
   if (useEngine && jobsEnabled()) {
     try {
+      if (body.cloudConsent === true) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", session.documents.length); // P8
       const jobs = await jobStore().enqueue(
         session.sessionId,
         session.documents.map((d) => d.documentId),
