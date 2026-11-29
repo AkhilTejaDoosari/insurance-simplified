@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { CircleAlert, SendHorizontal, X } from "lucide-react";
 import s from "../demo.module.css";
 import type { ChatEntry } from "../lib/demo-chat";
-import { SourceButton, cx, useDemo } from "./shared";
+import { PdfButton, SourceButton, cx, useDemo } from "./shared";
 
 export interface ChatPanelProps {
   selected: string[];
@@ -55,6 +55,8 @@ export function ChatPanel(p: ChatPanelProps) {
                       {line.map((seg, n) =>
                         "src" in seg ? (
                           <SourceButton key={n} id={seg.src[0]} k={seg.src[1]} label={seg.label} />
+                        ) : "pdf" in seg ? (
+                          <PdfButton key={n} docId={seg.pdf[0]} page={seg.pdf[1]} label={seg.label} />
                         ) : seg.strong ? (
                           <b key={n}>{seg.text}</b>
                         ) : (

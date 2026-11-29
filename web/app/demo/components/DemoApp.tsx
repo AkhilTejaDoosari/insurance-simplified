@@ -6,6 +6,7 @@ import s from "../demo.module.css";
 import { bundleFromEngine, loadDemoBundle, type DemoBundle, type DemoTier } from "../lib/demo-adapter";
 import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
+import { askChat } from "@/app/lib/chat/client";
 import { CUTN, TIERS, demoModel, initialNeeds, type NeedState } from "../lib/demo-logic";
 import type { Country } from "../lib/demo-prompt";
 import { ChatPanel } from "./ChatPanel";
@@ -651,8 +652,17 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                     .filter(({ text }) => !live || !/Gold plan/.test(text))}
                   closeRef={chCloseRef}
                   onClose={() => closePanel("ch")}
-                  onAsk={(i) => setLog((l) => [...l, chat.ask(i, selected)])}
-                  onTyped={(q) => setLog((l) => [...l, chat.typed(q, selected)])}
+                  onAsk={(i) =>
+                    live && sessionId
+                      ? void askChat(sessionId, chat.suggestions[i], selected).then((e) => setLog((l) => [...l, e]))
+                      : setLog((l) => [...l, chat.ask(i, selected)])
+                  }
+                  onTyped={(q) =>
+                    // uploaded documents: the server's V2 chat (WP10) over the session's saved facts
+                    live && sessionId
+                      ? void askChat(sessionId, q, selected).then((e) => setLog((l) => [...l, e]))
+                      : setLog((l) => [...l, chat.typed(q, selected)])
+                  }
                   placeholder={live ? "Is dental covered?" : undefined}
                 />
               </aside>

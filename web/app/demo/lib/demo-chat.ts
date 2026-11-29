@@ -5,7 +5,11 @@
  */
 import type { DemoModel } from "./demo-logic";
 
-export type ChatSegment = { text: string; strong?: boolean } | { src: [planId: string, key: string]; label: string };
+export type ChatSegment =
+  | { text: string; strong?: boolean }
+  | { src: [planId: string, key: string]; label: string }
+  /** a page of an uploaded document (answers from /api/chat, app/lib/chat/client.ts) */
+  | { pdf: [docId: string, page: number]; label: string; text?: undefined };
 export interface ChatReply {
   tag: string;
   lines: ChatSegment[][];
