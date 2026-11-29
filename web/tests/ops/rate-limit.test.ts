@@ -1,0 +1,195 @@
+// P8 rate limits: per client IP and per session capability, clear 429, fail closed.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { SESSION_CAPABILITY_COOKIE } from "@/app/lib/session-capability";
+import {
+  CAPABILITY_COOKIE,
+  DEFAULT_RATE_RULES,
+  bucketFor,
+  checkRateLimit,
+  clientIp,
+  opaqueKey,
+  presentedCapability,
+  rateRulesFromEnv,
+} from "@/app/lib/ops/rate-limit";
+import { RATE_LIMITED_MESSAGE, opsGuard, type GuardDeps } from "@/app/lib/ops/guard";
+import { BUSY_MESSAGE, spendKey } from "@/app/lib/ops/spend-cap";
+import { config as middlewareConfig } from "@/middleware";
+import { MemoryCounterStore } from "./memory-counter-store";
+
+const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
+
+function req(path: string, init: { method?: string; ip?: string; cookie?: string; bearer?: string } = {}) {
+  const headers = new Headers();
+  if (init.ip) headers.set("x-forwarded-for", `${init.ip}, 10.0.0.1`);
+  if (init.cookie) headers.set("cookie", `${SESSION_CAPABILITY_COOKIE}=${init.cookie}`);
+  if (init.bearer) headers.set("authorization", `Bearer ${init.bearer}`);
+  return new NextRequest(`http://localhost${path}`, { method: init.method ?? "POST", headers });
+}
+
+function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): GuardDeps {
+  return {
+    store,
+    production: true,
+    rules: {
+      upload: { perIp: 3, perSession: 2, windowSeconds: 600 },
+      extract: { perIp: 3, perSession: 2, windowSeconds: 600 },
+      chat: { perIp: 4, perSession: 2, windowSeconds: 600 },
+    },
+    env: {},
+    nowMs: () => NOW,
+    ...over,
+  };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("which requests are limited", () => {
+  it("counts POST uploads, extraction, job retries and chat; nothing else", () => {
+    expect(bucketFor("POST", "/api/upload")).toBe("upload");
+    expect(bucketFor("POST", "/api/extract")).toBe("extract");
+    expect(bucketFor("POST", "/api/jobs/sess-abc/retry")).toBe("extract");
+    expect(bucketFor("POST", "/api/chat/")).toBe("chat");
+    expect(bucketFor("DELETE", "/api/upload")).toBeNull(); // closing a session is never limited
+    expect(bucketFor("GET", "/api/jobs/sess-abc")).toBeNull();
+    expect(bucketFor("POST", "/api/jobs/sess-abc/cancel")).toBeNull();
+    expect(bucketFor("POST", "/api/export")).toBeNull();
+  });
+
+  it("the middleware matcher covers exactly the limited routes", () => {
+    expect(middlewareConfig.matcher).toEqual(["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry"]);
+  });
+
+  it("reads the capability from the same cookie name as the session code", () => {
+    expect(CAPABILITY_COOKIE).toBe(SESSION_CAPABILITY_COOKIE);
+    const h = new Headers({ authorization: "Bearer cap-b", "x-session-capability": "cap-x" });
+    expect(presentedCapability(h, "cap-c")).toBe("cap-c");
+    expect(presentedCapability(h, undefined)).toBe("cap-b");
+    expect(presentedCapability(new Headers({ "x-session-capability": "cap-x" }), undefined)).toBe("cap-x");
+    expect(presentedCapability(new Headers(), undefined)).toBeNull();
+  });
+
+  it("takes the platform-set client IP, ignoring anything not IP-shaped", () => {
+    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" }))).toBe("203.0.113.7");
+    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }))).toBe("198.51.100.1");
+    expect(clientIp(new Headers({ "x-forwarded-for": "2001:db8::1" }))).toBe("2001:db8::1");
+    expect(clientIp(new Headers({ "x-forwarded-for": "<script>" }))).toBeNull();
+    expect(clientIp(new Headers())).toBeNull();
+  });
+
+  it("configuration can tighten or loosen limits, but a typo never means unlimited", () => {
+    const rules = rateRulesFromEnv({
+      OPS_RATE_CHAT_PER_IP: "5",
+      OPS_RATE_CHAT_PER_SESSION: "abc",
+      OPS_RATE_UPLOAD_PER_IP: "0",
+      OPS_RATE_WINDOW_SECONDS: "-3",
+    });
+    expect(rules.chat).toEqual({ perIp: 5, perSession: DEFAULT_RATE_RULES.chat.perSession, windowSeconds: 600 });
+    expect(rules.upload.perIp).toBe(DEFAULT_RATE_RULES.upload.perIp);
+  });
+});
+
+describe("per IP and per session counting", () => {
+  it("refuses the request after the per-IP allowance, then allows it in the next window", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    const d = { store, rules: deps(store).rules };
+    const one = { bucket: "chat" as const, ip: "203.0.113.7", capability: null, nowMs: NOW };
+    for (let i = 0; i < 4; i++) expect((await checkRateLimit(one, d)).ok).toBe(true);
+    const refused = await checkRateLimit(one, d);
+    expect(refused).toEqual({ ok: false, scope: "ip", retryAfterSeconds: 600 - ((NOW / 1000) % 600) });
+    // another IP has its own allowance
+    expect((await checkRateLimit({ ...one, ip: "203.0.113.8" }, d)).ok).toBe(true);
+    // next window
+    expect((await checkRateLimit({ ...one, nowMs: NOW + 600_000 }, d)).ok).toBe(true);
+  });
+
+  it("limits one session across IPs (capability hash, not the caller-named session id)", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    const d = { store, rules: deps(store).rules };
+    const base = { bucket: "extract" as const, capability: "cap-secret-1", nowMs: NOW };
+    expect((await checkRateLimit({ ...base, ip: "203.0.113.1" }, d)).ok).toBe(true);
+    expect((await checkRateLimit({ ...base, ip: "203.0.113.2" }, d)).ok).toBe(true);
+    expect(await checkRateLimit({ ...base, ip: "203.0.113.3" }, d)).toMatchObject({ ok: false, scope: "session" });
+    // a different capability (another user) is not affected
+    expect((await checkRateLimit({ ...base, capability: "cap-secret-2", ip: "203.0.113.4" }, d)).ok).toBe(true);
+  });
+
+  it("never stores a raw IP or capability in a counter key", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    await checkRateLimit({ bucket: "chat", ip: "203.0.113.7", capability: "cap-secret-1", nowMs: NOW }, { store, rules: deps(store).rules });
+    const keys = [...store.values.keys()].join(" ");
+    expect(keys).not.toContain("203.0.113.7");
+    expect(keys).not.toContain("cap-secret-1");
+    expect(keys).toMatch(/^rl:chat:ip:[0-9a-f]{32}:\d+ rl:chat:sess:[0-9a-f]{32}:\d+$/);
+    expect(await opaqueKey("x", "salt-a")).not.toBe(await opaqueKey("x", "salt-b"));
+  });
+});
+
+describe("the middleware guard", () => {
+  it("answers 429 RATE_LIMITED with Retry-After and the standard error body", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 3; i++) expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store))).toBeNull();
+    const res = await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store));
+    expect(res?.status).toBe(429);
+    expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+    const body = await res!.json();
+    expect(body.error).toMatchObject({ code: "RATE_LIMITED", message: RATE_LIMITED_MESSAGE, retryable: true });
+    expect(typeof body.error.requestId).toBe("string");
+    // the log names the bucket and scope only
+    const logged = warn.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain('"event":"ops.rate_limited"');
+    expect(logged).not.toContain("203.0.113.7");
+  });
+
+  it("limits per session even when the IP changes", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await opsGuard(req("/api/chat", { ip: "203.0.113.1", cookie: "cap-1" }), deps(store))).toBeNull();
+    expect(await opsGuard(req("/api/chat", { ip: "203.0.113.2", bearer: "cap-1" }), deps(store))).toBeNull();
+    const res = await opsGuard(req("/api/chat", { ip: "203.0.113.3", cookie: "cap-1" }), deps(store));
+    expect(res?.status).toBe(429);
+  });
+
+  it("lets other methods and routes through untouched", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    expect(await opsGuard(req("/api/upload", { method: "DELETE" }), deps(store))).toBeNull();
+    expect(await opsGuard(req("/api/health", { method: "GET" }), deps(store))).toBeNull();
+    expect(store.values.size).toBe(0);
+  });
+
+  it("fails closed in production: no counter store, or a failing one, is 503 busy", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const none = await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(null));
+    expect(none?.status).toBe(503);
+    expect((await none!.json()).error).toMatchObject({ code: "DEPENDENCY_UNAVAILABLE", message: BUSY_MESSAGE, retryable: true });
+
+    const failing = new MemoryCounterStore(() => NOW);
+    failing.failNext = 1;
+    expect((await opsGuard(req("/api/chat", { ip: "203.0.113.7" }), deps(failing)))?.status).toBe(503);
+  });
+
+  it("is off in development when no store is configured (local work and e2e)", async () => {
+    expect(await opsGuard(req("/api/upload"), deps(null, { production: false }))).toBeNull();
+  });
+
+  it("answers busy for chat and extraction once today's spend cap is used up", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = new MemoryCounterStore(() => NOW);
+    const env = { OPS_DAILY_SPEND_CAP_USD: "2" };
+    await store.hit(spendKey(NOW), 2_000_000, 2_000_000, 172_800);
+    const chat = await opsGuard(req("/api/chat", { ip: "203.0.113.7" }), deps(store, { env }));
+    expect(chat?.status).toBe(503);
+    expect((await chat!.json()).error.message).toBe(BUSY_MESSAGE);
+    expect(Number(chat?.headers.get("retry-after"))).toBe(12 * 3600); // until 00:00 UTC
+    expect((await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env })))?.status).toBe(503);
+    // uploads still go through (their embedding calls are capped one by one)
+    expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store, { env }))).toBeNull();
+  });
+
+  it("does not answer busy while budget remains", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    await store.hit(spendKey(NOW), 1_999_999, 2_000_000, 172_800);
+    expect(await opsGuard(req("/api/chat", { ip: "203.0.113.7" }), deps(store, { env: { OPS_DAILY_SPEND_CAP_USD: "2" } }))).toBeNull();
+  });
+});
