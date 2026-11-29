@@ -15,18 +15,18 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | Blocked |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (`lane/a-p4`) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | Blocked |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Running** (`lane/e-p6`) |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
-| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (code merged `6bcc277`; owner decisions; route deletion defect) |
+| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (deletion fixed, 24 h expiry, 0009 — `63214e6`; hosting decisions before P9) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, second round):** D (P8b: deletion fix, 24 h expiry, 0009), A (fix the 5 P3
-  false verified, scorer rule, engine cap), C (SBC answers). Then A → P4 and E → P6.
+- **Now (2026-11-29, third round):** A (P4 coverage push), E (P6 chat on V2 data), B (failed-upload
+  cleanup, privacy).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -92,7 +92,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** D for `db/migrations/**` (migration 0009, owner-approved 2026-11-29); everything else the lead.
+**Lock holder:** lead (no lane holds it).
 
 ---
 
@@ -271,18 +271,22 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
       engine with cloud consent); no cap configured → no paid call. Gap: job retries and
       lease re-claims are not reserved again on the web side
 - [ ] Bot protection (needs a new service, §4 #13)
-- [~] Session deletion in the documented order (`app/lib/ops/session-deletion.ts`), tested
-      with fakes (13) and on a local Postgres + PostgREST + Storage (1, in CI e2e job).
-      **Not wired into `DELETE /api/upload`**, which today skips DELETING, deletes rows
-      before objects, can leave PDFs and `extraction_jobs` behind, and keeps `context_json`
-      (privacy defect, §4 #11)
+- [x] Session deletion in the documented order, wired into `DELETE /api/upload` (D-054):
+      real-stack test proves the PDF object, `extraction_jobs`, documents, pages, chunks,
+      comparison results and `context_json` are gone, another session untouched
+- [x] 24 h lifetime for cookies, results, uploads and job rows; reads refuse at 24 h; sweep
+      `/api/internal/expire-sessions` (CRON_SECRET) + `web/vercel.json` hourly cron (not deployed;
+      Hobby allows daily only); "Deleted after 24 hours" notice back on the upload screen
+- [x] Migration 0009 (ops counters) applied on the local stack; counter-store DB test in CI;
+      spend guard has no test-only branch (vitest setup file); staging cap $2/day documented
+- [ ] Failed `POST /api/upload` cleanup (objects written before their row) — lane B running
 - [~] Terraform skeleton `infra/terraform/` (Vercel, production Supabase, engine host; off by
       default, no backend, no credentials); fmt / validate pass; nothing applied
 - [ ] Budget alerts; daily test upload job
 
-Evidence (lead, after rebase): `npm test` 1495 passed / 27 skipped (ops tests now in the root
-suite) · tsc ok · build ok (middleware 36.3 kB) · licenses ok · DB suites incl. deletion
-9 passed / 2 skipped · e2e with local Supabase 27 passed / 9 skipped.
+Evidence (lead, after rebase of P8b): `npm test` 1523 passed / 30 skipped · tsc ok · build ok ·
+licenses ok · local stack with 0009: DB integration 8 passed / 2 skipped, ops DB suites 7 passed ·
+e2e 27 passed / 9 skipped. Screenshots: `~/insurance-review/p8b-2026-11-29/`.
 
 **Done when:** deletion test green; spend-cap test green; staging link works end to end;
 nothing deployed to production without the owner's yes.
@@ -321,7 +325,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 15 | Vercel/Supabase plans, Terraform state backend: later, before P9 · spend-guard skip → test setup file (2026-11-29) | P9 |
 | 16 | ~~P3 findings~~ fixed (D-051); f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
 | 17 | The engine still reads "per illness/injury/accident/occurrence" as `per_incident`; under D-052 a verified one would score wrong basis (none today). Read those words as unclear? | P4 |
-| 18 | Web: show the engine's `spend_cap_not_set` / `spend_cap_invalid` / `spend_cap_zero_paid_call` as "busy" | P8 |
+| 18 | ~~Engine spend-cap refusals shown as "busy"~~ done (D-054) | — |
+| 19 | Vercel plan vs cron: Pro keeps the hourly sweep; Hobby → daily (physical deletion up to ~48 h, reads still refused at 24 h) | P9 |
+| 20 | Restore "deleted after 24 hours" on the live landing page now that it is enforced? | P7a |
+| 21 | Align the 0008 `extraction_jobs.expires_at` default (30 days) to 24 h, and index `sessions.created_at`, in a future migration | later |
 
 ## 5. Numbers now (2026-11-29)
 
