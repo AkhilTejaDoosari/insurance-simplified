@@ -245,6 +245,10 @@ interface Indexed {
   /** about, without a section heading the label shares with other rows ("If you visit a
    *  health care provider's office or clinic | Specialist visit"): the row's own words */
   row: Set<string>;
+  /** the row label's own words only (no heading, category or person) */
+  own: string[];
+  /** the engine's dictionary category name, in comparison form ([] when unmapped) */
+  cat: string[];
 }
 
 /** Leading words a label shares with another, different label of the document: the printed
@@ -265,15 +269,14 @@ function index(doc: V2Document): Map<V2Fact, Indexed> {
   const labels = doc.facts.map((f) => words(f.label));
   return new Map(
     doc.facts.map((f, i) => {
-      const extra = [
-        ...(f.categoryKey && names.get(f.categoryKey) ? words(names.get(f.categoryKey)!) : []),
-        ...(f.person ? words(f.person) : []),
-      ];
+      const cat = f.categoryKey && names.get(f.categoryKey) ? words(names.get(f.categoryKey)!) : [];
+      const extra = [...cat, ...(f.person ? words(f.person) : [])];
       const about = new Set([...labels[i], ...extra]);
       const all = new Set([...about, ...words(f.quote), ...words(f.column)]);
       const cols = new Set([...words(f.column), ...labels[i]]);
-      const row = new Set([...labels[i].slice(headingLength(labels[i], labels)), ...extra]);
-      return [f, { f, i, about, all, cols, row }] as const;
+      const own = labels[i].slice(headingLength(labels[i], labels));
+      const row = new Set([...own, ...extra]);
+      return [f, { f, i, about, all, cols, row, own, cat }] as const;
     }),
   );
 }
@@ -302,17 +305,66 @@ function match(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact
     const inTier = hits.filter((f) => (topic.network === "out" ? out(f) : !out(f)));
     if (inTier.length) hits = inTier;
   }
-  // a label that negates or sets the benefit apart ("What is NOT included in the
-  // out-of-pocket limit?", "OTHER deductibles") is another benefit unless the question says so
-  hits = hits.filter((f) => !words(f.label).some((w) => SETS_APART.has(w) && !topic.asked.has(w)));
-  // a cost question is not answered by a yes/no question row ("Do you need a referral to
-  // see a specialist?")
-  if (topic.asksCost) hits = hits.filter((f) => !YES_NO_LABEL.test(normalize(f.label)));
   if (!hits.length) return [];
+  // rows whose label passes the label-match guard come first; when none does, the closest
+  // row is still shown, but only as "Couldn't confirm - check page N" (see guarded below)
+  const passing = hits.filter((f) => labelMatches(topic, idx.get(f)!));
+  if (passing.length) hits = passing;
   const asked = new Set([...topic.core, ...topic.cost]);
   const extra = (f: V2Fact) => [...idx.get(f)!.row].filter((w) => !GENERIC.has(w) && !asked.has(w)).length;
   const best = Math.min(...hits.map(extra));
   return hits.filter((f) => extra(f) === best).sort((a, b) => idx.get(a)!.i - idx.get(b)!.i);
+}
+
+/* ------------------------------------------------------------------ label-match guard */
+
+/**
+ * LABEL-MATCH GUARD (owner rule, P6). The chat states a fact's value only when the fact's
+ * row label matches the benefit the question asks about. Otherwise the fact is shown as
+ * "Couldn't confirm - check page N" with its own page: never a neighbouring row's value.
+ * A label matches when all of these hold:
+ *
+ * 1. it does not set itself apart from the benefit: none of SETS_APART ("not", "other",
+ *    "except", "before" ...) unless the question uses that word too ("What is NOT included
+ *    in the out-of-pocket limit?" is not the out-of-pocket limit);
+ * 2. for a question about cost, it is not itself a printed yes/no question ("Do you need a
+ *    referral to see a specialist?" does not say what a specialist visit costs);
+ * 3. and either
+ *    a. dictionary synonym: the fact's engine category (a verified synonym match of the
+ *       printed label, app.categories) names every asked benefit word, and at least
+ *       LABEL_OVERLAP_MIN of the category name's own benefit words were asked; or
+ *    b. label overlap: the row's own words (label without a section heading it shares
+ *       with other rows, plus a printed person column) hold every asked benefit word, and
+ *       at least LABEL_OVERLAP_MIN of the row label's own benefit words (not generic,
+ *       not a cost word) were asked.
+ * Words are compared in the chat's comparison form (app/lib/chat/text.ts: lower case,
+ * plurals, joined phrases such as "outofpocket", synonyms such as ER = emergency room).
+ */
+export const LABEL_OVERLAP_MIN = 0.5;
+
+const benefitWords = (ws: Iterable<string>) => [...new Set(ws)].filter((w) => !GENERIC.has(w) && !COST_WORDS.has(w));
+
+function overlapOk(asked: string[], label: string[], holder: Set<string>): boolean {
+  if (!asked.length || !asked.every((w) => holder.has(w))) return false;
+  const own = benefitWords(label);
+  if (!own.length) return true; // a label of generic words only ("Coinsurance") names what was asked
+  return own.filter((w) => asked.includes(w)).length / own.length >= LABEL_OVERLAP_MIN;
+}
+
+export function labelMatches(topic: Topic, x: Indexed): boolean {
+  if (words(x.f.label).some((w) => SETS_APART.has(w) && !topic.asked.has(w))) return false;
+  if (topic.asksCost && YES_NO_LABEL.test(normalize(x.f.label))) return false;
+  const asked = wanted(topic);
+  const person = x.f.person ? words(x.f.person) : [];
+  if (x.cat.length && overlapOk(asked.filter((w) => !person.includes(w)), x.cat, new Set(x.cat))) return true;
+  return overlapOk(asked, x.own, x.row);
+}
+
+/** A fact the guard refuses: shown only as "Couldn't confirm - check page N" (its page). */
+function guarded(topic: Topic, x: Indexed): V2Fact {
+  if (labelMatches(topic, x)) return x.f;
+  const { planLevel, person, ...rest } = x.f;
+  return { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null, plain: "" };
 }
 
 /** First page whose words hold every benefit word of the question (search before "not
@@ -646,7 +698,8 @@ export function answerChat(input: ChatInput): ChatReply {
   const targets: Target[] = targetPlans.map((plan) => {
     const doc = byDoc.get(plan.documentId)!;
     const idx = indexes.get(plan.documentId)!;
-    return { plan, idx, facts: match(topic, factsOf(plan, doc), idx), pages: input.pages[plan.documentId] };
+    const facts = match(topic, factsOf(plan, doc), idx).map((f) => guarded(topic, idx.get(f)!));
+    return { plan, idx, facts, pages: input.pages[plan.documentId] };
   });
 
   const anyFact = targets.some((t) => t.facts.length);

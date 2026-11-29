@@ -123,10 +123,12 @@ describe("the row asked, not a neighbour", () => {
   const pages = { "d-eps": ["Do you need a referral to see a specialist? No. What is not included in the out-of-pocket limit? Premiums and balance-billing charges.", "Specialist visit $30 copay/visit"] };
   const q = (question: string) => answerChat({ question, documents: [EPS], pages });
 
-  it("a cost question is never answered by a yes/no question row", () => {
+  it("label-match guard: 'specialist visit' is never answered with 'referral to see a specialist'", () => {
     const r = q("How much is a specialist visit in network?");
-    expect(replyText(r)).not.toContain("referral");
-    expect(replyText(r)).toContain("Couldn't confirm - check page 2");
+    // the neighbouring row is shown only as couldn't confirm, with its own page
+    expect(replyText(r)).toContain("Couldn't confirm - check page 1");
+    expect(replyText(r)).not.toContain("No.");
+    expect(r.factIds).toEqual([]);
     // the yes/no row still answers its own question
     expect(replyText(q("Do I need a referral to see a specialist?"))).toContain("No.");
   });
@@ -160,11 +162,69 @@ describe("the row asked, not a neighbour", () => {
     expect(replyText(r)).toContain("3 × $40 per visit = $120");
   });
 
-  it("'not included in the out-of-pocket limit' is not the out-of-pocket limit", () => {
+  it("label-match guard: 'not included in the out-of-pocket limit' is not the out-of-pocket limit", () => {
     const r = q("What is the out-of-pocket limit?");
     expect(replyText(r)).not.toContain("Premiums");
+    expect(replyText(r)).toContain("Couldn't confirm - check page 1");
     expect(r.factIds).toEqual([]);
     expect(replyText(q("What is not included in the out-of-pocket limit?"))).toContain("Premiums");
+  });
+
+  const two = (id: string, quote: string, n: number, label: string, basis: "per_visit" | "per_year" = "per_year") => ({
+    ...ALPHA,
+    documentId: id,
+    filename: `${id}.pdf`,
+    facts: [fact({ id: `${id}-1`, label, quote, page: 1, value: amount(n, basis) })],
+  });
+
+  it("label-match guard on comparison: a neighbouring row never ranks", () => {
+    const A = two("d-nu", "$50 for prescription drugs", 50, "Are there other deductibles for specific services?");
+    const B = two("d-xi", "$75 for prescription drugs", 75, "Are there other deductibles for specific services?");
+    const r = answerChat({
+      question: "Which plan has the lowest deductible?",
+      documents: [A, B],
+      pages: { "d-nu": ["Are there other deductibles for specific services? $50"], "d-xi": ["$75"] },
+    });
+    expect(replyText(r)).not.toContain("Lowest:");
+    expect(replyText(r)).not.toMatch(/\$50|\$75/);
+    expect(r.factIds).toEqual([]);
+  });
+
+  it("label-match guard on calculation: a neighbouring row is never multiplied", () => {
+    const A = two("d-pi", "$20 copay/visit", 20, "Specialist referral letter fee", "per_visit");
+    const r = answerChat({
+      question: "How much would I pay for 3 specialist visits?",
+      documents: [A],
+      pages: { "d-pi": ["Specialist referral letter fee $20 copay/visit"] },
+    });
+    expect(replyText(r)).not.toContain("= $60");
+    expect(replyText(r)).not.toContain("$20 copay/visit");
+    expect(replyText(r)).toContain("Couldn't confirm - check page 1");
+    expect(r.route).not.toBe("calculation");
+  });
+
+  it("label-match guard: the label overlap threshold is half of the row's own benefit words", () => {
+    // "specialist" is 1 of 3 own benefit words of "Specialist referral letter fee": below 0.5
+    const A = two("d-rho", "$20 copay/visit", 20, "Specialist referral letter fee", "per_visit");
+    expect(replyText(answerChat({ question: "What is the specialist copay?", documents: [A], pages: { "d-rho": ["x"] } }))).toContain(
+      "Couldn't confirm",
+    );
+    // "Specialist visit": 1 of 1 own benefit words ("visit" is generic)
+    const B = two("d-sig", "$20 copay/visit", 20, "Specialist visit", "per_visit");
+    expect(replyText(answerChat({ question: "What is the specialist copay?", documents: [B], pages: { "d-sig": ["x"] } }))).toContain(
+      "$20 copay/visit",
+    );
+  });
+
+  it("label-match guard: a dictionary category names the benefit when the label words differ", () => {
+    const A = {
+      ...ALPHA,
+      documentId: "d-tau",
+      filename: "tau.pdf",
+      facts: [fact({ id: "t1", label: "Accident and Sickness Hospital Outpatient Department", quote: "$150 copay per visit", page: 1, categoryKey: "er", value: amount(150, "per_visit") })],
+    };
+    const r = answerChat({ question: "What is the emergency room copay?", documents: [A], pages: { "d-tau": ["x"] } });
+    expect(replyText(r)).toContain("$150 copay per visit");
   });
 });
 
@@ -248,6 +308,19 @@ describe("calculation", () => {
     expect(r.assumptions.length).toBeGreaterThan(0);
     expect(r.factIds).toEqual(["a3"]);
     citesEveryStatement(r);
+  });
+
+  it("an amount whose basis is not stated is never multiplied", () => {
+    const D = {
+      ...ALPHA,
+      documentId: "d-ups",
+      filename: "ups.pdf",
+      facts: [fact({ id: "u1", label: "Specialist visit", quote: "$10 copay", page: 1, value: amount(10, "not_stated") })],
+    };
+    const r = answerChat({ question: "How much would I pay for 3 specialist visits?", documents: [D], pages: { "d-ups": ["Specialist visit $10 copay"] } });
+    expect(r.route).toBe("document_fact");
+    expect(replyText(r)).not.toContain("= $30");
+    expect(replyText(r)).toContain("Not calculated: the document doesn't state what this amount applies to");
   });
 
   it("a deductible per year is paid once; per illness or injury again", () => {

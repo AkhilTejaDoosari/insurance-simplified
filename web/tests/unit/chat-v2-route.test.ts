@@ -112,6 +112,25 @@ describe("POST /api/chat (V2)", () => {
     for (const rel of ["app/api/chat/route.ts", "app/lib/chat/answer.ts", "app/lib/chat/plans.ts", "app/lib/chat/text.ts", "app/lib/chat/glossary.ts"]) {
       const text = readFileSync(join(__dirname, "..", "..", rel), "utf8");
       expect(text, rel).not.toMatch(/\bfetch\s*\(|completeJson|reservePaidCall|process\.env/);
+      // no V1 rows: no RAG answerer, no V1 comparison table, no V1 read-back in the chat path
+      expect(text, rel).not.toMatch(/lib\/rag\/answer|comparisonTableFromPayload|lib\/evidence\/read-back|resolutionsForCitations/);
+    }
+  });
+
+  it("answers only the selected plans: no line, plan or citation from an unselected one", async () => {
+    const { sessionId, capability } = await seed();
+    const body = await (await ask(sessionId, capability, { question: "What is the deductible?", planIds: ["d-beta~2"] })).json();
+    expect(body.planIds).toEqual(["d-beta~2"]);
+    expect(body.citations.every((c: { documentId: string }) => c.documentId === "d-beta")).toBe(true);
+    expect(body.text).not.toContain("Alpha");
+    expect(body.text).not.toContain("$100");
+  });
+
+  it("an unknown or unsafe session id is refused before anything is read", async () => {
+    const { capability } = await seed();
+    for (const id of ["../etc", "nope-unknown-session"]) {
+      const res = await ask(id, capability, { question: "What is the deductible?" });
+      expect([401, 403, 404]).toContain(res.status);
     }
   });
 
