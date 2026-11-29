@@ -56,6 +56,7 @@ from app.recovery.page_context import (
     names_a_level,
     plan_binding,
     plan_levels,
+    prints_person_level,
 )
 from app.recovery.plain import (
     PLAIN_PROMPT_VERSION,
@@ -82,12 +83,14 @@ from app.recovery.semantic import (
     is_column_header,
     judge_request,
     parse_judge,
+    person_scoped,
     prints_amount,
     prints_basis,
     proposer_families,
 )
 from app.recovery.visual import ReviewItem, review_items
 from app.schemas.document import Document
+from app.schemas.facts import PersonLevel, ValueKind
 
 ROUTABLE = {GapKind.UNSETTLED_ROW, GapKind.CONFLICT, GapKind.TABLE_NOT_FOUND}
 
@@ -168,6 +171,31 @@ class _PageContext:
             binding = Binding(proven=False, reason="level_heading_not_carried")
         return [*headings, *self.governing], binding
 
+    def person_headings(self, page: int, box: Box4) -> list[str]:
+        """The heading lines above the value that print a person level ("(Per Person,
+        Annually)")."""
+        layout = self.by_page.get(page)
+        if layout is None:
+            return []
+        return [h for h in headings_above(layout, box) if prints_person_level(h)]
+
+    def row_checks(  # noqa: PLR0917 - one value's printed surroundings
+        self,
+        code: CodeCheck,
+        page: int,
+        box: Box4,
+        label: str,
+        own: Sequence[str],
+        fact: VerifiedFact | ClauseFact,
+    ) -> CodeCheck:
+        """What the layout must prove about the value's row, else the code reading fails:
+        its plan-level or person column (_carried), its person under a person-level
+        heading, and a label without an amount of its own (owner 2026-11-29)."""
+        code = _carried(code, fact.binding)
+        headings = self.person_headings(page, box)
+        code = _person_carried(code, headings, label, own, fact.binding)
+        return _label_without_amount(code, label)
+
     def bind(
         self, fact: VerifiedFact | ClauseFact, page: int, box: Box4, header: str
     ) -> tuple[list[str], str]:
@@ -188,6 +216,37 @@ def _carried(code: CodeCheck, binding: Binding) -> CodeCheck:
     if binding.proven:
         return code
     return CodeCheck(code.interpretations, [*code.problems, f"column_not_proven:{binding.reason}"])
+
+
+def _person_carried(
+    code: CodeCheck, headings: list[str], label: str, own: Sequence[str], binding: Binding
+) -> CodeCheck:
+    """A deductible or out-of-pocket amount under a heading that prints a person level
+    ("(Per Person, Annually)") fails the code reading unless its person is proven for its
+    row: a proven person column (D-049), or the row's own printed words - its label, its
+    column header (``own``) or each amount's own person level. The heading's person is
+    never borrowed: a heading row sits over rows it may not apply to, and a value shown
+    without the person it is counted for is a wrong value (owner 2026-11-29)."""
+    if not headings or not person_scoped(label):
+        return code
+    if any(c.kind == "person" for cell in binding.cells for c in cell):
+        return code
+    if any(prints_person_level(t) for t in own):
+        return code
+    amounts = [i for i in code.interpretations if i.kind in (ValueKind.AMOUNT, ValueKind.PERCENT)]
+    if amounts and all(i.person_level is not PersonLevel.UNSPECIFIED for i in amounts):
+        return code
+    return CodeCheck(code.interpretations, [*code.problems, "person_heading_not_carried"])
+
+
+def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
+    """A row label that prints an amount of its own ("... Fee 100%") holds another printed
+    value: the label joins a neighbouring value line, and which amount the shown value is
+    and what the other one means is not proven - the code reading fails (owner 2026-11-29,
+    fail closed; like an amount printed as a condition, D-048 rule 3)."""
+    if not prints_amount(label):
+        return code
+    return CodeCheck(code.interpretations, [*code.problems, "label_prints_amount"])
 
 
 def _bound_header(header: str, binding: Binding) -> str:
@@ -347,7 +406,9 @@ class RecoveryPipeline:
         From the page (owner 2026-11-29, WP6; app.recovery.page_context): a value under
         plan-level or person columns carries the column the layout proves, or fails the
         code reading; headings above the value and the document's governing lines that
-        print a basis keep an amount from "not stated"."""
+        print a basis keep an amount from "not stated"; a heading that prints a person
+        level keeps a deductible or out-of-pocket amount unconfirmed unless its row proves
+        the person; a label that prints an amount of its own fails the code reading."""
         around = _PageContext(layouts)
         pending: list[tuple[VerifiedFact | ClauseFact, CodeCheck, JudgeItem]] = []
         for vf in facts:
@@ -357,7 +418,7 @@ class RecoveryPipeline:
             label = " ".join((*f.group_labels, f.label))
             governing = [*vf.restrictions, *vf.footnotes, *vf.context]
             context, header = around.bind(vf, f.page, f.value_box, f.header)
-            code = _carried(
+            code = around.row_checks(
                 CodeCheck([], ["value_is_column_header"])
                 if is_column_header(f.value, f.header)
                 else interpret(
@@ -368,7 +429,11 @@ class RecoveryPipeline:
                     term_rules=sbc,
                     context=context,
                 ),
-                vf.binding,
+                f.page,
+                f.value_box,
+                label,
+                (f.label, header),
+                vf,
             )
             item = JudgeItem(
                 label,
@@ -412,7 +477,15 @@ class RecoveryPipeline:
                 tuple(cf.possible_exclusions),
             )
             # the readings the judge sees are unchanged: only the code reading fails
-            pending.append((cf, _carried(code, cf.binding), item))
+            pending.append(
+                (
+                    cf,
+                    around.row_checks(
+                        code, cf.page, e.text_boxes[0], e.label, (e.label, column), cf
+                    ),
+                    item,
+                )
+            )
         verdicts: dict[int, JudgeVerdict] = {}
         # a proposer whose family is unknown can never be judged "different" (fail-closed)
         judgeable = [

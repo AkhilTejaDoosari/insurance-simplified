@@ -19,6 +19,8 @@
 * ``headings_above``: the heading lines printed above a value in the label column - one
   segment, no amount, short, wholly left of the value ("Monthly rates", "(Per Person,
   Annually)"). A basis printed there may define the amount's: it is never "not stated".
+  A person level printed there ("Per Person") may define a deductible's or out-of-pocket
+  amount's person: it is never borrowed (``prints_person_level``; pipeline).
 * ``governing_lines``: lines anywhere in the document that set a basis for amounts in
   general ("... are per certificate period unless specifically indicated otherwise",
   "Limits per Period of Coverage"). Same effect, for every amount of the document.
@@ -107,6 +109,20 @@ _BAND = 3.0  # vertical slack when looking for the neighbouring columns' words
 
 
 _FILLER = re.compile(r"\b(?:per|each|person|only|or|and|the|a|an|for|of)\b|[^A-Za-z]+", re.I)
+
+
+# words that print a person level - who an amount is counted for ("(Per Person,
+# Annually)", "Individual", "per Insured Member", "Family")
+_PERSON_LEVEL = re.compile(
+    r"\bper\s+(?:insured\s+|covered\s+)?(?:person|individual|member|participant|insured)\b"
+    r"|\b(?:individual|family|families)\b",
+    re.I,
+)
+
+
+def prints_person_level(text: str) -> bool:
+    """The printed words name a person level ("Per Person", "Individual", "Family")."""
+    return bool(_PERSON_LEVEL.search(text))
 
 
 def names_a_person(text: str) -> bool:
@@ -359,4 +375,5 @@ __all__ = [
     "names_a_person",
     "plan_binding",
     "plan_levels",
+    "prints_person_level",
 ]

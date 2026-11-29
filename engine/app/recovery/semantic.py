@@ -92,6 +92,25 @@ _UNREPRESENTED = re.compile(
     r"|\b(?:monthly|weekly|bi-?weekly|quarterly)\b|(?:per|/|each|a)\s*(?:month|week|quarter)\b",
     re.I,
 )
+# A limit named after a period ("Period of Coverage Limit", "Calendar Year Maximum") is the
+# limit's name, not the amount's basis (D-046) - but its words do print that period. Next
+# to another printed basis ("... Limit per Injury") the amount has two bases: unclear (the
+# two-bases rule, D-046; owner 2026-11-29). Alone it gives no basis.
+_PERIOD_NAMED_LIMITS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
+    (
+        Basis.PER_PERIOD_OF_COVERAGE,
+        re.compile(
+            r"\b(?:period\s+of\s+coverage|coverage\s+period)\s+(?:limit|max(?:imum)?)s?\b", re.I
+        ),
+    ),
+    (
+        Basis.PER_YEAR,
+        re.compile(
+            r"\b(?:calendar|policy|plan|benefit|contract)\s+year\s+(?:limit|max(?:imum)?)s?\b",
+            re.I,
+        ),
+    ),
+)
 # SBC documents only (owner 2026-11-28, D-047): the uniform SBC form, identified by its
 # printed title. Elsewhere the term rules never fill in a basis.
 SBC_TITLE = re.compile(r"summary\s+of\s+benefits\s+and\s+coverage", re.I)
@@ -114,6 +133,8 @@ _SHARE_WORDS = re.compile(
     re.I,
 )
 _ANNUAL_TERMS = re.compile(r"deductible|out[\s-]*of[\s-]*pocket", re.I)
+# the SBC form's question on deductibles for specific services (not the overall one)
+_SERVICE_DEDUCTIBLES = re.compile(r"\bother\s+deductibles?\b|deductibles?\s+for\s+specific", re.I)
 _NOT_COVERED = re.compile(r"\bnot covered\b|\bno coverage\b|\bexcluded\b", re.I)
 _NO_CHARGE = re.compile(r"\bno charge\b|\bfree\b", re.I)
 _CONDITIONS = re.compile(
@@ -178,6 +199,15 @@ def _negation(
     return negated, conditions, ()
 
 
+# amounts counted per person or per family: a deductible, an out-of-pocket amount
+_PERSON_SCOPED = re.compile(r"deductible|out[\s-]*of[\s-]*pocket", re.I)
+
+
+def person_scoped(text: str) -> bool:
+    """The label names an amount that is counted per person or per family."""
+    return bool(_PERSON_SCOPED.search(text))
+
+
 def prints_amount(text: str) -> bool:
     """The words print a money amount or a percentage."""
     return bool(_MONEY.search(text) or _PERCENT.search(text))
@@ -196,11 +226,13 @@ def sentence_of(value: str, start: int, end: int) -> str:
 
 def _printed_basis(text: str, source: str) -> tuple[Basis, str] | None:
     """The basis these words print, unclear when they print one the contract cannot hold
-    or two different ones, None when they print none."""
+    or two different ones, None when they print none. A limit named after a period counts
+    as one of the two (``_PERIOD_NAMED_LIMITS``), never as the basis on its own."""
     if _UNREPRESENTED.search(text):
         return Basis.UNCLEAR, f"{source}:unrepresented"
     found = {basis for basis, pattern in _BASIS_WORDS if pattern.search(text)}
-    if len(found) > 1:
+    named = {basis for basis, pattern in _PERIOD_NAMED_LIMITS if pattern.search(text)}
+    if len(found) > 1 or (found and len(found | named) > 1):
         return Basis.UNCLEAR, f"{source}:ambiguous"
     return (found.pop(), source) if found else None
 
@@ -233,10 +265,16 @@ def _basis(
     for source, text in (("value", value), ("header", header), ("label", label)):
         if (printed := _printed_basis(text, source)) is not None:
             return printed
-    if term_rules and (_ANNUAL_TERMS.search(label) or _ANNUAL_TERMS.search(header)):
+    if (
+        term_rules
+        and (_ANNUAL_TERMS.search(label) or _ANNUAL_TERMS.search(header))
+        and not _SERVICE_DEDUCTIBLES.search(label)
+    ):
         # the SBC form's deductible and out-of-pocket questions are per year. There is no
         # copay/coinsurance term rule: per incident means per illness or injury
-        # (docs/v2/scope.md), which a $30 copay or a 20% coinsurance is not (D-047)
+        # (docs/v2/scope.md), which a $30 copay or a 20% coinsurance is not (D-047). The
+        # form's "other deductibles for specific services" print no period: no term rule
+        # (owner's SBC key answer 1, 2026-11-29)
         return Basis.PER_YEAR, "term:annual_limit"
     if any(_printed_basis(t, "governing") is not None for t in governing):
         return Basis.UNCLEAR, "governing:may_define"
@@ -651,6 +689,7 @@ __all__ = [
     "judge_request",
     "model_family",
     "parse_judge",
+    "person_scoped",
     "prints_amount",
     "prints_basis",
     "proposer_families",
