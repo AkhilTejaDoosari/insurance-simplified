@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { answerChat, replyText, ROUTE_TAG, type ChatReply } from "@/app/lib/chat/answer";
 import { chatPlans } from "@/app/lib/chat/plans";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
-import { ALL_DOCS, ALL_PAGES, ALPHA, ALPHA_PAGES, BETA, BETA_PAGES, GAMMA, GAMMA_PAGES } from "./chat-fixtures";
+import { ALL_DOCS, ALL_PAGES, ALPHA, ALPHA_PAGES, BETA, BETA_PAGES, GAMMA, GAMMA_PAGES, amount, fact } from "./chat-fixtures";
 
 const ask = (question: string, planIds?: string[], docs = ALL_DOCS) =>
   answerChat({ question, documents: docs, pages: ALL_PAGES, planIds });
@@ -77,6 +77,35 @@ describe("document fact", () => {
     const r = ask("What is the specialist visit coinsurance?", ["d-gamma~1"]);
     expect(text(r)).toContain("Gamma health Gold: Specialist visit (In-Network Provider (You will pay)): 20% coinsurance after deductible");
     expect(text(r)).not.toContain("10% coinsurance");
+  });
+});
+
+describe("network columns", () => {
+  const DELTA = {
+    ...ALPHA,
+    documentId: "d-delta",
+    filename: "delta-sbc.pdf",
+    facts: [
+      fact({ id: "n1", label: "Specialist visit", column: "Network Provider", quote: "$10 copayment/visit", page: 1, value: amount(10, "per_visit") }),
+      fact({ id: "n2", label: "Specialist visit", column: "Out-of-Network Provider", quote: "20% coinsurance", page: 1, value: amount(20, "not_stated", "percent") }),
+      fact({ id: "n3", label: "Emergency room care", column: "Out-of-Network Provider", quote: "Covered as In-Network", page: 1, state: "verified", value: null }),
+      fact({ id: "n4", label: "Emergency room care", column: "Network Provider", quote: "$25 copayment/visit", page: 1, value: amount(25, "per_visit") }),
+    ],
+  };
+  const pages = { "d-delta": ["Specialist visit $10 copayment/visit 20% coinsurance Emergency room care Covered as In-Network $25 copayment/visit"] };
+  const q = (question: string) => replyText(answerChat({ question, documents: [DELTA], pages }));
+
+  it("in network leaves out the out-of-network column; out of network keeps only it", () => {
+    expect(q("How much is a specialist visit in network?")).toContain("$10 copayment/visit");
+    expect(q("How much is a specialist visit in network?")).not.toContain("20% coinsurance");
+    expect(q("Specialist visit out of network?")).toContain("20% coinsurance");
+    expect(q("Specialist visit out of network?")).not.toContain("$10");
+  });
+
+  it("a value's own words never move it to another column", () => {
+    const t = q("What do I pay at the emergency room in network?");
+    expect(t).toContain("$25 copayment/visit");
+    expect(t).not.toContain("Covered as In-Network");
   });
 });
 

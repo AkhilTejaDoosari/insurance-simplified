@@ -224,6 +224,8 @@ interface Indexed {
   about: Set<string>;
   /** about + printed words + column */
   all: Set<string>;
+  /** printed column and label: the network tier */
+  cols: Set<string>;
 }
 
 function index(doc: V2Document): Map<V2Fact, Indexed> {
@@ -236,7 +238,8 @@ function index(doc: V2Document): Map<V2Fact, Indexed> {
         ...(f.person ? words(f.person) : []),
       ]);
       const all = new Set([...about, ...words(f.quote), ...words(f.column)]);
-      return [f, { f, i, about, all }] as const;
+      const cols = new Set([...words(f.column), ...words(f.label)]);
+      return [f, { f, i, about, all, cols }] as const;
     }),
   );
 }
@@ -256,8 +259,10 @@ function match(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact
     if (withCost.length) hits = withCost;
   }
   if (topic.network) {
-    const tier = topic.network === "in" ? "innetwork" : "outnetwork";
-    const inTier = hits.filter((f) => idx.get(f)!.all.has(tier));
+    // the printed column (or label) says the tier; a value's own words ("Covered as
+    // In-Network") never move it to another column
+    const out = (f: V2Fact) => idx.get(f)!.cols.has("outnetwork");
+    const inTier = hits.filter((f) => (topic.network === "out" ? out(f) : !out(f)));
     if (inTier.length) hits = inTier;
   }
   if (!hits.length) return [];

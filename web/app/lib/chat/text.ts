@@ -20,6 +20,7 @@ const PHRASES: [RegExp, string][] = [
   [/\bin\s*-?\s*network\b/g, " innetwork "],
   [/\bout\s*-?\s*(?:of\s*-?\s*)?network\b/g, " outnetwork "],
   [/\bnon\s*-?\s*network\b/g, " outnetwork "],
+  [/\bnon\s*-?\s*(?:participating|preferred|contracted|ppo)\b/g, " outnetwork "],
   [/\bprimary care (?:physician|doctor|provider)\b/g, " primary care "],
   [/\bpcp\b/g, " primary care "],
   [/\bmental health\b/g, " mentalhealth "],
