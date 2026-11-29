@@ -251,6 +251,20 @@ def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
     return CodeCheck(code.interpretations, [*code.problems, "label_prints_amount"])
 
 
+def _repeats_header(value: str, header: str, binding: Binding) -> bool:
+    """The value only repeats a column header - a heading, nothing to read. Under proven
+    plan-level or person columns the headers are the layout's (their names, and the
+    reader's header only when it names a network tier): a reader's other "header" there is
+    unproven (_bound_header drops it) - a first data row read as the header row, whose
+    cells are values (P4, e4a351 p8)."""
+    if not binding.cells:
+        return is_column_header(value, header)
+    names = [c.name for cell in binding.cells for c in cell]
+    if TIER_WORDS.search(header):
+        names.append(header)
+    return any(is_column_header(value, n) for n in names)
+
+
 def _bound_header(header: str, binding: Binding) -> str:
     """The column words a bound value is read and judged with: its proven plan-level and
     person headers, then its network-tier header when it has one. Any other header the
@@ -422,7 +436,7 @@ class RecoveryPipeline:
             context, header = around.bind(vf, f.page, f.value_box, f.header)
             code = around.row_checks(
                 CodeCheck([], ["value_is_column_header"])
-                if is_column_header(f.value, f.header)
+                if _repeats_header(f.value, f.header, vf.binding)
                 else interpret(
                     f.value,
                     label=label,
@@ -451,7 +465,7 @@ class RecoveryPipeline:
             governing = [*cf.restrictions, *cf.footnotes, *cf.context]
             context, column = around.bind(cf, cf.page, e.text_boxes[0], e.column)
             code = interpret(e.text, label=e.label, header=column, governing=governing, prose=True)
-            if is_column_header(e.text, e.column):
+            if _repeats_header(e.text, e.column, cf.binding):
                 code = CodeCheck([], ["value_is_column_header"])
             elif e.labelled or prints_amount(e.text):
                 # a brochure line is read like a table value when its printed words settle
