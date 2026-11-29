@@ -25,7 +25,9 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, third round):** A (P4 coverage push), E (P6 chat on V2 data).
+- **Now (2026-11-29, fourth round):** E (P6 before merge: trust-test map, label guard, grading
+  sheet). Then A (P4 with the owner's rules) in parallel with C (per_incident key split); then
+  ops items (cleanup schedule, landing notice, V1 retrieval removal).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -341,17 +343,17 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 14 | ~~Engine cap~~ engine refuses model calls when no cap is set (2026-11-29); job-retry reservation open | P8 |
 | 15 | Vercel/Supabase plans, Terraform state backend: later, before P9 · spend-guard skip → test setup file (2026-11-29) | P9 |
 | 16 | ~~P3 findings~~ fixed (D-051); f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
-| 17 | The engine still reads "per illness/injury/accident/occurrence" as `per_incident`; under D-052 a verified one would score wrong basis (none today). Read those words as unclear? | P4 |
+| 17 | ~~per_incident wording~~ (2026-11-29): printed "per illness/injury" / "per injury or illness" (both words) → per_incident; "per Injury" alone, "per Damage" → values the contract can't hold; lane C splits the key lines | — |
 | 18 | ~~Engine spend-cap refusals shown as "busy"~~ done (D-054) | — |
-| 19 | Vercel plan vs cron: Pro keeps the hourly sweep; Hobby → daily (physical deletion up to ~48 h, reads still refused at 24 h) | P9 |
-| 20 | Restore "deleted after 24 hours" on the live landing page now that it is enforced? | P7a |
+| 19 | ~~Vercel plan~~ stay on Hobby; hourly sweep from a GitHub Actions schedule calling the internal route (2026-11-29) | — |
+| 20 | ~~Landing notice~~ restore it (2026-11-29) | — |
 | 21 | Align the 0008 `extraction_jobs.expires_at` default (30 days) to 24 h, and index `sessions.created_at`, in a future migration | later |
-| 22 | Paid Claude reads for P4: ~11–12 text calls on public validation pages, est. $2–3 (cap ~$6 with ledger); expected +40–90 core lines | P4 |
-| 23 | D-048 rule 2 scope (heading basis only for the amount kinds it names; "unless stated as Maximum Limit" exempts those lines) · rule 4 (bare % under a "Coinsurance" column) | P4 |
-| 24 | Frozen scorer label rule 2 (≥ 60% overlap) scores some correct heading-prefixed labels as unkeyed: revise? | P4 |
-| 25 | P6 chat router in the web app (no model) vs `scope.md` (engine); accept for V2-preview, incl. deleting the V1 chat tests (`3838ee4`)? | P6 merge |
-| 26 | P6 grading: rule on q003, q037, q093; 20% random sample of `~/insurance-eval-out/p6/run3.jsonl`; q159 fixed in a new set for P9 | P6 |
-| 27 | Exclusion lead-in "Except as expressly provided for in the BENEFIT SUMMARY": allow it (shown as a condition on each item)? Up to +27 core lines on e4a351 (57 of 86 items pass the code reading) | P4 |
+| 22 | ~~P4 reads~~ (2026-11-29): free Gemini reader first (D-045, public validation, quiet hour, cached); paid Claude up to $6 total with ledger only after the KodeKey allowance resets, only for pages Gemini couldn't do; no new billing | — |
+| 23 | ~~D-048 rules 2 and 4~~ (2026-11-29): heading period word → deductibles and OOP max only; heading naming limits → limits; "unless stated as Maximum Limit" lines → not_stated; bare % under "Coinsurance" → coinsurance, value as printed, never who pays unless printed | — |
+| 24 | ~~Label rule 2~~ keep; hand-check every unkeyed verified value (2026-11-29) | — |
+| 25 | ~~P6 router~~ accepted in the web app for V2-preview (2026-11-29); before merge: V1→V2 trust-test map, label-match guard | — |
+| 26 | P6 grading sheet `~/insurance-review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
+| 27 | ~~Exclusion opening~~ allowed as a condition on each item unless a benefit-summary fact in the same document covers the same benefit (then couldn't confirm) (2026-11-29) | — |
 
 ## 5. Numbers now (2026-11-29)
 
