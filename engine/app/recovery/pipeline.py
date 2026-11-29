@@ -48,6 +48,7 @@ from app.recovery.clauses import (
 from app.recovery.context import layout_text, page_subset_pdf, tables_hint, with_context
 from app.recovery.coverage import CoverageReport, ItemState, coverage
 from app.recovery.engines import DocumentReader, PageReader, TextModel, VisualModel
+from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
 from app.recovery.labelled import TIER_WORDS
@@ -415,7 +416,7 @@ class RecoveryPipeline:
             for c in facts
             if (c.page, norm(c.evidence.anchor), norm(c.evidence.text)) not in table
         ]
-        return facts, verdicts
+        return [*facts, *exclusion_facts(layouts)], verdicts
 
     # ---------------------------------------------------------------- key 2
 
@@ -479,10 +480,12 @@ class RecoveryPipeline:
             e = cf.evidence
             governing = [*cf.restrictions, *cf.footnotes, *cf.context]
             context, column = around.bind(cf, cf.page, e.text_boxes[0], e.column)
-            code = interpret(e.text, label=e.label, header=column, governing=governing, prose=True)
+            code = cf.list_reading or interpret(
+                e.text, label=e.label, header=column, governing=governing, prose=True
+            )
             if _repeats_header(e.text, e.column, cf.binding):
                 code = CodeCheck([], ["value_is_column_header"])
-            elif e.labelled or prints_amount(e.text):
+            elif cf.list_reading is None and (e.labelled or prints_amount(e.text)):
                 # a brochure line is read like a table value when its printed words settle
                 # the number and basis (printed words only). Any quote that prints an
                 # amount must settle each amount's basis the same way, or the code reading

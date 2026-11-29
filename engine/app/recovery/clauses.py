@@ -118,6 +118,11 @@ class ClauseEvidence:
     labelled: bool = False  # a brochure line: label and value on the same printed line
     # the printed section heading a generic row label sits under (labelled.section_heading)
     heading: str = ""
+    # an exclusion list item (app.recovery.exclusions): the printed lead-in that excludes
+    # the list, its page and box - shown as evidence of "not covered" with the item
+    lead_in: str = ""
+    lead_in_page: int = 0
+    lead_in_box: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
 
     @property
     def label(self) -> str:
@@ -152,6 +157,8 @@ class ClauseFact:
     possible_exclusions: list[str] = field(default_factory=list)
     # its plan-level and person columns, from the layout (WP6; set by the code reading)
     binding: Binding = field(default_factory=Binding)
+    # an exclusion list item: its code reading from the list (app.recovery.exclusions)
+    list_reading: Any = None
 
     @property
     def page(self) -> int:

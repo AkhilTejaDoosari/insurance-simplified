@@ -271,6 +271,9 @@ def to_contract(
                 bbox=BBox(x0=box[0], y0=box[1], x1=box[2], y1=box[3]),
             )
         )
+    lead = _lead_in_evidence(fact, layouts, document_sha256)
+    if lead is False:  # an exclusion list item whose lead-in cannot be shown: never shown
+        evidences = [None for _ in evidences]
 
     def couldnt() -> list[Fact]:
         # Not verified: no value (nothing is interpreted), but the printed words and their
@@ -341,7 +344,9 @@ def to_contract(
                         negated=r.negated,
                         conditions=list(dict.fromkeys([*r.conditions, *label_lines])),
                     ),
-                    evidence=[evidence] if evidence is not None else [],
+                    evidence=[evidence, *([lead] if isinstance(lead, Evidence) else [])]
+                    if evidence is not None
+                    else [],
                     provenance=provenance,
                 )
                 if _presentable(r)
@@ -352,6 +357,28 @@ def to_contract(
         # unclear): the whole printed fact stays "couldn't confirm" (fail-closed)
         return couldnt()
     return [f for f in out if f is not None]
+
+
+def _lead_in_evidence(
+    fact: VerifiedFact | ClauseFact, layouts: dict[int, PageLayout], document_sha256: str
+) -> Evidence | bool | None:
+    """An exclusion list item's printed lead-in as evidence of "not covered" (its words
+    exclude the item); None for any other fact; False when the lead-in cannot be located
+    (the item is then never verified or not covered)."""
+    if not isinstance(fact, ClauseFact) or not fact.evidence.lead_in:
+        return None
+    e = fact.evidence
+    layout = layouts.get(e.lead_in_page)
+    span = None if layout is None else span_of(layout, e.lead_in_box)
+    if span is None:
+        return False
+    x0, top, x1, bottom = e.lead_in_box
+    return Evidence(
+        document_sha256=document_sha256,
+        page=e.lead_in_page,
+        value_span=span,
+        bbox=BBox(x0=x0, y0=top, x1=x1, y1=bottom),
+    )
 
 
 def _presentable(r: Interpretation) -> bool:
