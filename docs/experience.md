@@ -89,9 +89,9 @@ mode keeps its own selection. An About panel explains purpose, modes and limits.
 
 ## 3. Grounded chat (target, roadmap M9)
 
-Current: semantic retrieval scoped to the session → cosine usefulness floor
-0.43 → generation → every quote verified on its page, or explicit refusal
-(`app/lib/rag/answer.ts`). Provider outage is a retryable error (A-026).
+Current (V2, D-057): answers from the session's saved engine facts only, no retrieval and no
+model call (`app/lib/chat/**`); six routes, label-match guard, every stated value cites its page,
+otherwise "Couldn't confirm - check page N" or a refusal. The V1 retrieval chat was removed.
 
 Target rules:
 - Answers about coverage, costs and eligibility read the **verified grid

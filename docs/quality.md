@@ -30,7 +30,7 @@ as SKIPPED, never as a pass. Test assertions are never weakened to get green.
 | Integration | `tests/integration/` | `npm test` | Some suites skip without Supabase credentials or `REAL_PDFS_DIR` |
 | E2E | `tests/e2e/` (Playwright) | `npm run test:e2e` | Browsers installed |
 | Types / build | — | `npx tsc --noEmit`, `npm run build` | — |
-| Retrieval eval | `evals/` (`golden-*`, frozen `v2-*` 36/12/12, `realbench`) | `npm run eval` | Embedding endpoint for semantic legs |
+| Retrieval eval (V1 retrieval only; the V2 chat does not retrieve, D-057) | `evals/` (`golden-*`, frozen `v2-*` 36/12/12, `realbench`) | `npm run eval` | Embedding endpoint for semantic legs |
 | Real-PDF extraction eval | `scripts/p2-experiment/` | `REAL_PDFS_DIR=<local corpus> REAL_FIXTURES_DIR=<labels> npm run eval:extraction` | Local licensed PDFs and labels (never committed) |
 | Live acceptance | `scripts/acceptance-chat-live.ts`, `scripts/acceptance-pdf-export.ts` | `REAL_FIXTURES_DIR=<labels> npx tsx <script>` | Paid LLM — owner approval each run |
 | Container | `Dockerfile` | `docker build .` | Docker |

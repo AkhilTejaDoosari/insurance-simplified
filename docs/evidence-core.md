@@ -151,8 +151,8 @@ in the app until an application test fails.
 | --- | --- | --- |
 | ~~Absence reported from a regex miss~~ | Closed (M7, agent C): NOT STATED carries "not found in the pages read" with pages read/unread; dropped candidates are NEEDS VERIFICATION with the source line (`m7c-honest-reading`) | M7 ✓ |
 | ~~Claim checks digits only~~ | Closed (M7): negation, exception and network grammars (`m7c-field-grammars`, `m7c-network-scope`) | M7 ✓ |
-| ~~No schema enforcement on LLM output~~ | Closed (M7): json_schema requests + runtime validator, prototype-key safe (`m7c-llm-schema`); chat uses it too (`m5-chat-schema`) | M7 ✓ |
-| ~~Forgeable document delimiter~~ | Closed `65e77c5`, `3a05b05`: collision-checked per-call frames (`safe-prompt-framing`, `chat-prompt-framing` tests) | M4 ✓ |
+| ~~No schema enforcement on LLM output~~ | Closed (M7): json_schema requests + runtime validator, prototype-key safe (`m7c-llm-schema`); the V2 chat makes no model call (D-057) | M7 ✓ |
+| ~~Forgeable document delimiter~~ | Closed `65e77c5`, `3a05b05`: collision-checked per-call frames (`safe-prompt-framing` tests; the V1 chat framing tests were folded into them with the V1 chat removal, `web/tests/CHAT-V1-TEST-MAP.md`) | M4 ✓ |
 | ~~Non-durable fallback~~ | Closed `e4a65a7`: upload requires durable storage, else retryable 503 (`upload-durability-failure` tests) | M4 ✓ |
 | ~~Filenames in logs~~ | Closed `7e8dd6f`: no filenames in upload logs/timings (`upload-durability-failure` log-capture tests) | M4 ✓ |
 | ~~Health check misses the server~~ | Closed `d7af28b`: aligned at 3333 (`container-port` test; container probe re-run at `8986f45`) | M4 ✓ |
