@@ -18,11 +18,11 @@ web_env = {
   APP_ENV           = "staging"
 
   # Per-call worst-case estimates: values still to be decided by the owner (PROGRESS.md
-  # §4 #10); unset LLM/embedding estimate = that call is refused.
-  # OPS_COST_LLM_CALL_USD, OPS_COST_EMBEDDING_CALL_USD, OPS_COST_ENGINE_DOCUMENT_USD
+  # §4 #10); unset LLM estimate = that call is refused.
+  # OPS_COST_LLM_CALL_USD, OPS_COST_ENGINE_DOCUMENT_USD
 
   # Secret values: add them in the untracked copy only, never here.
   # SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_STORAGE_BUCKET, CRON_SECRET,
   # OPS_COUNTER_KEY_SALT, ENGINE_URL, ENGINE_SERVICE_TOKEN, LLM_BASE_URL, LLM_API_KEY,
-  # LLM_MODEL, EMBEDDING_BASE_URL, EMBEDDING_API_KEY, EMBEDDING_MODEL
+  # LLM_MODEL
 }

@@ -1,4 +1,5 @@
-# Local stack: web (Next.js) + engine (FastAPI) + private embeddings.
+# Local stack: web (Next.js) + engine (FastAPI). No embedding service: upload stopped
+# embedding on 2026-11-29 (the V2 chat does no retrieval, D-057).
 # Ports are loopback-only; the engine is never published beyond this host.
 services:
   app:
@@ -12,12 +13,6 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:-}
       - LLM_API_KEY=${LLM_API_KEY:-}
       - LLM_MODEL=${LLM_MODEL:-default}
-      # Embeddings for semantic retrieval + pgvector writes (required in
-      # production — resolves by Docker service name to the private ollama
-      # service below; lexical fallback only when unset)
-      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-http://ollama:11434}
-      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
-      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-qwen3-embedding:0.6b}
       # Supabase durability actually used by the app process
       - SUPABASE_URL=${SUPABASE_URL:-}
       - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY:-}
@@ -31,7 +26,6 @@ services:
       # has no browser Supabase client. Never commit values.
     restart: unless-stopped
     depends_on:
-      - ollama
       - engine
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3333/api/health"]
@@ -49,16 +43,3 @@ services:
       - ENGINE_SERVICE_TOKEN=${ENGINE_SERVICE_TOKEN:-}
       - ENGINE_LOG_LEVEL=${ENGINE_LOG_LEVEL:-INFO}
     restart: unless-stopped
-
-  # Private embedding provider: 1024-dim qwen3-embedding:0.6b served over
-  # the app Docker network only. No ports published — not reachable from
-  # the host, Caddy, or the internet.
-  # First boot (operator, once): docker compose exec ollama ollama pull qwen3-embedding:0.6b
-  ollama:
-    image: ollama/ollama:latest
-    volumes:
-      - ollama-models:/root/.ollama
-    restart: unless-stopped
-
-volumes:
-  ollama-models:

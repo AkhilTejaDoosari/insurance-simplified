@@ -107,10 +107,11 @@ jobs:
           version: 2.122.0
       - name: Start local Supabase, apply db/migrations, create bucket
         run: bash scripts/e2e-local-supabase.sh
-      # DB-backed suites that skip in the web job (no database there):
-      # FILT-1 (M5) and the pgvector round-trip against the local stack.
-      - name: Database integration tests (FILT-1, pgvector, WP5 jobs)
-        run: npx vitest run tests/integration/m5-filt1.test.ts tests/integration/postgres-vector.test.ts tests/integration/extraction-jobs.test.ts
+      # DB-backed suites that skip in the web job (no database there): the match_chunks
+      # session scope (M5, migration 0007) and the WP5 jobs against the local stack.
+      # (FILT-1 and the pgvector round-trip were removed with the embedding step, 2026-11-29.)
+      - name: Database integration tests (match_chunks scope, WP5 jobs)
+        run: npx vitest run tests/integration/postgres-vector.test.ts tests/integration/extraction-jobs.test.ts
         working-directory: web
       # P8: verified session deletion on real Postgres + PostgREST + Storage (local stack):
       # the deletion itself, DELETE /api/upload through it, the 24-hour expiry sweep, a failed
