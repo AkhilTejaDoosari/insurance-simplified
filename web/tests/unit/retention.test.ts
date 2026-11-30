@@ -1,6 +1,7 @@
 // lane D 2026-11-29: the "scratch rebuild" test used the removed in-memory cosine index
-// (V1 chat retrieval); chunk-id determinism stays in chunks.test.ts. Map:
-// tests/CHAT-V1-TEST-MAP.md "Removed V1 retrieval code".
+// (V1 chat retrieval). The chunker and chunks.test.ts were removed later the same day
+// (upload stores no chunks). Map: tests/CHAT-V1-TEST-MAP.md "Removed V1 retrieval code"
+// and "No embeddings on upload".
 import { describe, expect, it } from "vitest";
 import {
   createSession,

@@ -264,9 +264,7 @@ export function sessionCount(): number {
  *
  * Removes: the document entry in the session JSON (metadata + page text),
  * the raw PDF bytes file (<sessionsDir>/<sessionId>/<documentId>.pdf),
- * and evidence-registry entries citing that document. The session-level
- * chunk cache is invalidated because the cache key is content-derived and
- * would otherwise be rewritten on next access with stale membership.
+ * and evidence-registry entries citing that document.
  *
  * Durable rows are not touched here (session deletion owns them:
  * app/lib/ops/session-deletion.ts). Returns false when the session or the
@@ -284,15 +282,6 @@ export function deleteSessionDocument(sessionId: string, documentId: string): bo
   writeFileSync(pathFor(sessionId), JSON.stringify(session));
   try {
     rmSync(join(filesDirFor(sessionId), `${documentId}.pdf`), { force: true });
-  } catch {
-    void 0;
-  }
-  // Invalidate the derived chunk cache (chunks.ts): key changes with
-  // membership, but delete the file so no stale copy survives on disk.
-  try {
-    rmSync(join(tmpdir(), "insurance-simplified-chunks", `${sessionId}.json`), {
-      force: true,
-    });
   } catch {
     void 0;
   }

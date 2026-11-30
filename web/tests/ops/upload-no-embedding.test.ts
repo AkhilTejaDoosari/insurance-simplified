@@ -1,6 +1,6 @@
-// POST /api/upload makes no embedding call and stores no vector (owner decision
-// 2026-11-29): the V2 chat answers from saved engine facts with no retrieval (D-057), so
-// nothing reads chunk vectors. This holds even when an embedding provider is configured.
+// POST /api/upload makes no embedding call and stores no vector or chunk row (owner
+// decision 2026-11-29): the V2 chat answers from saved engine facts with no retrieval
+// (D-057), so nothing reads them. This holds even when an embedding provider is configured.
 //
 // The real route, session repository and persistSessionUpload run against an in-memory
 // PostgREST and object store (fake-supabase.ts); only PDF parsing is replaced by synthetic
@@ -96,7 +96,10 @@ describe("POST /api/upload stores no embeddings", () => {
     }
     for (const r of requests) expect(r.body).not.toMatch(/"embedding"\s*:\s*\[/);
 
-    // The upload itself is whole: both documents and their pages are stored.
+    // No chunk rows either (nothing reads them); the upload itself is whole: both
+    // documents and their pages are stored.
+    expect(tables.chunks).toEqual([]);
+    expect(requests.some((r) => r.path === "/rest/v1/chunks")).toBe(false);
     expect(tables.documents).toHaveLength(2);
     expect(tables.pages).toHaveLength(4);
   });

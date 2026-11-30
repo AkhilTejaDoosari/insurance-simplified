@@ -4,7 +4,7 @@
 // replaced by synthetic pages (no real PDFs).
 //
 // Proves: a failure at each step of the upload (session row, parsing, documents row, PDF
-// object, pages, chunks, a later document) answers its error without a cookie and leaves
+// object, pages, a later document) answers its error without a cookie and leaves
 // no PDF object, no document/page/chunk/job/comparison row and no context answers (the
 // session row stays as a DELETED tombstone with context_json {}); a retry then uploads
 // normally. Each `documents` row is written before its object. When the cleanup itself
@@ -116,7 +116,7 @@ async function expectRetryWorks(files = 1) {
   expect(docs).toHaveLength(files);
   for (const d of docs) expect(await objects.exists(String(d.object_key))).toBe(true);
   expect(of("pages", sessionId)).toHaveLength(files * 2);
-  expect(of("chunks", sessionId).length).toBeGreaterThan(0);
+  expect(of("chunks", sessionId)).toEqual([]); // upload writes no chunk rows (2026-11-29)
   expect(sessionRow(sessionId)).toMatchObject({ context_json: { age: "30", visaOrStatus: "F-1" } });
   return sessionId;
 }
@@ -133,7 +133,6 @@ describe("POST /api/upload failure cleanup (durable store configured)", () => {
     ["the documents row", 1, 503, () => failures.add("POST documents")],
     ["the PDF object", 1, 503, () => (objects.failPutAt = 1)],
     ["the pages rows", 1, 503, () => failures.add("POST pages")],
-    ["the chunks rows", 1, 503, () => failures.add("POST chunks")],
     ["the second document, after the first was fully stored", 2, 503, () => (objects.failPutAt = 2)],
   ] as const) {
     it(`a failure at ${step} answers ${status}, leaves no object, row or context answer; a retry works`, async () => {

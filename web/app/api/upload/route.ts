@@ -38,7 +38,7 @@ const MAX_FILES = 5;
 
 /**
  * A failed upload deletes everything it stored, in the documented order
- * (docs/operations.md §2): PDF objects, document/page/chunk rows and the context
+ * (docs/operations.md §2): PDF objects, document and page rows and the context
  * answers; the session ends DELETED. persistSessionUpload writes each `documents` row
  * before its object, so the keys are always found from durable rows. If the cleanup
  * itself fails the session stays DELETING (never served) and the expiry sweep retries
@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
 
   documents.sort((a, b) => a.documentId.localeCompare(b.documentId));
 
-  // 3. Persist documents, pages, chunks and bytes before creating any local
+  // 3. Persist documents, pages and bytes before creating any local
   // cache. A failed write must never become a tmpdir-only successful upload.
   let persisted;
   try {

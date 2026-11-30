@@ -1,11 +1,10 @@
 // P3-B ingestion quality gate: broken extractions never become searchable.
 //
 // This module sits between PDF text extraction (app/lib/pdf/extract-pages.ts)
-// and chunking/indexing (app/lib/rag/chunks.ts). The upload route calls
+// and durable persistence (app/lib/rag/persist-session.ts). The upload route calls
 // checkExtraction() on the extracted pages and classifyExtractorError() on
 // caught errors; any non-ok result becomes a per-file FAILED outcome with a
-// plain-language message — the document is never chunked, embedded, or
-// persisted.
+// plain-language message — the document is never persisted.
 //
 // Machine-readable reasons (stable contract for lifecycle FAILED + UI):
 //   * document_unreadable  — zero extractable text (blank or image-only pages)

@@ -1,9 +1,4 @@
-import {
-  chunkDocument,
-  countTokens,
-  normalizeChunkText,
-  sha16,
-} from "@/app/lib/rag/chunks";
+import { createHash } from "node:crypto";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import {
   isPostgresConfigured,
@@ -56,6 +51,13 @@ export function durableDocumentId(
   return `${scope}--${documentId}`;
 }
 
+/** `pages.text_hash`: sha256 (16 hex chars) of the page text with whitespace runs
+ *  collapsed and trimmed. Same value the removed chunker (app/lib/rag/chunks.ts) wrote. */
+export function pageTextHash(text: string): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  return createHash("sha256").update(normalized, "utf8").digest("hex").slice(0, 16);
+}
+
 function restHeaders(serviceKey: string): Record<string, string> {
   return {
     apikey: serviceKey,
@@ -88,12 +90,13 @@ async function restPostgrest(path: string, init: RequestInit): Promise<void> {
 
 /**
  * Writes each document's durable state: its `documents` row, then the PDF object, then
- * pages and chunks.
+ * its pages (read back by app/lib/session-db.ts to rebuild a session on any instance).
  *
- * No embeddings (owner decision 2026-11-29): the V2 chat answers from saved engine facts
- * with no retrieval (D-057), so upload calls no embedding provider and writes no vector,
- * whatever EMBEDDING_* holds. Chunk rows are written with `embedding` NULL (the column
- * stays until an approved migration drops it). tests/ops/upload-no-embedding.test.ts.
+ * No chunks and no embeddings (owner decision 2026-11-29): the V2 chat answers from saved
+ * engine facts with no retrieval (D-057), so upload calls no embedding provider and
+ * writes no chunk row and no vector, whatever EMBEDDING_* holds. Nothing read them. The
+ * `chunks` table and its `embedding` column stay until an approved migration drops them;
+ * session deletion still removes old rows. tests/ops/upload-no-embedding.test.ts.
  *
  * The row is written BEFORE the object (docs/operations.md §2). The object key is derived
  * from the session, the document id and the bytes' sha256, so the row can name it before
@@ -150,26 +153,7 @@ export async function persistSessionUpload(
             document_id: durableId,
             page_number: i + 1,
             text,
-            text_hash: sha16(normalizeChunkText(text)),
-          })),
-        ),
-      });
-      const chunks = chunkDocument(durableId, doc.pages);
-      await restPostgrest("/rest/v1/chunks", {
-        method: "POST",
-        headers: { Prefer: "resolution=merge-duplicates" },
-        body: JSON.stringify(
-          chunks.map((c) => ({
-            chunk_id: c.chunkId,
-            document_id: durableId,
-            page_number: c.page,
-            chunk_order: c.order,
-            text: c.text,
-            token_count: countTokens(c.text),
-            char_start: c.charOffsets.start,
-            char_end: c.charOffsets.end,
-            section: c.section ?? null,
-            text_hash: sha16(normalizeChunkText(c.text)),
+            text_hash: pageTextHash(text),
           })),
         ),
       });

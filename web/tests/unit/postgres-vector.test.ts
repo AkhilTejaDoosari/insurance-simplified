@@ -10,8 +10,9 @@ import {
   isPostgresConfigured,
   resolvePostgresConfig,
 } from "@/app/lib/rag/postgres-vector";
-import { persistSessionUpload } from "@/app/lib/rag/persist-session";
+import { pageTextHash, persistSessionUpload } from "@/app/lib/rag/persist-session";
 import { UnscopedQueryError } from "@/app/lib/rag/ownership";
+import { createHash } from "node:crypto";
 
 const VARS = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_STORAGE_BUCKET"] as const;
 let saved: Record<string, string | undefined>;
@@ -46,6 +47,15 @@ describe("durable store configuration", () => {
   it("throws PostgresUnconfiguredError without credentials (honest skip, never fake success)", async () => {
     await expect(deleteSessionDocumentRows("sess-test")).rejects.toBeInstanceOf(PostgresUnconfiguredError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("pages.text_hash", () => {
+  it("is sha256 (16 hex) of the whitespace-collapsed, trimmed page text, as before", () => {
+    const expected = createHash("sha256").update("Annual deductible: $250 in-network.", "utf8").digest("hex").slice(0, 16);
+    expect(pageTextHash("  Annual   deductible:\n$250\tin-network.  ")).toBe(expected);
+    expect(pageTextHash("Annual deductible: $250 in-network.")).toBe(expected);
+    expect(pageTextHash("annual deductible: $250 in-network.")).not.toBe(expected); // case kept
   });
 });
 
