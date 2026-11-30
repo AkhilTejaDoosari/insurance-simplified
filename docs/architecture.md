@@ -29,7 +29,7 @@ Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
 | Component | Owns | Never owns |
 | --- | --- | --- |
 | Browser | Temporary UI state (active container, selected tiers, column order, chat open) | Documents, facts, evidence, authorization, citations |
-| Next.js app | All behaviour: routes, upload authorization, PDF reading, extraction, verification, deterministic rules, retrieval, chat orchestration, session lifecycle, deletion, health | Durable state (all of it lives in Supabase) |
+| Next.js app | All behaviour: routes, upload authorization, PDF reading, extraction, verification, deterministic rules, chat routing (no model), session lifecycle, deletion, health | Durable state (all of it lives in Supabase) |
 | PostgreSQL | Sessions, documents, pages, chunks, comparison results, ownership scope, lifecycle | PDF bytes |
 | pgvector | Nothing since 2026-11-29: upload writes no chunk or vector and nothing queries them; the `chunks` table, its `embedding` column and `match_chunks` stay until an approved migration drops them | Document truth |
 | Storage | Original PDF bytes (private bucket) | Metadata |
@@ -58,10 +58,11 @@ Temporary files are request-scoped only.
 private Storage with a narrowly scoped signed authorization, and the app
 registers the object. Today bytes pass through `POST /api/upload`.
 
-**Chat.** Authorize session → embed question → session-scoped retrieval →
-usefulness floor (refuse if insufficient) → generate grounded answer → verify
-every quote on its page → respond. Authorization and scoping happen **before**
-any evidence reaches the model; never retrieve globally and filter afterwards.
+**Chat (V2, D-057).** Authorize session (capability) → load this session's saved engine
+result (fingerprint check) → read-back gate → route the question (six routes) → state a
+value only from a saved verified fact whose row label matches the asked benefit, citing its
+page; otherwise "Couldn't confirm - check page N" or a refusal. No retrieval, no embedding,
+no model call. Authorization and scoping happen **before** any saved fact is read.
 
 **Context update.** `NEEDS YOUR INPUT` → persist context → recompute the
 affected deterministic result → same workspace, same session.
