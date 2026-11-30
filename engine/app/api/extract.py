@@ -54,7 +54,7 @@ from app.recovery.clauses import ClauseFact
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
 from app.recovery.page_context import level_key, plan_levels
-from app.recovery.pipeline import Engines, RecoveryPipeline
+from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import PlainItem
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import box_text, column_of, level_id, page_text, span_of, to_contract
@@ -341,11 +341,7 @@ def extract_pdf(
             result.ledger,
         )
         plain = {c.id: line for c, line in zip(verified, lines, strict=True) if line}
-    open_items = [
-        OpenItem(page=i.page, state=str(i.state), line=i.line)
-        for i in (result.coverage.items if result.coverage else [])
-        if i.state in OPEN_STATES
-    ]
+    open_items = _open_items(result, facts, printed)
     incomplete = incomplete_checks(
         result.ledger, authorization is not None, text_model is not None, models_refused
     )
@@ -381,6 +377,49 @@ def extract_pdf(
         ],
         category_search=search,
     )
+
+
+_CHECK_PAGE = frozenset(
+    str(s) for s in (ItemState.NOT_EXTRACTED, ItemState.UNRESOLVED, ItemState.REJECTED)
+)
+
+
+def _open_items(
+    result: RecoveryResult, facts: list[Fact], printed: dict[str, Printed]
+) -> list[OpenItem]:
+    """The coverage report's open lines, then - never dropped (owner 2026-11-30) - every
+    model proposal no check confirmed, and every fact whose printed words cannot be shown
+    (surfaces do not show it): each sends the user to its page with printed words or ""
+    only, never a model's words."""
+    items = [
+        OpenItem(page=i.page, state=str(i.state), line=i.line)
+        for i in (result.coverage.items if result.coverage else [])
+        if i.state in OPEN_STATES
+    ]
+    unshown = [
+        OpenItem(page=page, state=str(ItemState.UNRESOLVED), line="")
+        for c in facts
+        if c.id not in printed and (page := _page_of(c))
+    ]
+    for item in [
+        *(OpenItem(page=i.page, state=str(i.state), line=i.line) for i in result.unconfirmed),
+        *unshown,
+    ]:
+        if not _already_open(items, item):
+            items.append(item)
+    return items
+
+
+def _page_of(fact: Fact) -> int | None:
+    return fact.check_page or (fact.evidence[0].page if fact.evidence else None)
+
+
+def _already_open(items: list[OpenItem], item: OpenItem) -> bool:
+    """The same printed line on the same page is already open; for a page-level item
+    (no line), the page already has a couldn't-confirm item sending the user there."""
+    if item.line:
+        return any(i.page == item.page and i.line == item.line for i in items)
+    return any(i.page == item.page and i.state in _CHECK_PAGE for i in items)
 
 
 def _plan_levels(layouts: dict[int, PageLayout], sha: str) -> list[PlanLevel]:

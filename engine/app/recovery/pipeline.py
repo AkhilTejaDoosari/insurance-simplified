@@ -47,7 +47,13 @@ from app.recovery.clauses import (
     clause_facts,
 )
 from app.recovery.context import layout_text, page_subset_pdf, tables_hint, with_context
-from app.recovery.coverage import CoverageReport, ItemState, coverage
+from app.recovery.coverage import (
+    CoverageItem,
+    CoverageReport,
+    ItemState,
+    coverage,
+    proposal_items,
+)
 from app.recovery.engines import DocumentReader, PageReader, TextModel, VisualModel
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
@@ -156,6 +162,8 @@ class RecoveryResult:
     clauses: list[ClauseFact] = field(default_factory=list)  # P0-01: verified prose
     clause_verdicts: list[ClauseVerdict] = field(default_factory=list)
     review: list[ReviewItem] = field(default_factory=list)  # P0-03: scanned pages
+    # model proposals no check confirmed: open items on their pages, never values
+    unconfirmed: list[CoverageItem] = field(default_factory=list)
 
 
 Box4 = tuple[float, float, float, float]
@@ -1402,6 +1410,7 @@ class RecoveryPipeline:
             clauses=clauses,
             clause_verdicts=clause_verdicts,
             review=review,
+            unconfirmed=proposal_items(layouts, _unconfirmed(extra, rec, clause_verdicts)),
             ledger=ledger,
             verified_by_stage=verified_by_stage,
             reconciled=rec,
@@ -1424,6 +1433,36 @@ def _unruled_lines(
         if lay is None or lay.ruled or (c.page, norm(c.label), norm(c.value)) in settled:
             continue
         out.append(ClauseCandidate(c.reader, c.page, c.label, c.value, "labelled", c.value))
+    return out
+
+
+def _unconfirmed(
+    model_cells: Sequence[Candidate], rec: Reconciled, clause_verdicts: Sequence[ClauseVerdict]
+) -> list[tuple[int, str]]:
+    """(page, label) of every model proposal - table cell, brochure line or clause - that
+    no check confirmed: not verified itself, and not the same claim (page, label, value)
+    as a verified or conflicting reading (owner 2026-11-30). Such a proposal is never a
+    value; it is kept as the page to check (coverage.proposal_items)."""
+    settled: set[tuple[int, str, str]] = set()
+    for f in (*rec.facts, *(f for pair in rec.conflicts for f in pair)):
+        settled |= {(f.page, norm(f.label), norm(v)) for v in (f.value, *f.candidate_values)}
+    for v in clause_verdicts:
+        if v.status is Status.VERIFIED:
+            c = v.candidate
+            settled |= {(c.page, norm(c.anchor), norm(t)) for t in (c.text, c.value) if t}
+    confirmed = {v.candidate for v in rec.verdicts if v.status is Status.VERIFIED}
+    out: list[tuple[int, str]] = []
+    for cell in model_cells:
+        if cell in confirmed or (cell.page, norm(cell.label), norm(cell.value)) in settled:
+            continue
+        out.append((cell.page, cell.label))
+    for v in clause_verdicts:
+        c = v.candidate
+        if v.status is Status.VERIFIED or not _model_only({c.source}):
+            continue
+        if any((c.page, norm(c.anchor), norm(t)) in settled for t in (c.text, c.value) if t):
+            continue
+        out.append((c.page, c.anchor))
     return out
 
 

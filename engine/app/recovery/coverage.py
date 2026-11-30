@@ -168,4 +168,43 @@ def not_stated(
     return ItemState.UNRESOLVED if hiding else ItemState.NOT_STATED
 
 
-__all__ = ["TO_CONTRACT", "CoverageItem", "CoverageReport", "ItemState", "coverage", "not_stated"]
+UNCONFIRMED_PROPOSAL = "model_proposal_not_confirmed"
+
+
+def proposal_items(
+    layouts: Sequence[PageLayout], proposals: Iterable[tuple[int, str]]
+) -> list[CoverageItem]:
+    """Model proposals no check confirmed (owner 2026-11-30): each ``(page, label)`` is a
+    ``rejected`` item on the page it names - "Couldn't confirm - check page N" - so a
+    wrong proposal never becomes a value and is never dropped either. The line is the
+    page's own printed words only: the line its label is printed on, when the page prints
+    the label on one line; otherwise "" (the page). The model's words never travel."""
+    by_page = {lay.number: lay for lay in layouts}
+    out: dict[tuple[int, str], CoverageItem] = {}
+    for page, label in proposals:
+        layout = by_page.get(page)
+        if layout is None:
+            continue  # not a page of this document: nothing to send the user to
+        lines = {_line_at(layout, o.box.top) for o in locate(layout, label)}
+        line = next(iter(lines)) if len(lines) == 1 else ""
+        out.setdefault(
+            (page, line), CoverageItem(page, ItemState.REJECTED, line, (UNCONFIRMED_PROPOSAL,))
+        )
+    return list(out.values())
+
+
+def _line_at(layout: PageLayout, top: float) -> str:
+    same = [w for w in layout.words if abs(w.box.top - top) <= 2.5]
+    return " ".join(w.text for w in sorted(same, key=lambda w: w.box.x0))
+
+
+__all__ = [
+    "TO_CONTRACT",
+    "UNCONFIRMED_PROPOSAL",
+    "CoverageItem",
+    "CoverageReport",
+    "ItemState",
+    "coverage",
+    "not_stated",
+    "proposal_items",
+]

@@ -79,7 +79,8 @@ def test_tb2_a_caller_built_covered_never_makes_a_printed_exclusion_covered(
     assert [f.state for f in _named(x, "Scans")] == ["verified"]  # control: the page reads
     found = _named(x, "Births")
     assert not any(_covered(f) for f in found)
-    # a proposal whose value is not the printed words is dropped (EC-9); the printed words
+    # a proposal whose value is not the printed words is never a fact (EC-9; it is an open
+    # item on its page, test_unconfirmed_proposals); the printed words
     # themselves give the not-covered fact, with the page's exclusion as its evidence
     if births[1] == births[2] == "No Coverage":
         assert [f.state for f in found] == ["not_covered"]
