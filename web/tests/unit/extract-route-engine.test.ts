@@ -22,6 +22,7 @@ vi.mock("@/app/lib/llm/client", async () => {
 });
 
 import { POST } from "@/app/api/extract/route";
+import { PUBLIC_MESSAGES } from "@/app/lib/api-errors";
 import { extractFallback, extractViaLlm } from "@/app/lib/extraction/extract";
 
 const created: string[] = [];
@@ -83,6 +84,29 @@ describe("POST /api/extract engine selection", () => {
     delete process.env.LLM_API_KEY;
     const second = seedSession();
     expect((await (await post(second.session.sessionId, second.capability, { engine: "llm" })).json()).factListVersion).toBe("llm");
+  });
+
+  it("a provider failure answers 503 with the fixed public message, never the raw provider text or a verdict", async () => {
+    process.env.LLM_BASE_URL = "https://llm.example";
+    process.env.LLM_API_KEY = "key";
+    vi.mocked(extractViaLlm).mockRejectedValueOnce(
+      new Error("LLM request failed with status 502: upstream said sk-test-raw-provider-detail"),
+    );
+    const { session, capability } = seedSession();
+    const res = await post(session.sessionId, capability);
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toMatchObject({
+      code: "PROVIDER_UNAVAILABLE",
+      message: PUBLIC_MESSAGES.PROVIDER_UNAVAILABLE,
+      retryable: true,
+    });
+    // the client shows body.error.message as is (app/demo/components/DemoApp.tsx)
+    const shown = JSON.stringify({ ...body, error: { ...body.error, requestId: undefined } });
+    for (const raw of ["LLM request failed", "status 502", "sk-test", "upstream said"]) expect(shown).not.toContain(raw);
+    // an outage is never turned into a reading of the documents
+    expect(body.rows).toBeUndefined();
+    expect(shown).not.toMatch(/NOT STATED|NEEDS VERIFICATION|SUPPORTED/);
   });
 
   it("organizes only verified facts while preserving citations in the response", async () => {
