@@ -6,7 +6,6 @@ import {
   type ExtractInputDocument,
 } from "@/app/lib/extraction/extract";
 import type { ComparisonTable } from "@/app/lib/extraction/types";
-import { suggestQuestions } from "@/app/lib/extraction/insurer-questions";
 
 const doc = (documentId: string, ...lines: string[]): ExtractInputDocument => ({
   documentId,
@@ -105,15 +104,6 @@ describe("comparison verdict semantics (cross-plan differences are data, not con
     const row = table.rows.find((r) => r.factName === "student-eligibility");
     expect(row?.verdict).toBe("DOES NOT APPEAR TO FIT");
     expect(row?.rationale).toContain("visaOrStatus");
-  });
-
-  it("plan differences generate no insurer question for that fact", () => {
-    const table = extractFallback(
-      [doc("doc-1", "Annual deductible: $250."), doc("doc-2", "Annual deductible: $500.")],
-      {}
-    );
-    const questions = suggestQuestions(table);
-    expect(questions.map((q) => q.motivatingFact)).not.toContain("annual-deductible");
   });
 });
 

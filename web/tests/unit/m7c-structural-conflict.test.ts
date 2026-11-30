@@ -1,6 +1,6 @@
 // Follow-up to finding #3: when two proven structural claims of one plan,
 // scope and row label state different values, the ROW verdict is CONFLICTED
-// (verify-items and insurer-questions read only the row verdict). Different
+// (verify-items reads only the row verdict). Different
 // plans or different labels are distinct provisions (evidence-core §3).
 import { describe, expect, it } from "vitest";
 import { extractFallback } from "@/app/lib/extraction/extract";
