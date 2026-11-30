@@ -18,6 +18,18 @@ keys; nothing here is a held-out result.
 Critical recall 348/454 · false verified 0 · oracle union of readers 437/454 · restrictions
 attached 0/141. So: 89 keys are a verifier gap (a reader read them), 17 are a reading gap.
 
+## Session 2026-11-29 (m) — owner answers applied; P6 merged; P4 to 66/460
+
+Lead with subagent lanes. **Privacy:** `DELETE /api/upload` and failed uploads run the ordered
+deletion; 24 h lifetime with read-side refusal and an hourly sweep from GitHub Actions (D-054);
+migration 0009. **Keys:** SBC final (`bab02f1`), per_incident split (`cb468d4`); scoring of
+bases the contract can't hold (D-052). **Engine:** the 5 P3 false verified fixed (D-051); spend
+cap required (D-053); P4 slices D-055, D-056, D-058. **Chat:** V2 router in the web app, no
+model, label-match guard, V1 retrieval removed (D-057). **Numbers (saved replies, $0):**
+brochures 0 false verified, core recall old 53/532, owner 66/460; SBC 399/454, 0 false
+verified, 0 wrong basis. **Open:** Gemini/Groq rerun at a quiet hour (e4a351 p6–11, f649df
+p8–10); KodeKey reset unconfirmed, so no Claude reads.
+
 ## Session 2026-11-29 (l) — lead with subagent lanes: CI green, keys final, P3, P7a, P8
 
 One lead session; lanes ran as subagents in worktrees and the lead merged one at a time.

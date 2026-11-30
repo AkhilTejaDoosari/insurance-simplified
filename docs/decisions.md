@@ -897,3 +897,35 @@ value a saved, verified fact. **Evidence:** pinned fixed set (181 questions, sha
 run 1 48/62 stated values correct; run 4b (tuned on the same set) 49/49 on hand review, refusals
 43/44 (q159 is a question-set error); owner grading sheet pending. A fresh pinned set by a new
 subagent gives the honest number before P9.
+
+# D-058 — P4 round 3: owner heading-basis, coinsurance, per_incident and exclusion rules; frozen recall; provider bounds
+
+**Status: Accepted (owner rules 2026-11-29; lead within P4 scope)** · no contract change; keys corpus `cb468d4`.
+
+**Decision:**
+1. **Core recall (frozen before measuring, `evaluation/score_brochures.py`):** premium lines
+   (`kind=premium`) are excluded; a key line whose basis is `unclear` counts as a hit when shown
+   couldn't confirm. The old definition is printed beside it.
+2. **Heading basis (amends D-048 rule 2):** a heading whose only basis is a year word ("Annually")
+   gives per_year to deductibles and out-of-pocket maximums under it, never to copays, coinsurance
+   or limits (→ not_stated); a "Limits per <period>" heading gives that period to the limits
+   after it (to the next such heading, across pages); amounts it excepts ("… Maximum Limit") →
+   not_stated; anything else under it stays unclear.
+3. **Bare % under a "Coinsurance" column (amends D-048 rule 4):** labelled "Coinsurance — <label>",
+   value exactly as printed; a line saying who pays is dropped unless the page prints it.
+4. **per_incident (narrows D-052):** "per illness/injury" / "per injury or illness" (both words) →
+   per_incident; "per Injury" or "per Illness" alone, "per Damage", "per occurrence" → unclear.
+5. **Exclusion opening (D-056 open item):** "Except as expressly provided for in the BENEFIT
+   SUMMARY" is a condition on each item; an item may show not covered only when no benefit-summary
+   row in the same document covers the same benefit (shared benefit word or word family) and the
+   summary is located; every other D-046/D-056 hold stays.
+6. **Provider bounds (`app/providers/http.py`):** every provider call has a per-attempt timeout
+   (`ENGINE_PROVIDER_TIMEOUT_S`, 300 s), bounded attempts (`ENGINE_PROVIDER_MAX_ATTEMPTS`, 3) and an
+   overall deadline (`ENGINE_PROVIDER_DEADLINE_S`, 600 s, back-off included); an evaluation run
+   stops with exit 3 (resumable from saved replies) on no answer, persistent 503 or a daily cap.
+   Gemini reads only batches no saved Claude reply answers, public documents only.
+**Why:** owner answers 2026-11-29; a Gemini run waited ~3 h with no bound.
+**Evidence (cb468d4, saved replies, 0 Claude calls, $0):** brochures 73 verified + 1 not covered,
+0 false verified, 0 wrong basis, 4 unkeyed (hand-checked right); core recall old 53/532 (10%),
+owner 66/460 (14%) · SBC 399/454, 0 false verified, 0 wrong basis · false not mentioned / false
+unique 0 on 5 brochures and 17 SBCs.
