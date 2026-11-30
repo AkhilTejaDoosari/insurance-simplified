@@ -1006,3 +1006,51 @@ results screen as "Verified · Covered".
 **Why:** the old TB-2/TB-4 ran on a library no surface called, so they protected nothing users see.
 **Not covered by this decision:** a saved `plain` line edited alone still shows (TB-3 checks it only
 with the value); a model proposal whose value is not the printed words is dropped with no open item.
+
+# D-062 — Plain line rebuilt from the verified value; printed exclusions before "not mentioned"; unconfirmed proposals are open items
+
+**Status: Accepted (owner #38 risks 1–4, 2026-11-30)** · closes the "Not covered by this decision"
+line of D-061 · changes `docs/evidence-core.md` EC-9 (V2) and the TB-3/TB-4 notes. No contract or
+schema change (the engine's `Extraction.plain` field stays; the web no longer reads it).
+
+**Decision:**
+1. **No seal key (#38-1).** No stored plain-words sentence reaches a surface. `V2Fact` has no
+   `plain`; the read-back gate drops any saved `plain` key (older results, or an edit); the results
+   screen builds the line from the verified value each time it shows it (`demo-adapter`
+   `plainLine`: one template, the printed label and columns, the number and the basis the engine
+   verified; no "who pays" word, no negation; a basis not stated or unclear is never named: the
+   line then repeats the printed words, like the cell).
+2. **Chat (#38-2).** Before "not mentioned", the chat checks the plan's own facts whose printed
+   words (label, quote, column) hold every benefit word asked, used only when no label names the
+   benefit: a not-covered fact is said as the exclusion ("Not covered - the document says …", its
+   page); any other such fact is "Couldn't confirm - page N prints these words". Only then the page
+   search, then "not mentioned".
+3. **Proposals (#38-3).** A model proposal (table cell, brochure line, clause) that no check
+   confirmed is an open item `rejected` on its page ("Couldn't confirm - check page N"). Its line is
+   the page's printed line holding the label when the label is printed on exactly one line, else
+   "" (the page): never the model's words. A fact whose printed words cannot be shown is a
+   page-level open item. Proposals for pages outside the request stay unread context (unchanged).
+
+**Tests the owner's rule changed (assertion, not weakened):** `plans-bundle.test.ts` asserted the
+engine's stored sentence verbatim on the screen → now the rebuilt line and the stored sentence
+absent; `results-v2.test.ts` asserted `toV2Documents` carries `ex.plain` → now no fact carries a
+`plain` key; `engine-read-back.test.ts` asserted `plain: ""` on a demoted fact → now no `plain` key.
+`e2e/p7a.spec.ts` (explained view) looked for the fixture's stored sentence → now the rebuilt line,
+and the stored sentence has count 0.
+**New:** TB-3 attack 0 (saved line edited alone, value untouched: the edited sentence on no
+surface, the screen still "Verified" with the rebuilt line); read-back "never passes on a stored
+plain-words line"; 3 chat router tests (exclusion by printed words, held exclusion → couldn't
+confirm, nothing printed → still not mentioned); engine `tests/test_unconfirmed_proposals.py` (7).
+P6: q182 "Is hospice care covered?" (e4a351, expected route `exclusion`) in a second pinned file
+`questions-added.tsv` (sha256 `549f6503…`); the 181 pinned questions are untouched.
+**Evidence:** each protection turned off in a scratch worktree failed its test (read-back strip,
+screen template, both together on TB-3, chat printed-word check; engine pipeline and page-item
+paths). Saved replies, 0 model calls: brochures identical before/after (verified 72, 0 false
+verified, 0 wrong basis); SBC replay identical (399 / 0); +17 open items on the 5 brochures, all
+on a printed line. P6 fixed set: all 181 routes and outcomes equal `main`; q182 correct (couldn't
+confirm, page 15).
+**Measured, not changed (#38-4):** the read-back gate on the 113 VERIFIED SBC facts of the product
+path (17 SBCs, saved replies) demotes 16, all correct values: 13 "No charge" read as $0 (the
+number check wants a printed digit), 2 "Covered as In- Network" (value text joins "InNetwork",
+the cover-words check compares word by word), 1 quote whose text layer splits "ded uctible" while
+the web's page text does not. 0 wrong values caught. Owner decides whether to relax these.

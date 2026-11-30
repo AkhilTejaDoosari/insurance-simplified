@@ -25,11 +25,15 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-30):** no lane running. #38 option (a) done (D-061: TB-2/TB-4 on the live path, the
-  5 exclusion modules removed). The 02:00 run of #33 **did not start**: the Mac ran on battery, slept
-  at 00:00 (2%) and hibernated until 10:37; 0 provider calls, nothing written. Re-score at `ee90b37`
-  from saved replies = round 4 (53/532, 66/460, 0 false verified, 0 wrong basis; 4 unkeyed
-  re-checked right). #33 waits for a night on AC power.
+- **Now (2026-11-30, afternoon):** #38 risks done (D-062): plain line rebuilt from the verified
+  value, chat checks printed exclusions before "not mentioned", unconfirmed proposals are open
+  items; risk 4 measured (16 of 113 verified SBC facts demoted by the read-back gate, all correct
+  values, §4 #40). #33 ran at 11:44 on AC power (`p4d/run-now.sh` = `overnight2.sh` without the
+  02:00 wait): **Gemini overloaded on its first call (e4a351), the run stopped cleanly (exit 3)**;
+  Groq judged 10 facts (1 call ok, 1 `http_error`), replies kept (`p4d/run-d1`, 501 files).
+  f649df, 4f437c, 9f0351 not started. The owner leaves the Mac on power tonight for a retry.
+- **Earlier (2026-11-30 morning):** #38 option (a) done (D-061). The 02:00 run of #33 did not start
+  (battery sleep).
 - **Before (2026-11-29 night):** D-060 (#34, #35) and the dead-module pass merged.
   The lead was to run #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
   Groq, cap 0, stops on a daily cap or overload; `overnight2.sh` adds 4f437c and 9f0351 for the 3 D-060
@@ -226,6 +230,13 @@ f649df p6–7; e4a351 p6–11 and f649df p8–10 are left.
 Round 4 (D-060, `a619969`, 0 model calls): "per accident" unclear, heading person for deductibles;
 recall unchanged (53/532, 66/460) until Groq judges 3 new facts (what-if 56/532, 69/460); 0 false
 verified, 0 wrong basis, 0 wrong person · pytest 492 passed / 1 skipped.
+Round 5 (#33 partial, 2026-11-30, `1a2bc98`, keys `cb468d4`; Gemini overloaded at once, Groq 10
+new judgments): **core recall old 52/532 (9.8%), owner 65/460 (14.1%)** (student 31/226, travel
+34/234) · verified 72 + 1 not covered, **0 false verified, 0 wrong basis**, 4 unkeyed (f649df p7–9,
+the same 4 as round 4) hand-checked right again. −1 against round 4: Groq rejected e4a351 p8
+Maternity $5,000 Platinum (key line 211, correct) as "meaning incomplete"; the same code on the
+round-4 replies still gives 53/532, so the drop is that judgment, not code. The other 9 new
+judgments reject numbered exclusion items read as "covered + negation" (§4 #42).
 Second slices (D-056, 0 Groq calls): numbered exclusion lists (e4a351: 86 items read, all held
 couldn't confirm by D-046 because the lead-in says "Except as expressly provided…"), limit-only
 labels, continued-table headers (34 of 34 added facts hand-checked right). **SBC 399/454**, 0 false
@@ -380,17 +391,22 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
 | 32 | ~~Dead-module pass~~ done: 10 unreachable modules removed, 69 tests mapped, 1 live test added (`CHAT-V1-TEST-MAP.md`) | — |
-| 38 | ~~TB-2/TB-4~~ option (a) done 2026-11-30 (D-061): V2 TB-2/TB-4 on the engine not-covered fact, chat and saved fields; read-back guard added; 5 modules and 35 tests removed (`CHAT-V1-TEST-MAP.md`) | — |
+| 38 | ~~TB-2/TB-4~~ option (a) done 2026-11-30 (D-061): V2 TB-2/TB-4 on the engine not-covered fact, chat and saved fields; read-back guard added; 5 modules and 35 tests removed (`CHAT-V1-TEST-MAP.md`); risks 1–3 fixed and 4 measured 2026-11-30 (D-062; open: #39–#43) | — |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
-| 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score. **2026-11-30: did not run** (Mac slept on battery at 00:00); re-arm on AC power | P4 |
+| 33 | One document at a time, Gemini + Groq, cap 0 (`~/insurance-eval-out/p4d/overnight2.sh`; `run-now.sh` skips the 02:00 wait). **2026-11-30 11:44: Gemini overloaded on its first call, stopped cleanly**, replies kept in `p4d/run-d1`; e4a351 partly judged, f649df/4f437c/9f0351 not started. Retry tonight on AC power (owner), then re-score and hand-check | P4 |
 | 34 | ~~per accident / per incident~~ done (D-060) | — |
 | 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
 | 36 | KodeKey reset date: the owner checks the dashboard; no paid Claude call until the owner gives the date | P4 |
 | 28 | ~~Key line 234~~ basis stays blank (owner 2026-11-29) | — |
+| 39 | Plain line wording (D-062): now one neutral template from the verified value ("For Deductible, the document states $250 per year."). `scope.md` §explanations names per-basis sentences ("You pay the first $250 of covered care each year …"); those say who pays, so they need a per-category template. Which wording? | P7b |
+| 40 | Read-back gate on SBCs (#38-4): 16 of 113 verified facts shown as couldn't confirm, all correct: 13 "No charge" = $0 (accept 0 when the quote prints "no charge"?), 2 "Covered as In- Network" (compare cover words ignoring spaces inside words?), 1 split word "ded uctible" (compare letters only?) | P4 |
+| 41 | SBC "Services your plan does NOT cover" bullets are not facts: "Is weight loss programs covered?" (85c5ad, b2ee39 print "Weight loss") and "Is infertility treatment covered?" (89c615 prints "WINFertility") answer "not mentioned". Make the engine read these lists as not-covered facts (P4)? | P4 |
+| 42 | Groq judges numbered exclusion items read as "covered + negation" and rejects every one (9 of 10 judgments on 2026-11-30), spending its daily cap on facts D-046 holds anyway. Skip judging held exclusion items, or present them to the judge as "not covered"? | P4 |
+| 43 | Unconfirmed proposal on a row already verified (D-062 #3): a wrong model value for a label whose printed value verified still adds "Couldn't confirm" on that line (0 times today). Keep (literal "never dropped") or suppress? | P4 |
 
-## 5. Numbers now (2026-11-29)
+## 5. Numbers now (2026-11-30)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 73 + 1 not covered; core recall 53/532 (10%) · owner def. 66/460 (14%) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 72 + 1 not covered; core recall 52/532 (10%) · owner def. 65/460 (14%) (round 5, 2026-11-30) | 0 | 0 |

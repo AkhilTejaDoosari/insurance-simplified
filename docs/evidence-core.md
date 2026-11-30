@@ -22,7 +22,7 @@ and `operations.md` (security) win, and the agent stops and reports.
 | EC-6 | **Examples and hypotheticals never become facts.** Framing (example, illustration, hypothetical, sample, scenario, another plan) governs until it ends. |
 | EC-7 | **Displays are verbatim.** Unstructured line values display their cited text; summarizers may only affect verdicts, never rewrite meaning, conditions or exclusions. |
 | EC-8 | **One verification pipeline.** `app/lib/extraction/verify-table.ts` is the single boundary used by `/api/extract` and the evaluation harness. |
-| EC-9 | **LLM output is a proposal.** Model-proposed values, anchors or scopes are kept only if they re-derive exactly from the session document; otherwise they are dropped. |
+| EC-9 | **LLM output is a proposal.** Model-proposed values, anchors or scopes are kept only if they re-derive exactly from the session document; otherwise they are never values. On V2 an unconfirmed model proposal is an open item "Couldn't confirm - check page N" whose line is the page's own printed words or empty, never dropped and never the model's words (owner #38-3, D-062). |
 | EC-10 | **Absence is honest.** A miss is "not found in the pages read", never "not covered"; unreadable pages are reported, not silently skipped. *(Tested: per-page readability record, `extraction/absence.ts`, rendering in view-model/UI/export; OCR still M10.)* |
 | EC-11 | **Session scope first.** Retrieval and verification read only the authorized session's documents. |
 | EC-12 | **Original PDF stays the authority.** The viewer opens the user's original PDF at the cited page; generated text never replaces it. |
@@ -150,6 +150,12 @@ read-back gate holds a VERIFIED cover reading, exclusion words without a number,
 the quote doesn't print); a dropped exclusion is "Couldn't confirm - check page N" (the chat
 searches the session's page text before "not mentioned"). Each was shown to fail with its
 protection off (engine E1–E3, web W1–W5).
+**D-062 (2026-11-30, owner #38-1..3):** no stored plain-words sentence reaches a surface: the
+read-back gate drops any saved `plain` and the results screen rebuilds the line from the
+verified value (TB-3 attack 0: a saved line edited alone appears nowhere). Before "not
+mentioned" the chat checks the plan's facts whose printed words name every benefit word
+asked: a not-covered one is said as the exclusion, any other sends the reader to its page.
+An unconfirmed model proposal is an open item on its page (EC-9).
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their
 components: AT-C4 / AT-AUTH-ORDER (authority cases, acyclic order per scope),
