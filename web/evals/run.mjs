@@ -1104,17 +1104,10 @@ async function runSemanticLeg(parts) {
 
 const RRF_K = 60;
 
-// Per-leg candidate depth, read from the app's single definition so the
-// mirror cannot drift (run.mjs cannot import TS). Missing/invalid -> throw.
-const CANDIDATES_PER_LEG = (() => {
-  const src = readFileSync(join(DIR, "..", "app", "lib", "rag", "fusion.ts"), "utf8");
-  const m = /export const CANDIDATES_PER_LEG = (\d+);/.exec(src);
-  const n = m ? Number(m[1]) : NaN;
-  if (!Number.isInteger(n) || n < 1) {
-    throw new Error("eval mirror: CANDIDATES_PER_LEG not found in app/lib/rag/fusion.ts");
-  }
-  return n;
-})();
+// Per-leg candidate depth. It was read from app/lib/rag/fusion.ts, removed with the
+// V1 chat retrieval (lane D, 2026-11-29; the V2 chat does no retrieval, D-057); this
+// eval keeps measuring the V1 retrieval mirror with that file's last value.
+const CANDIDATES_PER_LEG = 40;
 
 function fuseRRF(lexicalTop10, semanticTop10, maxFused = 5) {
   const k = RRF_K;

@@ -4,12 +4,12 @@
 //
 // Unlike the adapter-level tests, every step below traverses the same
 // services the routes call: persistSessionUpload (upload route),
-// answerQuestionSemantic + verifyEvidenceCitation (chat route),
 // deleteDurableVectors/deleteDurableObjects + deleteSession (delete route),
 // SupabaseStorageAdapter.get (document route byte serving).
+// lane D 2026-11-29: the V1 chat step (answerQuestionSemantic + verifyEvidenceCitation)
+// was removed with app/lib/rag/answer.ts; the V2 chat answers from saved engine facts
+// (tests/unit/chat-v2-route.test.ts). Map: tests/CHAT-V1-TEST-MAP.md.
 import { describe, expect, it } from "vitest";
-import { answerQuestionSemantic } from "@/app/lib/rag/answer";
-import { verifyEvidenceCitation } from "@/app/lib/evidence-verification";
 import {
   deleteDurableObjects,
   deleteDurableVectors,
@@ -78,26 +78,6 @@ describe.skipIf(!configured)("persistence cutover (live application services)", 
         expect(["doc-1", "doc-2"]).toContain(h.documentId);
         expect(h.page).toBeGreaterThanOrEqual(1);
         expect(h.quote.trim()).not.toBe("");
-      }
-
-      // Chat-level answer cites the correct source/page; citation verifies
-      // against the session documents exactly as the chat route checks.
-      const answer = await answerQuestionSemantic(sessionDocs(), "What is the annual deductible?", {
-        sessionId,
-      });
-      expect(answer.kind).toBe("answer");
-      if (answer.kind === "answer") {
-        expect(answer.citations.length).toBeGreaterThan(0);
-        expect(answer.citations[0].documentId).toBe("doc-1");
-        const sessionShape = sessionDocs().map((d) => ({
-          documentId: d.documentId,
-          filename: d.filename,
-          pageCount: d.pages.length,
-          pages: d.pages,
-        }));
-        for (const c of answer.citations) {
-          expect(verifyEvidenceCitation(sessionShape, c).ok).toBe(true);
-        }
       }
 
       // Session isolation at the service level: B's chunks never leak into A.

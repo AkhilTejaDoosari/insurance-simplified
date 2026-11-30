@@ -30,7 +30,7 @@ export interface RankedPassage {
 /**
  * Retriever seam: lexical, semantic, and fused legs all answer behind this
  * shape so consumers never care which leg served the query. Zero evidence
- * must surface as an empty array (refusal gating in answerQuestion() depends
+ * must surface as an empty array (the removed V1 chat's refusal gating depended
  * on it) — never null, never a throw for "no hits".
  */
 export interface Retriever {

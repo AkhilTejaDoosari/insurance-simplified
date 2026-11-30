@@ -393,6 +393,19 @@ describe("refuse", () => {
     expect(r.factIds).toEqual([]);
     expect(text(r)).not.toMatch(/\$\d/);
   });
+
+  // V2 equivalent of V1 refusal.test.ts "never guesses from an empty document set"
+  // (lane D, 2026-11-29; tests/CHAT-V1-TEST-MAP.md "Removed V1 retrieval code").
+  it.each([["What is the deductible?"], ["Does this cover space tourism?"], ["Compare the deductibles"]])(
+    "no documents: never guesses (%s)",
+    (q) => {
+      const r = answerChat({ question: q, documents: [], pages: {} });
+      expect(r.route).toBe("refuse");
+      expect(r.citations).toEqual([]);
+      expect(r.factIds).toEqual([]);
+      expect(text(r)).not.toMatch(/\$\d|%/);
+    },
+  );
 });
 
 describe("scope", () => {

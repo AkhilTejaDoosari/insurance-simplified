@@ -1,3 +1,6 @@
+// lane D 2026-11-29: the "scratch rebuild" test used the removed in-memory cosine index
+// (V1 chat retrieval); chunk-id determinism stays in chunks.test.ts. Map:
+// tests/CHAT-V1-TEST-MAP.md "Removed V1 retrieval code".
 import { describe, expect, it } from "vitest";
 import {
   createSession,
@@ -8,8 +11,6 @@ import {
   registerEvidence,
   saveDocumentFile,
 } from "@/app/lib/session";
-import { chunkDocument } from "@/app/lib/rag/chunks";
-import { InMemoryCosineIndex } from "@/app/lib/rag/cosine-index";
 
 describe("P3-FG per-document delete seam", () => {
   it("makes the deleted document unreachable while survivors stay intact", () => {
@@ -51,45 +52,5 @@ describe("P3-FG per-document delete seam", () => {
     expect(deleteSession(session.sessionId)).toBe(true);
     expect(getSession(session.sessionId)).toBeUndefined();
     expect(readDocumentFile(session.sessionId, "doc-2")).toBeUndefined();
-  });
-});
-
-describe("P3-FG scratch rebuild from canonical fixtures", () => {
-  it("wipe + rebuild yields identical chunkIds and retrieval parity", () => {
-    // Canonical: original page text (as stored in session documents).
-    const pages = [
-      "deductible five hundred dollars per year for in network care",
-      "out of pocket maximum three thousand dollars with precertification required",
-    ];
-    const first = chunkDocument("doc-1", pages);
-    expect(first.length).toBeGreaterThan(0);
-    const firstIds = first.map((c) => c.chunkId);
-
-    // Derived: vectors staged in the in-memory index (deterministic stand-ins).
-    const vectorFor = (chunkId: string): number[] => {
-      let h = 0;
-      for (const ch of chunkId) h = (h * 31 + ch.charCodeAt(0)) % 997;
-      return [h / 997, 1 - h / 997, 0.5];
-    };
-    const index = new InMemoryCosineIndex();
-    for (const c of first) {
-      index.add({ chunkId: c.chunkId, documentId: c.documentId, page: c.page, quote: c.text, vector: vectorFor(c.chunkId) });
-    }
-    const query = [0.2, 0.8, 0.5];
-    const before = index.search(query, 5).map((r) => r.chunkId);
-
-    // Scratch wipe: drop ALL derived state (index + nothing else persists it).
-    index.clear();
-    expect(index.size).toBe(0);
-    expect(index.search(query, 5)).toEqual([]);
-
-    // Rebuild purely from canonical pages (re-chunk + re-embed via same fns).
-    const rebuilt = chunkDocument("doc-1", pages);
-    expect(rebuilt.map((c) => c.chunkId)).toEqual(firstIds);
-    for (const c of rebuilt) {
-      index.add({ chunkId: c.chunkId, documentId: c.documentId, page: c.page, quote: c.text, vector: vectorFor(c.chunkId) });
-    }
-    const after = index.search(query, 5).map((r) => r.chunkId);
-    expect(after).toEqual(before);
   });
 });

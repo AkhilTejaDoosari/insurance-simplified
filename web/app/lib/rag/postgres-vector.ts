@@ -1,7 +1,8 @@
 // P2 Postgres/pgvector adapter (todo 57): persistent VectorStore behind the
-// seam from app/lib/rag/embeddings.ts (todo 21). ADDITIVE ONLY —
-// InMemoryCosineIndex (app/lib/rag/cosine-index.ts) is untouched and remains
-// the default runtime; nothing in app/lib/rag/answer.ts routes here.
+// seam from app/lib/rag/embeddings.ts (todo 21). Upload persistence writes the
+// session's chunks here and session deletion removes them (app/lib/ops/session-deletion.ts).
+// The V1 chat retrieval that read them (rag/answer.ts, cosine-index.ts, fusion.ts,
+// postgres-fts.ts) was removed on 2026-11-29: the V2 chat does no retrieval (D-057).
 //
 // TRANSPORT: package.json has no `pg` (and no Supabase SDK) on purpose, so
 // this adapter talks to Supabase over plain fetch (PostgREST + the
@@ -213,7 +214,7 @@ export class SupabaseRestVectorClient implements PostgresVectorClient {
 }
 
 // ------------------------------------------------------------ pure ranking
-// Same math as InMemoryCosineIndex (normalize once, dot product) with the
+// Cosine ranking (normalize once, dot product) with the
 // P2 tie-break contract (score DESC, chunkId ASC). Used by the sync
 // VectorStore seam below and exported for unit tests.
 

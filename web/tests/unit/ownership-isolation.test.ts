@@ -4,6 +4,9 @@
 // document + session predicates over documents.owner_session), while the
 // store seam (requireScopeId) is the real production code under test.
 //
+// lane D 2026-11-29: the FTS leg (app/lib/rag/postgres-fts.ts) was removed with the V1
+// chat retrieval; its two tests are mapped in tests/CHAT-V1-TEST-MAP.md.
+//
 // What this proves: scope plumbing forwards the caller's opaque session id
 // to the RPC filter on every path, cross-scope documentIds do not leak, and
 // unscoped calls throw instead of searching all owners.
@@ -18,11 +21,6 @@ import {
   type PostgresVectorClient,
   type StoredChunkHash,
 } from "@/app/lib/rag/postgres-vector";
-import {
-  retrieveFtsCandidate,
-  type FtsClient,
-  type FtsRow,
-} from "@/app/lib/rag/postgres-fts";
 import {
   UnscopedQueryError,
   isOpaqueScopeId,
@@ -167,50 +165,6 @@ describe("ownership isolation (vector leg)", () => {
         { sessionId: "" },
       ),
     ).rejects.toBeInstanceOf(UnscopedQueryError);
-  });
-});
-
-describe("ownership isolation (FTS leg)", () => {
-  function fakeFts(docs: Map<string, string>) {
-    const rows: FtsRow[] = [
-      { chunk_id: "c-a1", document_id: DOC_A, page_number: 1, quote: "A deductible applicable", rank: 0.9 },
-      { chunk_id: "c-b1", document_id: DOC_B, page_number: 1, quote: "B deductible applicable", rank: 0.9 },
-    ];
-    const seen: unknown[] = [];
-    const client: FtsClient = {
-      searchFts: async (queryText, topK, filters) => {
-        if (!isOpaqueScopeId(filters?.sessionId)) throw new UnscopedQueryError("fake.searchFts");
-        seen.push(filters.sessionId);
-        return rows
-          .filter(
-            (r) =>
-              docs.get(r.document_id) === filters.sessionId &&
-              (filters.documentId === undefined || r.document_id === filters.documentId),
-          )
-          .slice(0, topK);
-      },
-    };
-    return { client, seen, queryText: "deductible applicable" };
-  }
-
-  it("owner B reaches only B rows; owner A rows are unreachable", async () => {
-    const { client } = fakeFts(new Map([[DOC_A, OWNER_A], [DOC_B, OWNER_B]]));
-    const out = await retrieveFtsCandidate("deductible applicable", {
-      client,
-      topK: 5,
-      sessionId: OWNER_B,
-    });
-    expect(out.map((h) => h.chunkId)).toEqual(["c-b1"]);
-    expect(out.find((h) => h.documentId === DOC_A)).toBeUndefined();
-  });
-
-  it("unscoped retrieveFtsCandidate throws before any client call", async () => {
-    const { client, queryText } = fakeFts(new Map());
-    const searchFts = vi.fn(client.searchFts.bind(client));
-    await expect(
-      retrieveFtsCandidate(queryText, { client: { searchFts } } as never),
-    ).rejects.toBeInstanceOf(UnscopedQueryError);
-    expect(searchFts).not.toHaveBeenCalled();
   });
 });
 

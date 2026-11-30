@@ -269,9 +269,7 @@ export function sessionCount(): number {
  * would otherwise be rewritten on next access with stale membership.
  *
  * Callers holding vectors for this document must also drop them:
- * InMemoryCosineIndex has no per-document removal (call clear() + re-add
- * survivors, or rebuild via chunksForSession), and PostgresVectorStore
- * has deleteDocument(documentId). Returns false when the session or the
+ * PostgresVectorStore has deleteDocument(documentId). Returns false when the session or the
  * document is unknown, or when either id is unsafe.
  */
 export function deleteSessionDocument(sessionId: string, documentId: string): boolean {
