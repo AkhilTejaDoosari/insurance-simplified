@@ -968,3 +968,7 @@ corpus `cb468d4`. Amends D-051 rule 1 and D-058 rule 4.
    judge is shown the heading line the person level came from.
 **Why:** owner answers 2026-11-29; brochure key Q1 puts "Per Person" on exactly the deductible
 lines (4f437c / 9f0351 p2).
+**Tests changed with the owner's rules:** `test_owner_rules_2026_11_29_b` — the "$60 per Accident"
+control is now couldn't confirm (was verified per_incident); D-051 rule 1's deductible-under-a-
+person-heading test is now `..._takes_its_person` (verified, `person_level` individual; was
+couldn't confirm).
