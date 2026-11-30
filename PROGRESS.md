@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-055, D-056 merged; waits for owner §4 #22–#24, #27) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-058 merged `a1ab999`: recall 66/460, 0 false verified; Gemini/Groq rerun by owner) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -25,9 +25,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, fourth round):** A (P4 round 3: frozen denominator, owner rules 4a–d and 5;
-  Gemini run stopped at 19:37 after ~3 h with 33 replies saved: timeouts and retry limits first,
-  owner reruns Gemini at a quiet hour) and B (drop embeddings on upload). Merged this round: C's per_incident key split (corpus `cb468d4`),
+- **Now (2026-11-29, fourth round):** B (drop embeddings on upload). P4 round 3 merged (D-058); next
+  P4 reads wait for the owner's Gemini/Groq rerun. After P4: dead-module pass (§4 #32). Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
@@ -211,6 +210,12 @@ basis · SBC 395/454, 0 false verified, 0 wrong basis · pytest 435 passed / 1 s
 **Ceiling:** 116 key lines can never verify by design (44 `unclear`, 72 `per_month`) → at most
 416/532 (78%); ≥ 90% is not reachable with these keys and rules. 284 lines have no item (pages no
 saved Claude reply covers). Owner questions: §4 #22–#24.
+Round 3 (D-058, keys `cb468d4`, saved replies, 0 Claude calls, $0): **core recall old 53/532 (10%),
+owner definition 66/460 (14%)** (student 32/226, travel 34/234) · verified 73 + 1 not covered, **0
+false verified, 0 wrong basis**, 4 unkeyed all hand-checked right · SBC 399/454, 0 / 0 · mentions 0 / 0.
+Rules 4b, 5 and per_incident are in code but their facts wait for Groq judgments (daily cap hit).
+Provider calls are bounded (timeout, attempts, deadline; run stops with exit 3). Gemini read only
+f649df p6–7; e4a351 p6–11 and f649df p8–10 are left.
 Second slices (D-056, 0 Groq calls): numbered exclusion lists (e4a351: 86 items read, all held
 couldn't confirm by D-046 because the lead-in says "Except as expressly provided…"), limit-only
 labels, continued-table headers (34 of 34 added facts hand-checked right). **SBC 399/454**, 0 false
@@ -365,6 +370,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 30 | ~~Embeddings on upload~~ drop the step and its config, tests mapped (owner 2026-11-29) — lane B running | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
 | 32 | Remove other unreachable web modules: yes, after P4, separate pass, same test map (owner 2026-11-29) | after P4 |
+| 33 | Owner rerun at a quiet hour, one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
+| 34 | "per accident" / "per incident" still read per_incident (an existing test asserts it): read them as unclear like "per Injury"? | P4 |
+| 35 | Let the heading's person level ("(Per Person, Annually)") apply to deductible and out-of-pocket rows like the period does (+3 lines, key Q1)? | P4 |
+| 36 | KodeKey reset date (dashboard) before any paid Claude read; up to $6 still approved | P4 |
 | 28 | Key line 234 (e4a351 p10) "Up to the per Injury or Illness Limit" prints no amount, only refers to the p6 limit: leave its basis blank (lane C's recommendation)? | P4 |
 
 ## 5. Numbers now (2026-11-29)
@@ -372,4 +381,4 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 57 + 1 not covered; core recall 37/532 (7.0%) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 73 + 1 not covered; core recall 53/532 (10%) · owner def. 66/460 (14%) | 0 | 0 |
