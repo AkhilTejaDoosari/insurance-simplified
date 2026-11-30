@@ -948,3 +948,23 @@ no chunk row even with `EMBEDDING_*` set.
 **Why:** no paid call and no stored document text that nothing reads.
 **Later (owner approval):** one migration to drop `chunks.embedding`, `match_chunks`,
 `fts_search_chunks`, the HNSW index and possibly `chunks`.
+
+# D-060 — P4 round 4: "per accident" unclear; a heading's person level for deductibles
+
+**Status: Accepted (owner rules 2026-11-29, PROGRESS §4 #34 and #35)** · no contract change; keys
+corpus `cb468d4`. Amends D-051 rule 1 and D-058 rule 4.
+
+**Decision** (`app/recovery/semantic.py`, `pipeline._person_carried`, `page_context.heading_person_level`):
+1. **per accident / per incident (#34):** "per/each Accident" (also "/accident") means injury
+   only, which the contract cannot hold → unclear (couldn't confirm). "per incident" keeps
+   `per_incident`, the contract's meaning; a line only the text-layer discovery proposed that
+   prints it is no longer held (D-055 rule 4 hold now covers only words outside the owner's rules).
+2. **Heading person level (#35, amends D-051 rule 1):** a person level printed in a heading line
+   above the row ("(Per Person, Annually)") is the person of a deductible or out-of-pocket amount
+   under it, as D-058 rule 2 gives its period word (same heading proof, `headings_above`). Never a
+   copay, coinsurance or limit (`amount_role`). Couldn't confirm when the headings above print
+   both levels (individual and family), or a deductible row's value is not a deductible amount.
+   A row's own person (proven person column, label, column header, the amount's words) wins. The
+   judge is shown the heading line the person level came from.
+**Why:** owner answers 2026-11-29; brochure key Q1 puts "Per Person" on exactly the deductible
+lines (4f437c / 9f0351 p2).
