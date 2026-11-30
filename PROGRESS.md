@@ -25,8 +25,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29, fourth round):** B (drop embeddings on upload). P4 round 3 merged (D-058); next
-  P4 reads wait for the owner's Gemini/Groq rerun. After P4: dead-module pass (§4 #32). Merged this round: C's per_incident key split (corpus `cb468d4`),
+- **Now (2026-11-29):** no lane running. P4 round 3 (D-058) and no-embeddings (D-059) merged; next P4
+  reads wait for the owner's Gemini/Groq rerun (§4 #33). After P4: dead-module pass (§4 #32). Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
@@ -367,9 +367,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 26 | P6 grading sheet `~/insurance-review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
 | 27 | ~~Exclusion opening~~ allowed as a condition on each item unless a benefit-summary fact in the same document covers the same benefit (then couldn't confirm) (2026-11-29) | — |
 | 29 | Set repo secret `CRON_SECRET` and variable `APP_BASE_URL`: later, with the deploy (owner 2026-11-29) | P9 |
-| 30 | ~~Embeddings on upload~~ drop the step and its config, tests mapped (owner 2026-11-29) — lane B running | — |
+| 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
 | 32 | Remove other unreachable web modules: yes, after P4, separate pass, same test map (owner 2026-11-29) | after P4 |
+| 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
 | 33 | Owner rerun at a quiet hour, one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
 | 34 | "per accident" / "per incident" still read per_incident (an existing test asserts it): read them as unclear like "per Injury"? | P4 |
 | 35 | Let the heading's person level ("(Per Person, Annually)") apply to deductible and out-of-pocket rows like the period does (+3 lines, key Q1)? | P4 |
