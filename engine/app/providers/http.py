@@ -2,9 +2,24 @@
 
 Standard library only (no new dependency). Error messages carry status codes and
 reason names, never response bodies or request content: both can echo the document.
+
+**Every call ends within a bound** (owner 2026-11-29: a run must never hang). Each
+attempt runs with the provider's own timeout, at most ``ENGINE_PROVIDER_TIMEOUT_S``
+(default 300 s); at most ``ENGINE_PROVIDER_MAX_ATTEMPTS`` attempts (default 3, never more
+than the provider's own ``max_attempts``) with exponential back-off between them; and the
+whole call - every attempt and every back-off - within ``ENGINE_PROVIDER_DEADLINE_S`` of
+wall-clock time (default 600 s). A socket timeout alone does not bound a call (a server
+that trickles bytes, a slow name lookup), so each attempt runs on a worker thread that
+the call stops waiting for at its deadline: the call then fails with
+``deadline_exceeded`` (status 0, no response). A provider that gave no response, stayed
+overloaded (503/529) or hit a daily cap is not called again for the document (pipeline),
+and an evaluation run stops cleanly on it (``STOPPING_RUN``: exit 3, resumable from the
+saved replies).
 """
 
+import http.client
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -21,6 +36,43 @@ MAX_RATE_LIMIT_WAIT_S = 60.0
 STOPPING_429 = frozenset({"daily_cap", "rate_limit_wait_too_long"})
 OVERLOADED = frozenset({503, 529})  # "high demand": still failing after the retries
 _DAILY_MARKERS = ("per day", "perday", "(rpd)", "(tpd)", "daily")
+# no response at all (a timeout, a broken connection, the call's deadline)
+NO_RESPONSE = frozenset(
+    {
+        "deadline_exceeded",
+        "TimeoutError",
+        "URLError",
+        "ConnectionError",
+        "ConnectionResetError",
+        "ConnectionRefusedError",
+        "ConnectionAbortedError",
+        "RemoteDisconnected",
+        "IncompleteRead",
+        "OSError",
+    }
+)
+# a failure after which an evaluation run stops (and resumes later from its saved replies)
+STOPPING_RUN = STOPPING_429 | {"overloaded"} | NO_RESPONSE
+
+DEFAULT_TIMEOUT_S = 300.0
+DEFAULT_MAX_ATTEMPTS = 3
+DEFAULT_DEADLINE_S = 600.0
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def bounds(timeout_s: float, max_attempts: int) -> tuple[float, int, float]:
+    """(per-attempt timeout, attempts, whole-call deadline) after the env caps."""
+    timeout = min(timeout_s, _env_float("ENGINE_PROVIDER_TIMEOUT_S", DEFAULT_TIMEOUT_S))
+    cap = int(_env_float("ENGINE_PROVIDER_MAX_ATTEMPTS", DEFAULT_MAX_ATTEMPTS))
+    attempts = max(1, min(max_attempts, cap))
+    return timeout, attempts, _env_float("ENGINE_PROVIDER_DEADLINE_S", DEFAULT_DEADLINE_S)
 
 
 class ProviderError(RuntimeError):
@@ -74,7 +126,7 @@ class RateLimiter:
             self._last = time.monotonic()
 
 
-def post_json(
+def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
     provider: str,
     url: str,
     headers: dict[str, str],
@@ -93,18 +145,31 @@ def post_json(
     data = json.dumps(body).encode()
     last: ProviderError | None = None
     failures = failed_attempts if failed_attempts is not None else []
+    timeout_s, max_attempts, deadline_s = bounds(timeout_s, max_attempts)
+    deadline = time.monotonic() + deadline_s
+
+    def left() -> float:
+        return deadline - time.monotonic()
+
     for attempt in range(1, max_attempts + 1):
         if limiter:
             limiter.wait()
+        if left() <= 0:
+            failures.append(0)
+            raise ProviderError(provider, 0, "deadline_exceeded", failed_attempts=tuple(failures))
         req = urllib.request.Request(  # noqa: S310 - scheme checked by require_secure
             url, data=data, method="POST", headers={"content-type": "application/json", **headers}
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as res:  # noqa: S310
-                parsed: Any = json.loads(res.read())
-                if not isinstance(parsed, dict):
-                    raise ProviderError(provider, res.status, "response_not_an_object")
-                return parsed
+            status, parsed = _attempt(req, min(timeout_s, left()), left())
+            if not isinstance(parsed, dict):
+                raise ProviderError(provider, status, "response_not_an_object")
+            return parsed
+        except _DeadlineError:
+            failures.append(0)
+            raise ProviderError(
+                provider, 0, "deadline_exceeded", failed_attempts=tuple(failures)
+            ) from None
         except urllib.error.HTTPError as exc:
             failures.append(exc.code)
             retry_after = exc.headers.get("retry-after") if exc.headers else None
@@ -126,29 +191,62 @@ def post_json(
             if exc.code not in RETRYABLE or attempt == max_attempts:
                 raise last from None
             delay = _retry_after(retry_after) or base_delay_s * 2 ** (attempt - 1)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except json.JSONDecodeError:
+            raise ProviderError(
+                provider, 200, "response_not_json", failed_attempts=(*failures, 200)
+            ) from None
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+            # no response: TimeoutError, URLError, a reset connection, a cut-off body
             failures.append(0)
             last = ProviderError(provider, 0, type(exc).__name__, failed_attempts=tuple(failures))
             if attempt == max_attempts:
                 raise last from None
             delay = base_delay_s * 2 ** (attempt - 1)
-        except json.JSONDecodeError:
-            raise ProviderError(
-                provider, 200, "response_not_json", failed_attempts=(*failures, 200)
-            ) from None
+        if delay >= left():  # waiting would pass the call's deadline: stop now
+            raise last or ProviderError(provider, 0, "deadline_exceeded")
         time.sleep(delay)
     raise last or ProviderError(provider, 0, "no_attempt")  # pragma: no cover
+
+
+class _DeadlineError(Exception):
+    """The attempt did not finish before the call's deadline."""
+
+
+def _attempt(req: urllib.request.Request, timeout_s: float, wait_s: float) -> tuple[int, Any]:
+    """One request on a worker thread: (status, parsed JSON), the request's own error, or
+    _DeadlineError when it has not finished after ``wait_s``. The thread is then abandoned:
+    a daemon cannot keep the process alive, and its socket times out on its own."""
+    out: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            with urllib.request.urlopen(req, timeout=max(0.1, timeout_s)) as res:  # noqa: S310
+                out["value"] = (res.status, json.loads(res.read()))
+        except BaseException as exc:
+            out["error"] = exc
+
+    worker = threading.Thread(target=run, name="provider-call", daemon=True)
+    worker.start()
+    worker.join(max(0.0, wait_s))
+    if worker.is_alive():
+        raise _DeadlineError
+    if "error" in out:
+        raise out["error"]
+    status, parsed = out["value"]
+    return int(status), parsed
 
 
 def get_json(provider: str, url: str, headers: dict[str, str], timeout_s: float) -> Any:
     require_secure(url, provider)
     req = urllib.request.Request(url, headers=headers)  # noqa: S310
+    timeout_s, _, deadline_s = bounds(timeout_s, 1)
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as res:  # noqa: S310
-            return json.loads(res.read())
+        return _attempt(req, timeout_s, min(timeout_s, deadline_s) + 1.0)[1]
+    except _DeadlineError:
+        raise ProviderError(provider, 0, "deadline_exceeded") from None
     except urllib.error.HTTPError as exc:
         raise ProviderError(provider, exc.code, "http_error") from None
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
         raise ProviderError(provider, 0, type(exc).__name__) from None
 
 

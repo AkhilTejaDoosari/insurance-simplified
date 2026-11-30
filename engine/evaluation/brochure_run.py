@@ -20,9 +20,11 @@ validation documents only, D-045). ``--judge groq``: openai/gpt-oss-120b on Groq
 (GROQ_API_KEY) judges every fact - local readers', Gemini's and Claude's (another family
 than each). ``--backup-judge nemotron`` (NVIDIA_API_KEY) takes the batches Groq could not
 answer. These free tiers are priced 0 unless ENGINE_PRICE_<PROVIDER>_* say otherwise;
-the documents run one at a time; a daily cap, or an endpoint still overloaded after its
-retries, stops the run cleanly (exit 3), and the same command resumes later from the
-saved replies (OUT_DIR/model-cache) without re-asking.
+the documents run one at a time; a daily cap, an endpoint still overloaded after its
+retries, or a call that gets no response within its bounds (``ENGINE_PROVIDER_TIMEOUT_S``,
+``ENGINE_PROVIDER_MAX_ATTEMPTS``, ``ENGINE_PROVIDER_DEADLINE_S``; app.providers.http)
+stops the run cleanly (exit 3), and the same command resumes later from the saved
+replies (OUT_DIR/model-cache) without re-asking.
 
 **The spend cap must be set** (owner, 2026-11-29; the engine refuses every model call
 without it, before any provider is contacted): ``ENGINE_SPEND_CAP_USD=0`` for the free
@@ -71,7 +73,7 @@ from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
 from app.providers.base import ModelReply
 from app.providers.google import GoogleClient, GoogleConfig
 from app.providers.groq import GroqClient, GroqConfig
-from app.providers.http import STOPPING_429, ProviderError
+from app.providers.http import STOPPING_RUN, ProviderError
 from app.providers.nvidia import DEFAULT_MODEL as NEMOTRON_MODEL
 from app.providers.nvidia import NvidiaClient, NvidiaConfig
 from app.reconcile.layout import norm, read_layouts
@@ -97,8 +99,23 @@ CATEGORIES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-# a free provider that hit its daily cap or stayed overloaded stops the run (resume later)
-STOPPING = STOPPING_429 | {"overloaded"}
+# a free provider that hit its daily cap, stayed overloaded or gave no response within its
+# bounds (app.providers.http: per-attempt timeout, attempts, whole-call deadline) stops the
+# run cleanly - exit 3, resume later from the saved replies; never a wait
+STOPPING = STOPPING_RUN
+
+
+def stopping_providers(entries: Any) -> list[str]:
+    """The providers whose failures stop the run (STOPPING), from a document's ledger."""
+    return sorted(
+        {
+            e.engine
+            for e in entries
+            if e.stage in ("text", "visual", "judge", "plain")
+            and e.status == "failed"
+            and e.detail in STOPPING
+        }
+    )
 
 
 class SavedReplies:
@@ -293,7 +310,7 @@ def run_one(  # noqa: PLR0917
     statuses = Counter(f"{e.status}:{e.detail}" if e.detail else e.status for e in model)
     # which provider made (or was asked for) each call: stage:provider:status
     by_provider = Counter(f"{e.stage}:{e.engine}:{e.status}" for e in model)
-    stopped = sorted({e.engine for e in model if e.status == "failed" and e.detail in STOPPING})
+    stopped = stopping_providers(model)
     return {
         "sha": sha[:12],
         "pages": x.pages,
