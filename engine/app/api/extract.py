@@ -256,6 +256,7 @@ def extract_pdf(
     judge: tuple[TextModel, str] | None = None,
     backup_judge: tuple[TextModel, str] | None = None,
     models_refused: str = "",
+    fallback_text: tuple[TextModel, str] | None = None,
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
     (or without a text model) no model is called.
@@ -264,7 +265,9 @@ def extract_pdf(
     Evaluation on public documents (D-045) may pass another reader (``text_provider``
     names it for the cloud policy and prices), one ``judge`` (model, provider) for every
     fact whose proposers are all of other families, and a ``backup_judge`` for the
-    batches that judge could not answer. Families always come from the model names."""
+    batches that judge could not answer, and a ``fallback_text`` reader (model, provider)
+    for the text batches the reader did not answer (e.g. Gemini behind Claude's saved
+    replies). Families always come from the model names."""
     primary = OpenDataLoaderPrimary()
     engines = Engines(primary, pdfplumber=PdfplumberTables())
     limits = None
@@ -284,6 +287,8 @@ def extract_pdf(
         if gpt_model is not None:
             engines.alt_judge, engines.alt_judge_provider = gpt_model, GPT_PROVIDER
             engines.alt_judge_family = GPT_FAMILY
+        if fallback_text is not None:
+            engines.fallback_text_model, engines.fallback_text_provider = fallback_text
         if backup_judge is not None:
             engines.backup_judge, engines.backup_judge_provider = backup_judge
             engines.backup_judge_family = model_family(backup_judge[0].model)

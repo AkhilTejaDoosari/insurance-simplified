@@ -113,6 +113,10 @@ class Engines:
     pdfplumber: PageReader | None = None
     text_model: TextModel | None = None
     text_provider: str = "nvidia"  # cloud-policy and price name of text_model
+    # evaluation (D-045): reads the text batches text_model did not answer (no saved
+    # reply, a refusal) - e.g. the free Gemini reader behind Claude's saved replies
+    fallback_text_model: TextModel | None = None
+    fallback_text_provider: str = "google"
     visual_model: VisualModel | None = None
     # semantic judge (key 2): a text model of a family other than any proposer's
     judge: TextModel | None = None
@@ -1105,10 +1109,16 @@ class RecoveryPipeline:
         targets: list[int],
         ledger: Ledger,
         clauses_out: list[ClauseCandidate] | None = None,
+        authorization: CloudAuthorization | None = None,
     ) -> list[Candidate]:
+        """The text reader's proposals for the target pages, a batch at a time. A batch
+        the reader did not answer goes to the fallback reader when there is one and the
+        cloud policy allows it for this document (evaluation, D-045)."""
         model = self.engines.text_model
         assert model is not None  # noqa: S101 - checked by caller
         provider = self.engines.text_provider
+        fallback = self.engines.fallback_text_model
+        fallback_provider = self.engines.fallback_text_provider
         by_page = {lay.number: lay for lay in layouts}
         following = {p for p, g in gaps.items() if GapKind.CONTINUES_ON_NEXT_PAGE in g.kinds}
         out: list[Candidate] = []
@@ -1129,33 +1139,43 @@ class RecoveryPipeline:
             request = proposals.text_request(batch, texts, hints, focus)
             digest = hashlib.sha256(request.encode()).hexdigest()
 
-            def call(request: str = request) -> Any:
-                return model.complete_json(
-                    proposals.TEXT_SYSTEM,
-                    request,
-                    "table_cells",
-                    proposals.TEXT_SCHEMA,
-                    self.limits.text_max_tokens,
-                )
+            readers = [(model, provider)]
+            if fallback is not None:
+                readers.append((fallback, fallback_provider))
+            for k, (reader, name) in enumerate(readers):
+                if k and (
+                    _answered(ledger, batch)
+                    or not self._allowed(name, "text", sha, authorization, ledger)
+                ):
+                    break
 
-            out += self._model_call(
-                "text",
-                provider,
-                model.model,
-                sha=sha,
-                targets=batch,
-                request_digest=digest,
-                call=call,
-                ledger=ledger,
-                disclosed=len(request.encode()),
-                estimate_in=estimate_text_tokens(
-                    proposals.TEXT_SYSTEM, request, json.dumps(proposals.TEXT_SCHEMA)
-                ),
-                max_out=self.limits.text_max_tokens,
-                max_attempts=_attempts(model),
-                clauses_out=clauses_out,
-                prompt_version=proposals.TEXT_PROMPT_VERSION,
-            )
+                def call(request: str = request, reader: TextModel = reader) -> Any:
+                    return reader.complete_json(
+                        proposals.TEXT_SYSTEM,
+                        request,
+                        "table_cells",
+                        proposals.TEXT_SCHEMA,
+                        self.limits.text_max_tokens,
+                    )
+
+                out += self._model_call(
+                    "text",
+                    name,
+                    reader.model,
+                    sha=sha,
+                    targets=batch,
+                    request_digest=digest,
+                    call=call,
+                    ledger=ledger,
+                    disclosed=len(request.encode()),
+                    estimate_in=estimate_text_tokens(
+                        proposals.TEXT_SYSTEM, request, json.dumps(proposals.TEXT_SCHEMA)
+                    ),
+                    max_out=self.limits.text_max_tokens,
+                    max_attempts=_attempts(reader),
+                    clauses_out=clauses_out,
+                    prompt_version=proposals.TEXT_PROMPT_VERSION,
+                )
         return out
 
     def _visual_stage(
@@ -1308,6 +1328,7 @@ class RecoveryPipeline:
                     targets=pages,
                     ledger=ledger,
                     clauses_out=extra_clauses,
+                    authorization=authorization,
                 )
                 rec, gaps = settle("text")
 
@@ -1450,6 +1471,15 @@ def _mark_unavailable(ledger: Ledger, provider: str, exc: Exception) -> None:
         status in PROVIDER_REFUSED or status == 0 or status in OVERLOADED
     ):
         ledger.unavailable.add(provider)
+
+
+def _answered(ledger: Ledger, batch: Sequence[int]) -> bool:
+    """The last text call for exactly these pages returned a reply (fresh or saved)."""
+    last = next(
+        (e for e in reversed(ledger.entries) if e.stage == "text" and e.pages == tuple(batch)),
+        None,
+    )
+    return last is not None and last.status in ("ok", "cached")
 
 
 def _model_only(proposed_by: set[str]) -> bool:

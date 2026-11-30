@@ -8,11 +8,15 @@ the real ``/v1/extract`` code path (``extract_pdf``).
                                              [--backup-judge nemotron] [--saved FROM_OUT_DIR]
     uv run python -m evaluation.brochure_run CORPUS_DIR OUT_DIR --reader saved-claude \
                                              --judge groq --saved FROM_OUT_DIR
+    uv run python -m evaluation.brochure_run CORPUS_DIR OUT_DIR --reader saved-claude+gemini \
+                                             --judge groq --saved FROM_OUT_DIR --sha PREFIX
 
 ``--reader gemini``: Gemini (GEMINI_API_KEY, Google's OpenAI-compatible endpoint) reads the
 unsettled pages instead of Claude. ``--reader saved-claude``: Claude's saved replies only
 (copied from ``--saved``'s model cache) - nothing is sent to Anthropic; a reply that was
-never saved is a miss, not a call. ``--judge groq``: openai/gpt-oss-120b on Groq
+never saved is a miss, not a call. ``--reader saved-claude+gemini``: the same, and Gemini
+reads only the text batches no saved Claude reply answers (owner 2026-11-29, #22; public
+validation documents only, D-045). ``--judge groq``: openai/gpt-oss-120b on Groq
 (GROQ_API_KEY) judges every fact - local readers', Gemini's and Claude's (another family
 than each). ``--backup-judge nemotron`` (NVIDIA_API_KEY) takes the batches Groq could not
 answer. These free tiers are priced 0 unless ENGINE_PRICE_<PROVIDER>_* say otherwise;
@@ -123,6 +127,7 @@ def replay_only(setup: "Setup") -> "Setup":
         saved(setup.backup_judge),
         setup.providers,
         setup.free,
+        saved(setup.fallback),
     )
 
 
@@ -137,19 +142,28 @@ class Setup:
     backup_judge: tuple[TextModel, str] | None = None
     providers: frozenset[str] = frozenset({"anthropic"})
     free: bool = False  # free tiers: one document at a time, stop at a daily cap
+    # reads the text batches text_model did not answer (--reader saved-claude+gemini)
+    fallback: tuple[TextModel, str] | None = None
 
 
 def free_setup(reader: str, judge: str, backup: str) -> tuple[Setup | None, str]:
     """(setup, "") or (None, what is missing - names only)."""
     text: TextModel | None
+    fallback: tuple[TextModel, str] | None = None
     if reader == "gemini":
         g = GoogleConfig.from_env()
         if g is None:
             return None, "GEMINI_API_KEY"
         text, text_provider = GoogleClient(g), "google"
-    else:  # saved-claude
+    else:  # saved-claude, saved-claude+gemini
         text = SavedReplies(os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE_MODEL)
         text_provider = "anthropic"
+        if reader == "saved-claude+gemini":
+            # Gemini reads only the batches no saved Claude reply answers (owner #22)
+            g = GoogleConfig.from_env()
+            if g is None:
+                return None, "GEMINI_API_KEY"
+            fallback = (GoogleClient(g), "google")
     j: tuple[TextModel, str] | None = None
     if judge == "groq":
         q = GroqConfig.from_env()
@@ -167,8 +181,10 @@ def free_setup(reader: str, judge: str, backup: str) -> tuple[Setup | None, str]
         # the free trial has timed out for minutes: one attempt, then the line stays open
         nv = NvidiaConfig(base, key, NEMOTRON_MODEL, timeout_s=180.0, max_attempts=1)
         b = (NvidiaClient(nv), "nvidia")
-    providers = {text_provider} | {p for _, p in (x for x in (j, b) if x)}
-    return Setup(text, text_provider, None, j, b, frozenset(providers), free=True), ""
+    providers = {text_provider} | {p for _, p in (x for x in (j, b, fallback) if x)}
+    setup = Setup(text, text_provider, None, j, b, frozenset(providers), free=True)
+    setup.fallback = fallback
+    return setup, ""
 
 
 def choose_setup(reader: str, judge: str, backup: str, gpt: bool) -> tuple[Setup | None, str]:
@@ -190,7 +206,7 @@ def choose_setup(reader: str, judge: str, backup: str, gpt: bool) -> tuple[Setup
     for provider in setup.providers - {"anthropic"}:
         os.environ.setdefault(f"ENGINE_PRICE_{provider.upper()}_IN", "0")
         os.environ.setdefault(f"ENGINE_PRICE_{provider.upper()}_OUT", "0")
-    if reader == "saved-claude":  # nothing can be sent
+    if reader.startswith("saved-claude"):  # nothing can be sent to Anthropic
         os.environ["ENGINE_PRICE_ANTHROPIC_IN"] = "0"
         os.environ["ENGINE_PRICE_ANTHROPIC_OUT"] = "0"
     return setup, ""
@@ -228,6 +244,7 @@ def run_one(  # noqa: PLR0917
         text_provider=setup.text_provider,
         judge=setup.judge,
         backup_judge=setup.backup_judge,
+        fallback_text=setup.fallback,
     )
     layouts = {lay.number: lay for lay in read_layouts(pdf)}
     texts = {n: norm(page_text(lay)) for n, lay in layouts.items()}
@@ -319,7 +336,11 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
         default=[],
         help="only the validation documents whose SHA-256 starts with this (repeatable)",
     )
-    ap.add_argument("--reader", choices=("claude", "gemini", "saved-claude"), default="claude")
+    ap.add_argument(
+        "--reader",
+        choices=("claude", "gemini", "saved-claude", "saved-claude+gemini"),
+        default="claude",
+    )
     ap.add_argument("--judge", choices=("default", "groq"), default="default")
     ap.add_argument("--backup-judge", choices=("none", "nemotron"), default="none")
     ap.add_argument(
@@ -386,7 +407,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     sent_to = (
         frozenset()
         if args.no_calls
-        else setup.providers - ({"anthropic"} if args.reader == "saved-claude" else set())
+        else setup.providers - ({"anthropic"} if args.reader.startswith("saved-claude") else set())
     )
     if not sent_to <= retention:
         print(f"the retention record must name {sorted(sent_to - retention)}")
@@ -396,7 +417,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
     policy = CloudPolicy(
         enabled_providers=setup.providers,
         retention_reviewed=retention | setup.providers
-        if args.reader == "saved-claude" or args.no_calls
+        if args.reader.startswith("saved-claude") or args.no_calls
         else retention,
     )
     review: list[dict[str, Any]] = []

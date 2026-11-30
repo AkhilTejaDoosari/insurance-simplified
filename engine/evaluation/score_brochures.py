@@ -4,7 +4,8 @@
         --saved RUN_DIR [--out FILE]
 
 Replays the public validation brochures (student + travel) that have key lines through
-the real ``/v1/extract`` code path from a saved run's model replies only (``RUN_DIR``
+the real ``/v1/extract`` code path from a saved run's model replies only (Claude's, and
+Gemini's for the batches no Claude reply answers) (``RUN_DIR``
 holds ``model-cache``, as written by ``evaluation.brochure_run``): every model answers
 from the saved replies, a reply that was never saved stays unanswered - **this module
 never calls a model.** Every provider is priced 0 and the engine's spend cap is set to 0
@@ -631,6 +632,7 @@ def replay(corpus: Path, saved: Path, shas: Sequence[str]) -> dict[str, Extracti
     from app.api.extract import extract_pdf  # noqa: PLC0415 - heavy imports
     from app.parsing.base import sha256  # noqa: PLC0415
     from app.providers.anthropic import DEFAULT_MODEL as CLAUDE  # noqa: PLC0415
+    from app.providers.google import DEFAULT_MODEL as GEMINI  # noqa: PLC0415
     from app.providers.groq import DEFAULT_MODEL as GROQ  # noqa: PLC0415
     from app.providers.nvidia import DEFAULT_MODEL as NEMOTRON  # noqa: PLC0415
     from app.recovery.cache import Cache  # noqa: PLC0415
@@ -641,7 +643,7 @@ def replay(corpus: Path, saved: Path, shas: Sequence[str]) -> dict[str, Extracti
     )
     from evaluation.brochure_run import SavedReplies  # noqa: PLC0415
 
-    providers = frozenset({"anthropic", "groq", "nvidia"})
+    providers = frozenset({"anthropic", "groq", "nvidia", "google"})
     for p in providers:  # replays cost nothing
         os.environ[f"ENGINE_PRICE_{p.upper()}_IN"] = "0"
         os.environ[f"ENGINE_PRICE_{p.upper()}_OUT"] = "0"
@@ -668,6 +670,11 @@ def replay(corpus: Path, saved: Path, shas: Sequence[str]) -> dict[str, Extracti
             text_provider="anthropic",
             judge=(SavedReplies(groq, "groq"), "groq"),
             backup_judge=(SavedReplies(NEMOTRON, "nvidia"), "nvidia"),
+            # Gemini's saved replies for the batches no Claude reply answers (owner #22)
+            fallback_text=(
+                SavedReplies(os.environ.get("ENGINE_GOOGLE_MODEL") or GEMINI, "google"),
+                "google",
+            ),
         )
     return out
 

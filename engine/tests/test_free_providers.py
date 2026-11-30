@@ -346,3 +346,78 @@ def test_an_endpoint_still_overloaded_after_retries_is_not_called_again() -> Non
     )
     assert sum(gemini.calls.values()) == 1  # one failed call, then skipped for the document
     assert "overloaded" in x.checks_incomplete_reasons
+
+
+# ------------------------------------------------------------------ the fallback reader
+
+
+class NoSavedReply:
+    """Claude's saved replies when none was saved for the request (a miss, never a call)."""
+
+    model = "claude-opus-5-5"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete_json(self, *_: Any) -> ModelReply:
+        self.calls += 1
+        raise ProviderError("anthropic", 404, "not_in_saved_replies")
+
+
+class SavedClaude(FakeGemini):
+    model = "claude-opus-5-5"
+
+    def complete_json(self, system: str, user: str, name: str, *a: Any) -> ModelReply:
+        reply = super().complete_json(system, user, name, *a)
+        return ModelReply("anthropic", self.model, reply.data, Usage(0, 0), 0.0)
+
+
+WITH_CLAUDE = FREE | {"anthropic"}
+
+
+@pytest.fixture
+def saved_claude_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Claude's saved replies cost nothing (brochure_run prices them 0)
+    monkeypatch.setenv("ENGINE_PRICE_ANTHROPIC_IN", "0")
+    monkeypatch.setenv("ENGINE_PRICE_ANTHROPIC_OUT", "0")
+
+
+def _with_fallback(claude: Any, gemini: FakeGemini, document: DocumentClass) -> Any:
+    return extract_pdf(
+        PDF,
+        "p",
+        CloudAuthorization(sha256(PDF), document, WITH_CLAUDE, "owner"),
+        text_model=claude,
+        text_provider="anthropic",
+        judge=(FakeJudge("openai/gpt-oss-120b", "groq"), "groq"),
+        fallback_text=(gemini, "google"),
+        # everything approved, so only the public-documents-only rule can stop Gemini
+        policy=CloudPolicy(
+            enabled_providers=WITH_CLAUDE,
+            retention_reviewed=WITH_CLAUDE,
+            customer_documents_approved=True,
+            development_only=frozenset(),
+        ),
+    )
+
+
+@pytest.mark.usefixtures("saved_claude_free")
+def test_gemini_reads_only_the_batches_no_saved_claude_reply_answers() -> None:
+    claude, gemini = NoSavedReply(), FakeGemini()
+    x = _with_fallback(claude, gemini, DocumentClass.PUBLIC_CORPUS)
+    assert claude.calls >= 1 and gemini.calls.get("table_cells", 0) >= 1
+    verified = [f for f in x.facts if f.state == "verified"]
+    assert verified
+    assert "google-gemini" in {f.provenance.extractor_model_family for f in verified}
+    # a batch Claude's saved replies answer is never sent to Gemini
+    answered = FakeGemini()
+    _with_fallback(SavedClaude(), answered, DocumentClass.PUBLIC_CORPUS)
+    assert answered.calls.get("table_cells", 0) == 0
+
+
+@pytest.mark.usefixtures("saved_claude_free")
+def test_the_fallback_reader_never_reads_a_users_document() -> None:
+    claude, gemini = NoSavedReply(), FakeGemini()
+    _with_fallback(claude, gemini, DocumentClass.CUSTOMER)
+    assert claude.calls >= 1  # Claude was asked (and had no reply) ...
+    assert gemini.calls == {}  # ... but a user's document never reaches Gemini
