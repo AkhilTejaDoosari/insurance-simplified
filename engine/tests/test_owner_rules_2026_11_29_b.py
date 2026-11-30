@@ -3,12 +3,14 @@ fail closed, whatever a judge says. Pages use made-up words in the documents' ge
 each test fails with its rule turned off (checked one rule at a time).
 
 1. A deductible or out-of-pocket amount under a heading that prints a person level
-   ("(Per Person, Yearly)", 4f437c p2 / 9f0351 p2 geometry) is couldn't confirm unless its
-   row proves the person: a proven person column (D-049), or the row's own printed words.
-   The heading's person is never borrowed.
+   ("(Per Person, Yearly)", 4f437c p2 / 9f0351 p2 geometry) takes its person from its row
+   when the row proves one: a proven person column (D-049), or the row's own printed
+   words. Otherwise the heading's person level applies (owner 2026-11-29, PROGRESS §4 #35,
+   replacing "never borrowed"; the fail-closed cases: test_owner_rules_2026_11_29_d).
 2. Two bases: a limit named after a period ("Coverage Period Maximum") next to another
    printed basis ("per Accident") gives the amount two bases - unclear (D-046 rule 2; the
-   period-limit name was never counted, so the rule missed it; e4a351 p9 geometry).
+   period-limit name was never counted, so the rule missed it; e4a351 p9 geometry). Since
+   §4 #34 "per Accident" alone is unclear too.
 3. A row label that prints an amount of its own holds another printed value (a label
    that joins a neighbouring value line, e4a351 p6 geometry): couldn't confirm.
 4. SBC term rule: the form's "other deductibles for specific services" question prints no
@@ -55,13 +57,19 @@ def _deductible(heading: str, label: str = "Yearly Deductible", value: str = "$1
     return _states(_plan_page(heading, label, value), lines)
 
 
-def test_a_deductible_under_a_person_level_heading_is_couldnt_confirm() -> None:
+def test_a_deductible_under_a_person_level_heading_takes_its_person() -> None:
+    # owner 2026-11-29 (PROGRESS §4 #35) replaces "never borrowed": the heading's person
+    # level applies to a deductible or out-of-pocket row under it, like its period word
+    # (this test asserted couldn't confirm before that rule)
     (layout,) = read_layouts(_plan_page("(Per Person, Yearly)", "Yearly Deductible", "$100"))
     assert "(Per Person, Yearly)" in headings_above(layout, (298, 140, 320, 150))
     by_label = _deductible("(Per Person, Yearly)")
-    assert by_label["Yearly Deductible"].state == "couldnt_confirm"
+    deductible = by_label["Yearly Deductible"]
+    assert deductible.state == "verified"
+    assert deductible.qualifiers.person_level == "individual"
     # a copay under the same heading is not counted per person: unchanged
     assert by_label["Clinic Fee"].state == "verified"
+    assert by_label["Clinic Fee"].qualifiers.person_level == "unspecified"
 
 
 def test_a_deductible_under_a_heading_without_a_person_level_verifies() -> None:
@@ -102,11 +110,12 @@ def test_a_period_named_limit_with_another_basis_is_two_bases() -> None:
     assert not x.passed and x.interpretations[0].basis is Basis.UNCLEAR
     fact = _states(_ride_page(value), _lines(("Widget Ride", "$60", value)))["Widget Ride"]
     assert fact.state == "couldnt_confirm"
-    # control: the same cell without the period-named limit reads per incident
+    # the same cell without the period-named limit: "per Accident" means injury only, a
+    # basis the contract cannot hold (owner 2026-11-29, PROGRESS §4 #34; this control
+    # asserted verified per incident before that rule)
     plain = "$60 per Accident"
     control = _states(_ride_page(plain), _lines(("Widget Ride", "$60", plain)))["Widget Ride"]
-    assert control.state == "verified" and control.value is not None
-    assert control.value.basis == Basis.PER_INCIDENT
+    assert control.state == "couldnt_confirm"
 
 
 def test_two_amounts_each_with_two_bases_are_both_unclear() -> None:

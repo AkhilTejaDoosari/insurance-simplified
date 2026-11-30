@@ -19,8 +19,9 @@
 * ``headings_above``: the heading lines printed above a value in the label column - one
   segment, no amount, short, wholly left of the value ("Monthly rates", "(Per Person,
   Annually)"). A basis printed there may define the amount's: it is never "not stated".
-  A person level printed there ("Per Person") may define a deductible's or out-of-pocket
-  amount's person: it is never borrowed (``prints_person_level``; pipeline).
+  A person level printed there ("Per Person") is the person of a deductible or
+  out-of-pocket amount under it, like its period word (owner 2026-11-29, PROGRESS §4 #35;
+  ``heading_person_level``; pipeline) - never of a copay, coinsurance or limit.
 * ``governing_lines``: lines anywhere in the document that set a basis for amounts in
   general ("... are per certificate period unless specifically indicated otherwise",
   "Limits per Period of Coverage"). Same effect, for every amount of the document.
@@ -123,6 +124,21 @@ _PERSON_LEVEL = re.compile(
 def prints_person_level(text: str) -> bool:
     """The printed words name a person level ("Per Person", "Individual", "Family")."""
     return bool(_PERSON_LEVEL.search(text))
+
+
+_FAMILY_LEVEL = re.compile(r"\bfamil(?:y|ies)\b", re.I)
+
+
+def heading_person_level(headings: Iterable[str]) -> Literal["individual", "family"] | None:
+    """The one person level these heading lines print ("(Per Person, Annually)" ->
+    individual, "Family" -> family), None when they print none or both (fail closed: a
+    heading row printing "Individual / Family", or an individual heading and a family one
+    above the same value, does not say which applies)."""
+    found: set[Literal["individual", "family"]] = set()
+    for text in headings:
+        for m in _PERSON_LEVEL.finditer(text):
+            found.add("family" if _FAMILY_LEVEL.search(m.group(0)) else "individual")
+    return found.pop() if len(found) == 1 else None
 
 
 def names_a_person(text: str) -> bool:
@@ -454,6 +470,7 @@ __all__ = [
     "benefit_summary_labels",
     "covering_limits_heading",
     "governing_lines",
+    "heading_person_level",
     "headings_above",
     "in_plan_columns",
     "level_headings",

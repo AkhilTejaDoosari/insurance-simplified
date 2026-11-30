@@ -53,11 +53,19 @@ _AND = r"\s*(?:/|&|\bor\b|\band/or\b|\band\b)\s*"
 # both words, either order (owner 2026-11-29): "per illness/injury", "per injury or illness"
 _ILLNESS_AND_INJURY = rf"illness{_AND}injury|injury{_AND}illness"
 _BOTH_WORDS = re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY})\b", re.I)
+# the words the owner ruled per incident (2026-11-29, PROGRESS §4 #17 and #34)
+_OWNER_INCIDENT = re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident)\b", re.I)
 
 
 def prints_illness_and_injury(text: str) -> bool:
     """The words print "per illness/injury" or "per injury or illness" (both words)."""
     return bool(_BOTH_WORDS.search(text))
+
+
+def prints_owner_incident(text: str) -> bool:
+    """The words print a per-incident wording the owner ruled: both words ("per
+    illness/injury", "per injury or illness") or "per incident" itself."""
+    return bool(_OWNER_INCIDENT.search(text))
 
 
 _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
@@ -91,11 +99,11 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
         # per illness or injury (docs/v2/scope.md) - never "per prescription" or "per test".
         # Owner 2026-11-29 (PROGRESS §4 #17): only both words, "per illness/injury" or "per
         # injury or illness"; "per Injury" or "per Illness" alone and "per Damage" /
-        # "per occurrence" are bases the contract cannot hold (_UNREPRESENTED). "per
-        # accident" / "per incident" are unchanged (no owner rule; a text-layer discovery
-        # reading them stays held, pipeline._new_discovery_held)
+        # "per occurrence" are bases the contract cannot hold (_UNREPRESENTED). Owner
+        # 2026-11-29 (§4 #34): "per incident" is the contract's own meaning; "per accident"
+        # means injury only, which the contract cannot hold (_UNREPRESENTED)
         Basis.PER_INCIDENT,
-        re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident|accident)\b", re.I),
+        re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident)\b", re.I),
     ),
 )
 # A printed basis the contract has no value for: the amount's basis is unclear, never
@@ -106,9 +114,10 @@ _UNREPRESENTED = re.compile(
     r"|(?:per|/|each)\s*(?:prescription|script|fill|service|item|test|supply)\b"
     # a month, week or quarter ("Monthly rates", "$40 a month"): no contract value
     r"|\b(?:monthly|weekly|bi-?weekly|quarterly)\b|(?:per|/|each|a)\s*(?:month|week|quarter)\b"
-    # one of illness / injury alone, a damage, an occurrence (owner 2026-11-29: the
-    # contract holds per illness and injury together only)
-    rf"|{_PER_ONE}(?:occurrence|damage|sickness)\b"
+    # one of illness / injury alone, a damage, an occurrence, an accident (owner
+    # 2026-11-29: the contract holds per illness and injury together only; an accident is
+    # an injury only, §4 #34)
+    rf"|{_PER_ONE}(?:occurrence|damage|sickness)\b|{_PER}accidents?\b"
     rf"|{_PER_ONE}illness\b(?!{_AND}injury)|{_PER_ONE}injury\b(?!{_AND}illness)",
     re.I,
 )
@@ -781,5 +790,6 @@ __all__ = [
     "prints_amount",
     "prints_basis",
     "prints_illness_and_injury",
+    "prints_owner_incident",
     "proposer_families",
 ]

@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from app.parsing.base import sha256
@@ -57,6 +57,7 @@ from app.recovery.page_context import (
     Binding,
     covering_limits_heading,
     governing_lines,
+    heading_person_level,
     headings_above,
     level_headings,
     limits_heading,
@@ -96,7 +97,7 @@ from app.recovery.semantic import (
     printed_basis,
     prints_amount,
     prints_basis,
-    prints_illness_and_injury,
+    prints_owner_incident,
     proposer_families,
 )
 from app.recovery.visual import ReviewItem, review_items
@@ -251,17 +252,19 @@ class _PageContext:
         label: str,
         own: Sequence[str],
         fact: VerifiedFact | ClauseFact,
-    ) -> CodeCheck:
+    ) -> tuple[CodeCheck, tuple[str, ...]]:
         """What the layout must prove about the value's row, else the code reading fails:
         its plan-level or person column (_carried), its person under a person-level
-        heading, and a label without an amount of its own (owner 2026-11-29)."""
+        heading (_person_carried), and a label without an amount of its own (owner
+        2026-11-29). Also returns the heading lines the reading took a person level from
+        (shown to the judge with the fact's printed text)."""
         code = _carried(code, fact.binding)
         headings = self.person_headings(page, box)
-        code = _person_carried(code, headings, label, own, fact.binding)
         value = fact.evidence.text if isinstance(fact, ClauseFact) else fact.fact.value
+        code, taken = _person_carried(code, headings, label, own, fact.binding, value)
         return _new_discovery_held(
             _label_without_amount(code, label), fact.proposed_by_all, f"{label} {value}"
-        )
+        ), taken
 
     def bind(  # noqa: PLR0917 - one value's place and words
         self,
@@ -291,25 +294,51 @@ def _carried(code: CodeCheck, binding: Binding) -> CodeCheck:
     return CodeCheck(code.interpretations, [*code.problems, f"column_not_proven:{binding.reason}"])
 
 
-def _person_carried(
-    code: CodeCheck, headings: list[str], label: str, own: Sequence[str], binding: Binding
-) -> CodeCheck:
+_AMOUNT_KINDS = (ValueKind.AMOUNT, ValueKind.PERCENT)
+
+
+def _person_carried(  # noqa: PLR0917 - one value's row and its headings
+    code: CodeCheck,
+    headings: list[str],
+    label: str,
+    own: Sequence[str],
+    binding: Binding,
+    value: str = "",
+) -> tuple[CodeCheck, tuple[str, ...]]:
     """A deductible or out-of-pocket amount under a heading that prints a person level
-    ("(Per Person, Annually)") fails the code reading unless its person is proven for its
-    row: a proven person column (D-049), or the row's own printed words - its label, its
-    column header (``own``) or each amount's own person level. The heading's person is
-    never borrowed: a heading row sits over rows it may not apply to, and a value shown
-    without the person it is counted for is a wrong value (owner 2026-11-29)."""
+    ("(Per Person, Annually)"): its person is the row's own when the row proves one - a
+    proven person column (D-049), its label, its column header (``own``) or each amount's
+    own person level. Otherwise the heading's person level applies to it, the same way the
+    heading's period word does (owner 2026-11-29, PROGRESS §4 #35; D-058 rule 2): only to
+    an amount the row label names a deductible or out-of-pocket maximum (never a copay,
+    coinsurance or limit, ``amount_role``), only when the heading lines above it print one
+    person level (individual or family, never both), and only when none of its amounts
+    prints one of its own. Anything else fails the code reading (fail closed: a value shown
+    without the person it is counted for is a wrong value). Returns the heading lines the
+    person level was taken from (empty when none)."""
     if not headings or not person_scoped(label):
-        return code
+        return code, ()
     if any(c.kind == "person" for cell in binding.cells for c in cell):
-        return code
+        return code, ()
     if any(prints_person_level(t) for t in own):
-        return code
-    amounts = [i for i in code.interpretations if i.kind in (ValueKind.AMOUNT, ValueKind.PERCENT)]
+        return code, ()
+    amounts = [i for i in code.interpretations if i.kind in _AMOUNT_KINDS]
     if amounts and all(i.person_level is not PersonLevel.UNSPECIFIED for i in amounts):
-        return code
-    return CodeCheck(code.interpretations, [*code.problems, "person_heading_not_carried"])
+        return code, ()
+    given = heading_person_level(headings)
+    if (
+        given is not None
+        and amounts
+        and all(i.person_level is PersonLevel.UNSPECIFIED for i in amounts)
+        and amount_role(label, value) == "deductible"
+    ):
+        level = PersonLevel(given)
+        readings = [
+            replace(i, person_level=level) if i.kind in _AMOUNT_KINDS else i
+            for i in code.interpretations
+        ]
+        return CodeCheck(readings, list(code.problems)), tuple(headings)
+    return CodeCheck(code.interpretations, [*code.problems, "person_heading_not_carried"]), ()
 
 
 def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
@@ -325,15 +354,15 @@ def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
 def _new_discovery_held(code: CodeCheck, proposed_by: set[str], printed: str) -> CodeCheck:
     """A fact only the text-layer discovery proposed ("layout" sub-lines, P4) whose amount
     reads per incident fails the code reading, unless its printed words (``printed``:
-    label and value) say "per illness/injury" or "per injury or illness" - both words, the
-    only wording the owner ruled per incident (2026-11-29, PROGRESS §4 #17). "per accident"
-    / "per incident" stay held (no owner rule); "per Injury" alone, "per Damage" and "per
-    occurrence" never read per incident (semantic._UNREPRESENTED)."""
+    label and value) say "per illness/injury" or "per injury or illness" (both words) or
+    "per incident" - the wordings the owner ruled per incident (2026-11-29, PROGRESS §4 #17
+    and #34). "per Injury" alone, "per Accident", "per Damage" and "per occurrence" never
+    read per incident (semantic._UNREPRESENTED)."""
     if proposed_by != {"layout"}:
         return code
     if not any(r.basis is Basis.PER_INCIDENT for r in code.interpretations):
         return code
-    if prints_illness_and_injury(printed):
+    if prints_owner_incident(printed):
         return code
     return CodeCheck(code.interpretations, [*code.problems, "per_incident_owner_question"])
 
@@ -545,7 +574,7 @@ class RecoveryPipeline:
             governing = [*vf.restrictions, *vf.footnotes, *vf.context]
             context, header, given = around.bind(vf, f.page, f.value_box, f.header, label, f.value)
             label = _shown_label(vf, label, header)  # read and judged as shown
-            code = around.row_checks(
+            code, taken = around.row_checks(
                 CodeCheck([], ["value_is_column_header"])
                 if _repeats_header(f.value, f.header, vf.binding)
                 else interpret(
@@ -567,7 +596,7 @@ class RecoveryPipeline:
                 label,
                 header,
                 f.value,
-                tuple(governing),
+                (*governing, *taken),  # a heading's person level: the judge sees its line
                 tuple(code.interpretations),
                 tuple(vf.possible_exclusions),
             )
@@ -601,24 +630,20 @@ class RecoveryPipeline:
                     code = numeric
                 elif not numeric.passed and prints_amount(e.text):
                     code = CodeCheck(code.interpretations, [*code.problems, *numeric.problems])
+            checked, taken = around.row_checks(
+                code, cf.page, e.text_boxes[0], e.label, (e.label, column), cf
+            )
+            # the readings the judge sees are the code's after the row checks (they only
+            # fail it, or give it a heading's person level, whose line the judge sees)
             item = JudgeItem(
                 e.label,
                 column,
                 e.text,
-                tuple(governing),
-                tuple(code.interpretations),
+                (*governing, *taken),
+                tuple(checked.interpretations),
                 tuple(cf.possible_exclusions),
             )
-            # the readings the judge sees are unchanged: only the code reading fails
-            pending.append(
-                (
-                    cf,
-                    around.row_checks(
-                        code, cf.page, e.text_boxes[0], e.label, (e.label, column), cf
-                    ),
-                    item,
-                )
-            )
+            pending.append((cf, checked, item))
         verdicts: dict[int, JudgeVerdict] = {}
         # a proposer whose family is unknown can never be judged "different" (fail-closed)
         judgeable = [
