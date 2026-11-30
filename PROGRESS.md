@@ -25,7 +25,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29 night):** A (#34 per accident, #35 heading person; due 01:30), B (dead-module pass).
+- **Now (2026-11-29 night):** A (#34 per accident, #35 heading person; due 01:30). Dead-module pass merged.
   The lead runs #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
   Groq, cap 0, stops on a daily cap or overload), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
@@ -370,7 +370,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 29 | Set repo secret `CRON_SECRET` and variable `APP_BASE_URL`: later, with the deploy (owner 2026-11-29) | P9 |
 | 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
-| 32 | ~~Dead-module pass~~ started (owner 2026-11-29) — lane B | — |
+| 32 | ~~Dead-module pass~~ done: 10 unreachable modules removed, 69 tests mapped, 1 live test added (`CHAT-V1-TEST-MAP.md`) | — |
+| 38 | TB-2/TB-4: 5 exclusion modules (`exclusion-outcomes`, `exclusions/inventory`, `resolver/*`) are unreachable but carry the required trust-boundary tests. (a) define V2 TB-2/TB-4 on the live path (engine not-covered fact; chat and forged fields never say "covered"), then remove them — recommended; (b) keep as is | evidence-core rule |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
 | 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
 | 34 | ~~per accident / per incident~~ "per accident" → unclear (injury only); "per incident" keeps per_incident (owner 2026-11-29) — lane A | — |
