@@ -929,3 +929,22 @@ subagent gives the honest number before P9.
 0 false verified, 0 wrong basis, 4 unkeyed (hand-checked right); core recall old 53/532 (10%),
 owner 66/460 (14%) · SBC 399/454, 0 false verified, 0 wrong basis · false not mentioned / false
 unique 0 on 5 brochures and 17 SBCs.
+
+# D-059 — Upload makes no embedding call and stores no vectors or chunk rows
+
+**Status: Accepted (owner, 2026-11-29)** · no migration.
+
+**Decision:** since the V2 chat reads saved engine facts only (D-057), upload writes only the
+`documents` row, the PDF object (after its row, D-054) and the `pages` rows (read back to rebuild a
+session). No embedding call, no vector, no chunk row. Removed: the embeddings module, the pgvector
+store and search, the chunker, `idempotency.ts`, the `embedding` spend kind, `EMBEDDING_*` config,
+the `ollama` compose service, the `/api/ready` `embeddings` check (the readiness JSON loses that
+key), the V1 retrieval eval (`npm run eval`) and CI's FILT-1 step. Kept: the `chunks` table,
+`embedding` column and `match_chunks` (schema unchanged), deletion of chunk rows left by older
+sessions, the `/api/ready` `pgvector` check. The legacy shared object key `docs/<aa>/<sha>.pdf`
+is retired (owner confirmed); the session-scoped key is the only one. Every removed test is mapped
+in `web/tests/CHAT-V1-TEST-MAP.md`; `upload-no-embedding` proves no embedding call, no vector and
+no chunk row even with `EMBEDDING_*` set.
+**Why:** no paid call and no stored document text that nothing reads.
+**Later (owner approval):** one migration to drop `chunks.embedding`, `match_chunks`,
+`fts_search_chunks`, the HNSW index and possibly `chunks`.

@@ -76,7 +76,7 @@ authoritative for anything a later request needs (D-018).
 
 | State | Owner |
 | --- | --- |
-| PDF bytes | Storage (object key `docs/<aa>/<sha256>.pdf`) |
+| PDF bytes | Storage (session-scoped object key `sessions/<sid>/documents/<doc>/…`, SEC-2/SEC-5; written after its `documents` row, D-054) |
 | Session, capability hash, context, lifecycle | `sessions` (0004) |
 | Document metadata, page text | `documents`, `pages` (0001) |
 | Chunks, FTS vector, embedding (not written since 2026-11-29; old rows are removed by session deletion) | `chunks` (0001) |
