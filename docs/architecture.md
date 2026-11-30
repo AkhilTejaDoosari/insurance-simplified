@@ -66,7 +66,8 @@ any evidence reaches the model; never retrieve globally and filter afterwards.
 **Context update.** `NEEDS YOUR INPUT` → persist context → recompute the
 affected deterministic result → same workspace, same session.
 
-**No-document path.** Context → deterministic checklist logic → checklist. No
+**No-document path.** Context → find-my-documents guide and a prompt built from a
+template (`app/demo/components/FindDocuments.tsx`; no AI call, no checklist). No
 crawling, catalog or search index.
 
 ## 3. State ownership and persistence
@@ -150,7 +151,8 @@ app/
     ingestion/                        Quality gate, lifecycle
     extraction/                       Facts, table/statement claims, anchors, plan identity,
                                       tiers, qualifiers, eligibility, contradictions,
-                                      overview/selection/workspace groups, verify-table boundary
+                                      overview/workspace groups, selection request,
+                                      verify-table boundary
     evidence-verification.ts,
     evidence-ids.ts, citation.ts      Citation and quote verification
     verdicts.ts                       Verdict vocabulary

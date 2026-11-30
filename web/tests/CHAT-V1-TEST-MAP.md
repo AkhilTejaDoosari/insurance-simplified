@@ -383,3 +383,115 @@ Kept: scope id hygiene › accepts opaque session ids, rejects free text.
 |---|---|---|
 | expectRetryWorks (used by every case) | `of("chunks", sessionId).length > 0` | `of("chunks", sessionId)` is `[]` (upload writes no chunk rows) |
 | a failure at the chunks rows answers 503, leaves no object, row or context answer; a retry works | step existed | **removed**: N/A, the step no longer exists. The other steps (session row, parsing, documents row, PDF object, pages, a later document, cleanup failure, crash window) are unchanged |
+
+## Dead-module pass (lane B, 2026-11-29)
+
+Owner #32. These modules have not been reached from any live entry point since the V2 chat
+(D-057) and the removal of embeddings (D-059). Checked with `tsc --listFilesOnly` from every
+Next.js entry point (`app/**/page.tsx`, `layout.tsx`, `route.ts`, `error.tsx`, `middleware.ts`),
+plus every file in `scripts/**` and `tests/e2e/**`, and with `grep` over `app/`, `scripts/`,
+`tests/`, `evals/`, `docs/` and `engine/`. None of these reached 15 files under `app/` (10
+removed, 5 kept, below); only unit and integration tests imported them. No `package.json` script, `Dockerfile`, engine file,
+`/demo`, upload, deletion or expiry path uses them.
+
+**Removed modules:** `app/lib/checklist.ts`, `app/lib/extract-errors.ts`, and
+`app/lib/extraction/insurer-questions.ts`, `network-display.ts` and `selection.ts`. These were
+helpers for the V1 screens, which were deleted 2026-11-28. Also `app/lib/evidence/authority/*`,
+the C4 authority library, which was never wired into a surface. C4 stays a design-only target
+(`docs/evidence-core.md` §4).
+
+**Kept, although no live surface reaches them:** `app/lib/evidence/exclusion-outcomes.ts`,
+`exclusions/inventory.ts`, `resolver/{exclusion-resolver,materiality,health-materiality}.ts`.
+They carry TB-2 and TB-4, and the exclusion-outcome part of TB-3. `docs/evidence-core.md` §5
+names these as required application acceptance tests in
+`tests/integration/trust-boundary.test.ts`, and EC-13 cites `inventory.ts`. No V2 test covers
+those attacks yet, so removing them would change an authoritative rule. Their tests
+(`trust-boundary`, `m7d-exclusions`, `m7b-trust-notices`) are unchanged. Owner decision
+pending.
+
+Keys: VS = `tests/unit/verdict-semantics.test.ts`, ERE = `tests/unit/extract-route-engine.test.ts`,
+AE = `tests/unit/api-errors-phase1.test.ts`, P7A = `tests/e2e/p7a.spec.ts`, FP =
+`tests/unit/p7a-find-prompt.test.ts`, EVC = `tests/unit/m7b-evidence-core.test.ts`; R and T as
+defined above. "N/A: behaviour removed" means no live code does this any more (no V1 screen,
+no authority decision between documents), so the property has nothing left to protect.
+
+**69 tests removed** (68 in 7 deleted files, 1 from VS); 1 added (ERE). Counts on `npm test`
+without a database: 1433 passed → 1365 passed; 29 skipped (unchanged).
+
+**New test:** ERE › a provider failure answers 503 with the fixed public message, never the raw
+provider text or a verdict. The extractor throws `LLM request failed with status 502: …`. The
+route must answer `PROVIDER_UNAVAILABLE` with `PUBLIC_MESSAGES.PROVIDER_UNAVAILABLE`, marked
+retryable, with no raw text, no rows and no verdict. The test failed when the route passed the
+raw message through.
+
+### Deleted: `tests/unit/extract-failure-mapping.test.ts` (7)
+
+The client mapper (`describeExtractFailure`) is gone. The V2 screen shows the server's
+`error.message` as it is (`app/demo/components/DemoApp.tsx`).
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| distinguishes expired capability and provider outage from ordinary retry | an expired session is not a retry | N/A: behaviour removed (client mapper). The server refuses without the capability: T › requires the session capability before reading anything; AE › SESSION_AUTH_REQUIRED produces 401 via errorResponse |
+| upstream 502 produces retryable technical error | an outage is retryable | **added:** ERE › a provider failure answers 503 with the fixed public message ... (`retryable: true`) |
+| upstream 502 is NOT converted to semantic refusal / NOT STATED | an outage is never a reading (NOT STATED ≠ outage) | **added:** ERE › ... (no `rows`, no verdict word) |
+| UI does not expose raw 'LLM request failed with status 502' | no provider detail reaches the user | **added:** ERE › ... (no raw text, no status, no key-shaped text); AE › all codes have a fixed PUBLIC_MESSAGE |
+| retry preserves the same intake context/session/document state | retry keeps the session | N/A: behaviour removed (the test only checked the mapper's message) |
+| retry button is disabled while processing (UI contract verified in component tests) | none (`expect(true)`) | N/A: no assertion |
+| extract route contract for provider outage › server returns fixed message without raw provider text | fixed public message on the route | **added:** ERE › ... (the old test asserted on a string literal, not the route) |
+
+### Deleted: `tests/integration/checklist-flow.test.ts` (3)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| produces what-to-look-for items and documents to collect | the no-documents path gives guidance | N/A: behaviour removed (V1 checklist; V2 has no checklist, `docs/v2/scope.md`). The V2 no-documents path: P7A › find my documents: guide, prompt from a template, then back to upload; FP › the guide tells where documents usually are ... |
+| tailors items to supplied context without recommending plans | never recommends or ranks plans | FP › demands official sources, links actually opened, honesty about browsing, and no ranking; P7A › find my documents ... ("Do not rank or recommend", no API call) |
+| invites users back with one document to understand it | path back to upload | P7A › find my documents: guide, prompt from a template, then back to upload |
+
+### Deleted: `tests/unit/insurer-questions.test.ts` (4) and 1 test in VS
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| derives one question per gap/conflict/ambiguity, none for SUPPORTED; links every suggestion to its motivating fact, verdict, and documents | V1 suggested insurer questions | N/A: behaviour removed (no V2 surface suggests questions) |
+| asks no question merely because different plans state different values; VS › plan differences generate no insurer question for that fact | different plan values ≠ CONFLICTED | VS › $250 vs $500 across two different plans is SUPPORTED (and the 4 other cross-plan cases, unchanged); R › comparison › compare without a direction says same or differ |
+| still asks a question for a genuine same-document/same-scope contradiction | a real conflict stays visible | VS › does not double-report a genuine same-document contradiction (that row is CONFLICTED); VS › hasSameScopeContradiction › is true for incompatible claims in the same document and scope; `m7c-structural-conflict` (unchanged) |
+
+### Deleted: `tests/unit/network-display.test.ts` (3)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| keeps an explicitly stated carrier + type identity; returns the honest fallback when no name is stated | V1 network summary | N/A: behaviour removed (no V2 surface shows a network summary) |
+| never invents identity from descriptive prose | displays are the printed words (EC-7) | R › document fact › answers in the printed words, names the plan and cites the page; T › TB-3 ... (a value not printed on its page is couldn't confirm) |
+
+### Deleted: `tests/unit/selection.test.ts` (14)
+
+`extraction/selection.ts` held the V1 screens' plan, tier and shortlist state. The live
+selection parser (`selection-request.ts`) keeps its tests (`adaptive-selection`).
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| changes one plan tier without changing another, facts, or top-level view count; maps an actual document tier control to its uniquely evidenced plan without changing another plan | one level's choice never changes another's (DOM-2) | R › document fact › binds a level's value to that level only (D-049); T › names the level and never answers from another level's column (D-049) |
+| does not assign a plan from a filename and rejects alien tiers | fail-closed plan attribution; a caller id is not authorization | T › rejects a selection that names a plan outside this session's results; R › plans › uses the results screen's own plan ids: one per printed level, else the document |
+| retains document-scoped legacy tiers only while the verified result is unchanged; invalidates selected plan and tier choices that no longer exist after reconcile; preserves only still-valid plan and tier choices after a context-only result refresh; keeps section changes independent while plan changes and replacements invalidate stale choices and keys | stale selection after a result change | T › 409 when the saved result was made for other documents than the session holds now; T › rejects a selection that names a plan outside this session's results |
+| counts one sourced plan across two documents as one logical view; lists document and tiers for a proven plan independently of the shortlist | V1 view counting | N/A: behaviour removed (V1 screens) |
+| maintains a plan shortlist of at most three selected proven plans | V1 ≤3-plan shortlist | N/A: behaviour removed (retired, `docs/v2/audit-2026-11-26.md`); the chat answers every selected plan: R › plan names › answers every selected plan, each line naming its plan |
+| defaults proven plans to verified alphabetical order (Phase C); moves a selected plan left and right ...; preserves manual order across tier changes and context-only refreshes; resets a manual order back to the verified A–Z default ... | V1 column order | N/A: behaviour removed (V1 screens) |
+
+### Deleted: `tests/unit/m7f-authority-c4.test.ts` (32) and `m7f-authority-order.test.ts` (5)
+
+AT-C4 and AT-AUTH-ORDER ran on a library that no surface called. V2 never decides that one
+document supersedes or governs another: each document's facts are shown, compared and answered
+as that document's own (D-049), so there is no supersession, winner or authority order left to
+protect. The shared modules the library used (`issued.ts`, `verdict-mapping.ts`, `canonical.ts`,
+`registry.ts`) are live and keep their tests (EVC). `tests/unit/helpers/m7f-authority-fixtures.ts`
+went with them.
+
+| Test (group) | Trust property | V2 test |
+|---|---|---|
+| AT-C4 valid supersession (2); missing identity (4); missing period (4); missing basis (7); missing scope (3); evidence that does not re-verify (4) | supersession only with a full proof, else `conflicts_with` | N/A: behaviour removed (no supersession anywhere in V2) |
+| AT-C4 missing identity › different verified plans are independent, not conflicted | different plan values ≠ CONFLICTED | VS › $250 vs $500 across two different plans is SUPPORTED; R › comparison › compare without a direction says same or differ |
+| AT-C4 caller-declared supersession is refused › refuses any input field outside the proposal shape | strict input | N/A: no authority input. Chat input: T › rejects malformed input |
+| AT-C4 caller-declared supersession is refused › refuses a foreign session id (session scope before any read) | session scope first | T › requires the session capability before reading anything; T › an unknown or unsafe session id is refused before anything is read |
+| AT-C4 caller-declared supersession is refused › a caller-built authority result is never confirmed by any surface; an issued result is confirmed unaltered, and refused when altered, read back under another key, or checked against another store | issued results carry authority only when unaltered | EVC › confirms an unaltered resolution issued for this session; EVC › caller mutation of the source object after issue does not alter the issued copy; T › TB-3 ... |
+| AT-C4 relations without a winner › identical claims of the same verified plan are concordant, not conflicted; is independent of registration order and candidate order | no silent winner; independent of order | N/A: behaviour removed (no relation between documents is decided) |
+| AT-C4 relations without a winner › maps a conflict only through the one verdict table | one verdict mapping | EVC › maps every internal outcome status to one of the five display verdicts; EVC › fails closed for unknown values and raw applicability statuses |
+| AT-AUTH-ORDER (5): contradictory proofs; a cycle; an acyclic chain; order is per scope; a cycle in one scope does not disturb another | acyclic authority order per scope | N/A: behaviour removed (no authority order) |

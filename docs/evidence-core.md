@@ -134,9 +134,13 @@ cell and the V2 chat router) and the export (`/api/export`, still unlinked, D-03
 test edits the saved value (and its plain words), then the saved words, and was shown to
 fail when the gate is removed (the screen showed "Verified $50"). The exclusion-outcome
 gate check stays in the same test. The V1 screens it used to render are deleted.
-AT-PERSIST is met by re-derivation (no durable seal key);
-AT-C4/AT-AUTH-ORDER pass as a library (`app/lib/evidence/authority/`), not
-yet wired into a surface.
+AT-PERSIST is met by re-derivation (no durable seal key).
+AT-C4/AT-AUTH-ORDER passed only as a library that was never wired into a surface; the library
+and its tests were removed in the 2026-11-29 dead-module pass (no V2 surface decides that one
+document supersedes another; `web/tests/CHAT-V1-TEST-MAP.md`), so C4 is design only again (§4).
+The exclusion inventory and resolver behind TB-2/TB-4 (`app/lib/evidence/{exclusions,resolver}/`,
+`exclusion-outcomes.ts`) are likewise not reached by any V2 surface; they stay, with their
+tests, until the owner decides the V2 form of TB-2/TB-4.
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their
 components: AT-C4 / AT-AUTH-ORDER (authority cases, acyclic order per scope),
