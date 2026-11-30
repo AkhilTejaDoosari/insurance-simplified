@@ -232,3 +232,154 @@ pins the legacy shared object key (`docs/evidence-core.md` defect register).
 | `fusion.test.ts` (17) | fuseRRF (6), fuseSingleLeg (3), retrieveFused (5, incl. single-leg degradation and catching retriever errors), RRF k-sensitivity note (1), recall invariant (2) | retrieval fusion and degradation | N/A: behaviour removed (module deleted) |
 | `postgres-fts.test.ts` (8) | buildFtsQuery (2), rankFtsRows (3), retrieveFtsCandidate: resolves [] without DB credentials (honest skip); resolves [] on empty queries without touching the client; maps injected-client rows with provenance + tie-break | full-text retrieval | N/A: behaviour removed (module deleted) |
 | `doc-version.test.ts` (6) | superseded-not-preferred; current-wins-when-deterministic; non-deterministic pair returns both untouched; higher-authority-wins-in-scope only as opt-in; unknown-searchable; cross-plan-differences-NOT-conflicts | document version preference (a helper never wired into any path) | N/A: the module was never used. "Different plan values ≠ CONFLICTED" in chat: R › comparison › compare without a direction says same or differ; R › comparison › different basis is never ranked |
+
+## No embeddings on upload (lane B, 2026-11-29)
+
+Owner decision 2026-11-29: upload makes no embedding call and stores no vector nobody
+reads. Nothing reads `chunks` rows either (not the web app, the engine, the viewer or the
+export), so upload stops writing them too; it writes the `documents` row, the PDF object and
+the `pages` rows (read back by `session-db.ts`). **No migration:** the `chunks` table, its
+`embedding` column and `match_chunks` stay; `deleteSessionData` still deletes old chunk rows
+(its tests are unchanged). Checked with `grep` over `app/`, `scripts/`, `tests/`, `evals/`,
+`middleware.ts`, `next.config.ts` and `npx tsc --noEmit` (every entry point compiles without
+the removed modules).
+
+**Removed modules:** `app/lib/rag/embeddings.ts`, `app/lib/rag/chunks.ts` (chunker and its
+tmpdir cache), `app/lib/ingestion/idempotency.ts` (only its test imported it); from
+`postgres-vector.ts` the whole pgvector store (`PostgresVectorStore`, `SupabaseRestVectorClient`,
+`rankByCosine`, `validateDimension`, `textHashForSkip`, `EMBEDDING_MODEL`,
+`EMBEDDING_DIMENSION`); from `persist-session.ts` `retrievePersistentSemantic`,
+`shortDocumentId`, `deleteDurableVectors`, `deleteDurableObjects`; the `embedding` spend-cap
+kind; the readiness `embeddings` check; `EMBEDDING_*` and `OPS_COST_EMBEDDING_CALL_USD`
+(both `.env.example` files, `playwright.config.ts`, `staging.tfvars.example`,
+`docker-compose.yml` with its `ollama` service); the V1 retrieval eval (`evals/run.mjs`,
+`BASELINE.md`, `golden-*`, `v2-*`, `v2-MANIFEST.md`, `runs/m5-eval-*`).
+**Kept:** `postgres-vector.ts` (lazy Supabase config, used by upload, deletion and the sweep;
+`deleteSessionDocumentRows` for the legacy temp-only branch of `DELETE /api/upload`),
+`ownership.ts`, `evals/manifests/` (corpus tooling), `evals/runs/m5-filt1/` (evidence cited
+by migration 0007).
+
+This supersedes two notes above: "Kept ... `chunks.ts` ..., `embeddings.ts` (upload) ... so
+`npm run eval` still runs" (all three are gone), and "Edited: `persistence-cutover.test.ts`"
+(the file is now deleted, see below). Rows above that cite **OI › vector leg**, **OI › forwards
+the caller scope as the RPC session filter**, **OI › unscoped upsertChunks throws** or
+**CH › is deterministic** now rest on the V2 tests in the tables below (PV, PVU, NE, OS).
+
+Keys: NE = `tests/ops/upload-no-embedding.test.ts` (new), PVU = `tests/unit/postgres-vector.test.ts`
+(rewritten), PV = `tests/integration/postgres-vector.test.ts`, RLS =
+`tests/integration/rls-isolation.test.ts`, OS = `tests/unit/object-store.test.ts`, EI =
+`tests/unit/evidence-ids.test.ts`, SD = `tests/ops/session-deletion.test.ts` (+ `.db.test.ts`),
+UDR = `tests/ops/upload-delete-route.test.ts` (+ `.db.test.ts`), UFC =
+`tests/ops/upload-failure-cleanup.test.ts` (+ `.db.test.ts`), SC = `tests/ops/spend-cap.test.ts`,
+RR = `tests/unit/ready-route.test.ts`. "N/A: behaviour removed" = nothing writes, reads or
+ranks vectors or chunks any more, so the property has nothing left to protect.
+
+**New test:** NE › makes no embedding call and writes no vector, even when EMBEDDING_* is set.
+It configures a paid-looking embedding provider that answers valid 1024-wide vectors and
+asserts: 0 embedding calls, no request to any host but the durable store, no `/embeddings`
+path, no row with a non-null `embedding`, no request body carrying a vector, no `chunks` row
+or request, both documents and all 4 pages stored, each PDF byte-identical under the
+session-scoped key its row names. On the old upload it fails at the first check (2 embedding
+calls, upload 201).
+
+**54 tests removed** (10 files: 7 deleted, 3 edited), 10 added in PVU, 1 added (NE), 1
+rewritten in PV. Counts on `npm test` without a database: 1470 passed + 1 failing (NE, before
+the change) → 1433 passed; 35 → 29 skipped.
+
+### Deleted: `tests/unit/embeddings.test.ts` (6)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| batches inputs across multiple POST /embeddings calls in order; retries a transient 500 then succeeds; does not retry a bad key (401); gives up after the retry budget on persistent 500 | embedding provider client | N/A: behaviour removed (no embedding client). No provider call on upload at all: NE |
+| throws DimensionError naming expected vs received dims | vectors never coerced | N/A: behaviour removed (no vectors written) |
+| skips cleanly when EMBEDDING_* is unconfigured | config honesty | N/A: `EMBEDDING_*` is no configuration now; when set it is ignored: NE (upload), RR › reports ready only when ... (nothing sent to the embedding URL) |
+
+### Rewritten: `tests/unit/postgres-vector.test.ts` (13 removed, 10 added)
+
+| Removed test | Trust property | V2 test |
+|---|---|---|
+| validateDimension › accepts the expected 1024-wide vectors; throws DimensionError (never coerces) on width mismatch | vector width | N/A: behaviour removed |
+| rankByCosine › orders score desc, chunkId asc on exact ties; returns [] on empty input | deterministic ranking, empty result | N/A: behaviour removed (no ranking) |
+| sync seam › validates staged vectors against 1024; search validates the query BEFORE scoring; clear() drops staged vectors | in-memory staging | N/A: behaviour removed |
+| upsertChunks › persists changed chunks and skips hash-identical rows without re-embed; throws DimensionError on a wrong-width embedding | chunk/vector writes | N/A: behaviour removed (upload writes no chunk rows: NE, UFC › expectRetryWorks expects none) |
+| queryTopK › validates dimensions before any network call; maps rows with provenance and re-applies the tie-break; forwards document/session filters to the client | scoped vector search | N/A in the app (no query path). The database function stays and keeps its scope tests: PV › rejects a NULL or blank filter_session; PV › ranks a session's chunks across all of its documents, never another session's; RLS |
+| unconfigured › throws PostgresUnconfiguredError (honest skip, never fake success) | no fake success without credentials | PVU › throws PostgresUnconfiguredError without credentials (on `deleteSessionDocumentRows`, no network call) |
+
+Added in PVU: resolves credentials at call time and trims a trailing slash; throws
+PostgresUnconfiguredError without credentials; deleteSessionDocumentRows refuses an empty /
+free-text / wrong-type scope (3); persistSessionUpload refuses an empty / free-text scope (2),
+each before any network call; deletes only the named session's documents rows; reports a
+failed delete instead of claiming success; `pages.text_hash` keeps its old value.
+
+### Edited: `tests/unit/ownership-isolation.test.ts` (11 → 1)
+
+| Removed test | Trust property | V2 test |
+|---|---|---|
+| vector leg › owner B searching the same question reaches zero chunks from owner A; owner A's own chunks stay reachable; owner B naming owner A's documentId still sees nothing | cross-owner isolation of stored chunks | N/A in the app (no query path); database: PV › ranks a session's chunks ..., never another session's; RLS (owner-scoped `chunks` rows and `match_chunks`) |
+| vector leg › forwards the caller scope as the RPC session filter | scope reaches the database | N/A in the app; PV calls `match_chunks` with `filter_session` and gets only that session's rows |
+| vector leg › unscoped queryTopK throws before any client call (5: missing, empty filters, empty id, free text, wrong type) | scope required before a query | N/A: no query. Scope before every remaining write/delete: PVU › persistSessionUpload refuses ...; deleteSessionDocumentRows refuses ... (empty, free text, wrong type) |
+| vector leg › unscoped upsertChunks throws (writes must declare an owning scope) | scope on writes | PVU › persistSessionUpload refuses an empty / free-text scope, before any network call |
+
+Kept: scope id hygiene › accepts opaque session ids, rejects free text.
+
+### Deleted: `tests/unit/ingestion-idempotency.test.ts` (4)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| content keys › maps identical bytes to the same key/id, different bytes elsewhere; rejects non-sha256 keys instead of minting unstable ids | content addressing | The helpers were never used by the app (N/A). The live key: OS › derives a stable content-addressed key; rejects non-hex sha256 input; uses session-specific keys for identical bytes |
+| reprocessing identical bytes › yields an identical single chunk set with stable provenance | no duplicate derived state; stable evidence ids | N/A for chunks (none stored). Evidence ids: EI › evidenceIdFor is deterministic and opaque |
+| upsertChunks second identical pass inserts nothing (single active embedding set, no re-embed) | no duplicate vectors | N/A: behaviour removed |
+
+### Deleted: `tests/unit/chunks.test.ts` (11)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| uses exact defaults 512/64; counts whitespace-separated runs; is deterministic; loses no text; keeps order stable and sequential; never crosses page boundaries; single-char edit changes only the affected chunk ID; single chunk for short pages, none for empty; every chunk carries doc/page/order/charOffsets; offsets round-trip (incl. the tmpdir cache); bad-page case throws | page-bounded chunk provenance | N/A: behaviour removed (the chunker is gone; upload stores no chunks). Page provenance of what is stored: one `pages` row per page with its number (NE: 4 pages for 2 two-page PDFs; UFC › expectRetryWorks), rebuilt from those rows by `session-db.ts` (`m7g-session-store`, `session-durability`) |
+
+### Deleted: `tests/integration/persistence-cutover.test.ts` (1 + 1 skip marker; never ran in CI)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| upload persists, retrieval cites, deletion cleans, sessions stay isolated | stored object byte-identical | NE › each PDF byte-identical under the session-scoped key its row names; OS › putDocumentBytes returns session-scoped sha256+objectKey metadata; get round-trips scoped |
+| | scoped semantic retrieval | N/A: behaviour removed |
+| | deletion removes durable state, retry-safe; other session untouched | SD (order, every failure step, retry, other session untouched; local stack); UDR (route, cold instance, retry; local stack) |
+| | legacy shared object key `docs/<aa>/<sha>.pdf` (stale assertion, `docs/evidence-core.md` defect register) | **Removed with the file, pending owner confirmation.** The code's session-scoped key is asserted by OS and NE |
+| SKIPS honestly without durable persistence + embeddings | honest skip | N/A (test gone) |
+
+### Deleted: `tests/integration/m5-filt1.test.ts` (4 + 1 skip marker; ran in the CI e2e job)
+
+| Test | Trust property | V2 test |
+|---|---|---|
+| match_chunks returns the exact session top-k and only that session's chunks (k = 5, 10, 40) | per-session top-k completeness; no foreign chunk | Completeness: N/A (retrieval quality; nothing queries vectors; the result stays in `evals/runs/m5-filt1/`). No foreign chunk: PV › ranks a session's chunks ..., never another session's (the foreign chunk is the exact query direction); RLS |
+| a session with no documents gets nothing, never another session's chunks | empty scope returns nothing | PV › ranks a session's chunks ... (added assertion: an absent session gets `[]`) |
+
+### Edited: `tests/integration/postgres-vector.test.ts` (3 → 2, 1 rewritten)
+
+| Test | Trust property | Now |
+|---|---|---|
+| upserts chunks, matches them back, and deletes the document | adapter round-trip, hash-skip, provenance | **removed**: N/A, behaviour removed (no adapter). Document deletion: SD, UDR |
+| ranks a session's chunks across all of its documents, never another session's | DB-level session scope | **rewritten** on plain PostgREST (synthetic chunk rows and the `match_chunks` RPC, no app adapter), same assertion, plus an absent session gets `[]` |
+| rejects a NULL or blank filter_session instead of searching every owner | DB-level scope required | unchanged |
+
+### Edited: `tests/ops/spend-cap.test.ts` (1 removed, 3 assertions changed)
+
+| Test | Trust property | Now |
+|---|---|---|
+| embedTexts: no cap -> refused before the embedding provider | no paid call before the cap | **removed**: N/A, no embedding call path. Upload makes no paid call at all: NE. The remaining paid paths keep their tests (completeJson ×3, callEngine) |
+| has no test-only branch: under vitest with no cap configured the guard still refuses | no test-only branch | `reservePaidCall("embedding")` line removed (the kind no longer exists); llm and engine still asserted |
+| does not count a provider on this machine (local Ollama) | local = free | `isPaidTarget("embedding", localhost)` line removed; the llm localhost case still asserted |
+| admits calls while the worst case fits today's cap, then refuses | a refused call spends nothing; a smaller call still fits | the smaller call is now kind `engine` with `OPS_COST_ENGINE_DOCUMENT_USD: "0.001"` (was `embedding` at 0.001); same total `901_000` |
+
+### Edited: `tests/unit/ready-route.test.ts` (assertions changed, behaviour removed)
+
+| Test | Old expectation | New expectation |
+|---|---|---|
+| all four tests | `checks` includes `embeddings` (`unconfigured` / `unreachable` / `reachable` / `reachable`) | `checks` has no `embeddings` key (supabase, storage, pgvector, llm) |
+| reports ready only when every ... probe succeeds | a GET to `https://embedding.test/v1/models` was made | with `EMBEDDING_*` still set, **no** request goes to the embedding host |
+
+### Edited: `tests/ops/upload-failure-cleanup.test.ts` (1 case removed, 1 assertion changed)
+
+| Test | Old expectation | New expectation |
+|---|---|---|
+| expectRetryWorks (used by every case) | `of("chunks", sessionId).length > 0` | `of("chunks", sessionId)` is `[]` (upload writes no chunk rows) |
+| a failure at the chunks rows answers 503, leaves no object, row or context answer; a retry works | step existed | **removed**: N/A, the step no longer exists. The other steps (session row, parsing, documents row, PDF object, pages, a later document, cleanup failure, crash window) are unchanged |

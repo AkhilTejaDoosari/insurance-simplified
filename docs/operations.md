@@ -9,7 +9,9 @@ SQL-level grant audit of 2026-10-22 is preserved verbatim in
 
 **Trust boundaries.** Untrusted: browser input, uploaded PDFs, filenames, user
 questions, model output. Trusted: the server-side application. Managed
-dependencies: Supabase (Postgres, Storage), embedding and generation providers.
+dependencies: Supabase (Postgres, Storage) and generation providers. There is no
+embedding provider: upload stopped embedding on 2026-11-29 (the V2 chat does no
+retrieval, D-057).
 
 | ID | Rule |
 | --- | --- |
@@ -63,7 +65,8 @@ state with retry.
 **Deletion: code status (P8 / P8b, 2026-11-29; nothing deployed).**
 `web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
 order above from durable state alone: `sessions.status = DELETING` → chunks (with
-their vectors), pages, `extraction_jobs` (engine facts and printed words),
+their vectors; upload writes neither since 2026-11-29, older sessions may still hold
+them), pages, `extraction_jobs` (engine facts and printed words),
 `comparison_results` (row and local cache file) → the PDF objects, keys read from the
 `documents` rows → the `documents` rows and the session's `context_json` → `DELETED`
 with `deleted_at`. Each step is idempotent; a failure returns `{ ok: false, step,
@@ -80,7 +83,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   after 24 hours. Evidence: `web/tests/ops/upload-delete-route.test.ts` (fakes) and
   `upload-delete-route.db.test.ts` (local stack, CI e2e job).
 - **A failed upload** (`POST /api/upload`: parsing, the documents row, the PDF object,
-  pages, chunks or a later document fails) runs `deleteSessionData` before answering its
+  pages or a later document fails) runs `deleteSessionData` before answering its
   error, so it leaves no PDF object, no document/page/chunk/job/comparison row and no
   context answers (the session row stays DELETED with `context_json` cleared). Each
   `documents` row is written **before** its PDF object (the key derives from session,
@@ -145,12 +148,13 @@ Not proven, owner/lead action:
 
 Server variables (names only; values never in git): `APP_ENV`, `SUPABASE_URL`,
 `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `LLM_BASE_URL`,
-`LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`,
-`EMBEDDING_MODEL`, `EMBEDDING_DIMENSION=1024`, `LOG_LEVEL`. Only values the
+`LLM_API_KEY`, `LLM_MODEL`, `LOG_LEVEL`. No `EMBEDDING_*` variables: upload makes no
+embedding call and stores no chunk or vector (owner, 2026-11-29); the app ignores them
+when set. Only values the
 browser truly needs may be `NEXT_PUBLIC_*`. Migration credentials are
 operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
 `OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
-`OPS_COST_EMBEDDING_CALL_USD`, `OPS_COST_ENGINE_DOCUMENT_USD`,
+`OPS_COST_ENGINE_DOCUMENT_USD`,
 `OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_IP`,
 `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
 unset = the sweep refuses to run). Without LLM credentials the app runs the deterministic engine
@@ -216,8 +220,8 @@ Closing a session (`DELETE`) is never limited.
 
 **Daily spend cap** (`web/app/lib/ops/spend-cap.ts`). Every paid model call reserves
 its worst-case cost against today's (UTC) budget immediately before the provider
-request: `llm/client.ts` (each attempt), `rag/embeddings.ts` (each attempt),
-`engine/client.ts` for a read with cloud consent, and `api/extract/route.ts` before
+request: `llm/client.ts` (each attempt), `engine/client.ts` for a read with cloud
+consent, and `api/extract/route.ts` before
 queuing consented engine jobs (one engine document ceiling per document,
 `OPS_COST_ENGINE_DOCUMENT_USD`, default $1.00 = the engine's maximum). The call is
 refused (fail closed, no provider contact) when `OPS_DAILY_SPEND_CAP_USD` is unset or
@@ -229,16 +233,16 @@ extraction with **503** "We're busy right now. Please try again later." and
 `Retry-After` until 00:00 UTC; a refusal inside a route surfaces as that route's
 existing retryable error (extract: 503; chat: falls back to the no-model answer). The engine refuses its model calls the same way without `ENGINE_SPEND_CAP_USD` (D-053) and reports `spend_cap_not_set`, `spend_cap_invalid` or `spend_cap_zero_paid_call` in `checks_incomplete_reasons`; the web shows those as the same busy notice ("We're busy right now. Please try again later.", `checksBusy`), never as a document result (`web/tests/ops/engine-spend-cap-reasons.test.ts`).
 The guard has no test-only branch: it runs the same under vitest. The vitest setup file
-`web/tests/setup/spend-guard.ts` gives every test file a budget (cap and LLM/embedding
-estimates when unset) and an in-memory counter store unless `OPS_COUNTER_STORE` is set,
+`web/tests/setup/spend-guard.ts` gives every test file a budget (cap and LLM
+estimate when unset) and an in-memory counter store unless `OPS_COUNTER_STORE` is set,
 so provider tests with mocked `fetch` keep running; `web/tests/ops/spend-cap.test.ts`
 removes them to prove "no cap → refused".
 
 **Cap values (configuration, owner 2026-11-29).** Staging: `OPS_DAILY_SPEND_CAP_USD=2`
 ($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
 Production: not decided (unset = $0 = no paid call). The per-call estimates
-`OPS_COST_*` are still owner decisions; an unset LLM or embedding estimate refuses that
-call.
+`OPS_COST_*` are still owner decisions; an unset LLM estimate refuses that call. Upload
+makes no paid call (no model, no embedding), so it is never refused for spend.
 
 Known gaps: consented jobs re-run by `/api/jobs/[id]/retry` or re-claimed after a lease
 expiry are not reserved again in the web (the engine's own per-document cap and, if
@@ -258,17 +262,16 @@ development the rate limiter is off.
 | Dependency | If unavailable |
 | --- | --- |
 | Postgres / Storage | Protected durable operations return 503; readiness fails |
-| Embedding provider | Ingestion never marks READY with missing vectors; chat cannot pretend success |
 | Generation provider | Deterministic results still render; generation features return a retryable technical error, never NOT STATED or a fabricated answer |
 | Local filesystem | Request-scoped temp only; loss destroys nothing authoritative |
 
 - Timeouts are configuration (starting points: DB 5 s, storage 15 s,
-  embedding 30 s, generation 60 s, each request below the Cloud Run timeout).
+  generation 60 s, each request below the Cloud Run timeout).
 - Retry only idempotent operations, a small bounded number of times with
   exponential backoff and jitter; never retry validation, authorization,
   unsupported files, NOT STATED or semantic refusals.
 - Idempotent: document registration (hash key), comparison re-run, context
-  update, session deletion — no duplicate documents, chunks, evidence or
+  update, session deletion — no duplicate documents, evidence or
   citations.
 - Failure classes stay distinct in UI, metrics and retry: REFUSAL ·
   VALIDATION FAILURE · DEPENDENCY FAILURE · APPLICATION DEFECT.
@@ -289,8 +292,8 @@ development the rate limiter is off.
   `retrieval.completed`, `chat.answered|refused|failed`,
   `citation.verified|failed`, `session.deletion_started|deleted|deletion_failed`,
   `readiness.failed`.
-- Per-stage timings: storage read, PDF extraction, fact extraction, chunking,
-  embedding, persistence, retrieval, generation, citation verification,
+- Per-stage timings: storage read, PDF extraction, fact extraction,
+  persistence, retrieval, generation, citation verification,
   end-to-end compare and chat.
 - Alerts: readiness failing; any citation-verification failure; unexpected
   scope failures; accumulating deletion failures; 5xx/503 and provider failure

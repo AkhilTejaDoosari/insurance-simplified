@@ -21,9 +21,8 @@ entry (D-021).
 
 ```text
 Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
-                      ├─► Supabase PostgreSQL + pgvector   structured state, page text, chunks, vectors
+                      ├─► Supabase PostgreSQL              structured state, page text
                       ├─► Supabase private Storage         original PDF bytes
-                      ├─► Embedding provider               Cloudflare Workers AI, Qwen3-Embedding-0.6B, 1024-d (prod)
                       └─► Generation LLM provider          extraction / grounded language, behind an adapter
 ```
 
@@ -32,13 +31,13 @@ Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
 | Browser | Temporary UI state (active container, selected tiers, column order, chat open) | Documents, facts, evidence, authorization, citations |
 | Next.js app | All behaviour: routes, upload authorization, PDF reading, extraction, verification, deterministic rules, retrieval, chat orchestration, session lifecycle, deletion, health | Durable state (all of it lives in Supabase) |
 | PostgreSQL | Sessions, documents, pages, chunks, comparison results, ownership scope, lifecycle | PDF bytes |
-| pgvector | Derived, rebuildable semantic index over chunks | Document truth |
+| pgvector | Nothing since 2026-11-29: upload writes no chunk or vector and nothing queries them; the `chunks` table, its `embedding` column and `match_chunks` stay until an approved migration drops them | Document truth |
 | Storage | Original PDF bytes (private bucket) | Metadata |
-| Embedding provider | Inference only | Any state |
 | Generation LLM | Language tasks inside the evidence contract | Authorization, truth, citations, numbers, eligibility, requirements |
 
-Development may use local Ollama embeddings behind the same adapter and vector
-contract. Coding tools (Claude Code, OpenCode, …) are never runtime components.
+There is no embedding provider (owner, 2026-11-29: the V2 chat answers from saved
+engine facts with no retrieval, D-057). Coding tools (Claude Code, OpenCode, …) are
+never runtime components.
 
 **Not V1 components** (D-016, D-017): Redis, Kafka, queues, separate workers,
 Kubernetes, Pinecone, Qdrant, Milvus, Weaviate, FAISS, a second application
@@ -51,7 +50,8 @@ requirement (see `quality.md` §4 for the benchmarks that decide retrieval).
 **Upload and processing.** Browser sends PDFs → app validates session and file
 → bytes stored privately → page text extracted with provenance → layout tables,
 plan identity and tiers → claims extracted and verified (`evidence-core.md`) →
-page-bounded chunks embedded and stored → session READY / PARTIAL / FAILED.
+the documents row, PDF object and page rows stored (no chunks, no embeddings since
+2026-11-29) → session READY / PARTIAL / FAILED.
 Temporary files are request-scoped only.
 
 *Target (A-033, D-011), not yet built:* the browser uploads bytes directly to
@@ -79,7 +79,7 @@ authoritative for anything a later request needs (D-018).
 | PDF bytes | Storage (object key `docs/<aa>/<sha256>.pdf`) |
 | Session, capability hash, context, lifecycle | `sessions` (0004) |
 | Document metadata, page text | `documents`, `pages` (0001) |
-| Chunks, FTS vector, embedding | `chunks` (0001) |
+| Chunks, FTS vector, embedding (not written since 2026-11-29; old rows are removed by session deletion) | `chunks` (0001) |
 | Validated comparison result (export source) | `comparison_results` (0005), 30-day expiry |
 | Background reads of a session's documents (WP5) | `extraction_jobs` (0008), written only by the web app; the engine worker reaches it through the web's internal job API (service token) |
 | UI selections | Browser |
@@ -102,7 +102,7 @@ table needs a milestone that justifies it with a real query path.
 only. A miss rebuilds from Postgres + Storage after capability verification;
 tables are recomputed and attached only if page text is identical.
 
-**Rebuildable:** chunks, embeddings, vector index, derived views.
+**Rebuildable:** derived views (and any chunk rows or vectors left from before 2026-11-29).
 **Not disposable:** PDF bytes, verified page text, ownership scope, evidence
 identity needed by retained citations.
 
@@ -111,7 +111,7 @@ identity needed by retained citations.
 | Route | Purpose |
 | --- | --- |
 | `POST /api/sessions` | Create a session with an anonymous capability |
-| `POST /api/upload` / `DELETE /api/upload` | Validate and store 1–5 PDFs / close and delete the session (vectors, objects, row, result) |
+| `POST /api/upload` / `DELETE /api/upload` | Validate and store 1–5 PDFs / close and delete the session (rows, objects, result) |
 | `POST /api/extract` | Build and verify the comparison result (deterministic engine, or LLM engine when configured) |
 | `GET /api/jobs/[sessionId]`, `POST …/cancel`, `POST …/retry` | Background reads (WP5, `ENGINE_JOBS=1`): each document's stage; when all ended, the engine results are saved with the session; cancel and retry are idempotent |
 | `/api/internal/jobs/claim`, `…/[jobId]/{document,progress,finish}` | The engine worker's internal job API (service token; only the lease holder gets a document or reports) |
@@ -154,18 +154,18 @@ app/
     evidence-verification.ts,
     evidence-ids.ts, citation.ts      Citation and quote verification
     verdicts.ts                       Verdict vocabulary
-    rag/                              Chunks, embeddings, postgres-vector + in-memory cosine,
-                                      fusion (RRF), answer assembly, refusal floor
+    rag/                              Durable upload (persist-session), Supabase config
+                                      (postgres-vector), ownership scope; no retrieval
     llm/                              OpenAI-compatible client, safe prompt framing
     presentation/, report/            Adaptive presentation, PDF export
     observability/                    Request tracing and per-stage timing
 db/                                   Migrations, reference schema
 tests/{unit,contract,integration,e2e,fixtures}
-evals/                                Retrieval/chat eval harness and frozen datasets
+evals/                                Corpus manifest (manifests/) and the FILT-1 run record
 scripts/                              Fixture generation, acceptance runners,
                                       p2-experiment/ real-PDF extraction evaluation
 ```
 
 Dependency direction: `components → lib` and `api → lib`; `lib` never imports
-from `components` or `api`. Provider-specific calls stay inside `lib/llm`,
-`lib/rag` embedding adapters and `lib/storage` (D-019).
+from `components` or `api`. Provider-specific calls stay inside `lib/llm`
+and `lib/storage` (D-019).

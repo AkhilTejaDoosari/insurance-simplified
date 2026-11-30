@@ -40,7 +40,7 @@ docs/       authoritative documents, docs/v2 (scope, design, audit, demo), archi
 ```sh
 cd web && npm install && npm run dev        # http://localhost:3333
 cd engine && uv sync && ENGINE_ENV=development uv run uvicorn app.main:app --port 8000
-docker compose up --build                   # web + engine + embeddings
+docker compose up --build                   # web + engine
 ```
 
 Configuration names are listed in `docs/operations.md` §3; keep values in
@@ -60,7 +60,6 @@ npm test               # Vitest: unit + contract + integration
 npx tsc --noEmit       # types
 npm run build          # production build
 npm run test:e2e       # Playwright (needs browsers)
-npm run eval           # retrieval/chat evaluation
 REAL_PDFS_DIR=… npm run eval:extraction   # real-PDF extraction scorecard (local corpus only)
 ```
 

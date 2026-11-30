@@ -30,6 +30,7 @@ const saved = { ...process.env };
 let tables: Tables;
 let requests: { host: string; path: string; body: string }[];
 let embeddingCalls: number;
+let objects: MemoryObjects;
 const created: string[] = [];
 
 beforeEach(() => {
@@ -45,7 +46,8 @@ beforeEach(() => {
   tables = { sessions: [], documents: [], pages: [], chunks: [], comparison_results: [], extraction_jobs: [] };
   requests = [];
   embeddingCalls = 0;
-  setDefaultObjectStore(new MemoryObjects());
+  objects = new MemoryObjects();
+  setDefaultObjectStore(objects);
   const postgrest = fakePostgrest(tables);
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -102,5 +104,11 @@ describe("POST /api/upload stores no embeddings", () => {
     expect(requests.some((r) => r.path === "/rest/v1/chunks")).toBe(false);
     expect(tables.documents).toHaveLength(2);
     expect(tables.pages).toHaveLength(4);
+    // Each PDF is stored byte-identical under the session-scoped key its row names.
+    for (const row of tables.documents) {
+      const i = Number(/synthetic-(\d+)\.pdf$/.exec(String(row.filename))?.[1]);
+      expect(String(row.object_key)).toMatch(new RegExp(`^sessions/${sessionId}/documents/`));
+      expect(await objects.get(String(row.object_key))).toEqual(new TextEncoder().encode(`%PDF-synthetic-${i}`));
+    }
   });
 });

@@ -30,7 +30,6 @@ as SKIPPED, never as a pass. Test assertions are never weakened to get green.
 | Integration | `tests/integration/` | `npm test` | Some suites skip without Supabase credentials or `REAL_PDFS_DIR` |
 | E2E | `tests/e2e/` (Playwright) | `npm run test:e2e` | Browsers installed |
 | Types / build | — | `npx tsc --noEmit`, `npm run build` | — |
-| Retrieval eval (V1 retrieval only; the V2 chat does not retrieve, D-057) | `evals/` (`golden-*`, frozen `v2-*` 36/12/12, `realbench`) | `npm run eval` | Embedding endpoint for semantic legs |
 | Real-PDF extraction eval | `scripts/p2-experiment/` | `REAL_PDFS_DIR=<local corpus> REAL_FIXTURES_DIR=<labels> npm run eval:extraction` | Local licensed PDFs and labels (never committed) |
 | Live acceptance | `scripts/acceptance-chat-live.ts`, `scripts/acceptance-pdf-export.ts` | `REAL_FIXTURES_DIR=<labels> npx tsx <script>` | Paid LLM — owner approval each run |
 | Container | `Dockerfile` | `docker build .` | Docker |
@@ -78,7 +77,7 @@ held-out is looked at once.
 
 | ID | Compares | Primary metrics | Decides |
 | --- | --- | --- | --- |
-| FILT-1 | HNSW + session filter vs exact per-session search, 1,000 seeded sessions | Top-k completeness | Whether the pgvector query changes (cheap, run first) |
+| FILT-1 | HNSW + session filter vs exact per-session search, 1,000 seeded sessions | Top-k completeness | Done in M5 (migration 0007, `evals/runs/m5-filt1/`). Its test was removed on 2026-11-29: no app code writes or queries vectors any more (upload stopped embedding); the `match_chunks` session scope stays tested (`tests/integration/postgres-vector.test.ts`, `rls-isolation.test.ts`) |
 | RET-1 | Exact semantic / Postgres FTS / hybrid RRF, each ± reranker (e.g. bge-reranker-v2-m3); top-k 5 vs 10 | Evidence recall@10, **restriction recall@10**, MRR, p50/p95 latency | Chat retriever; revisits D-013 |
 | OCR-1 | One open (PaddleOCR) vs one hosted OCR engine on scanned pages | Character error on money/percent tokens; downstream S1; cost/page | Whether and which OCR; whether a Python service is needed |
 | PARSE-1 | pdf.js + custom layout vs Docling on tables/footnotes | Table-cell accuracy, verified recall, S1 | Only if layout errors are ≥25 % of misses |
@@ -113,8 +112,9 @@ restriction or exclusion passage); page readability. At least 10 held-out
 documents per supported family.
 
 Current real-document evidence (not sufficient for any gate): six-document
-scored corpus with 22 gold provisions, 15-PDF layout corpus, 3-PDF
-`evals/realbench` with 8 questions, retrieval eval over 2 synthetic PDFs.
+scored corpus with 22 gold provisions, 15-PDF layout corpus. (The 3-PDF
+`realbench` and the retrieval eval over 2 synthetic PDFs were removed with the V1
+retrieval eval, `evals/run.mjs`, on 2026-11-29.)
 
 ### 5.1 Manifest and splits
 

@@ -1,9 +1,10 @@
 # P2 persistence DB (todo 56)
 
-Supabase Postgres + pgvector backing for the additive persistence adapters
-(`app/lib/rag/postgres-vector.ts`, `app/lib/rag/postgres-fts.ts`). The
-in-memory cosine index stays the default runtime — this database is opt-in
-persistence, never on the request path unless explicitly constructed.
+Supabase Postgres backing for the durable session store (`app/lib/rag/persist-session.ts`,
+`app/lib/session-db.ts`, `app/lib/ops/session-deletion.ts`). Since 2026-11-29 upload writes
+no chunk rows and no vectors (the V2 chat does no retrieval, D-057); the `chunks` table, its
+`embedding` column and the `match_chunks` / `fts_search_chunks` functions stay until an
+approved migration drops them, and session deletion still removes old chunk rows.
 
 ## Env contract
 
@@ -51,11 +52,9 @@ are what operators run in order. Keep them in sync (same tables/indexes/function
 
 Point-in-time recovery (PITR) and scheduled backups live in the Supabase
 dashboard per project — see the Supabase docs for the project's plan. The
-canonical restore unit here is the `documents` row plus its `pages`/`chunks`
-(via `ON DELETE CASCADE`); re-embedding after a restore is unnecessary
-because `chunks.embedding` is stored, but any chunk whose `text_hash` no
-longer matches its text must be re-embedded (the adapter's hash-skip logic
-handles this automatically on next upsert).
+canonical restore unit here is the `documents` row plus its `pages` (and any old
+`chunks`, via `ON DELETE CASCADE`). Nothing is embedded, so a restore needs no
+re-embedding.
 
 ## Layout
 
