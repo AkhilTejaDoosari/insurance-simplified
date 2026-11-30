@@ -972,3 +972,37 @@ lines (4f437c / 9f0351 p2).
 control is now couldn't confirm (was verified per_incident); D-051 rule 1's deductible-under-a-
 person-heading test is now `..._takes_its_person` (verified, `person_level` individual; was
 couldn't confirm).
+
+# D-061 — TB-2 and TB-4 on the V2 live path; the V1 exclusion resolver removed
+
+**Status: Accepted (owner #38 option a, 2026-11-30)** · changes `docs/evidence-core.md` §5 (TB-2,
+TB-4) and EC-13. No contract or schema change.
+
+**Decision:**
+1. **TB-2 (V2).** A caller- or model-built "covered" or "not applicable" for an exclusion that
+   names the service (chat request fields, reader or judge output, a saved field) never makes a
+   surface say covered. The engine's not-covered fact comes only from the PDF's printed words
+   (`semantic._NOT_COVERED` → `present.to_contract` NOT_COVERED; its only input is the PDF,
+   `plan_id` and the consent header). The chat route reads only `sessionId`, `question` and
+   `planIds`. New web guard: the read-back gate (`web/app/lib/engine/read-back.ts`) holds a
+   VERIFIED fact as couldn't confirm when its value is a cover reading (the engine never verifies
+   one), its printed words are exclusion words without a number, or its value's cover words are
+   not printed in its quote.
+2. **TB-4 (V2).** An empty or partial exclusion list (the reader's, or the saved result's), declared
+   complete, never gives "covered" or "not mentioned": the engine's not-covered facts are the list
+   items the pages print (`pipeline` adds `exclusions.exclusion_facts` from the text layer), and
+   the chat searches the session's own page text before "not mentioned", so a dropped exclusion
+   is "Couldn't confirm - check page N".
+3. **Removed** (unreachable from every V2 surface since D-057): `web/app/lib/evidence/
+   exclusion-outcomes.ts`, `exclusions/inventory.ts`, `resolver/{exclusion-resolver,materiality,
+   health-materiality}.ts`, with `tests/unit/m7d-exclusions.test.ts` (34),
+   `tests/integration/m7d-trust-fixtures.ts`, 1 test in `m7b-trust-notices.test.ts` and the
+   exclusion-outcome tail of TB-3. Test map: `web/tests/CHAT-V1-TEST-MAP.md` "TB-2/TB-4 on V2".
+
+**Evidence:** web `tests/integration/trust-boundary.test.ts` TB-2/TB-4 and engine
+`tests/test_trust_boundary_v2.py` (7); each protection turned off once (W1–W5, E1–E3) and its test
+failed. Before the guard, a saved not-covered fact rewritten to a cover value showed on the
+results screen as "Verified · Covered".
+**Why:** the old TB-2/TB-4 ran on a library no surface called, so they protected nothing users see.
+**Not covered by this decision:** a saved `plain` line edited alone still shows (TB-3 checks it only
+with the value); a model proposal whose value is not the printed words is dropped with no open item.

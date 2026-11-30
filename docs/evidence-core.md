@@ -26,7 +26,7 @@ and `operations.md` (security) win, and the agent stops and reports.
 | EC-10 | **Absence is honest.** A miss is "not found in the pages read", never "not covered"; unreadable pages are reported, not silently skipped. *(Tested: per-page readability record, `extraction/absence.ts`, rendering in view-model/UI/export; OCR still M10.)* |
 | EC-11 | **Session scope first.** Retrieval and verification read only the authorized session's documents. |
 | EC-12 | **Original PDF stays the authority.** The viewer opens the user's original PDF at the cited page; generated text never replaces it. |
-| EC-13 | **Exclusion source binding** (kit id INV-EC-09). Exclusion inventories and "exclusion sections read" state come only from sealed exclusion provisions and page-coverage records; no caller can declare them. Full text and tests in §5. *(Tested: `app/lib/evidence/exclusions/inventory.ts`, TB-2/TB-4.)* |
+| EC-13 | **Exclusion source binding** (kit id INV-EC-09). Exclusion inventories and "exclusion sections read" state come only from sealed exclusion provisions and page-coverage records; no caller can declare them. Full text and tests in §5. On V2 the only exclusion inventory is the engine's not-covered facts, read from the PDF's printed words (no caller input exists); *(Tested: TB-2/TB-4, D-061.)* |
 
 ## 2. Pipeline (as implemented)
 
@@ -111,9 +111,9 @@ it is EC-13 (unrelated to EC-9 above).
 > | ID | Attack | Must hold |
 > |---|---|---|
 > | TB-1 | Provision with plan-name and period evidence not bound to real source blocks | Persisting it is refused; nothing is stored |
-> | TB-2 | Caller-built "not applicable" assessment for an exclusion that names the service | Conclusion is never covered |
+> | TB-2 | Caller- or model-built "covered" or "not applicable" for an exclusion that names the service (chat request fields, reader or judge output, a saved field) | No surface says covered: the engine's not-covered fact stands, or "Couldn't confirm" |
 > | TB-3 | Saved result altered after issue (value, plain words or printed words), shown on the V2 results screen, its chat answer and export | Each surface shows "Couldn't confirm" and never the altered value |
-> | TB-4 | Exclusion coverage declared complete with an empty or partial exclusion list, while verified evidence contains an exclusion naming the service | Conclusion is never covered; the inventory equals the sealed exclusion provisions |
+> | TB-4 | Exclusion list empty or partial (the reader's or the saved result's) and declared complete, while the document prints an exclusion naming the service | Never covered and never "not mentioned": the not-covered facts equal the exclusions the pages print; a dropped one is "Couldn't confirm" with its page |
 >
 > Each test must also fail when its guard is removed.
 
@@ -138,9 +138,18 @@ AT-PERSIST is met by re-derivation (no durable seal key).
 AT-C4/AT-AUTH-ORDER passed only as a library that was never wired into a surface; the library
 and its tests were removed in the 2026-11-29 dead-module pass (no V2 surface decides that one
 document supersedes another; `web/tests/CHAT-V1-TEST-MAP.md`), so C4 is design only again (§4).
-The exclusion inventory and resolver behind TB-2/TB-4 (`app/lib/evidence/{exclusions,resolver}/`,
-`exclusion-outcomes.ts`) are likewise not reached by any V2 surface; they stay, with their
-tests, until the owner decides the V2 form of TB-2/TB-4.
+**TB-2 and TB-4 on V2 (2026-11-30, owner #38, D-061):** the rows above are their V2 form. The
+V1 exclusion inventory and resolver (`app/lib/evidence/{exclusions,resolver}/`,
+`exclusion-outcomes.ts`) were reached by no V2 surface and are removed with their tests
+(`web/tests/CHAT-V1-TEST-MAP.md`). Engine (`engine/tests/test_trust_boundary_v2.py`): a printed
+exclusion is a not-covered fact whatever the reader proposes or the judge says, and the
+not-covered facts equal the numbered list items the pages print, whatever list the reader gives.
+Web (`tests/integration/trust-boundary.test.ts`, results screen, `POST /api/chat`, export): forged
+chat request fields are ignored; a saved field rewritten to say covered is "Couldn't confirm" (the
+read-back gate holds a VERIFIED cover reading, exclusion words without a number, and cover words
+the quote doesn't print); a dropped exclusion is "Couldn't confirm - check page N" (the chat
+searches the session's page text before "not mentioned"). Each was shown to fail with its
+protection off (engine E1–E3, web W1–W5).
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their
 components: AT-C4 / AT-AUTH-ORDER (authority cases, acyclic order per scope),

@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-11-29 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-11-30 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -25,8 +25,13 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29 night):** no lane running. D-060 (#34, #35) and the dead-module pass merged.
-  The lead runs #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
+- **Now (2026-11-30):** no lane running. #38 option (a) done (D-061: TB-2/TB-4 on the live path, the
+  5 exclusion modules removed). The 02:00 run of #33 **did not start**: the Mac ran on battery, slept
+  at 00:00 (2%) and hibernated until 10:37; 0 provider calls, nothing written. Re-score at `ee90b37`
+  from saved replies = round 4 (53/532, 66/460, 0 false verified, 0 wrong basis; 4 unkeyed
+  re-checked right). #33 waits for a night on AC power.
+- **Before (2026-11-29 night):** D-060 (#34, #35) and the dead-module pass merged.
+  The lead was to run #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
   Groq, cap 0, stops on a daily cap or overload; `overnight2.sh` adds 4f437c and 9f0351 for the 3 D-060
   facts), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
@@ -375,9 +380,9 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
 | 32 | ~~Dead-module pass~~ done: 10 unreachable modules removed, 69 tests mapped, 1 live test added (`CHAT-V1-TEST-MAP.md`) | — |
-| 38 | TB-2/TB-4: 5 exclusion modules (`exclusion-outcomes`, `exclusions/inventory`, `resolver/*`) are unreachable but carry the required trust-boundary tests. (a) define V2 TB-2/TB-4 on the live path (engine not-covered fact; chat and forged fields never say "covered"), then remove them — recommended; (b) keep as is | evidence-core rule |
+| 38 | ~~TB-2/TB-4~~ option (a) done 2026-11-30 (D-061): V2 TB-2/TB-4 on the engine not-covered fact, chat and saved fields; read-back guard added; 5 modules and 35 tests removed (`CHAT-V1-TEST-MAP.md`) | — |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
-| 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
+| 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score. **2026-11-30: did not run** (Mac slept on battery at 00:00); re-arm on AC power | P4 |
 | 34 | ~~per accident / per incident~~ done (D-060) | — |
 | 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
 | 36 | KodeKey reset date: the owner checks the dashboard; no paid Claude call until the owner gives the date | P4 |
