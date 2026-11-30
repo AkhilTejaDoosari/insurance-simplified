@@ -26,8 +26,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 **Run at the same time (one lead, at most 3 subagents):**
 - **Now (2026-11-29, fourth round):** A (P4 round 3: frozen denominator, owner rules 4a–d and 5,
-  Gemini then ≤ $6 Claude reads) and D (GitHub Actions cleanup schedule, landing notice, V1
-  retrieval removal). C's per_incident key split merged (corpus `cb468d4`: 8 lines on e4a351 p6).
+  Gemini then ≤ $6 Claude reads). Merged this round: C's per_incident key split (corpus `cb468d4`),
+  D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
 
@@ -296,8 +296,10 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
       real-stack test proves the PDF object, `extraction_jobs`, documents, pages, chunks,
       comparison results and `context_json` are gone, another session untouched
 - [x] 24 h lifetime for cookies, results, uploads and job rows; reads refuse at 24 h; sweep
-      `/api/internal/expire-sessions` (CRON_SECRET) + `web/vercel.json` hourly cron (not deployed;
-      Hobby allows daily only); "Deleted after 24 hours" notice back on the upload screen
+      `/api/internal/expire-sessions` (CRON_SECRET), called hourly by the GitHub Actions schedule
+      `.github/workflows/expire-sessions.yml` (stay on Vercel Hobby; skips until `CRON_SECRET` and
+      `APP_BASE_URL` are set; no Vercel Cron); "Deleted after 24 hours" on the upload screen and the
+      live landing page (`7e77fc6`)
 - [x] Migration 0009 (ops counters) applied on the local stack; counter-store DB test in CI;
       spend guard has no test-only branch (vitest setup file); staging cap $2/day documented
 - [x] Failed `POST /api/upload` cleans up with `deleteSessionData`; each `documents` row is written
@@ -358,6 +360,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 25 | ~~P6 router~~ accepted in the web app for V2-preview (2026-11-29); before merge: V1→V2 trust-test map, label-match guard | — |
 | 26 | P6 grading sheet `~/insurance-review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
 | 27 | ~~Exclusion opening~~ allowed as a condition on each item unless a benefit-summary fact in the same document covers the same benefit (then couldn't confirm) (2026-11-29) | — |
+| 29 | Owner, before the sweep runs: set repo secret `CRON_SECRET` and variable `APP_BASE_URL` once a deploy exists | P9 |
+| 30 | Upload still calls the embedding API (paid when `EMBEDDING_*` is set) for vectors nothing reads since the V2 chat: drop embeddings on upload? | P8 |
+| 31 | "Keep your documents after 24 hours" in the landing's "What we won't do" list: restore it? (backups, soft-delete windows, sweep lag) | P7a |
+| 32 | Other unreachable non-chat web modules (`checklist.ts`, `evidence/authority/*`, `evidence/resolver/*`, …): remove in a separate pass with the same test mapping? | later |
 | 28 | Key line 234 (e4a351 p10) "Up to the per Injury or Illness Limit" prints no amount, only refers to the p6 limit: leave its basis blank (lane C's recommendation)? | P4 |
 
 ## 5. Numbers now (2026-11-29)
