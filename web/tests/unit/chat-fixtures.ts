@@ -23,7 +23,6 @@ export function fact(p: Partial<V2Fact> & Pick<V2Fact, "id" | "label" | "quote" 
     state: "verified",
     categoryKey: null,
     value: null,
-    plain: "",
     ...p,
   };
 }

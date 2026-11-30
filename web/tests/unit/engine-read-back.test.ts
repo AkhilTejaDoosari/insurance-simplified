@@ -13,7 +13,6 @@ const fact = (o: Partial<V2Fact>): V2Fact => ({
   page: 2,
   categoryKey: "ded",
   value: value("2500"),
-  plain: "You pay the first $2,500 yourself each policy year.",
   ...o,
 });
 const doc = (facts: V2Fact[]): V2Document => ({
@@ -29,7 +28,17 @@ describe("saved engine results are re-checked before a reload shows them (TB-3 f
 
   it("a value altered after the engine returned it is no longer verified", () => {
     const [d] = confirmSavedEngineDocuments([doc([fact({ value: value("250") })])], SESSION);
-    expect(d.facts[0]).toMatchObject({ state: "couldnt_confirm", value: null, plain: "", page: 2 });
+    expect(d.facts[0]).toMatchObject({ state: "couldnt_confirm", value: null, page: 2 });
+    expect(d.facts[0]).not.toHaveProperty("plain");
+  });
+
+  it("never passes on a stored plain-words line, edited or not (owner #38-1, D-062)", () => {
+    const EDITED = "You pay nothing for anything, ever.";
+    const stored = (f: V2Fact) => ({ ...f, plain: EDITED }) as V2Fact;
+    const [d] = confirmSavedEngineDocuments([doc([stored(fact({})), stored(fact({ id: "g", value: value("250") }))])], SESSION);
+    expect(d.facts.map((f) => f.state)).toEqual(["verified", "couldnt_confirm"]);
+    for (const f of d.facts) expect(f).not.toHaveProperty("plain");
+    expect(JSON.stringify(d)).not.toContain(EDITED);
   });
 
   it("a quote that is not printed on its page is no longer verified", () => {
@@ -46,7 +55,7 @@ describe("saved engine results are re-checked before a reload shows them (TB-3 f
   it("a saved plan level or person not printed on its page is no longer verified, nor placed (WP6)", () => {
     const pages = ["Cover", "Basic  Premium Plan  Kid  Scans $900 per visit"];
     const session = [{ documentId: "d1", pages }];
-    const scans = fact({ label: "Scans", quote: "$900 per visit", value: value("900"), plain: "", planLevel: "Premium Plan" });
+    const scans = fact({ label: "Scans", quote: "$900 per visit", value: value("900"), planLevel: "Premium Plan" });
     const withLevels = (facts: V2Fact[], levels: string[]): V2Document => ({ ...doc(facts), levels });
     // printed: kept as it is
     let [d] = confirmSavedEngineDocuments([withLevels([scans, { ...scans, id: "k", planLevel: undefined, person: "Kid" }], ["Basic", "Premium Plan"])], session);

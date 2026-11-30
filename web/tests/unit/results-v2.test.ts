@@ -28,7 +28,6 @@ describe("toV2Documents", () => {
         page: 2,
         categoryKey: null,
         value: null,
-        plain: "",
       },
     ]);
     expect(d.openItems).toEqual([{ page: 2, state: "not_extracted", line: "Hospital stay $500" }]);
@@ -52,10 +51,14 @@ describe("toV2Documents", () => {
       plain: { v: "You pay the first $250 yourself each policy year.", u: "You pay 80%." },
     };
     const [d] = toV2Documents(docs, new Map([["d1", ex as never]]));
-    expect(d.facts.map((f) => [f.id, f.categoryKey, f.value, f.plain])).toEqual([
-      ["v", "ded", value, "You pay the first $250 yourself each policy year."],
-      ["u", "coins", null, ""], // never a plain line for anything not verified
+    expect(d.facts.map((f) => [f.id, f.categoryKey, f.value])).toEqual([
+      ["v", "ded", value],
+      ["u", "coins", null],
     ]);
+    // the engine's stored plain-words lines are never carried (owner #38-1, D-062): the
+    // results screen rebuilds the line from the verified value when it shows it
+    for (const f of d.facts) expect(f).not.toHaveProperty("plain");
+    expect(JSON.stringify(d)).not.toContain("You pay");
     expect(d.categorySearch).toEqual({ rx: 1, mat: null });
   });
 

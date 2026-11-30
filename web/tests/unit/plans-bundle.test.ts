@@ -17,7 +17,6 @@ const fact = (o: Partial<V2Fact>): V2Fact => ({
   page: 1,
   categoryKey: null,
   value: null,
-  plain: "",
   ...o,
 });
 const doc = (id: string, facts: V2Fact[], search: Record<string, number | null>): V2Document => ({
@@ -41,6 +40,7 @@ const A = doc(
   ],
   { mat: null },
 );
+const STORED = "You pay nothing for anything, ever.";
 const B = doc(
   "b",
   [
@@ -50,10 +50,11 @@ const B = doc(
       state: "verified",
       categoryKey: "ded",
       value: { kind: "amount", number: "250", currency: "USD", basis: "per_year", year_kind: "policy", text: null, counts_toward_deductible: null },
-      plain: "You pay the first $250 yourself each policy year.",
+      // a stored sentence (older result or an edit) is never shown (owner #38-1, D-062)
+      ...({ plain: STORED } as Partial<V2Fact>),
     }),
     // an unverified fact never shows a plain line, even if one were sent
-    fact({ id: "b4", label: "Coinsurance", quote: "80%", page: 2, categoryKey: "coins", plain: "You pay 80%." }),
+    fact({ id: "b4", label: "Coinsurance", quote: "80%", page: 2, categoryKey: "coins", ...({ plain: "You pay 80%." } as Partial<V2Fact>) }),
     fact({ id: "b2", column: "Out-of-Network", quote: "$500", page: 2, categoryKey: "ded" }),
     fact({ id: "b3", label: "Maternity", state: "not_covered", quote: "Pregnancy is not covered", page: 4, categoryKey: "mat" }),
   ],
@@ -76,9 +77,17 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
       k: "",
     });
     expect(FACTS.b?.ded).toMatchObject({ s: "v", d: "$250 per year", n: 250, b: "year", w: "$250 per Policy Year" });
-    // the engine's own checked line (written from the printed label and quote), verbatim
-    expect(FACTS.b?.ded).toMatchObject({ pl: "You pay the first $250 yourself each policy year.", k: "amount" });
+    // the line is rebuilt from the verified value by one template, never a stored sentence
+    expect(FACTS.b?.ded).toMatchObject({ pl: "For Deductible, the document states $250 per year.", k: "amount" });
+    expect(JSON.stringify(FACTS)).not.toContain(STORED);
     expect(FACTS.b?.coins).toMatchObject({ s: "u", pl: "" });
+  });
+
+  it("a basis not stated: the line repeats the printed words, never a number in other words", () => {
+    // value kind deliberately "amount" for a printed percent: the line must not say "$80"
+    const v = { kind: "amount", number: "80", currency: "USD", basis: "not_stated", year_kind: null, text: null, counts_toward_deductible: null } as V2Fact["value"];
+    const { FACTS: F } = bundleFromEngine([doc("c", [fact({ id: "c1", label: "Coinsurance", quote: "80% after Deductible", state: "verified", categoryKey: "coins", value: v })], {})]);
+    expect(F.c?.coins?.pl).toBe('For Coinsurance, the document states "80% after Deductible".');
   });
 
   it("never turns absence into Not covered", () => {
@@ -113,7 +122,7 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
       kind, number: n, currency: "USD", basis, year_kind: null, text: null, counts_toward_deductible: null,
     }) as V2Fact["value"];
     const v = (id: string, categoryKey: string, value: V2Fact["value"]) =>
-      fact({ id, categoryKey, state: "verified", value, quote: "printed", plain: "" });
+      fact({ id, categoryKey, state: "verified", value, quote: "printed" });
     const cats = [
       ...CATS,
       { key: "oop", name: "Most you pay in a year", tier: 1, order: 2, explain: "" },

@@ -6,6 +6,10 @@
 //   questions.tsv  sha256 3cae86bf2b9be426f428c067da5ade868a393cb83b62eb2ef452b49340119c0d
 //                  182 lines (1 header + 181 questions: 17 SBC x 8, 5 brochures x 8 or 9,
 //                  5 two-document comparison sessions)
+// Added questions (never edits to the pinned file): questions-added.tsv in the same folder,
+// pinned the same way, run after the pinned set:
+//   questions-added.tsv  sha256 549f65038a4fa15e0362c7821177250147a388f931f31abfa98123eb6d79b426
+//                        2 lines (1 header + q182, owner #38-2, 2026-11-30)
 // Columns: id, session (document prefixes, "+" = one session), levels (selected level, ""
 // = every plan), question, expected_route, expected (key values, " || " between columns),
 // page (key page), key_ref.
@@ -28,10 +32,13 @@
 // - Unsupported question (expected not_mentioned / refuse): correct = the reply has the
 //   expected route and states no document value. Anything else is not a correct refusal.
 // - Every reply that states a document value must cite a page on each of those lines.
+// - Excluded service (expected exclusion; owner #38-2, added 2026-11-30): correct = every
+//   line is the exclusion ("Not covered - the document says ...") or "Couldn't confirm",
+//   each cites a key page, and the reply is never "not mentioned"; anything else is wrong.
 // The owner decides every reply pre-graded wrong or uncertain (docs/v2/scope.md).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/chat/route";
@@ -45,6 +52,8 @@ import type { ChatPiece } from "@/app/lib/chat/answer";
 
 const QUESTIONS_SHA256 = "3cae86bf2b9be426f428c067da5ade868a393cb83b62eb2ef452b49340119c0d";
 const QUESTIONS_LINES = 182;
+const ADDED_SHA256 = "549f65038a4fa15e0362c7821177250147a388f931f31abfa98123eb6d79b426";
+const ADDED_LINES = 2;
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
 const QUESTIONS = env("P6_QUESTIONS");
@@ -52,6 +61,7 @@ const EXTRACTIONS = env("P6_EXTRACTIONS");
 const CORPUS = env("P6_CORPUS");
 const OUT = env("P6_OUT");
 const ready = Boolean(QUESTIONS && EXTRACTIONS && CORPUS && OUT && existsSync(QUESTIONS));
+const ADDED = QUESTIONS ? join(dirname(QUESTIONS), "questions-added.tsv") : "";
 
 type Extraction = components["schemas"]["Extraction"];
 interface Question {
@@ -93,6 +103,16 @@ function stated(line: ChatPiece[]): { kind: "printed" | "total" | "rank"; value:
 }
 
 function grade(q: Question, r: Reply, prefixOf: (documentId: string) => string) {
+  if (q.route === "exclusion") {
+    const lines = r.lines.map(lineText);
+    const ok =
+      r.route !== "not_mentioned" &&
+      lines.length > 0 &&
+      lines.every((t) => /Not covered - the document says|Couldn't confirm/.test(t)) &&
+      r.citations.length > 0 &&
+      r.citations.every((c) => !q.pages.length || q.pages.includes(c.page));
+    return { supported: true, outcome: ok ? "correct" : "wrong", cites: r.citations.length > 0 };
+  }
   const supported = ["document_fact", "comparison", "calculation", "general_term"].includes(q.route);
   if (!supported) {
     const values = r.lines.map(stated).filter(Boolean);
@@ -155,10 +175,12 @@ afterAll(async () => {
   it("uses exactly the committed question file", () => {
     expect(sha256(QUESTIONS!)).toBe(QUESTIONS_SHA256);
     expect(readFileSync(QUESTIONS!, "utf8").split("\n").filter(Boolean)).toHaveLength(QUESTIONS_LINES);
+    expect(sha256(ADDED)).toBe(ADDED_SHA256);
+    expect(readFileSync(ADDED, "utf8").split("\n").filter(Boolean)).toHaveLength(ADDED_LINES);
   });
 
   it("answers every question through POST /api/chat and pre-grades it", { timeout: 600_000 }, async () => {
-    const questions = loadQuestions(QUESTIONS!);
+    const questions = [...loadQuestions(QUESTIONS!), ...loadQuestions(ADDED)];
     const pdfs = readdirSync(CORPUS!).filter((f) => f.endsWith(".pdf"));
     const shaOf = (prefix: string) => {
       const f = pdfs.find((x) => x.startsWith(prefix));

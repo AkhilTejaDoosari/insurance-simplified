@@ -63,7 +63,10 @@ function claimsNoUnprintedCover(f: V2Fact): boolean {
   return true;
 }
 
-function confirmFact(f: V2Fact, pages: string[], levels: string[]): V2Fact {
+function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
+  // a stored plain-words line (older results, or an edit) is never passed on: surfaces
+  // rebuild it from the verified value (owner #38-1, D-062)
+  const { plain: _plain, ...f } = saved as V2Fact & { plain?: unknown };
   const page = pages[f.page - 1];
   const onPage = page !== undefined && printedOn(f.quote, page);
   const valueOk =
@@ -78,7 +81,7 @@ function confirmFact(f: V2Fact, pages: string[], levels: string[]): V2Fact {
   if (onPage && valueOk && columnsOk) return f;
   // never placed under a column it can't be shown to have: no level, no person
   const { planLevel: _level, person: _person, ...rest } = f;
-  return { ...rest, state: "couldnt_confirm", value: null, plain: "", quote: onPage ? f.quote : "" };
+  return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };
 }
 
 export function confirmSavedEngineDocuments(

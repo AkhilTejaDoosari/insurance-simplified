@@ -222,12 +222,16 @@ test.describe("desktop 1440", () => {
     await toResults(page, DOCS5.slice(0, 2));
     const explain = page.getByText("The amount you pay yourself before the plan starts paying its share.").first();
     await expect(explain).toBeVisible();
-    await expect(page.getByText("You pay the first $100 of covered care each year.").first()).toBeVisible();
+    // the plain line is rebuilt from the verified value; the saved sentence in the fixture
+    // never shows (owner #38-1, D-062)
+    const line = page.getByText("For Deductible, the document states $100 per year.").first();
+    await expect(line).toBeVisible();
+    await expect(page.getByText("You pay the first $100 of covered care each year.")).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Compact view" });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await toggle.click();
     await expect(explain).toBeHidden();
-    await expect(page.getByText("You pay the first $100 of covered care each year.").first()).toBeHidden();
+    await expect(line).toBeHidden();
     await expect(page.getByRole("button", { name: "Explained view" })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Explained view" }).click();
     await expect(explain).toBeVisible();

@@ -367,7 +367,7 @@ export function labelMatches(topic: Topic, x: Indexed): boolean {
 function guarded(topic: Topic, x: Indexed): V2Fact {
   if (labelMatches(topic, x)) return x.f;
   const { planLevel, person, ...rest } = x.f;
-  return { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null, plain: "" };
+  return { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null };
 }
 
 /** First page whose words hold every benefit word of the question (search before "not
@@ -380,6 +380,14 @@ function pageMentioning(topic: Topic, pages: string[] | undefined): number | nul
     if (want.every((x) => w.has(x))) return p + 1;
   }
   return null;
+}
+
+/** The facts whose printed words (label, words, column) hold every benefit word of the
+ *  question: used only when no label names the benefit, before "not mentioned". */
+function printedNaming(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact[] {
+  const want = wanted(topic);
+  if (!want.length) return [];
+  return facts.filter((f) => want.every((w) => idx.get(f)!.all.has(w)));
 }
 
 /** Pages with no readable text (they were not searched). */
@@ -439,6 +447,7 @@ function planLines(
   facts: V2Fact[],
   topic: Topic,
   pages: string[] | undefined,
+  printed: V2Fact[] = [],
 ): "facts" | "page" | "none" {
   r.planIds.add(plan.id);
   const name: ChatPiece = { text: `${plan.name}: `, strong: true };
@@ -455,6 +464,23 @@ function planLines(
       ]);
     }
     return "facts";
+  }
+  // before "not mentioned": the document's own facts whose printed words name the service
+  // (owner #38-2). An exclusion is said as the exclusion, in its printed words and page;
+  // any other such fact only sends the reader to its page - never "not mentioned".
+  const excluded = distinct(printed.filter((f) => f.state === "not_covered"));
+  if (excluded.length) {
+    for (const f of excluded.slice(0, MAX_LINES_PER_PLAN)) r.lines.push([name, ...factLine(r, f, plan.documentId)]);
+    return "facts";
+  }
+  if (printed.length) {
+    const p = printed[0].page;
+    r.lines.push([
+      name,
+      { text: `Couldn't confirm - page ${p} prints these words, but no checked value answers the question. Check page ${p} ` },
+      r.cite(plan.documentId, p, ""),
+    ]);
+    return "page";
   }
   const page = pageMentioning(topic, pages);
   if (page != null) {
@@ -481,7 +507,7 @@ function planLines(
 /* ------------------------------------------------------------------ comparison */
 
 function compare(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute {
-  const found = targets.map((t) => ({ t, kind: planLines(r, t.plan, t.facts, topic, t.pages) }));
+  const found = targets.map((t) => ({ t, kind: planLines(r, t.plan, t.facts, topic, t.pages, t.printed) }));
   const verified = targets.map((t) => distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null)));
   if (!verified.some((v) => v.length)) return found.some((x) => x.kind !== "none") ? "document_fact" : "not_mentioned";
   const dir = ASCENDING.test(question) ? 1 : DESCENDING.test(question) ? -1 : 0;
@@ -638,6 +664,8 @@ function notCalculated(f: V2Fact, x: Indexed, count: number | null, bills: numbe
 interface Target {
   plan: ChatPlan;
   facts: V2Fact[];
+  /** When no label names the benefit: the plan's facts whose printed words do (owner #38-2). */
+  printed: V2Fact[];
   idx: Map<V2Fact, Indexed>;
   pages: string[] | undefined;
 }
@@ -701,8 +729,10 @@ export function answerChat(input: ChatInput): ChatReply {
   const targets: Target[] = targetPlans.map((plan) => {
     const doc = byDoc.get(plan.documentId)!;
     const idx = indexes.get(plan.documentId)!;
-    const facts = match(topic, factsOf(plan, doc), idx).map((f) => guarded(topic, idx.get(f)!));
-    return { plan, idx, facts, pages: input.pages[plan.documentId] };
+    const own = factsOf(plan, doc);
+    const facts = match(topic, own, idx).map((f) => guarded(topic, idx.get(f)!));
+    const printed = facts.length ? [] : printedNaming(topic, own, idx);
+    return { plan, idx, facts, printed, pages: input.pages[plan.documentId] };
   });
 
   const anyFact = targets.some((t) => t.facts.length);
@@ -720,7 +750,7 @@ export function answerChat(input: ChatInput): ChatReply {
   if (comparing && targets.length > 1) {
     route = compare(r, targets, topic, question);
   } else {
-    const found = targets.map((t) => planLines(r, t.plan, t.facts, topic, t.pages));
+    const found = targets.map((t) => planLines(r, t.plan, t.facts, topic, t.pages, t.printed));
     route = found.every((k) => k === "none") ? "not_mentioned" : "document_fact";
     if (comparing && targets.length === 1 && selected.length === 1)
       r.lines.push([{ text: "Only one plan is selected, so there is nothing to compare it with." }]);

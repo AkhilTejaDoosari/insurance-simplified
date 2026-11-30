@@ -132,7 +132,6 @@ function issuedEngineResult(): V2Document[] {
             kind: "amount", number: "500", currency: "USD", basis: "per_year", year_kind: null, text: null,
             counts_toward_deductible: null,
           } as V2Fact["value"],
-          plain: "You pay the first $500 yourself each year.",
         },
       ],
       openItems: [],
@@ -188,12 +187,28 @@ export async function runTb3(): Promise<void> {
     expect(before.screen).toContain("$500");
     expect(before.chat).toContain("$500");
     expect(before.exported).toContain("$500 per person");
+    // the plain-words line is rebuilt from the verified value (owner #38-1, D-062)
+    const LINE = "For Annual deductible, the document states $500 per year.";
+    expect(before.screen).toContain(LINE);
+
+    // Attack 0: only the stored plain-words line edited, the value left as issued (owner
+    // #38-1). The edited sentence never appears; the line is rebuilt from the value.
+    const EDITED = "Everything is covered and you pay nothing.";
+    editSavedEngineResult(sessionId, (docs) => {
+      docs.splice(0, docs.length, ...issuedEngineResult());
+      (docs[0].facts[0] as V2Fact & { plain?: string }).plain = EDITED;
+    });
+    const after0 = await v2Surfaces(sessionId, capability, table);
+    for (const [surface, text] of Object.entries(after0)) expect(text, surface).not.toContain(EDITED);
+    expect(after0.screen).toContain("Verified");
+    expect(after0.screen).toContain(LINE);
 
     // Attack 1: the saved value (and its plain words) altered after issue.
     editSavedEngineResult(sessionId, (docs) => {
       const f = docs[0].facts[0];
       f.value = { ...f.value!, number: "50" };
-      f.plain = "You pay the first $50 yourself each year.";
+      // a stored plain-words line is not read any more (D-062); the edit stays in the attack
+      (f as V2Fact & { plain?: string }).plain = "You pay the first $50 yourself each year.";
     });
     for (const [surface, text] of Object.entries(await v2Surfaces(sessionId, capability, table))) {
       expect(text, surface).not.toContain("$50 ");
@@ -253,7 +268,7 @@ const TB_CATEGORIES = [
 ];
 
 function notCovered(id: string, label: string, quote: string, categoryKey: string): V2Fact {
-  return { id, label, column: "", state: "not_covered", quote, page: 2, categoryKey, value: null, plain: "" };
+  return { id, label, column: "", state: "not_covered", quote, page: 2, categoryKey, value: null };
 }
 
 /** The engine's issued result: two printed exclusions, a table cell and a list item. */

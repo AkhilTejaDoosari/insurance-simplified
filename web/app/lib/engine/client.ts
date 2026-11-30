@@ -158,8 +158,8 @@ export interface V2Fact {
   categoryKey: string | null;
   /** The engine's code reading of the value - present only when both keys passed. */
   value: EngineValue | null;
-  /** One plain-words line, written only from the printed label and quote - VERIFIED only. */
-  plain: string;
+  // No stored plain-words line (owner #38-1, D-062): the results screen rebuilds it from
+  // `value` each time it is shown (demo-adapter `plainLine`); the engine's `plain` is not read.
   evidenceId?: string;
 }
 
@@ -224,7 +224,6 @@ export function toV2Documents(
         page: ev.page,
         categoryKey: fact.category_key ?? null,
         value: fact.state === "verified" && fact.value ? fact.value : null,
-        plain: fact.state === "verified" ? (ex.plain?.[fact.id] ?? "") : "",
       });
     }
     return [

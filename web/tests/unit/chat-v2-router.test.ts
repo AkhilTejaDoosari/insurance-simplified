@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { answerChat, replyText, ROUTE_TAG, type ChatReply } from "@/app/lib/chat/answer";
 import { chatPlans } from "@/app/lib/chat/plans";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
+import type { V2Document } from "@/app/lib/engine/client";
 import { ALL_DOCS, ALL_PAGES, ALPHA, ALPHA_PAGES, BETA, BETA_PAGES, GAMMA, GAMMA_PAGES, amount, fact } from "./chat-fixtures";
 
 const ask = (question: string, planIds?: string[], docs = ALL_DOCS) =>
@@ -261,6 +262,40 @@ describe("not mentioned and search before it", () => {
     expect(r.route).toBe("document_fact");
     expect(text(r)).toContain("Couldn't confirm - page 2 uses these words");
     expect(r.citations).toEqual([{ documentId: "d-alpha", page: 2, quote: "" }]);
+  });
+
+  // owner #38-2 (D-062): the document's own not-covered facts are checked before "not
+  // mentioned", by their printed words, even when no label names the service and the page
+  // search finds nothing (here: no page text at all)
+  const EXCL: V2Document = {
+    ...ALPHA,
+    documentId: "d-excl",
+    facts: [
+      fact({ id: "x1", label: "Exclusions", quote: "Charges for zephyr therapy", page: 2, state: "not_covered" }),
+      fact({ id: "x2", label: "Exclusions", quote: "Charges for quillon devices unless approved", page: 2, state: "couldnt_confirm" }),
+      fact({ id: "x3", label: "Deductible", quote: "$250 per Policy Year", page: 1, value: amount(250, "per_year") }),
+    ],
+  };
+  const askExcl = (question: string) => answerChat({ question, documents: [EXCL], pages: {} });
+
+  it("a question naming an excluded service gets the exclusion, never not mentioned", () => {
+    const r = askExcl("Is zephyr therapy covered?");
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain('Not covered - the document says "Charges for zephyr therapy"');
+    expect(text(r)).not.toContain("not mentioned");
+    expect(r.citations).toEqual([{ documentId: "d-excl", page: 2, quote: "Charges for zephyr therapy" }]);
+  });
+
+  it("a held exclusion naming the service is couldn't confirm with its page, never not mentioned", () => {
+    const r = askExcl("Are quillon devices covered?");
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain("Couldn't confirm - page 2 prints these words");
+    expect(text(r)).not.toContain("not mentioned");
+    expect(r.citations).toEqual([{ documentId: "d-excl", page: 2, quote: "" }]);
+  });
+
+  it("a service no fact and no page prints is still not mentioned", () => {
+    expect(askExcl("Is glimmer surgery covered?").route).toBe("not_mentioned");
   });
 });
 
