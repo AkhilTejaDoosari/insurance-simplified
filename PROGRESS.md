@@ -25,9 +25,10 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29 night):** A (#34 per accident, #35 heading person; due 01:30). Dead-module pass merged.
+- **Now (2026-11-29 night):** no lane running. D-060 (#34, #35) and the dead-module pass merged.
   The lead runs #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
-  Groq, cap 0, stops on a daily cap or overload), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
+  Groq, cap 0, stops on a daily cap or overload; `overnight2.sh` adds 4f437c and 9f0351 for the 3 D-060
+  facts), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
@@ -217,6 +218,9 @@ false verified, 0 wrong basis**, 4 unkeyed all hand-checked right · SBC 399/454
 Rules 4b, 5 and per_incident are in code but their facts wait for Groq judgments (daily cap hit).
 Provider calls are bounded (timeout, attempts, deadline; run stops with exit 3). Gemini read only
 f649df p6–7; e4a351 p6–11 and f649df p8–10 are left.
+Round 4 (D-060, `a619969`, 0 model calls): "per accident" unclear, heading person for deductibles;
+recall unchanged (53/532, 66/460) until Groq judges 3 new facts (what-if 56/532, 69/460); 0 false
+verified, 0 wrong basis, 0 wrong person · pytest 492 passed / 1 skipped.
 Second slices (D-056, 0 Groq calls): numbered exclusion lists (e4a351: 86 items read, all held
 couldn't confirm by D-046 because the lead-in says "Except as expressly provided…"), limit-only
 labels, continued-table headers (34 of 34 added facts hand-checked right). **SBC 399/454**, 0 false
@@ -374,8 +378,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 38 | TB-2/TB-4: 5 exclusion modules (`exclusion-outcomes`, `exclusions/inventory`, `resolver/*`) are unreachable but carry the required trust-boundary tests. (a) define V2 TB-2/TB-4 on the live path (engine not-covered fact; chat and forged fields never say "covered"), then remove them — recommended; (b) keep as is | evidence-core rule |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
 | 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
-| 34 | ~~per accident / per incident~~ "per accident" → unclear (injury only); "per incident" keeps per_incident (owner 2026-11-29) — lane A | — |
-| 35 | ~~Heading person level~~ yes, deductible and OOP rows only (owner 2026-11-29) — lane A | — |
+| 34 | ~~per accident / per incident~~ done (D-060) | — |
+| 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
 | 36 | KodeKey reset date: the owner checks the dashboard; no paid Claude call until the owner gives the date | P4 |
 | 28 | ~~Key line 234~~ basis stays blank (owner 2026-11-29) | — |
 
