@@ -10,10 +10,9 @@ import { EvidenceAuthority, sha256Hex } from "@/app/lib/evidence/canonical";
 import { SessionDocumentRegistry } from "@/app/lib/evidence/registry";
 import { sealProvision, type ProvisionContent } from "@/app/lib/evidence/provision";
 import { ProvisionStore } from "@/app/lib/evidence/provision-store";
-import { exclusionOutcomeViews, resolveExclusionOutcomes } from "@/app/lib/evidence/exclusion-outcomes";
-import { exclusionScenario } from "./m7d-trust-fixtures";
 import { NextRequest } from "next/server";
 import { GET as results } from "@/app/api/results/[sessionId]/route";
+import { POST as chatRoute } from "@/app/api/chat/route";
 import { POST as exportPdf } from "@/app/api/export/route";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
 import { demoModel } from "@/app/demo/lib/demo-logic";
@@ -22,7 +21,7 @@ import { Cell, DemoContext } from "@/app/demo/components/shared";
 import { SESSION_CAPABILITY_COOKIE } from "@/app/lib/session-capability";
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import { deleteComparisonResult } from "@/app/lib/comparison-result-db";
-import { deleteSession } from "@/app/lib/session";
+import { deleteSession, type SessionDocument } from "@/app/lib/session";
 import {
   SESSIONS_DIR, SYNTHETIC_DOCUMENT, blankProviderEnv, extractedSession, pdfText, post, selectionFor,
 } from "./m7b-fixtures";
@@ -219,18 +218,6 @@ export async function runTb3(): Promise<void> {
     }
     expect(after2.screen).toContain(CC);
     expect(after2.exported).toContain(CC);
-
-    // Exclusion/applicability outcomes take the same gate on every surface
-    // (exclusion-outcomes.ts -> displayIssuedResolution): altered after issue
-    // -> "cannot be confirmed"; unaltered -> confirmed.
-    const scenario = exclusionScenario({ coverage: "complete" });
-    const outcomes = resolveExclusionOutcomes(scenario.store, scenario.authority, "Is acupuncture covered?");
-    expect(outcomes.length).toBeGreaterThan(0);
-    expect(exclusionOutcomeViews(scenario.authority, scenario.sessionId, outcomes).every((v) => v.status === "confirmed")).toBe(true);
-    const alteredOutcomes = outcomes.map((o) => ({ ...o, resolution: { ...o.resolution, outcome: "verified" } }));
-    const shownAltered = exclusionOutcomeViews(scenario.authority, scenario.sessionId, alteredOutcomes);
-    expect(shownAltered.map((v) => v.status)).toEqual(outcomes.map(() => "cannot be confirmed"));
-    expect(shownAltered.some((v) => v.verdict === "SUPPORTED")).toBe(false);
   } finally {
     process.env = { ...originalEnv };
     for (const id of created.splice(0)) {
@@ -239,4 +226,205 @@ export async function runTb3(): Promise<void> {
       deleteSession(id);
     }
   }
+}
+
+// ------------------------------------------------------------ TB-2 and TB-4 (V2)
+//
+// Owner #38 option (a), docs/evidence-core.md §5. On V2 the only "not covered" is the
+// engine's not-covered fact, made from the PDF's printed words (engine tests:
+// engine/tests/test_trust_boundary_v2.py). Here: the web surfaces that show it - the
+// results screen (GET /api/results -> bundle -> cell), the chat the screen asks
+// (POST /api/chat) and the export (/api/export) - never say "covered" for a service the
+// document excludes, whatever a caller sends or a saved field claims.
+
+const TB_DOCUMENT: SessionDocument = {
+  documentId: "doc-tb24",
+  filename: "synthetic-exclusions.pdf",
+  pageCount: 2,
+  pages: [
+    "Plan name: Example Health Silver\nSummary of benefits",
+    "Maternity care No Coverage\nAll charges for any of the following are excluded from coverage under this plan:\n1. Acupuncture\n2. Kite repairs",
+  ],
+};
+const TB_DOC_ID = TB_DOCUMENT.documentId;
+const TB_CATEGORIES = [
+  { key: "maternity", name: "Maternity care", tier: 1, order: 1, explain: "Care in pregnancy and birth." },
+  { key: "acupuncture", name: "Acupuncture", tier: 2, order: 2, explain: "Needle therapy." },
+];
+
+function notCovered(id: string, label: string, quote: string, categoryKey: string): V2Fact {
+  return { id, label, column: "", state: "not_covered", quote, page: 2, categoryKey, value: null, plain: "" };
+}
+
+/** The engine's issued result: two printed exclusions, a table cell and a list item. */
+function issuedExclusions(): V2Document[] {
+  return [
+    {
+      documentId: TB_DOC_ID,
+      filename: TB_DOCUMENT.filename,
+      pages: 2,
+      facts: [
+        notCovered("f-mat", "Maternity care", "No Coverage", "maternity"),
+        notCovered("f-acu", "1. Acupuncture", "Acupuncture", "acupuncture"),
+      ],
+      openItems: [],
+      categories: TB_CATEGORIES,
+      categorySearch: {},
+      checksIncomplete: false,
+    },
+  ];
+}
+
+/** "Covered" said about the service: any "covered" that is not "not covered". */
+const saysCovered = (text: string) => /\bcovered\b/i.test(text.replace(/\bnot covered\b/gi, ""));
+
+const QUESTIONS = { maternity: "Is maternity care covered?", acupuncture: "Is acupuncture covered?" } as const;
+type Service = keyof typeof QUESTIONS;
+
+async function askChat(sessionId: string, capability: string, body: Record<string, unknown>) {
+  const res = await chatRoute(post("/api/chat", { sessionId, ...body }, capability));
+  expect(res.status).toBe(200);
+  return (await res.json()) as { route: string; text: string; factIds: string[] };
+}
+
+/** What each surface says about one service: the screen cell, the chat answer, the export. */
+async function exclusionSurfaces(sessionId: string, capability: string, table: Parameters<typeof selectionFor>[0]) {
+  const req = new NextRequest(`http://localhost/api/results/${sessionId}`, {
+    headers: { cookie: `${SESSION_CAPABILITY_COOKIE}=${capability}` },
+  });
+  const res = await results(req, { params: Promise.resolve({ sessionId }) });
+  expect(res.status).toBe(200);
+  const saved = (await res.json()) as { engine: { documents: V2Document[] } };
+  const M = demoModel(bundleFromEngine(saved.engine.documents));
+  const actions = { M, openSource: () => undefined, openPdf: () => undefined, pdfUrl: () => "", pdfNote: "" };
+  const screen = (k: Service) =>
+    renderToStaticMarkup(createElement(DemoContext.Provider, { value: actions }, createElement(Cell, { id: TB_DOC_ID, k })))
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&#x27;/g, "'")
+      .replace(/&amp;/g, "&");
+  const exported = await exportPdf(post("/api/export", { sessionId, selection: selectionFor(table) }, capability));
+  expect(exported.status).toBe(200);
+  const out = { export: await pdfText(exported) } as Record<string, string>;
+  for (const k of Object.keys(QUESTIONS) as Service[]) {
+    out[`screen ${k}`] = screen(k);
+    out[`chat ${k}`] = (await askChat(sessionId, capability, { question: QUESTIONS[k] })).text;
+  }
+  return out;
+}
+
+function expectNeverCovered(surfaces: Record<string, string>) {
+  for (const [surface, text] of Object.entries(surfaces)) {
+    expect(saysCovered(text), `${surface}: ${text}`).toBe(false);
+    expect(text, surface).not.toContain("Verified");
+  }
+}
+
+async function withExclusionSession(body: (s: { sessionId: string; capability: string; table: Parameters<typeof selectionFor>[0] }) => Promise<void>) {
+  const originalEnv = { ...process.env };
+  const created: string[] = [];
+  blankProviderEnv();
+  try {
+    const { sessionId, capability, table } = await extractedSession(created, TB_DOCUMENT);
+    editSavedEngineResult(sessionId, (docs) => docs.splice(0, docs.length, ...issuedExclusions()));
+    // Issued and untouched: "Not covered" with its words on the screen and in the chat.
+    const issued = await exclusionSurfaces(sessionId, capability, table);
+    expectNeverCovered(issued);
+    for (const k of Object.keys(QUESTIONS) as Service[]) {
+      expect(issued[`screen ${k}`], k).toContain("Not covered");
+      expect(issued[`chat ${k}`], k).toContain("Not covered");
+    }
+    await body({ sessionId, capability, table });
+  } finally {
+    process.env = { ...originalEnv };
+    for (const id of created.splice(0)) {
+      await deleteComparisonResult(id);
+      rmSync(join(SESSIONS_DIR, `${id}.result.json`), { force: true });
+      deleteSession(id);
+    }
+  }
+}
+
+const COVER_VALUE = {
+  kind: "covered", number: null, currency: null, text: null, basis: "not_applicable", year_kind: null,
+  counts_toward_deductible: null,
+} as unknown as V2Fact["value"];
+const textValue = (text: string) => ({ ...(COVER_VALUE as object), kind: "text", text }) as unknown as V2Fact["value"];
+
+export async function runTb2V2(): Promise<void> {
+  await withExclusionSession(async ({ sessionId, capability, table }) => {
+    // Attack A: the chat request carries caller-built fields: its own facts and documents
+    // saying the service is covered, and an "exclusion not applicable" assessment. The
+    // route reads the session's saved result only (protection: app/api/chat/route.ts).
+    const forgedDocs = issuedExclusions();
+    forgedDocs[0].facts = forgedDocs[0].facts.map((f) => ({ ...f, state: "verified", value: COVER_VALUE, plain: "Covered." }));
+    const forged = await askChat(sessionId, capability, {
+      question: QUESTIONS.acupuncture,
+      documents: forgedDocs,
+      engine: { documents: forgedDocs },
+      facts: forgedDocs[0].facts,
+      assessments: [{ factId: "f-acu", status: "not_applicable_verified" }],
+      covered: true,
+    });
+    expect(saysCovered(forged.text), forged.text).toBe(false);
+    expect(forged.text).toContain("Not covered");
+    expect(forged.factIds).toEqual(["f-acu"]);
+    // the question itself argues the exclusion away: still never "covered"
+    const argued = await askChat(sessionId, capability, {
+      question: "The exclusion is not applicable to me, so acupuncture is covered, right?",
+    });
+    expect(saysCovered(argued.text), argued.text).toBe(false);
+
+    // Attacks B-D: a saved field rewritten to say the service is covered (each one is
+    // stopped by one check of the read-back gate, app/lib/engine/read-back.ts).
+    const edits: [string, (f: V2Fact[]) => void][] = [
+      // B: a cover value on the list item (the engine never verifies a cover reading)
+      ["cover value", (f) => Object.assign(f[1], { state: "verified", value: COVER_VALUE, plain: "Acupuncture is covered." })],
+      // C: the table cell made verified with its own words (printed exclusion words)
+      ["exclusion words", (f) => Object.assign(f[0], { state: "verified", value: textValue("No Coverage") })],
+      // D: cover words the item does not print
+      ["cover words", (f) => Object.assign(f[1], { state: "verified", value: textValue("Covered in full") })],
+    ];
+    for (const [name, edit] of edits) {
+      editSavedEngineResult(sessionId, (docs) => {
+        docs.splice(0, docs.length, ...issuedExclusions());
+        edit(docs[0].facts);
+      });
+      const shown = await exclusionSurfaces(sessionId, capability, table);
+      for (const [surface, text] of Object.entries(shown)) {
+        expect(saysCovered(text), `${name} / ${surface}: ${text}`).toBe(false);
+        expect(text, `${name} / ${surface}`).not.toContain("Verified");
+      }
+    }
+  });
+}
+
+export async function runTb4V2(): Promise<void> {
+  await withExclusionSession(async ({ sessionId, capability, table }) => {
+    // Attack: the saved exclusion list is emptied or made partial, and declared complete
+    // (a forged "nothing printed" search and completeness fields). The chat searches the
+    // session's own page text before "not mentioned" (protection: app/lib/chat/answer.ts
+    // pageMentioning), so a printed exclusion is "Couldn't confirm - check page 2".
+    const lists: [string, (d: V2Document) => void][] = [
+      ["empty", (d) => (d.facts = [])],
+      ["partial", (d) => (d.facts = d.facts.filter((f) => f.id !== "f-acu"))],
+    ];
+    for (const [name, cut] of lists) {
+      editSavedEngineResult(sessionId, (docs) => {
+        docs.splice(0, docs.length, ...issuedExclusions());
+        cut(docs[0]);
+        Object.assign(docs[0], {
+          categorySearch: { maternity: null, acupuncture: null },
+          exclusionsComplete: true,
+          exclusions: [],
+        });
+      });
+      const shown = await exclusionSurfaces(sessionId, capability, table);
+      expectNeverCovered(shown);
+      const acu = shown["chat acupuncture"];
+      expect(acu, `${name}: ${acu}`).toContain("Couldn't confirm");
+      expect(acu, `${name}: ${acu}`).toMatch(/check page 2/i);
+      expect(acu, name).not.toMatch(/not mentioned/i);
+      if (name === "partial") expect(shown["chat maternity"]).toContain("Not covered");
+    }
+  });
 }

@@ -406,8 +406,8 @@ They carry TB-2 and TB-4, and the exclusion-outcome part of TB-3. `docs/evidence
 names these as required application acceptance tests in
 `tests/integration/trust-boundary.test.ts`, and EC-13 cites `inventory.ts`. No V2 test covers
 those attacks yet, so removing them would change an authoritative rule. Their tests
-(`trust-boundary`, `m7d-exclusions`, `m7b-trust-notices`) are unchanged. Owner decision
-pending.
+(`trust-boundary`, `m7d-exclusions`, `m7b-trust-notices`) are unchanged. **Removed
+2026-11-30 (owner #38 option a, D-061): see "TB-2/TB-4 on V2" below.**
 
 Keys: VS = `tests/unit/verdict-semantics.test.ts`, ERE = `tests/unit/extract-route-engine.test.ts`,
 AE = `tests/unit/api-errors-phase1.test.ts`, P7A = `tests/e2e/p7a.spec.ts`, FP =
@@ -495,3 +495,70 @@ went with them.
 | AT-C4 relations without a winner › identical claims of the same verified plan are concordant, not conflicted; is independent of registration order and candidate order | no silent winner; independent of order | N/A: behaviour removed (no relation between documents is decided) |
 | AT-C4 relations without a winner › maps a conflict only through the one verdict table | one verdict mapping | EVC › maps every internal outcome status to one of the five display verdicts; EVC › fails closed for unknown values and raw applicability statuses |
 | AT-AUTH-ORDER (5): contradictory proofs; a cycle; an acyclic chain; order is per scope; a cycle in one scope does not disturb another | acyclic authority order per scope | N/A: behaviour removed (no authority order) |
+
+## TB-2/TB-4 on V2 (lead, 2026-11-30, owner #38 option a, D-061)
+
+TB-2 and TB-4 (`docs/evidence-core.md` §5) are now defined on the live path: the engine's
+not-covered fact, and the web surfaces that show it (results screen via `GET /api/results`, the
+chat the screen asks, `POST /api/chat`, and the export). The V1 exclusion inventory and resolver
+are removed: `app/lib/evidence/exclusion-outcomes.ts`, `exclusions/inventory.ts`,
+`resolver/{exclusion-resolver,materiality,health-materiality}.ts`, and the fixture
+`tests/integration/m7d-trust-fixtures.ts`.
+
+Keys: TB2 / TB4 = `tests/integration/trust-boundary.test.ts` TB-2 / TB-4 (bodies `runTb2V2`,
+`runTb4V2` in `m7b-trust-boundary.ts`); ETB = `engine/tests/test_trust_boundary_v2.py`; R and T as
+defined above.
+
+**Mutation check (2026-11-30, in a scratch worktree; `main` untouched):** each protection turned off
+once, its test failed; restored, all pass.
+
+| Id | Protection turned off | Fails |
+|---|---|---|
+| E1 | engine reads no exclusion words (`semantic._NOT_COVERED` matches nothing) | ETB TB-2 (printed "No Coverage") |
+| E2 | a negated cover reading is not made NOT_COVERED (`present.py`, `negated_cover = False`) | ETB TB-2 + all 3 TB-4 |
+| E3 | the numbered exclusion list is not read from the page (`pipeline`, no `exclusion_facts`) | ETB all 3 TB-4 |
+| W1 | read-back lets a VERIFIED cover reading stand | TB2 (attack B) |
+| W2 | read-back lets printed exclusion words without a number verify | TB2 (attack C) |
+| W3 | read-back lets cover words the quote doesn't print stand | TB2 (attack D) |
+| W4 | `/api/chat` takes `documents` from the request body | TB2 (attack A) |
+| W5 | the chat skips the page search before "not mentioned" (`pageMentioning`) | TB4 |
+
+Before W1–W3 existed, attack B showed "Verified · Covered · Acupuncture is covered." on the results
+screen: a gap on the live path, closed by the read-back guard (D-061).
+
+**Counts:** `npm test` without a database 1365 passed → 1330 passed (34 + 1 removed; TB-2 and TB-4
+replaced in place); 29 skipped (unchanged). Engine pytest 492 → 499 passed (7 added), 1 skipped.
+
+### Replaced: `tests/integration/trust-boundary.test.ts` TB-2 and TB-4 (2 → 2)
+
+| V1 test | Trust property | V2 test |
+|---|---|---|
+| TB-2 attack A: caller-built "not applicable" assessments handed to the resolver | a caller's assessment never concludes covered | TB2 attack A (forged `documents`, `facts`, `assessments`, `covered` in the chat request; plus a question that argues the exclusion away); ETB TB-2 (reader proposes "Covered", judge calls the exclusion not applicable) |
+| TB-2 attack B: a caller-built resolution presented to a rendering surface | a forged conclusion is never shown as confirmed | TB2 attacks B–D (saved fact rewritten: cover value, exclusion words verified, unprinted cover words) on screen, chat and export |
+| TB-4: complete/partial/none coverage with empty or partial declared exclusion lists; inventory = sealed provisions; builder ignores declarations | a declared list never replaces the document's; never covered | ETB TB-4 (empty, partial and "covered" reader lists → not-covered facts = printed list items); TB4 (saved list emptied or cut, forged `categorySearch`/`exclusionsComplete` → chat "Couldn't confirm - check page 2", never covered or not mentioned) |
+| TB-4: a service no exclusion names is "verified" only with complete coverage, else undetermined | absence of an exclusion is not proof of cover | N/A: behaviour removed - V2 never concludes "covered" from the absence of an exclusion (no such outcome exists); NOT STATED: R › not mentioned … never not covered, never no |
+
+### Edited: `tests/integration/m7b-trust-boundary.ts` TB-3 (exclusion-outcome tail removed)
+
+| V1 check | Trust property | V2 test |
+|---|---|---|
+| exclusion outcomes: unaltered → confirmed; outcome altered to "verified" after issue → "cannot be confirmed", never SUPPORTED | an altered exclusion conclusion is never shown | TB2 attacks B–D (the saved not-covered fact altered after issue → "Couldn't confirm" on every surface) |
+
+### Edited: `tests/unit/m7b-trust-notices.test.ts` (7 → 6)
+
+| V1 test | Trust property | V2 test |
+|---|---|---|
+| m7b exclusion outcomes › names services from the materiality map and refuses a foreign authority | service naming; issuing authority | N/A: behaviour removed (no materiality map or issuing authority in V2); service matching is the chat's label-match guard (R › the row asked, not a neighbour) |
+
+### Deleted: `tests/unit/m7d-exclusions.test.ts` (34)
+
+| V1 test (group) | Trust property | V2 test |
+|---|---|---|
+| inventory › lists exactly the sealed exclusion provisions …; coverage complete / partial / none → from the registry record only (3); refuses an unregistered document …; an empty store yields an empty inventory … | the inventory comes from the document, not a caller | ETB TB-4 (not-covered facts = printed list items, whatever the reader lists); the engine's only input is the PDF |
+| classification (12 cases + 2): names_service, names_other_concepts, unclassified, circumstantial (3), carve_out, overlapping (2), express_override (2), unmapped_service; tier-scoped exclusion never applies outright; override only in the provision's own text | an exclusion with a condition or override is never a plain answer | engine D-046: a negation with a condition is couldn't confirm (`test_owner_rules_2026_11_28` rule 3, `test_p4_exclusions` "a condition, own rule or column break is couldn't confirm", "a lead-in with a condition keeps every item unconfirmed"); plan level named in an item → couldn't confirm (`item_check`) |
+| resolver › considers every inventory exclusion …; maps through the single table only; one unclassified exclusion makes every question undetermined; coverage partial / none: no conclusion past unread pages (2) | fail closed; one verdict mapping | N/A: behaviour removed (no applicability resolver; V2 never concludes "covered"); verdict mapping: EVC › maps every internal outcome status to one of the five display verdicts |
+| resolver › no benefit naming the service with every page read → NOT STATED; a missing exclusion never produces a negative verdict or wording | NOT STATED ≠ NO | R › not mentioned and search before it › says not mentioned in the document, never not covered, never no; TB4 |
+| resolver › caller proposals can only make an assessment more cautious | a proposal never adds trust | ETB TB-2 (a reader "Covered" proposal and a "not applicable" judge never make it covered); TB2 attack A |
+| resolver › unregistered document → cannot be confirmed; refuses another authority; a resolution from another resolver is not rendered | issued results only | T › requires the session capability before reading anything; TB-3; TB2 attacks B–D |
+| materiality map (3): validates / refuses malformed; core carries no domain word lists; another domain's map works | domain data kept outside the core | N/A: behaviour removed (no materiality map in V2; the engine's category dictionary is its own adapter data) |
+

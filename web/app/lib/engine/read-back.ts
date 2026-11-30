@@ -7,7 +7,8 @@
  *
  * A fact that fails is shown as "couldn't confirm" on its page, without a value or a
  * plain-words line, and without its saved words when they are not on the page
- * (fail-closed: never words or a value the document doesn't print). Every V2 surface
+ * (fail-closed: never words or a value the document doesn't print). A VERIFIED value that
+ * says "covered" without the document printing it is also couldn't confirm (TB-2). Every V2 surface
  * reads saved results through this gate: the results screen and its chat
  * (GET /api/results) and the export (/api/export) - TB-3, evidence-core.md §5.
  */
@@ -43,12 +44,33 @@ function numberPrinted(n: string, quote: string): boolean {
   return printed.some((x) => canon(x) === canon(n));
 }
 
+/** Words the engine reads as an exclusion (engine `semantic._NOT_COVERED`). */
+const EXCLUSION_WORDS = /\bnot covered\b|\bno coverage\b|\bexcluded\b/i;
+
+/**
+ * A VERIFIED value never says "covered" unless the document prints it (TB-2, evidence-core.md
+ * §5). The engine reads cover words only as "not covered" (semantic.py, exclusions.py), so:
+ * a cover reading is never verified; printed exclusion words with no number are a
+ * not-covered fact, never a verified one; and cover words in the value must be printed
+ * in its quote.
+ */
+function claimsNoUnprintedCover(f: V2Fact): boolean {
+  const v = f.value;
+  if (!v) return false;
+  if (v.kind === "covered") return false;
+  if (v.number == null && EXCLUSION_WORDS.test(f.quote)) return false;
+  if (v.text && /\bcover/i.test(v.text) && !printedOn(v.text, f.quote)) return false;
+  return true;
+}
+
 function confirmFact(f: V2Fact, pages: string[], levels: string[]): V2Fact {
   const page = pages[f.page - 1];
   const onPage = page !== undefined && printedOn(f.quote, page);
   const valueOk =
     f.state !== "verified" ||
-    (f.value !== null && (f.value.number == null || numberPrinted(String(f.value.number), f.quote)));
+    (f.value !== null &&
+      (f.value.number == null || numberPrinted(String(f.value.number), f.quote)) &&
+      claimsNoUnprintedCover(f));
   // a plan level or person column is one the document prints, as a header on that page
   const columnsOk =
     (!f.planLevel || (levels.includes(f.planLevel) && page !== undefined && printedOn(f.planLevel, page))) &&

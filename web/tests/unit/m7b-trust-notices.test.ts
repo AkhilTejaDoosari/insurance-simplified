@@ -1,5 +1,5 @@
 // M7 (agent B): honest-absence, withheld-line and cannot-be-confirmed notices
-// on the comparison view-model, and the exclusion-outcome authority check.
+// on the comparison view-model.
 import { describe, expect, it } from "vitest";
 import {
   absenceNotices,
@@ -10,10 +10,6 @@ import {
   withheldNotices,
 } from "@/app/lib/presentation/adaptive";
 import { cannotBeConfirmedRow } from "@/app/lib/evidence/row-resolution";
-import { EvidenceAuthority } from "@/app/lib/evidence/canonical";
-import { ProvisionStore } from "@/app/lib/evidence/provision-store";
-import { SessionDocumentRegistry } from "@/app/lib/evidence/registry";
-import { resolveExclusionOutcomes, servicesNamedIn } from "@/app/lib/evidence/exclusion-outcomes";
 import type { RegisteredComparisonTable } from "@/app/lib/extraction/types";
 
 const table: RegisteredComparisonTable = {
@@ -76,13 +72,5 @@ describe("m7b trust notices (comparison view-model)", () => {
     const { coverage: _c, ...legacy } = table;
     expect(absenceText(legacy, "dental-coverage")).toBeUndefined();
     expect(readingCoverage(legacy)).toEqual([]);
-  });
-});
-
-describe("m7b exclusion outcomes", () => {
-  it("names services from the materiality map and refuses a foreign authority", () => {
-    expect(servicesNamedIn("Is acupuncture covered?")).toContain("acupuncture");
-    const store = new ProvisionStore("s", new SessionDocumentRegistry("s"), new EvidenceAuthority());
-    expect(() => resolveExclusionOutcomes(store, new EvidenceAuthority(), "acupuncture")).toThrow();
   });
 });
