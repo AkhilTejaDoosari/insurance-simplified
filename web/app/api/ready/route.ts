@@ -35,7 +35,8 @@ async function checkPgvector(): Promise<Check> {
   if (!url || !key) return "unconfigured";
   try {
     // limit=0 returns no chunk data; selecting the vector column verifies the
-    // existing pgvector-backed schema without mutating or reading documents.
+    // existing chunks schema (session deletion still deletes old chunk rows) without
+    // mutating or reading documents. No vector is written or read any more.
     const res = await withTimeout(
       `${url}/rest/v1/chunks?select=embedding&limit=0`,
       { headers: supabaseHeaders(key) },
@@ -63,24 +64,6 @@ async function checkStorage(): Promise<Check> {
   }
 }
 
-async function checkEmbeddings(): Promise<Check> {
-  const base = process.env.EMBEDDING_BASE_URL?.replace(/\/$/, "");
-  const key = process.env.EMBEDDING_API_KEY;
-  if (!base || !key) return "unconfigured";
-  try {
-    // OpenAI-compatible providers expose an authenticated, non-inference
-    // models endpoint. The actual embeddings operation is covered by the
-    // provider integration probe, not repeated on every readiness request.
-    const res = await withTimeout(`${base}/models`, {
-      headers: { authorization: `Bearer ${key}` },
-    });
-    await res.body?.cancel().catch(() => undefined);
-    return res.ok ? "reachable" : "unreachable";
-  } catch {
-    return "unreachable";
-  }
-}
-
 async function checkLlm(): Promise<Check> {
   const base = process.env.LLM_BASE_URL?.replace(/\/$/, "");
   const key = process.env.LLM_API_KEY;
@@ -99,14 +82,15 @@ async function checkLlm(): Promise<Check> {
 }
 
 export async function GET() {
-  const [supabase, storage, pgvector, embeddings, llm] = await Promise.all([
+  // No embeddings check: upload stopped embedding on 2026-11-29 and nothing else
+  // embeds, so EMBEDDING_* is not a dependency (it is ignored when set).
+  const [supabase, storage, pgvector, llm] = await Promise.all([
     checkSupabase(),
     checkStorage(),
     checkPgvector(),
-    checkEmbeddings(),
     checkLlm(),
   ]);
-  const checks = { supabase, storage, pgvector, embeddings, llm };
+  const checks = { supabase, storage, pgvector, llm };
   const ready = Object.values(checks).every((c) => c === "reachable");
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });
 }

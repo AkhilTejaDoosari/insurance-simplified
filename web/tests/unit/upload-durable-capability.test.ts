@@ -68,8 +68,6 @@ vi.mock("@/app/lib/rag/persist-session", () => ({
     sha256: "0".repeat(64),
     objectKey: `obj-${documentId}`,
   }))),
-  deleteDurableObjects: vi.fn(async () => {}),
-  deleteDurableVectors: vi.fn(async () => {}),
 }));
 
 import { POST } from "@/app/api/upload/route";

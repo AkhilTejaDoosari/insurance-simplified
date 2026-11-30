@@ -68,8 +68,6 @@ beforeEach(() => {
     SUPABASE_SECRET_KEY: "test-secret",
     SUPABASE_STORAGE_BUCKET: "test-bucket",
   });
-  delete process.env.EMBEDDING_BASE_URL;
-  delete process.env.EMBEDDING_API_KEY;
   tables = { sessions: [], documents: [], pages: [], chunks: [], comparison_results: [], extraction_jobs: [] };
   log = [];
   objects = new FaultyObjects(log);

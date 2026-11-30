@@ -21,13 +21,12 @@ import {
 } from "@/app/lib/ops/spend-cap";
 import { PostgrestCounterStore } from "@/app/lib/ops/counter-store";
 import { completeJson } from "@/app/lib/llm/client";
-import { embedTexts } from "@/app/lib/rag/embeddings";
 import { callEngine } from "@/app/lib/engine/client";
 import { postToEngine } from "@/app/lib/engine/http";
 import { MemoryCounterStore } from "./memory-counter-store";
 
 const NOW = Date.UTC(2026, 10, 29, 18, 30, 0);
-const PAID = { OPS_DAILY_SPEND_CAP_USD: "1", OPS_COST_LLM_CALL_USD: "0.30", OPS_COST_EMBEDDING_CALL_USD: "0.001", LLM_BASE_URL: "https://llm.example/v1" };
+const PAID = { OPS_DAILY_SPEND_CAP_USD: "1", OPS_COST_LLM_CALL_USD: "0.30", OPS_COST_ENGINE_DOCUMENT_USD: "0.001", LLM_BASE_URL: "https://llm.example/v1" };
 
 describe("reservePaidCall (explicit configuration)", () => {
   it("refuses every paid call when no daily cap is configured ($0 until the owner approves)", async () => {
@@ -60,7 +59,7 @@ describe("reservePaidCall (explicit configuration)", () => {
     await reservePaidCall("llm", 1, d);
     await reservePaidCall("llm", 1, d); // 0.90 of 1.00
     await expect(reservePaidCall("llm", 1, d)).rejects.toMatchObject({ reason: "cap_reached", kind: "llm" });
-    await reservePaidCall("embedding", 1, d); // a smaller call still fits
+    await reservePaidCall("engine", 1, d); // a smaller call still fits
     expect(await store.read(spendKey(NOW))).toBe(901_000);
     // a new UTC day has a new budget
     await reservePaidCall("llm", 1, { ...d, nowMs: NOW + secondsUntilUtcMidnight(NOW) * 1000 });
@@ -78,7 +77,6 @@ describe("reservePaidCall (explicit configuration)", () => {
 
   it("does not count a provider on this machine (local Ollama)", async () => {
     expect(isPaidTarget("llm", { LLM_BASE_URL: "http://127.0.0.1:11434/v1" })).toBe(false);
-    expect(isPaidTarget("embedding", { EMBEDDING_BASE_URL: "http://localhost:11434" })).toBe(false);
     expect(isPaidTarget("llm", { LLM_BASE_URL: "https://llm.example/v1" })).toBe(true);
     expect(isPaidTarget("llm", { LLM_BASE_URL: "not a url" })).toBe(true);
     expect(isPaidTarget("engine", { LLM_BASE_URL: "http://127.0.0.1" })).toBe(true);
@@ -116,13 +114,11 @@ describe("hooks in the paid call paths (process.env, no test budget)", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     process.env.LLM_BASE_URL = "https://llm.example/v1";
     process.env.LLM_API_KEY = "test-key";
-    process.env.EMBEDDING_BASE_URL = "https://embed.example/v1";
-    process.env.EMBEDDING_API_KEY = "test-key";
     process.env.ENGINE_URL = "https://engine.example";
     process.env.ENGINE_SERVICE_TOKEN = "test-token";
     process.env.SUPABASE_URL = "https://supabase.example";
     process.env.SUPABASE_SECRET_KEY = "test-secret";
-    for (const k of ["OPS_DAILY_SPEND_CAP_USD", "OPS_COST_LLM_CALL_USD", "OPS_COST_EMBEDDING_CALL_USD", "OPS_COUNTER_STORE"]) delete process.env[k];
+    for (const k of ["OPS_DAILY_SPEND_CAP_USD", "OPS_COST_LLM_CALL_USD", "OPS_COUNTER_STORE"]) delete process.env[k];
     vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
       const url = String(input);
       calls.push(url.replace(/\?.*$/, ""));
@@ -134,9 +130,6 @@ describe("hooks in the paid call paths (process.env, no test budget)", () => {
       }
       if (url.endsWith("/chat/completions")) {
         return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 });
-      }
-      if (url.endsWith("/embeddings")) {
-        return new Response(JSON.stringify({ data: [{ index: 0, embedding: [0.1, 0.2] }] }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
     });
@@ -153,7 +146,6 @@ describe("hooks in the paid call paths (process.env, no test budget)", () => {
     expect(process.env.VITEST).toBe("true");
     expect(process.env.NODE_ENV).toBe("test");
     await expect(reservePaidCall("llm")).rejects.toMatchObject({ reason: "cap_not_configured" });
-    await expect(reservePaidCall("embedding")).rejects.toMatchObject({ reason: "cap_not_configured" });
     await expect(reservePaidCall("engine")).rejects.toMatchObject({ reason: "cap_not_configured" });
   });
 
@@ -184,11 +176,6 @@ describe("hooks in the paid call paths (process.env, no test budget)", () => {
     });
     await expect(completeJson([{ role: "user", content: "q" }])).rejects.toMatchObject({ reason: "store_unavailable" });
     expect(calls.some((u) => u.includes("/chat/completions"))).toBe(false);
-  });
-
-  it("embedTexts: no cap -> refused before the embedding provider", async () => {
-    await expect(embedTexts(["hello"])).rejects.toBeInstanceOf(SpendCapError);
-    expect(calls).toEqual([]);
   });
 
   it("callEngine with cloud consent: no cap -> refused before the engine; without consent nothing is reserved", async () => {

@@ -39,8 +39,6 @@ vi.mock("@/app/lib/rag/persist-session", () => ({
   isDurableConfigured: vi.fn(() => true),
   persistSessionUpload: vi.fn(async (_sid: string, documents: { documentId: string }[]) =>
     documents.map(({ documentId }) => ({ documentId, sha256: "0".repeat(64), objectKey: `obj-${documentId}` }))),
-  deleteDurableObjects: vi.fn(async () => {}),
-  deleteDurableVectors: vi.fn(async () => {}),
 }));
 
 import { POST } from "@/app/api/upload/route";

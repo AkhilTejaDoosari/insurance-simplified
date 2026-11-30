@@ -22,7 +22,7 @@ export const SYNTHETIC_DOCUMENT: SessionDocument = {
 
 export const PROVIDER_ENV = [
   "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_KEY",
-  "LLM_BASE_URL", "LLM_API_KEY", "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY",
+  "LLM_BASE_URL", "LLM_API_KEY",
 ] as const;
 
 export function blankProviderEnv(): void {

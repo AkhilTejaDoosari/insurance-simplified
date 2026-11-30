@@ -1,14 +1,16 @@
-// Todo 57 integration test: PostgresVectorStore round-trip against Supabase.
-// SKIPS (never fails, never fake-passes) when SUPABASE_URL /
-// SUPABASE_SECRET_KEY are absent — persistence is opt-in, the in-memory
-// index remains the default runtime.
+// match_chunks session scope against Supabase (M5, migration 0007). SKIPS (never fails,
+// never fake-passes) when SUPABASE_URL / SUPABASE_SECRET_KEY are absent.
+//
+// 2026-11-29: upload no longer embeds and the app neither writes nor reads vectors (the
+// V2 chat does no retrieval, D-057), so the PostgresVectorStore round-trip test was
+// removed with the store (tests/CHAT-V1-TEST-MAP.md). The `chunks.embedding` column and
+// the match_chunks RPC stay in the database until an approved migration drops them, so
+// the RPC's session scope is still tested here, over plain PostgREST with synthetic rows.
 import { describe, expect, it } from "vitest";
-import { chunkDocument } from "@/app/lib/rag/chunks";
-import {
-  EMBEDDING_DIMENSION,
-  isPostgresConfigured,
-  PostgresVectorStore,
-} from "@/app/lib/rag/postgres-vector";
+import { isPostgresConfigured } from "@/app/lib/rag/postgres-vector";
+
+/** Width of the `chunks.embedding vector(1024)` column (db/migrations/0001_init.sql). */
+const VECTOR_WIDTH = 1024;
 
 const configured = isPostgresConfigured();
 
@@ -52,56 +54,45 @@ async function deleteDocumentRow(documentId: string): Promise<void> {
 }
 
 function unitVector(seed: number): number[] {
-  const v = new Array<number>(EMBEDDING_DIMENSION).fill(0);
-  v[seed % EMBEDDING_DIMENSION] = 1;
+  const v = new Array<number>(VECTOR_WIDTH).fill(0);
+  v[seed % VECTOR_WIDTH] = 1;
   return v;
 }
 
-describe.skipIf(!configured)("postgres vector round-trip (live Supabase)", () => {
-  it("upserts chunks, matches them back, and deletes the document", async () => {
-    const scope = `it-pgvector-${Date.now().toString(36)}`;
-    const documentId = `${scope}-doc`;
-    const pages = [
-      "ACME HEALTH PLAN A. Annual deductible: $250 in-network. F-1 visa holders eligible.",
-      "Emergency care copay: $100, waived if admitted. Precertification required.",
-    ];
-    const chunks = chunkDocument(documentId, pages);
-    expect(chunks.length).toBeGreaterThan(0);
-
-    await insertDocumentRow(documentId, scope);
-    try {
-      const store = new PostgresVectorStore();
-      const embeddings = new Map(chunks.map((c, i) => [c.chunkId, unitVector(i)]));
-      const first = await store.upsertChunks(chunks, embeddings, { sessionId: scope });
-      expect(first.inserted).toBe(chunks.length);
-      expect(first.skipped).toBe(0);
-
-      // Second upsert with identical text: everything skips, no re-embed needed.
-      const throwingLookup = () => {
-        throw new Error("must not re-embed hash-identical chunks");
-      };
-      const second = await store.upsertChunks(chunks, throwingLookup, { sessionId: scope });
-      expect(second).toEqual({ inserted: 0, skipped: chunks.length });
-
-      const hits = await store.queryTopK(unitVector(0), 5, { documentId, sessionId: scope });
-      expect(hits.length).toBeGreaterThan(0);
-      for (const hit of hits) {
-        // Provenance: chunk -> document -> page -> source quote.
-        expect(hit.documentId).toBe(documentId);
-        expect(hit.page).toBeGreaterThanOrEqual(1);
-        expect(hit.chunkId.trim()).not.toBe("");
-        expect(hit.quote.trim()).not.toBe("");
-      }
-
-      await store.deleteDocument(documentId);
-      const after = await store.queryTopK(unitVector(0), 5, { documentId, sessionId: scope });
-      expect(after).toEqual([]);
-    } finally {
-      // ON DELETE CASCADE removes pages/chunks; the test leaves no rows behind.
-      await deleteDocumentRow(documentId);
-    }
+// One synthetic chunk row with a vector, written directly (no app code writes vectors).
+async function insertChunkRow(documentId: string, vector: number[]): Promise<void> {
+  const { url } = restConfig();
+  const text = `synthetic chunk of ${documentId}`;
+  const res = await fetch(`${url}/rest/v1/chunks`, {
+    method: "POST",
+    headers: restHeaders(),
+    body: JSON.stringify({
+      chunk_id: `${documentId}-c0`,
+      document_id: documentId,
+      page_number: 1,
+      chunk_order: 0,
+      text,
+      token_count: 4,
+      char_start: 0,
+      char_end: text.length,
+      section: null,
+      text_hash: "0".repeat(16),
+      embedding: `[${vector.join(",")}]`,
+    }),
   });
-});
+  if (!res.ok) throw new Error(`test setup: POST /rest/v1/chunks failed with status ${res.status}`);
+}
+
+async function matchChunks(sessionId: string, query: number[], k: number): Promise<{ document_id: string }[]> {
+  const { url } = restConfig();
+  const res = await fetch(`${url}/rest/v1/rpc/match_chunks`, {
+    method: "POST",
+    headers: restHeaders(),
+    body: JSON.stringify({ query_embedding: query, match_count: k, filter_document_id: null, filter_session: sessionId }),
+  });
+  if (!res.ok) throw new Error(`match_chunks failed with status ${res.status}`);
+  return (await res.json()) as { document_id: string }[];
+}
 
 describe.skipIf(!configured)("match_chunks session scope (M5, migration 0007)", () => {
   it("rejects a NULL or blank filter_session instead of searching every owner", async () => {
@@ -131,25 +122,21 @@ describe.skipIf(!configured)("match_chunks session scope (M5, migration 0007)", 
     await insertDocumentRow(docs[1], mine);
     await insertDocumentRow(docs[2], other);
     try {
-      const store = new PostgresVectorStore();
-      const one = chunkDocument(docs[0], ["First plan page with a deductible line."]);
-      const two = chunkDocument(docs[1], ["Second plan page with a copay line."]);
-      const foreign = chunkDocument(docs[2], ["Other session page."]);
       // The foreign chunk is the exact query direction: it must still never appear.
-      await store.upsertChunks(one, new Map(one.map((c) => [c.chunkId, unitVector(1)])), { sessionId: mine });
-      await store.upsertChunks(two, new Map(two.map((c) => [c.chunkId, unitVector(2)])), { sessionId: mine });
-      await store.upsertChunks(foreign, new Map(foreign.map((c) => [c.chunkId, unitVector(0)])), {
-        sessionId: other,
-      });
-      const hits = await store.queryTopK(unitVector(0), 40, { sessionId: mine });
-      expect(hits.map((h) => h.documentId).sort()).toEqual([docs[0], docs[1]]);
+      await insertChunkRow(docs[0], unitVector(1));
+      await insertChunkRow(docs[1], unitVector(2));
+      await insertChunkRow(docs[2], unitVector(0));
+      const hits = await matchChunks(mine, unitVector(0), 40);
+      expect(hits.map((h) => h.document_id).sort()).toEqual([docs[0], docs[1]]);
+      // A session with no documents gets nothing, never another session's chunks.
+      expect(await matchChunks(`${run}-absent`, unitVector(0), 40)).toEqual([]);
     } finally {
       for (const doc of docs) await deleteDocumentRow(doc);
     }
   });
 });
 
-describe.skipIf(configured)("postgres vector round-trip (no credentials)", () => {
+describe.skipIf(configured)("match_chunks session scope (no credentials)", () => {
   it("SKIPS honestly without SUPABASE_URL/SUPABASE_SECRET_KEY", () => {
     expect(configured).toBe(false);
   });

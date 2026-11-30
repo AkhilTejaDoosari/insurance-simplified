@@ -2,7 +2,6 @@
 //
 // Every paid provider call path calls reservePaidCall() BEFORE it sends anything:
 //   - llm        web/app/lib/llm/client.ts completeJson (each attempt)
-//   - embedding  web/app/lib/rag/embeddings.ts postBatch (each attempt)
 //   - engine     a read with the user's cloud consent (web/app/lib/engine/client.ts
 //                callEngine; web/app/api/extract/route.ts before jobs are queued)
 //
@@ -20,7 +19,8 @@
 
 import { resolveCounterStore, type CounterStore } from "@/app/lib/ops/counter-store";
 
-export type PaidCallKind = "llm" | "embedding" | "engine";
+// (No "embedding" kind: upload stopped embedding on 2026-11-29 and nothing else embeds.)
+export type PaidCallKind = "llm" | "engine";
 
 export type SpendRefusal =
   | "cap_not_configured"
@@ -71,7 +71,6 @@ export function dailyCapUsd(env: Env = process.env): number | null {
 /** Worst-case USD for one call of this kind; null = not configured (refuse). */
 export function estimateUsd(kind: PaidCallKind, env: Env = process.env): number | null {
   if (kind === "llm") return usd(env.OPS_COST_LLM_CALL_USD);
-  if (kind === "embedding") return usd(env.OPS_COST_EMBEDDING_CALL_USD);
   // Set it to the engine's ENGINE_DOCUMENT_COST_CAP_USD (its per-document ceiling);
   // unset = the largest ceiling the engine allows, a true worst case.
   return usd(env.OPS_COST_ENGINE_DOCUMENT_USD) ?? ENGINE_DOCUMENT_MAX_USD;
@@ -80,9 +79,8 @@ export function estimateUsd(kind: PaidCallKind, env: Env = process.env): number 
 /** False only for a provider on this machine. An unparseable URL counts as paid. */
 export function isPaidTarget(kind: PaidCallKind, env: Env = process.env): boolean {
   if (kind === "engine") return true; // consent = cloud models, whatever the engine's URL
-  const raw = kind === "llm" ? env.LLM_BASE_URL : env.EMBEDDING_BASE_URL;
   try {
-    return !LOCAL_HOSTS.has(new URL(raw ?? "").hostname.toLowerCase());
+    return !LOCAL_HOSTS.has(new URL(env.LLM_BASE_URL ?? "").hostname.toLowerCase());
   } catch {
     return true;
   }

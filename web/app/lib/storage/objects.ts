@@ -11,8 +11,8 @@
 // authoritative for object_key + sha256.
 //
 // TRANSPORT: no new vendor — Supabase is already the chosen platform, so the
-// Supabase adapter talks Storage over plain fetch (same pattern as
-// app/lib/rag/postgres-vector.ts SupabaseRestVectorClient). No Supabase SDK,
+// Supabase adapter talks Storage over plain fetch (same pattern as the PostgREST
+// calls in app/lib/rag/persist-session.ts). No Supabase SDK,
 // no `pg` dependency.
 //
 // LAZINESS: importing this module never touches the network, the filesystem,

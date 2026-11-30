@@ -268,8 +268,8 @@ export function sessionCount(): number {
  * chunk cache is invalidated because the cache key is content-derived and
  * would otherwise be rewritten on next access with stale membership.
  *
- * Callers holding vectors for this document must also drop them:
- * PostgresVectorStore has deleteDocument(documentId). Returns false when the session or the
+ * Durable rows are not touched here (session deletion owns them:
+ * app/lib/ops/session-deletion.ts). Returns false when the session or the
  * document is unknown, or when either id is unsafe.
  */
 export function deleteSessionDocument(sessionId: string, documentId: string): boolean {

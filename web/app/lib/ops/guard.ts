@@ -98,8 +98,8 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
     return busyResponse();
   }
 
-  // Uploads are not refused for spend here: the embedding calls inside them are held to
-  // the cap one by one (reservePaidCall), and an upload makes no model call otherwise.
+  // Uploads are not refused for spend here: an upload makes no paid call (no model call,
+  // and no embedding call since 2026-11-29).
   if (bucket !== "upload" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
     log("ops.spend_busy", { bucket });
     return busyResponse(secondsUntilUtcMidnight(nowMs));

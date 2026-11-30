@@ -18,8 +18,6 @@ vi.mock("@/app/lib/rag/postgres-vector", async (orig) => ({
 vi.mock("@/app/lib/rag/persist-session", () => ({
   isDurableConfigured: vi.fn(() => true),
   persistSessionUpload: vi.fn(async () => []),
-  deleteDurableObjects: vi.fn(async () => {}),
-  deleteDurableVectors: vi.fn(async () => {}),
 }));
 vi.mock("@/app/lib/session-db", async () => {
   const actual = await vi.importActual<typeof import("@/app/lib/session-db")>(

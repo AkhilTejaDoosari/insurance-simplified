@@ -1,17 +1,10 @@
-// P3-D idempotency tests: same bytes twice → single chunk set, single
-// active embedding set, stable provenance. Verifies the existing
-// PostgresVectorStore.upsertChunks hash-skip (no new code there) plus the new
-// content-key helpers.
-import { describe, expect, it, vi } from "vitest";
+// P3-D idempotency tests: same bytes twice → single chunk set, stable provenance,
+// content-key helpers. The upsertChunks hash-skip test ("single active embedding set")
+// was removed with the pgvector store on 2026-11-29 (upload stores no vectors);
+// mapped in tests/CHAT-V1-TEST-MAP.md.
+import { describe, expect, it } from "vitest";
 import { chunkDocument } from "@/app/lib/rag/chunks";
 import { evidenceIdFor } from "@/app/lib/evidence-ids";
-import {
-  PostgresVectorStore,
-  textHashForSkip,
-  type ChunkRow,
-  type PostgresVectorClient,
-  type StoredChunkHash,
-} from "@/app/lib/rag/postgres-vector";
 import {
   dedupeByChunkId,
   documentKeyForBytes,
@@ -25,17 +18,6 @@ const PAGE =
 
 function bytesOf(s: string): Uint8Array {
   return new TextEncoder().encode(s);
-}
-
-function mockClient(overrides: Partial<PostgresVectorClient> = {}): PostgresVectorClient {
-  return {
-    fetchHashes: vi.fn(async (): Promise<StoredChunkHash[]> => []),
-    upsertRows: vi.fn(async (_rows: ChunkRow[]): Promise<void> => {}),
-    matchChunks: vi.fn(async () => []),
-    deleteByDocument: vi.fn(async (): Promise<void> => {}),
-    deleteBySession: vi.fn(async (): Promise<void> => {}),
-    ...overrides,
-  };
 }
 
 describe("content keys", () => {
@@ -77,48 +59,6 @@ describe("reprocessing identical bytes", () => {
     for (const chunk of first) {
       expect(evidenceIdFor(chunk.documentId, chunk.page, chunk.text)).toBe(
         evidenceIdFor(second[0].documentId, chunk.page, chunk.text),
-      );
-    }
-  });
-});
-
-describe("upsertChunks second identical pass inserts nothing", () => {
-  it("process same bytes twice → single active embedding set (no re-embed)", async () => {
-    const documentId = stableDocumentIdForKey(documentKeyForBytes(bytesOf("embed-fixture")));
-    const chunks = chunkDocument(documentId, [PAGE]);
-    expect(chunks.length).toBeGreaterThan(0);
-
-    // First pass persists everything.
-    const firstStored: StoredChunkHash[] = [];
-    const client = mockClient({
-      fetchHashes: vi.fn(async () => [...firstStored]),
-      upsertRows: vi.fn(async (rows: ChunkRow[]) => {
-        for (const r of rows) firstStored.push({ chunk_id: r.chunk_id, text_hash: r.text_hash });
-      }),
-    });
-    const store = new PostgresVectorStore({ client, expectedDimension: 4 });
-    const first = await store.upsertChunks(
-      chunks,
-      () => [1, 0, 0, 0],
-      { sessionId: "sess-idem", documentId },
-    );
-    expect(first.inserted).toBe(chunks.length);
-    expect(first.skipped).toBe(0);
-
-    // Second identical pass: all hashes match → 0 inserts, lookup must never run.
-    const second = await store.upsertChunks(
-      chunkDocument(documentId, [PAGE]),
-      () => {
-        throw new Error("re-embedded an unchanged chunk");
-      },
-      { sessionId: "sess-idem", documentId },
-    );
-    expect(second).toEqual({ inserted: 0, skipped: chunks.length });
-    expect(firstStored).toHaveLength(chunks.length);
-    // Stored hashes use the same normalization as chunk IDs.
-    for (const chunk of chunks) {
-      expect(firstStored.find((s) => s.chunk_id === chunk.chunkId)?.text_hash).toBe(
-        textHashForSkip(chunk.text),
       );
     }
   });

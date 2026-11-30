@@ -305,7 +305,7 @@ export async function DELETE(request: NextRequest) {
     return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
   }
 
-  // Object + vector deletes stay best-effort so a store outage never masks the
+  // Object + row deletes stay best-effort so a store outage never masks the
   // authoritative metadata delete above.
   try {
     await deleteDocumentObjects(sessionId, objectKeys, getDefaultObjectStore());
@@ -313,14 +313,15 @@ export async function DELETE(request: NextRequest) {
     // Authoritative metadata delete above already succeeded.
   }
   try {
-    const { PostgresVectorStore, isPostgresConfigured } = await import(
+    const { deleteSessionDocumentRows, isPostgresConfigured } = await import(
       "@/app/lib/rag/postgres-vector"
     );
     if (isPostgresConfigured()) {
-      await new PostgresVectorStore().deleteSession(sessionId);
+      // documents rows; their pages and chunks (and any old vectors) cascade
+      await deleteSessionDocumentRows(sessionId);
     }
   } catch {
-    // Vector cleanup is best-effort; session metadata is already gone.
+    // Row cleanup is best-effort; session metadata is already gone.
   }
   return NextResponse.json({ deleted: true });
 }

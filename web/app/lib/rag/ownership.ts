@@ -1,5 +1,5 @@
 // P2 ownership seam (todo 62): every stored chunk/page/document carries an
-// owner/scope id, and every retrieval entry point filters by scope.
+// owner/scope id, and every durable write and delete declares that scope.
 //
 // SCOPE IDS ARE OPAQUE SESSION IDS ONLY (app/lib/session.ts sessionId, e.g.
 // `sess-...`). Never store raw user health text, questions, or PII as a
@@ -8,10 +8,11 @@
 // free text fail closed with UnscopedQueryError).
 //
 // ENFORCEMENT POSTURE (honest): the seam is enforced client-side —
-// queryTopK / retrieveFtsCandidate REQUIRE a scope id and throw
-// UnscopedQueryError when it is missing/invalid, and the scope id is always
-// forwarded as the SQL-level `filter_session` predicate of the match_chunks /
-// fts_search_chunks RPCs (db/schema.sql). RLS backs this at the database
+// persistSessionUpload, deleteSessionData, deleteSessionDocumentRows and every
+// session route REQUIRE a scope id and throw UnscopedQueryError when it is
+// missing/invalid. (The retrieval entry points that forwarded it as the
+// match_chunks / fts_search_chunks `filter_session` predicate were removed with the
+// V1 chat retrieval and the embedding step, 2026-11-29.) RLS backs this at the database
 // (db/migrations/0003_rls.sql, proven by
 // tests/integration/rls-isolation.test.ts) — the seam stays mandatory
 // regardless: unscoped calls throw before any client call.

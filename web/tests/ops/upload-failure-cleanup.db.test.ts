@@ -2,7 +2,7 @@
 // db/migrations applied: scripts/e2e-local-supabase.sh; CI e2e job). SKIPS (never
 // fake-passes) unless SUPABASE_URL points at this machine and a storage bucket is set:
 // a hosted project is never touched. PDF parsing is replaced by synthetic pages (no real
-// PDFs); embeddings are switched off (no external call).
+// PDFs); upload makes no external call (no embeddings since 2026-11-29).
 //
 // Proves on real Postgres/PostgREST/Storage, through the real route: a failure after a
 // document was fully stored (the next PDF object is refused) and a failure writing pages
@@ -111,16 +111,11 @@ async function expectRetryWorks(files: number) {
 }
 
 describe.skipIf(!configured)("POST /api/upload failure cleanup on a local Supabase stack", () => {
-  const savedEmbedding = { base: process.env.EMBEDDING_BASE_URL, key: process.env.EMBEDDING_API_KEY };
   beforeAll(() => {
-    delete process.env.EMBEDDING_BASE_URL; // no external embedding call
-    delete process.env.EMBEDDING_API_KEY;
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterAll(async () => {
-    if (savedEmbedding.base !== undefined) process.env.EMBEDDING_BASE_URL = savedEmbedding.base;
-    if (savedEmbedding.key !== undefined) process.env.EMBEDDING_API_KEY = savedEmbedding.key;
     vi.unstubAllGlobals();
     resetDefaultObjectStore();
     if (!configured) return;

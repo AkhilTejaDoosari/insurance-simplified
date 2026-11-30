@@ -50,7 +50,6 @@ describe("GET /api/ready", () => {
           supabase: "unconfigured",
           storage: "unconfigured",
           pgvector: "unconfigured",
-          embeddings: "unconfigured",
           llm: "unconfigured",
         },
       });
@@ -75,7 +74,6 @@ describe("GET /api/ready", () => {
           supabase: "unreachable",
           storage: "unreachable",
           pgvector: "unreachable",
-          embeddings: "unreachable",
           llm: "unreachable",
         },
       });
@@ -102,7 +100,6 @@ describe("GET /api/ready", () => {
           supabase: "reachable",
           storage: "reachable",
           pgvector: "reachable",
-          embeddings: "reachable",
           llm: "reachable",
         },
       });
@@ -111,7 +108,8 @@ describe("GET /api/ready", () => {
         method: init?.method ?? "GET",
       }));
       expect(requests.some(({ url }) => url.includes("/rest/v1/chunks?select=embedding&limit=0"))).toBe(true);
-      expect(requests.some(({ url }) => url === "https://embedding.test/v1/models")).toBe(true);
+      // EMBEDDING_* is set in CONFIG but is no dependency: nothing is sent to it.
+      expect(requests.some(({ url }) => url.includes("embedding.test"))).toBe(false);
       expect(requests.some(({ url }) => url === "https://llm.test/v1/models")).toBe(true);
       expect(requests.every(({ method }) => method === "GET")).toBe(true);
     } finally {
@@ -133,7 +131,6 @@ describe("GET /api/ready", () => {
           supabase: "reachable",
           storage: "reachable",
           pgvector: "reachable",
-          embeddings: "reachable",
           llm: "unconfigured",
         },
       });

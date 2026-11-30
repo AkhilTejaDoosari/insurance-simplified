@@ -4,21 +4,12 @@ import {
   normalizeChunkText,
   sha16,
 } from "@/app/lib/rag/chunks";
-import {
-  embedTexts,
-  isEmbeddingConfigured,
-  type RankedPassage,
-} from "@/app/lib/rag/embeddings";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import {
-  EMBEDDING_DIMENSION,
-  PostgresVectorStore,
   isPostgresConfigured,
   resolvePostgresConfig,
-  validateDimension,
 } from "@/app/lib/rag/postgres-vector";
 import {
-  deleteDocumentObjects,
   getDefaultObjectStore,
   isSupabaseStorageConfigured,
   putDocumentBytes,
@@ -65,13 +56,6 @@ export function durableDocumentId(
   return `${scope}--${documentId}`;
 }
 
-export function shortDocumentId(sessionId: string, durableId: string): string {
-  const prefix = `${requireScopeId(sessionId, "shortDocumentId")}--`;
-  return durableId.startsWith(prefix)
-    ? durableId.slice(prefix.length)
-    : durableId;
-}
-
 function restHeaders(serviceKey: string): Record<string, string> {
   return {
     apikey: serviceKey,
@@ -106,6 +90,11 @@ async function restPostgrest(path: string, init: RequestInit): Promise<void> {
  * Writes each document's durable state: its `documents` row, then the PDF object, then
  * pages and chunks.
  *
+ * No embeddings (owner decision 2026-11-29): the V2 chat answers from saved engine facts
+ * with no retrieval (D-057), so upload calls no embedding provider and writes no vector,
+ * whatever EMBEDDING_* holds. Chunk rows are written with `embedding` NULL (the column
+ * stays until an approved migration drops it). tests/ops/upload-no-embedding.test.ts.
+ *
  * The row is written BEFORE the object (docs/operations.md §2). The object key is derived
  * from the session, the document id and the bytes' sha256, so the row can name it before
  * the bytes exist. Every object this writes is therefore named by a durable row first:
@@ -129,7 +118,6 @@ export async function persistSessionUpload(
       "durable persistence is not configured",
     );
   }
-  const embedConfigured = isEmbeddingConfigured();
   const out: PersistedDocumentMeta[] = [];
   for (const doc of docs) {
     const durableId = durableDocumentId(scope, doc.documentId);
@@ -167,16 +155,6 @@ export async function persistSessionUpload(
         ),
       });
       const chunks = chunkDocument(durableId, doc.pages);
-      let vectors: Map<string, number[]> | null = null;
-      if (embedConfigured) {
-        const texts = chunks.map((c) => c.text);
-        const embedded = await embedTexts(texts);
-        vectors = new Map();
-        for (let i = 0; i < chunks.length; i++) {
-          validateDimension(embedded[i], EMBEDDING_DIMENSION);
-          vectors.set(chunks[i].chunkId, embedded[i]);
-        }
-      }
       await restPostgrest("/rest/v1/chunks", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates" },
@@ -192,7 +170,6 @@ export async function persistSessionUpload(
             char_end: c.charOffsets.end,
             section: c.section ?? null,
             text_hash: sha16(normalizeChunkText(c.text)),
-            embedding: vectors?.get(c.chunkId) ?? null,
           })),
         ),
       });
@@ -212,72 +189,4 @@ export async function persistSessionUpload(
     }
   }
   return out;
-}
-
-export async function retrievePersistentSemantic(
-  question: string,
-  sessionId: string,
-  topK = 10,
-  documentIds?: string[],
-): Promise<RankedPassage[] | null> {
-  const scope = requireScopeId(sessionId, "retrievePersistentSemantic");
-  if (!isDurableConfigured() || !isEmbeddingConfigured()) return null;
-  const [qVec] = await embedTexts([question]);
-  validateDimension(qVec, EMBEDDING_DIMENSION);
-  const store = new PostgresVectorStore();
-  const rows = documentIds
-    ? (
-        await Promise.all(
-          documentIds.map((id) =>
-            store.queryTopK(qVec, topK, {
-              sessionId: scope,
-              documentId: durableDocumentId(scope, id),
-            }),
-          ),
-        )
-      )
-        .flat()
-        // Same deterministic tie-break as the adapter (score DESC, chunkId ASC).
-        .sort((a, b) =>
-          b.score !== a.score
-            ? b.score - a.score
-            : a.chunkId < b.chunkId
-              ? -1
-              : a.chunkId > b.chunkId
-                ? 1
-                : 0,
-        )
-        .slice(0, topK)
-    : await store.queryTopK(qVec, topK, { sessionId: scope });
-  return rows.map((r) => ({
-    ...r,
-    documentId: shortDocumentId(scope, r.documentId),
-  }));
-}
-
-export async function deleteDurableVectors(sessionId: string): Promise<void> {
-  const scope = requireScopeId(sessionId, "deleteDurableVectors");
-  try {
-    await new PostgresVectorStore().deleteSession(scope);
-  } catch (err) {
-    throw new PersistenceError(
-      "vectors",
-      err instanceof Error ? err.message : "vector cleanup failed",
-    );
-  }
-}
-
-export async function deleteDurableObjects(
-  sessionId: string,
-  objectKeys: Array<string | null | undefined>,
-): Promise<void> {
-  const scope = requireScopeId(sessionId, "deleteDurableObjects");
-  try {
-    await deleteDocumentObjects(scope, objectKeys, getDefaultObjectStore());
-  } catch (err) {
-    throw new PersistenceError(
-      "objects",
-      err instanceof Error ? err.message : "object cleanup failed",
-    );
-  }
 }

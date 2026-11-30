@@ -183,7 +183,7 @@ describe("the middleware guard", () => {
     expect((await chat!.json()).error.message).toBe(BUSY_MESSAGE);
     expect(Number(chat?.headers.get("retry-after"))).toBe(12 * 3600); // until 00:00 UTC
     expect((await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env })))?.status).toBe(503);
-    // uploads still go through (their embedding calls are capped one by one)
+    // uploads still go through (an upload makes no paid call)
     expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store, { env }))).toBeNull();
   });
 

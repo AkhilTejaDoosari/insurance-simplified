@@ -3,7 +3,7 @@
 // in every environment. The provider tests mock fetch and are not spend tests, so each
 // test file starts with a spend budget configured and an in-memory counter store:
 //
-//   - OPS_DAILY_SPEND_CAP_USD and the LLM/embedding per-call estimates (only when the
+//   - OPS_DAILY_SPEND_CAP_USD and the LLM per-call estimate (only when the
 //     environment does not set them already),
 //   - resolveCounterStore() answers an in-memory store unless OPS_COUNTER_STORE is set
 //     (then the real store is used, e.g. the PostgREST store over a faked fetch).
@@ -44,4 +44,3 @@ vi.mock("@/app/lib/ops/counter-store", async (importOriginal) => {
 
 process.env.OPS_DAILY_SPEND_CAP_USD ??= "1000";
 process.env.OPS_COST_LLM_CALL_USD ??= "0";
-process.env.OPS_COST_EMBEDDING_CALL_USD ??= "0";
