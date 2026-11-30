@@ -25,8 +25,9 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-29):** no lane running. P4 round 3 (D-058) and no-embeddings (D-059) merged; next P4
-  reads wait for the owner's Gemini/Groq rerun (§4 #33). After P4: dead-module pass (§4 #32). Merged this round: C's per_incident key split (corpus `cb468d4`),
+- **Now (2026-11-29 night):** A (#34 per accident, #35 heading person; due 01:30), B (dead-module pass).
+  The lead runs #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
+  Groq, cap 0, stops on a daily cap or overload), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
 - **When the brochure keys are final:** A runs P3 → P4 → P5 in order, in a free slot.
 - **After P1:** E can start P6. Keep 3 subagents at most: start E when C or D is idle.
@@ -369,13 +370,13 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 29 | Set repo secret `CRON_SECRET` and variable `APP_BASE_URL`: later, with the deploy (owner 2026-11-29) | P9 |
 | 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
 | 31 | ~~"Keep after 24 hours" promise~~ not restored; the privacy notice before P9 states backup retention (owner 2026-11-29) | P9 |
-| 32 | Remove other unreachable web modules: yes, after P4, separate pass, same test map (owner 2026-11-29) | after P4 |
+| 32 | ~~Dead-module pass~~ started (owner 2026-11-29) — lane B | — |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
-| 33 | Owner rerun at a quiet hour, one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
-| 34 | "per accident" / "per incident" still read per_incident (an existing test asserts it): read them as unclear like "per Injury"? | P4 |
-| 35 | Let the heading's person level ("(Per Person, Annually)") apply to deductible and out-of-pocket rows like the period does (+3 lines, key Q1)? | P4 |
-| 36 | KodeKey reset date (dashboard) before any paid Claude read; up to $6 still approved | P4 |
-| 28 | Key line 234 (e4a351 p10) "Up to the per Injury or Illness Limit" prints no amount, only refers to the p6 limit: leave its basis blank (lane C's recommendation)? | P4 |
+| 33 | Lead runs at 02:00 local (owner 2026-11-29), one document at a time: `ENGINE_SPEND_CAP_USD=0 uv run python -m evaluation.brochure_run <corpus> ~/insurance-eval-out/p4c/run-c3 --reader saved-claude+gemini --judge groq --saved ~/insurance-eval-out/p4c/run-c2 --sha e4a351`, then `--sha f649df`; then re-score | P4 |
+| 34 | ~~per accident / per incident~~ "per accident" → unclear (injury only); "per incident" keeps per_incident (owner 2026-11-29) — lane A | — |
+| 35 | ~~Heading person level~~ yes, deductible and OOP rows only (owner 2026-11-29) — lane A | — |
+| 36 | KodeKey reset date: the owner checks the dashboard; no paid Claude call until the owner gives the date | P4 |
+| 28 | ~~Key line 234~~ basis stays blank (owner 2026-11-29) | — |
 
 ## 5. Numbers now (2026-11-29)
 
