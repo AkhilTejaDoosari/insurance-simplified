@@ -103,6 +103,8 @@ def _contract_label(fact: VerifiedFact, layout: PageLayout) -> tuple[str, list[s
     if groups and norm(name).startswith(norm(groups[-1])):
         groups = groups[:-1]  # a section heading printed again as the row's name
     label = " ".join((*groups, name)).strip() or f.header
+    if fact.column_label:  # shown with its column's heading ("Coinsurance — Surgery")
+        label = f"{fact.column_label} — {label}"
     return label, lines
 
 

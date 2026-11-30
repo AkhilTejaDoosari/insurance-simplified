@@ -90,6 +90,9 @@ class VerifiedFact:
     possible_exclusions: list[str] = field(default_factory=list)
     # its plan-level and person columns, from the layout (WP6; set by the code reading)
     binding: Binding = field(default_factory=Binding)
+    # a printed column heading the value is shown with ("Coinsurance": owner 2026-11-29,
+    # D-048 rule 4; set by the code reading); "" for none
+    column_label: str = ""
 
     @property
     def is_governing_text(self) -> bool:

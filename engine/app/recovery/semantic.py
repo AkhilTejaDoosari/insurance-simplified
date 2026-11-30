@@ -46,6 +46,20 @@ _OUT = re.compile(
 _IN = re.compile(
     r"\bin[\s-]*network|network provider|\bpreferred|\bparticipating|\bnetwork\b", re.I
 )
+_PER = r"(?:per|/|each)\s*(?:new\s+)?"
+# a single word's "per" (not the "/" inside "illness/injury")
+_PER_ONE = r"(?:\b(?:per|each)\s+|(?<![\w/])/\s*)(?:new\s+)?"
+_AND = r"\s*(?:/|&|\bor\b|\band/or\b|\band\b)\s*"
+# both words, either order (owner 2026-11-29): "per illness/injury", "per injury or illness"
+_ILLNESS_AND_INJURY = rf"illness{_AND}injury|injury{_AND}illness"
+_BOTH_WORDS = re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY})\b", re.I)
+
+
+def prints_illness_and_injury(text: str) -> bool:
+    """The words print "per illness/injury" or "per injury or illness" (both words)."""
+    return bool(_BOTH_WORDS.search(text))
+
+
 _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
     (
         Basis.PER_VISIT,
@@ -74,12 +88,14 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
     ),
     (Basis.PER_TRIP, re.compile(r"(?:per|/|each)\s*(?:covered\s+)?trip\b", re.I)),
     (
-        # per illness or injury (docs/v2/scope.md) - never "per prescription" or "per test"
+        # per illness or injury (docs/v2/scope.md) - never "per prescription" or "per test".
+        # Owner 2026-11-29 (PROGRESS §4 #17): only both words, "per illness/injury" or "per
+        # injury or illness"; "per Injury" or "per Illness" alone and "per Damage" /
+        # "per occurrence" are bases the contract cannot hold (_UNREPRESENTED). "per
+        # accident" / "per incident" are unchanged (no owner rule; a text-layer discovery
+        # reading them stays held, pipeline._new_discovery_held)
         Basis.PER_INCIDENT,
-        re.compile(
-            r"(?:per|/|each)\s*(?:new\s+)?(?:incident|occurrence|illness|injury|accident)\b",
-            re.I,
-        ),
+        re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident|accident)\b", re.I),
     ),
 )
 # A printed basis the contract has no value for: the amount's basis is unclear, never
@@ -89,7 +105,11 @@ _UNREPRESENTED = re.compile(
     r"(?:per|each)\s+(?!coverage\s)[a-z]+\s+period\b"  # a certificate, membership ... period
     r"|(?:per|/|each)\s*(?:prescription|script|fill|service|item|test|supply)\b"
     # a month, week or quarter ("Monthly rates", "$40 a month"): no contract value
-    r"|\b(?:monthly|weekly|bi-?weekly|quarterly)\b|(?:per|/|each|a)\s*(?:month|week|quarter)\b",
+    r"|\b(?:monthly|weekly|bi-?weekly|quarterly)\b|(?:per|/|each|a)\s*(?:month|week|quarter)\b"
+    # one of illness / injury alone, a damage, an occurrence (owner 2026-11-29: the
+    # contract holds per illness and injury together only)
+    rf"|{_PER_ONE}(?:occurrence|damage|sickness)\b"
+    rf"|{_PER_ONE}illness\b(?!{_AND}injury)|{_PER_ONE}injury\b(?!{_AND}illness)",
     re.I,
 )
 # A limit named after a period ("Period of Coverage Limit", "Calendar Year Maximum") is the
@@ -242,6 +262,32 @@ def prints_basis(text: str) -> bool:
     return _printed_basis(text, "context") is not None
 
 
+def printed_basis(text: str) -> Basis | None:
+    """The one basis these words print (UNCLEAR for one the contract cannot hold or two),
+    None when they print none."""
+    found = _printed_basis(text, "context")
+    return None if found is None else found[0]
+
+
+# what an amount is, from its row's printed words (owner 2026-11-29, D-048 rule 2 scope)
+_SHARE = re.compile(r"co-?pay(?:ment)?s?\b|co-?insurance", re.I)
+_LIMIT_WORDS = re.compile(r"\blimits?\b|\bmax(?:imum)?s?\b", re.I)
+
+
+def amount_role(label: str, value: str) -> str | None:
+    """ "deductible" (a deductible or out-of-pocket amount, named by its row label), "share"
+    (a copay or coinsurance), "limit" (a limit or maximum), or None. A label naming a
+    deductible over a value printing a copay or coinsurance is neither (None)."""
+    share = bool(_SHARE.search(label) or _SHARE.search(value))
+    if _ANNUAL_TERMS.search(label):
+        return None if share else "deductible"
+    if share:
+        return "share"
+    if _LIMIT_WORDS.search(label) or _LIMIT_WORDS.search(value):
+        return "limit"
+    return None
+
+
 def _basis(
     value: str,
     label: str,
@@ -250,6 +296,7 @@ def _basis(
     term_rules: bool = False,
     *,
     context: list[str] | None = None,
+    heading_basis: tuple[Basis, str] | None = None,
 ) -> tuple[Basis, str]:
     """Printed words only, in this order: the amount's own statement (``value`` - the
     caller passes the sentence that holds the amount), the column header, the row label
@@ -261,7 +308,12 @@ def _basis(
     printed anywhere near the amount: ``not_stated`` (shown so, never guessed; D-047).
     ``context``: heading lines above the amount and the document's governing lines
     (app.recovery.page_context). When one prints a basis, it may define this amount's:
-    unclear (couldn't confirm), never "not stated" and never borrowed (owner 2026-11-29)."""
+    unclear (couldn't confirm), never "not stated" and never borrowed (owner 2026-11-29).
+    ``heading_basis``: a basis a heading gives this amount by the owner's scope rules
+    (pipeline._PageContext: a heading period word for a deductible or out-of-pocket
+    amount, a "Limits per ..." heading for a limit; owner 2026-11-29, D-048 rule 2 scope).
+    It applies only when the amount's own words, column and label print none, and any
+    other line that may define the basis still makes it unclear (fail closed)."""
     for source, text in (("value", value), ("header", header), ("label", label)):
         if (printed := _printed_basis(text, source)) is not None:
             return printed
@@ -280,6 +332,8 @@ def _basis(
         return Basis.UNCLEAR, "governing:may_define"
     if any(prints_basis(t) for t in context or ()):
         return Basis.UNCLEAR, "heading:may_define"
+    if heading_basis is not None:
+        return heading_basis
     return Basis.NOT_STATED, "none"
 
 
@@ -406,9 +460,11 @@ def interpret(
     prose: bool = False,
     term_rules: bool = False,
     context: list[str] | None = None,
+    heading_basis: tuple[Basis, str] | None = None,
 ) -> CodeCheck:
     """Read the printed value; every field cites printed words or a named term rule.
-    ``context``: printed headings and governing lines that may define a basis (_basis)."""
+    ``context``: printed headings and governing lines that may define a basis (_basis);
+    ``heading_basis``: a basis a heading gives the amount by the owner's scope rules."""
     governing = governing or []
     negated, conditions, problems = _negation(value, governing, prose)
     base: dict[str, Any] = {
@@ -439,7 +495,9 @@ def interpret(
     # one amount: its basis comes from the statement it is printed in, not the whole cell
     first = min([*money, *pct], key=lambda m: m.start(), default=None)
     own = value if first is None else sentence_of(value, first.start(), first.end())
-    basis, source = _basis(own, label, header, governing, term_rules, context=context)
+    basis, source = _basis(
+        own, label, header, governing, term_rules, context=context, heading_basis=heading_basis
+    )
     year = _year_kind(value, label, header, *governing) if basis is Basis.PER_YEAR else None
     if not money and not pct:
         check.interpretations.append(_without_amount(value, basis, source, year, base))
@@ -471,6 +529,7 @@ def interpret(
                 governing,
                 term_rules,
                 context=context,
+                heading_basis=heading_basis,
             )
         lead_words = _lead_in_before(value, m.start(), floor)
         read = own if not several else sentence_of(segment, 0, len(m.group(0)))
@@ -711,13 +770,16 @@ __all__ = [
     "Interpretation",
     "JudgeItem",
     "JudgeVerdict",
+    "amount_role",
     "confirmed",
     "interpret",
     "judge_request",
     "model_family",
     "parse_judge",
     "person_scoped",
+    "printed_basis",
     "prints_amount",
     "prints_basis",
+    "prints_illness_and_injury",
     "proposer_families",
 ]

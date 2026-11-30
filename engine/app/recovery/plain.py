@@ -7,6 +7,8 @@ against the quote and drops it on any doubt (no line is better than a wrong one)
 
 * every number in the sentence is printed in the label or quote (same digits);
 * no negation or exclusion word unless the printed words have one;
+* for a percentage, no word saying who pays unless the printed words have one (owner
+  2026-11-29);
 * one sentence, short, no advice and no hedging about other plans.
 
 The line is an explanation, never evidence: the value, its state and its page come from
@@ -69,6 +71,11 @@ _NEGATION = re.compile(
     r"aren't|doesn't|don't|won't|cannot|can't)\b",
     re.IGNORECASE,
 )
+# who pays a percentage (owner 2026-11-29): a line never says who pays unless the printed
+# words do - "Coinsurance — Surgery: 100%" is not "the plan pays 100%" nor "you pay 100%"
+_PAYER = re.compile(
+    r"\b(?:pay|pays|paid|paying|payable|reimburs\w*|owe|owes|responsible)\b", re.IGNORECASE
+)
 _ADVICE = re.compile(
     r"\b(?:should|recommend|consider|better|worse|best|advise|we suggest|make sure)\b",
     re.IGNORECASE,
@@ -98,6 +105,8 @@ def check_plain(text: str, item: PlainItem) -> tuple[str, tuple[str, ...]]:
         reasons.append("number_not_printed")
     if _NEGATION.search(t) and not _NEGATION.search(printed):
         reasons.append("negation_not_printed")
+    if "%" in printed and _PAYER.search(t) and not _PAYER.search(printed):
+        reasons.append("payer_not_printed")
     if _ADVICE.search(t):
         reasons.append("advice")
     return ("" if reasons else t), tuple(reasons)

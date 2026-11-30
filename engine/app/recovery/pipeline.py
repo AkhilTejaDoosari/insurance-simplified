@@ -9,6 +9,7 @@ on with what is already verified (fail-closed).
 
 import hashlib
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -54,9 +55,12 @@ from app.recovery.governing import exclusion_items, resolve, units
 from app.recovery.labelled import TIER_WORDS
 from app.recovery.page_context import (
     Binding,
+    covering_limits_heading,
     governing_lines,
     headings_above,
     level_headings,
+    limits_heading,
+    limits_headings,
     names_a_level,
     plan_binding,
     plan_levels,
@@ -82,14 +86,17 @@ from app.recovery.semantic import (
     CodeCheck,
     JudgeItem,
     JudgeVerdict,
+    amount_role,
     confirmed,
     interpret,
     is_column_header,
     judge_request,
     parse_judge,
     person_scoped,
+    printed_basis,
     prints_amount,
     prints_basis,
+    prints_illness_and_injury,
     proposer_families,
 )
 from app.recovery.visual import ReviewItem, review_items
@@ -156,14 +163,18 @@ class _PageContext:
         self.by_page = {lay.number: lay for lay in layouts}
         self.governing = [t for t in governing_lines(layouts) if prints_basis(t)]
         self.levels = [c.name for _, c in plan_levels(layouts)] + level_headings(layouts)
+        self.limits = [h for h in limits_headings(layouts) if prints_basis(h.text)]
 
-    def __call__(self, page: int, box: Box4) -> tuple[list[str], Binding]:
+    def __call__(
+        self, page: int, box: Box4, label: str = "", value: str = ""
+    ) -> tuple[list[str], Binding, tuple[Basis, str] | None]:
         """(heading and governing lines that may define a basis, the value's plan-level
-        and person columns). A value with no level column under a heading that names a
-        plan level is level-specific without a proven column: not proven (WP6)."""
+        and person columns, a basis a heading gives the amount). A value with no level
+        column under a heading that names a plan level is level-specific without a proven
+        column: not proven (WP6). The heading scope rules: _scoped."""
         layout = self.by_page.get(page)
         if layout is None:
-            return list(self.governing), Binding()
+            return list(self.governing), Binding(), None
         headings = headings_above(layout, box)
         binding = plan_binding(layout, box)
         has_level = any(c.kind == "level" for cell in binding.cells for c in cell)
@@ -173,7 +184,52 @@ class _PageContext:
             and any(names_a_level(h, self.levels) for h in headings)
         ):
             binding = Binding(proven=False, reason="level_heading_not_carried")
-        return [*headings, *self.governing], binding
+        context, given = self._scoped(headings, page, box[1], label, value)
+        return context, binding, given
+
+    def _scoped(
+        self, headings: list[str], page: int, top: float, label: str, value: str
+    ) -> tuple[list[str], tuple[Basis, str] | None]:
+        """Which printed headings and governing lines may define the amount's basis, and
+        the basis a heading gives it (owner 2026-11-29, D-048 rule 2 scope):
+
+        * a heading line above the amount whose only basis is a period word ("(Per Person,
+          Annually)") gives that period to a deductible or out-of-pocket amount (its row
+          label names one) and never applies to a copay, coinsurance or limit; any other
+          amount under it stays unclear;
+        * a "Limits per <period>" heading the amount is printed under (the last one
+          before it in reading order) gives that period to a limit (its label or value
+          names a limit or maximum); an amount printed as the heading's exception ("...
+          Unless Stated as Maximum Limit": the value prints "Maximum Limit") is not
+          covered by it ("not stated" when nothing else prints a basis); any other amount
+          under it stays unclear. Other sections' limits headings do not cover it;
+        * every other line that prints a basis still makes the amount unclear."""
+        role = amount_role(label, value)
+        given: tuple[Basis, str] | None = None
+        kept: list[str] = []
+        for h in headings:
+            if printed_basis(h) is Basis.PER_YEAR:
+                if role == "deductible":
+                    given = (Basis.PER_YEAR, "heading:period")
+                    continue
+                if role in ("share", "limit"):
+                    continue  # the heading's period word is not this amount's
+            kept.append(h)
+        governing = list(self.governing)
+        cover = covering_limits_heading(self.limits, page, top)
+        if cover is not None:
+            governing = [g for g in governing if limits_heading(g) is None]
+            words = " ".join(value.split()).casefold()
+            if cover.exception and cover.exception.casefold() in words:
+                pass  # "stated as Maximum Limit": the heading excepts it
+            elif role == "limit" and given is None and (b := printed_basis(cover.basis_words)):
+                if b is not Basis.UNCLEAR:
+                    given = (b, "heading:limits")
+                else:
+                    governing.append(cover.text)
+            else:
+                governing.append(cover.text)
+        return [*kept, *governing], given
 
     def person_headings(self, page: int, box: Box4) -> list[str]:
         """The heading lines above the value that print a person level ("(Per Person,
@@ -198,19 +254,28 @@ class _PageContext:
         code = _carried(code, fact.binding)
         headings = self.person_headings(page, box)
         code = _person_carried(code, headings, label, own, fact.binding)
-        return _new_discovery_held(_label_without_amount(code, label), fact.proposed_by_all)
+        value = fact.evidence.text if isinstance(fact, ClauseFact) else fact.fact.value
+        return _new_discovery_held(
+            _label_without_amount(code, label), fact.proposed_by_all, f"{label} {value}"
+        )
 
-    def bind(
-        self, fact: VerifiedFact | ClauseFact, page: int, box: Box4, header: str
-    ) -> tuple[list[str], str]:
+    def bind(  # noqa: PLR0917 - one value's place and words
+        self,
+        fact: VerifiedFact | ClauseFact,
+        page: int,
+        box: Box4,
+        header: str,
+        label: str = "",
+        value: str = "",
+    ) -> tuple[list[str], str, tuple[Basis, str] | None]:
         """Sets the fact's plan-level and person columns; returns (the lines that may define
-        its basis, the column words it is read and judged with)."""
-        context, fact.binding = self(page, box)
+        its basis, the column words it is read and judged with, a heading's basis)."""
+        context, fact.binding, given = self(page, box, label, value)
         if fact.binding.cells and "column_unproven" in fact.open_conditions:
             # the layout proves the value's plan-level or person column: that is the
             # column the clause reader could not name (never a network-tier column)
             fact.open_conditions.remove("column_unproven")
-        return context, _bound_header(header, fact.binding)
+        return context, _bound_header(header, fact.binding), given
 
 
 def _carried(code: CodeCheck, binding: Binding) -> CodeCheck:
@@ -253,17 +318,42 @@ def _label_without_amount(code: CodeCheck, label: str) -> CodeCheck:
     return CodeCheck(code.interpretations, [*code.problems, "label_prints_amount"])
 
 
-def _new_discovery_held(code: CodeCheck, proposed_by: set[str]) -> CodeCheck:
+def _new_discovery_held(code: CodeCheck, proposed_by: set[str], printed: str) -> CodeCheck:
     """A fact only the text-layer discovery proposed ("layout" sub-lines, P4) whose amount
-    reads per incident fails the code reading: whether "per occurrence / accident /
-    injury / illness" may be shown as per incident is an open owner question (PROGRESS
-    §4 #17, scored wrong under the owner's rule of 2026-11-29). Facts the engine already
-    read are unchanged; the new discovery adds none of them until the owner decides."""
+    reads per incident fails the code reading, unless its printed words (``printed``:
+    label and value) say "per illness/injury" or "per injury or illness" - both words, the
+    only wording the owner ruled per incident (2026-11-29, PROGRESS §4 #17). "per accident"
+    / "per incident" stay held (no owner rule); "per Injury" alone, "per Damage" and "per
+    occurrence" never read per incident (semantic._UNREPRESENTED)."""
     if proposed_by != {"layout"}:
         return code
     if not any(r.basis is Basis.PER_INCIDENT for r in code.interpretations):
         return code
+    if prints_illness_and_injury(printed):
+        return code
     return CodeCheck(code.interpretations, [*code.problems, "per_incident_owner_question"])
+
+
+# a column whose heading says what its values are: "Coinsurance" (owner 2026-11-29)
+_COINSURANCE_COLUMN = re.compile(r"^\W*co-?insurance\W*$", re.I)
+_BARE_PERCENT = re.compile(r"^\s*\d{1,3}(?:\.\d+)?\s?%\s*$")
+
+
+def column_label(value: str, header: str) -> str:
+    """The column heading a bare percentage is shown with: under a column headed
+    "Coinsurance" a cell that prints only a percentage ("100%") is that coinsurance,
+    value exactly as printed (owner 2026-11-29, D-048 rule 4). The heading never says who
+    pays, so nothing else is read from it. "" otherwise (the share stays unproven)."""
+    if _BARE_PERCENT.match(value) and _COINSURANCE_COLUMN.match(header):
+        return " ".join(header.split()).strip(" :")
+    return ""
+
+
+def _shown_label(vf: VerifiedFact, label: str, header: str) -> str:
+    """Sets the fact's column label (column_label) and returns the label it is shown,
+    read and judged with ("Coinsurance — Surgery")."""
+    vf.column_label = column_label(vf.fact.value, header)
+    return f"{vf.column_label} — {label}" if vf.column_label else label
 
 
 def _repeats_header(value: str, header: str, binding: Binding) -> bool:
@@ -420,7 +510,7 @@ class RecoveryPipeline:
 
     # ---------------------------------------------------------------- key 2
 
-    def _semantic(
+    def _semantic(  # noqa: PLR0915 - the code reading of both fact kinds, kept together
         self,
         sha: str,
         facts: list[VerifiedFact],
@@ -449,7 +539,8 @@ class RecoveryPipeline:
             f = vf.fact
             label = " ".join((*f.group_labels, f.label))
             governing = [*vf.restrictions, *vf.footnotes, *vf.context]
-            context, header = around.bind(vf, f.page, f.value_box, f.header)
+            context, header, given = around.bind(vf, f.page, f.value_box, f.header, label, f.value)
+            label = _shown_label(vf, label, header)  # read and judged as shown
             code = around.row_checks(
                 CodeCheck([], ["value_is_column_header"])
                 if _repeats_header(f.value, f.header, vf.binding)
@@ -460,6 +551,7 @@ class RecoveryPipeline:
                     governing=governing,
                     term_rules=sbc,
                     context=context,
+                    heading_basis=given,
                 ),
                 f.page,
                 f.value_box,
@@ -479,7 +571,9 @@ class RecoveryPipeline:
         for cf in clauses:
             e = cf.evidence
             governing = [*cf.restrictions, *cf.footnotes, *cf.context]
-            context, column = around.bind(cf, cf.page, e.text_boxes[0], e.column)
+            context, column, given = around.bind(
+                cf, cf.page, e.text_boxes[0], e.column, e.label, e.text
+            )
             code = cf.list_reading or interpret(
                 e.text, label=e.label, header=column, governing=governing, prose=True
             )
@@ -497,6 +591,7 @@ class RecoveryPipeline:
                     governing=governing,
                     term_rules=sbc and not e.labelled,
                     context=context,
+                    heading_basis=given,
                 )
                 if numeric.passed and e.labelled:
                     code = numeric

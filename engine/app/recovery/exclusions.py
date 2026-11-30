@@ -34,7 +34,12 @@ from dataclasses import dataclass
 
 from app.reconcile.layout import PageLayout, Word
 from app.recovery.clauses import ClauseEvidence, ClauseFact, ClauseKind, _qualify
-from app.recovery.page_context import level_headings, level_key, plan_levels
+from app.recovery.page_context import (
+    benefit_summary_labels,
+    level_headings,
+    level_key,
+    plan_levels,
+)
 from app.recovery.semantic import CodeCheck, Interpretation, sentence_of
 from app.schemas.facts import Basis, NetworkTier, PersonLevel, ValueKind
 
@@ -247,17 +252,101 @@ _OWN_RULE = re.compile(
 )
 
 
-def item_check(item: ListItem, levels: Sequence[str]) -> CodeCheck:
+# The lead-in's opening that defers to the benefit summary (owner 2026-11-29, PROGRESS §4
+# #27): allowed - kept as a condition on each item - unless the summary covers the item's
+# benefit (then couldn't confirm). Only this exact opening; any other condition holds.
+_SUMMARY_EXCEPTION = re.compile(
+    r"^\s*except\s+as\s+expressly\s+provided\s+for\s+in\s+the\s+benefit\s+summary\s*,\s*",
+    re.I,
+)
+# words that name no benefit: an item and a summary line sharing only these are not
+# thereby about the same benefit (everything else shared is: fail closed)
+_GENERIC = frozenset(
+    """about above added addition additional after against amount amounts another apply
+    applied approved arising around based because before being below between cases cause
+    caused certificate charge charges claim claims company complete completed condition
+    conditions contract costs country coverage covered customary deductible described
+    description details direct directed direction directly during effect effective either
+    eligible every except excess excluded exclusion expense expenses expressly facility
+    first following further having hereunder illness illnesses incurred include included
+    includes including indirectly injuries injury insurance insured issued least limit
+    limited limitation limits maximum medical medically must necessary noted order ordered
+    other otherwise outside payable payment people period person persons place plans
+    policy prior provide provided provider provides provision reason reasonable received
+    refer related relating remainder require required requirement requirements residence
+    result resulting results rendered schedule secondary services shall shown sound
+    specifically state stated states subject summary supplies supply taken there these
+    those through total towards treatment treatments under united unless usual whether
+    which while within without""".split()
+)
+_WORD = re.compile(r"[a-z]{5,}")
+# word families one benefit goes by: an item naming one member and a summary naming
+# another may be about the same benefit ("backcountry skiing" / "Club Sports")
+_FAMILIES: tuple[tuple[str, ...], ...] = (
+    ("sport", "athlet", "skiing", "snowboard", "skating", "diving", "climbing", "racing",
+     "riding", "surfing", "kayak", "rafting", "hunting", "jumping", "martial"),
+    ("trip", "travel", "transport", "accommodation", "lodging", "meals"),
+    ("equipment", "device", "aids", "eyeglass", "lenses", "prosthe", "orthop", "wheelchair"),
+    ("dental", "teeth", "tooth", "oral"),
+    ("pregnan", "concept", "insemin", "fertil", "newborn", "maternity", "natal", "delivery"),
+    ("death", "dismember"),
+)  # fmt: skip
+
+
+def _family_hits(own: set[str], names: set[str]) -> list[str]:
+    def has(words: set[str], stem: str) -> bool:
+        return any(w.startswith(stem) or (len(stem) >= 5 and stem in w) for w in words)
+
+    return [
+        f"family:{fam[0]}"
+        for fam in _FAMILIES
+        if any(has(own, s) for s in fam) and any(has(names, s) for s in fam)
+    ]
+
+
+def summary_covers(text: str, summary: Sequence[str] | None) -> list[str]:
+    """The words an item shares with the benefit summary's labels (a word of five or more
+    letters, not generic, equal to or contained in the other's), and the word families
+    both name (_FAMILIES): the summary may cover the same benefit. ``summary`` None (the
+    summary cannot be located): ["summary_unlocated"]."""
+    if summary is None:
+        return ["summary_unlocated"]
+    words = re.compile(r"[a-z]{4,}")
+    names = {w for t in summary for w in words.findall(t.lower())}
+    own = {w for w in words.findall(text.lower())}
+    shared = sorted(
+        w
+        for w in own
+        if len(w) >= 5 and w not in _GENERIC
+        if any(w in n or n in w for n in names if len(n) >= 5 and n not in _GENERIC)
+    )
+    return shared + _family_hits(own, names)
+
+
+def item_check(
+    item: ListItem, levels: Sequence[str], summary: Sequence[str] | None = None
+) -> CodeCheck:
     """The code reading of a list item (key 2, layer 1): not covered by its lead-in, or
     the reasons it is couldn't confirm (module docstring). ``levels``: the document's plan
-    level names."""
-    conditions = tuple(
+    level names; ``summary``: the benefit summary's labels (benefit_summary_labels).
+
+    A lead-in opening "Except as expressly provided for in the BENEFIT SUMMARY, ..." is
+    kept as a condition on each item and does not hold it, when the item shares no
+    benefit word with the summary (summary_covers); when it does, or the summary cannot
+    be located, the item is couldn't confirm (owner 2026-11-29). Any other condition in
+    the lead-in or the item still holds it (D-046)."""
+    lead_in, deferred = item.lead_in, ""
+    if m := _SUMMARY_EXCEPTION.match(lead_in):
+        deferred = lead_in[: m.end()].strip(" ,")
+        lead_in = lead_in[m.end() :]
+    held = tuple(
         dict.fromkeys(
             sentence_of(t, m.start(), m.end())
-            for t in (item.lead_in, item.label)
+            for t in (lead_in, item.label)
             for m in _CONDITION.finditer(t)
         )
     )
+    conditions = (deferred, *held) if deferred else held
     reading = Interpretation(
         ValueKind.COVERED,
         None,
@@ -272,8 +361,10 @@ def item_check(item: ListItem, levels: Sequence[str]) -> CodeCheck:
         printed=item.text,
     )
     problems = []
-    if conditions:
+    if held:
         problems.append("negation_has_condition")  # D-046: never a plain "not covered"
+    if deferred and summary_covers(item.label, summary):
+        problems.append("benefit_summary_may_cover")
     if _OWN_RULE.search(item.label):
         problems.append("item_states_its_own_rule")
     if any(re.search(rf"\b{re.escape(level_key(n))}\b", item.label, re.I) for n in levels):
@@ -287,6 +378,7 @@ def exclusion_facts(layouts: Sequence[PageLayout]) -> list[ClauseFact]:
     """The document's exclusion list items as clause facts (key 1 by construction: the
     words are the page's own), each with its code reading from the list (item_check)."""
     levels = [c.name for _, c in plan_levels(layouts)] + level_headings(layouts)
+    summary = benefit_summary_labels(layouts)
     by_page = {lay.number: lay for lay in layouts}
     out = []
     for item in exclusion_list(layouts):
@@ -305,10 +397,10 @@ def exclusion_facts(layouts: Sequence[PageLayout]) -> list[ClauseFact]:
         )
         fact = ClauseFact(evidence, ClauseKind.EXCLUSION, proposed_by={"layout"})
         fact.context = [item.lead_in]  # the judge reads why the item is excluded
-        fact.list_reading = item_check(item, levels)
+        fact.list_reading = item_check(item, levels, summary)
         _qualify(fact, by_page)  # cross-references, footnotes: as for any clause
         out.append(fact)
     return out
 
 
-__all__ = ["ListItem", "exclusion_facts", "exclusion_list", "item_check"]
+__all__ = ["ListItem", "exclusion_facts", "exclusion_list", "item_check", "summary_covers"]

@@ -363,14 +363,103 @@ def governing_lines(layouts: Iterable[PageLayout]) -> list[str]:
     ]
 
 
+# a heading that names limits and the period they run for, with the amounts it excepts:
+# "Limits per Period of Coverage Unless Stated as Maximum Limit" (e4a351 section headers)
+_LIMITS_HEADING = re.compile(
+    r"^\s*limits\s+(?P<basis>(?:per|each)\s+[a-z ]+?)"
+    r"(?:\s+unless\s+(?:otherwise\s+)?stated\s+as\s+(?P<exc>[a-z ]+?))?\s*$",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class LimitsHeading:
+    """A printed "Limits per <period> [Unless Stated as <words>]" line and its place."""
+
+    page: int
+    top: float
+    text: str  # the whole printed line
+    basis_words: str  # "per Period of Coverage"
+    exception: str  # "Maximum Limit", or ""
+
+
+def limits_heading(text: str) -> tuple[str, str] | None:
+    """(the basis words, the excepted words) of a limits heading line, else None."""
+    m = _LIMITS_HEADING.match(" ".join(text.split()))
+    if m is None or len(text.split()) > 12:
+        return None
+    return m.group("basis"), m.group("exc") or ""
+
+
+def limits_headings(layouts: Iterable[PageLayout]) -> list[LimitsHeading]:
+    """Every limits heading line of the document (no amount of its own), in reading order."""
+    out = []
+    for layout in sorted(layouts, key=lambda lay: lay.number):
+        for row in _rows(layout):
+            text = _text(row)
+            if _AMOUNT.search(text) or (parts := limits_heading(text)) is None:
+                continue
+            top = min(w.box.top for w in row)
+            out.append(LimitsHeading(layout.number, top, text, *parts))
+    return out
+
+
+def covering_limits_heading(
+    headings: Sequence[LimitsHeading], page: int, top: float
+) -> LimitsHeading | None:
+    """The limits heading a value at (page, top) is printed under: the last one before it
+    in reading order (an earlier page, or above it on its page). None before the first."""
+    before = [h for h in headings if (h.page, h.top) < (page, top - 1)]
+    return before[-1] if before else None
+
+
+def benefit_summary_labels(layouts: Iterable[PageLayout]) -> list[str] | None:
+    """What the document's benefit summary names: on each page that prints plan-level
+    column headers (the summary table), every row's label-column words (the row's first
+    printed piece, wholly left of the level columns) and every one-piece line without an
+    amount below the header row (section titles). None when no page prints such a table:
+    the summary cannot be located."""
+    out: list[str] = []
+    found = False
+    for layout in layouts:
+        rows = _rows(layout)
+        head = next(
+            (
+                (k, cols)
+                for k, row in enumerate(rows)
+                if (cols := _header_columns(row)) and all(c.kind == "level" for c in cols)
+            ),
+            None,
+        )
+        if head is None:
+            continue
+        found = True
+        k, cols = head
+        edge = min(c.box[0] for c in cols) - 2
+        for row in rows[k + 1 :]:
+            first = _segments(row)[0]
+            text = _text(row)
+            if first[-1].box.x1 < edge:
+                out.append(_text(first))
+            elif len(_segment_starts(row)) == 1 and not _AMOUNT.search(text):
+                if len(row) <= _HEADING_WORDS:
+                    out.append(text)
+    return out if found else None
+
+
 __all__ = [
     "Binding",
     "Column",
+    "LimitsHeading",
+    "benefit_summary_labels",
+    "covering_limits_heading",
     "governing_lines",
     "headings_above",
     "in_plan_columns",
     "level_headings",
     "level_key",
+    "limits_heading",
+    "limits_headings",
     "names_a_level",
     "names_a_person",
     "plan_binding",
