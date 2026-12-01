@@ -1244,3 +1244,20 @@ questions, extractions-38) on main vs this branch: 0 outcome changes (93 correct
 3 wrong, 1 not refused on both), 1 route change. The fresh set was not opened.
 **Risks:** a one-word printed item ("Surgery") matches any question containing it (couldn't
 confirm with the page, never a value); root cutting can rarely merge unrelated words.
+
+# D-069 — Paid Claude reads only the page batches no saved reply covers (P4, evaluation)
+
+**Date:** 2026-12-01 · **Lane:** A (`lane/a-p4`) · owner standing orders 2026-12-01 (KodeKey reset).
+
+Evaluation runs on the public validation brochures get a third text reader: `extract_pdf(last_text=…)`
+(`Engines.last_text_model`) reads a batch only when neither the reader nor the fallback reader
+answered it. `brochure_run --reader saved+claude` wires Claude's saved replies → Gemini's saved
+replies (nothing is sent to Google) → live Claude through KodeKey. Live Claude does page reads only;
+plain lines come from saved replies; Groq (free) judges every fact (another family). Every live
+call reserves its worst case against `ENGINE_CLAUDE_TOKEN_CAP` (owner: 400,000 tokens this run) and
+the spend cap (`ENGINE_SPEND_CAP_USD=10` with its ledger) before it is sent. The product path is
+unchanged (no `last_text` outside evaluation; the D-045 fallback rule still stops a user's document
+at the fallback reader).
+**Evidence:** new test `test_live_claude_reads_only_the_batches_no_saved_reply_covers` (live
+Claude asked only for `table_cells`, never when a saved Claude or Gemini reply answers; token ledger
+charged per call); it fails with the chain removed. pytest 586 passed / 1 skipped.

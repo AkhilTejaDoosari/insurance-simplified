@@ -125,6 +125,11 @@ class Engines:
     # reply, a refusal) - e.g. the free Gemini reader behind Claude's saved replies
     fallback_text_model: TextModel | None = None
     fallback_text_provider: str = "google"
+    # evaluation: the reader of last resort - reads only the batches neither text_model
+    # nor the fallback answered (owner 2026-12-01: paid Claude only for pages no saved
+    # reply covers, after Claude's and Gemini's saved replies)
+    last_text_model: TextModel | None = None
+    last_text_provider: str = "anthropic"
     visual_model: VisualModel | None = None
     # semantic judge (key 2): a text model of a family other than any proposer's
     judge: TextModel | None = None
@@ -1180,6 +1185,8 @@ class RecoveryPipeline:
             readers = [(model, provider)]
             if fallback is not None:
                 readers.append((fallback, fallback_provider))
+            if self.engines.last_text_model is not None:
+                readers.append((self.engines.last_text_model, self.engines.last_text_provider))
             for k, (reader, name) in enumerate(readers):
                 if k and (
                     _answered(ledger, batch)

@@ -421,3 +421,63 @@ def test_the_fallback_reader_never_reads_a_users_document() -> None:
     _with_fallback(claude, gemini, DocumentClass.CUSTOMER)
     assert claude.calls >= 1  # Claude was asked (and had no reply) ...
     assert gemini.calls == {}  # ... but a user's document never reaches Gemini
+
+
+# ------------------------------------------------- paid Claude only for uncovered batches
+
+
+class NoSavedGemini(FakeGemini):
+    """Gemini's saved replies when none was saved (a miss, never a call)."""
+
+    def complete_json(self, system: str, user: str, name: str, *_: Any) -> ModelReply:
+        self.calls[name] = self.calls.get(name, 0) + 1
+        raise ProviderError("google", 404, "not_in_saved_replies")
+
+
+class LiveClaude(SavedClaude):
+    """Live Claude through the gateway: counts what it is asked, by request kind."""
+
+    def complete_json(self, system: str, user: str, name: str, *a: Any) -> ModelReply:
+        reply = super().complete_json(system, user, name, *a)
+        return ModelReply("anthropic", self.model, reply.data, Usage(1_000, 200), 0.0)
+
+
+def _saved_then_live(claude: Any, gemini: FakeGemini, live: LiveClaude, tokens: Any) -> Any:
+    return extract_pdf(
+        PDF,
+        "p",
+        CloudAuthorization(sha256(PDF), DocumentClass.PUBLIC_CORPUS, WITH_CLAUDE, "owner"),
+        text_model=claude,
+        text_provider="anthropic",
+        judge=(FakeJudge("openai/gpt-oss-120b", "groq"), "groq"),
+        fallback_text=(gemini, "google"),
+        last_text=(live, "anthropic"),
+        tokens=tokens,
+        policy=CloudPolicy(
+            enabled_providers=WITH_CLAUDE,
+            retention_reviewed=WITH_CLAUDE,
+            development_only=frozenset(),
+        ),
+    )
+
+
+@pytest.mark.usefixtures("saved_claude_free")
+def test_live_claude_reads_only_the_batches_no_saved_reply_covers(tmp_path: Any) -> None:
+    from app.recovery.budget import SpendLedger  # noqa: PLC0415
+
+    # neither Claude's nor Gemini's saved replies answer: live Claude reads, on the ledger
+    tokens = SpendLedger(tmp_path / "tokens.jsonl", 400_000)
+    live = LiveClaude()
+    x = _saved_then_live(NoSavedReply(), NoSavedGemini(), live, tokens)
+    assert live.calls.get("table_cells", 0) >= 1
+    assert set(live.calls) == {"table_cells"}  # page reads only: plain lines stay saved-only
+    assert tokens.committed_usd() == 1_200 * live.calls["table_cells"]
+    assert any(f.state == "verified" for f in x.facts)
+    # a batch Gemini's saved replies answer is never sent to Claude
+    live = LiveClaude()
+    _saved_then_live(NoSavedReply(), FakeGemini(), live, None)
+    assert live.calls == {}
+    # nor one Claude's saved replies answer - and Gemini is not asked either
+    live, gemini = LiveClaude(), FakeGemini()
+    _saved_then_live(SavedClaude(), gemini, live, None)
+    assert live.calls == {} and gemini.calls.get("table_cells", 0) == 0
