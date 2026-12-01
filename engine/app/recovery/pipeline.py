@@ -653,11 +653,15 @@ class RecoveryPipeline:
             )
             pending.append((cf, checked, item))
         verdicts: dict[int, JudgeVerdict] = {}
-        # a proposer whose family is unknown can never be judged "different" (fail-closed)
+        # a proposer whose family is unknown can never be judged "different" (fail-closed);
+        # a fact whose outcome no verdict can change is never sent (P4 #42: a free judge's
+        # daily cap is spent only on facts it can decide)
         judgeable = [
             i
             for i, (f, code, _it) in enumerate(pending)
-            if code.passed and UNKNOWN_FAMILY not in proposer_families(f.proposed_by_all)
+            if code.passed
+            and not _outcome_fixed(f)
+            and UNKNOWN_FAMILY not in proposer_families(f.proposed_by_all)
         ]
         eng = self.engines
         main = [
@@ -1544,6 +1548,13 @@ def _answered(ledger: Ledger, batch: Sequence[int]) -> bool:
         None,
     )
     return last is not None and last.status in ("ok", "cached")
+
+
+def _outcome_fixed(fact: VerifiedFact | ClauseFact) -> bool:
+    """The fact stays couldn't confirm whatever a judge says: it keeps an open condition
+    (``presentable_as_verified`` needs none, and nothing after the code reading removes
+    one). Read after the code reading, which may settle an unproven column (bind)."""
+    return bool(fact.open_conditions)
 
 
 def _model_only(proposed_by: set[str]) -> bool:
