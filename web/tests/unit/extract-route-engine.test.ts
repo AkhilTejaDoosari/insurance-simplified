@@ -58,7 +58,7 @@ describe("POST /api/extract engine selection", () => {
     process.env.LLM_BASE_URL = "https://llm.example";
     process.env.LLM_API_KEY = "key";
     const { session, capability } = seedSession();
-    const res = await post(session.sessionId, capability);
+    const res = await post(session.sessionId, capability, { cloudConsent: true }); // a model reads only with consent
     expect(res.status).toBe(200);
     expect((await res.json()).factListVersion).toBe("llm");
     expect(extractViaLlm).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe("POST /api/extract engine selection", () => {
     delete process.env.LLM_BASE_URL;
     delete process.env.LLM_API_KEY;
     const second = seedSession();
-    expect((await (await post(second.session.sessionId, second.capability, { engine: "llm" })).json()).factListVersion).toBe("llm");
+    expect((await (await post(second.session.sessionId, second.capability, { engine: "llm", cloudConsent: true })).json()).factListVersion).toBe("llm");
   });
 
   it("a provider failure answers 503 with the fixed public message, never the raw provider text or a verdict", async () => {
@@ -93,7 +93,7 @@ describe("POST /api/extract engine selection", () => {
       new Error("LLM request failed with status 502: upstream said sk-test-raw-provider-detail"),
     );
     const { session, capability } = seedSession();
-    const res = await post(session.sessionId, capability);
+    const res = await post(session.sessionId, capability, { cloudConsent: true });
     expect(res.status).toBe(503);
     const body = await res.json();
     expect(body.error).toMatchObject({
@@ -135,7 +135,7 @@ describe("POST /api/extract engine selection", () => {
         }],
       }],
     });
-    const response = await post(session.sessionId, capability);
+    const response = await post(session.sessionId, capability, { cloudConsent: true });
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.presentationGroups).toEqual([{ title: "Cost choices", factNames: ["annual-deductible"] }]);
