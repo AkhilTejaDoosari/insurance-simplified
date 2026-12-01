@@ -362,6 +362,8 @@ def collect(
     mentions: Mapping[str, Mapping[str, Any]] | None = None,
     chat: Mapping[str, Any] | None = None,
     meta: Mapping[str, Any] | None = None,
+    contacts: Mapping[str, Any] | None = None,
+    grouping: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Measures from the scorers' JSON outputs. Only what a scorer measured is filled in;
     every other gate stays not measured.
@@ -370,6 +372,9 @@ def collect(
     - ``sbc``: ``recovery_eval --out``; ``sbc_basis``: the JSON ``score_basis`` prints.
     - ``mentions``: per type, the JSON ``score_mentions`` prints.
     - ``chat``: the chat fixed-set summary (keys as in the module docstring).
+    - ``contacts``: the JSON ``score_contacts`` prints (per type ``contact_errors``).
+    - ``grouping``: the JSON ``score_grouping`` prints (per type ``matching_errors`` and
+      ``false_unique``; a false unique it finds adds to the one ``score_mentions`` found).
     """
     types: dict[str, dict[str, Any]] = {}
     for t in ("student", "travel"):
@@ -395,6 +400,15 @@ def collect(
         for k in ("false_not_mentioned", "false_unique"):
             if k in mm:
                 types.setdefault(t, {})[k] = mm[k]
+    for t, cc in ((contacts or {}).get("types") or {}).items():
+        if "contact_errors" in cc:
+            types.setdefault(t, {})["contact_errors"] = cc["contact_errors"]
+    for t, g in ((grouping or {}).get("types") or {}).items():
+        tt = types.setdefault(t, {})
+        if "matching_errors" in g:
+            tt["matching_errors"] = g["matching_errors"]
+        if "false_unique" in g:
+            tt["false_unique"] = int(tt.get("false_unique") or 0) + int(g["false_unique"])
     return {**(meta or {}), "types": types, "chat": dict(chat or {}), "ops": {}}
 
 
@@ -415,6 +429,8 @@ def main(argv: list[str]) -> int:
         cp.add_argument("--mentions-sbc", type=Path)
         cp.add_argument("--mentions-brochures", type=Path, help="applied to student and travel")
         cp.add_argument("--chat", type=Path)
+        cp.add_argument("--contacts", type=Path, help="score_contacts output")
+        cp.add_argument("--grouping", type=Path, help="score_grouping output")
         cp.add_argument("--set", default="validation")
         cp.add_argument("--code", default="")
         cp.add_argument("--keys", default="")
@@ -434,6 +450,8 @@ def main(argv: list[str]) -> int:
             sbc_basis=_load(a.sbc_basis),
             mentions=mentions,
             chat=_load(a.chat),
+            contacts=_load(a.contacts),
+            grouping=_load(a.grouping),
             meta={"set": a.set, "code": a.code, "keys": a.keys, "date": a.date},
         )
         a.out.write_text(json.dumps(m, indent=1) + "\n")

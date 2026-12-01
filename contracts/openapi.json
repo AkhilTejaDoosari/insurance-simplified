@@ -292,6 +292,96 @@
         "title": "Comparator",
         "type": "string"
       },
+      "CompareDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "extraction": {
+            "$ref": "#/components/schemas/Extraction"
+          },
+          "pages": {
+            "description": "The document's page text, one string per PDF page (the session's own text): searched before a cell says 'not mentioned in this document'.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "extraction",
+          "pages"
+        ],
+        "title": "CompareDocument",
+        "type": "object"
+      },
+      "ComparePlan": {
+        "additionalProperties": false,
+        "description": "One column: a plan of a selected document - the document's whole plan, or one of\nthe plan levels it prints.",
+        "properties": {
+          "document_sha256": {
+            "description": "Lowercase hex SHA-256.",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Document Sha256",
+            "type": "string"
+          },
+          "level_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One of the document's plan_levels ids; required when the document prints levels, absent when it prints none.",
+            "title": "Level Id"
+          },
+          "plan_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "document_sha256"
+        ],
+        "title": "ComparePlan",
+        "type": "object"
+      },
+      "CompareRequest": {
+        "additionalProperties": false,
+        "description": "POST /v1/compare: the selected documents' extractions and the plans to compare.",
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CompareDocument"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/ComparePlan"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "title": "Plans",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents",
+          "plans"
+        ],
+        "title": "CompareRequest",
+        "type": "object"
+      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -342,6 +432,19 @@
               }
             },
             "title": "Cells",
+            "type": "object"
+          },
+          "details": {
+            "description": "Every fact each plan states for this benefit (network tiers, persons, conditions), in document order; the plan's cell is the first. Absent for a plan whose cell is not mentioned or a search result.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$": {
+                "items": {
+                  "$ref": "#/components/schemas/Fact"
+                },
+                "type": "array"
+              }
+            },
+            "title": "Details",
             "type": "object"
           },
           "group": {
@@ -735,6 +838,14 @@
             "default": null,
             "description": "The cumulative Claude token allowance, when one is set."
           },
+          "contacts": {
+            "description": "The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
           "dictionary_version": {
             "default": "",
             "description": "Category dictionary version.",
@@ -827,6 +938,364 @@
               }
             ],
             "default": null,
+            "description": "The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6."
+          },
+          "plan_levels": {
+            "description": "The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.",
+            "items": {
+              "$ref": "#/components/schemas/PlanLevel"
+            },
+            "title": "Plan Levels",
+            "type": "array"
+          },
+          "printed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Printed"
+            },
+            "description": "Fact id -> the exact printed words (and column) of its evidence (quotes).",
+            "title": "Printed",
+            "type": "object"
+          }
+        },
+        "required": [
+          "document_sha256",
+          "pages",
+          "parser",
+          "facts"
+        ],
+        "title": "Extraction",
+        "type": "object"
+      },
+      "Extraction-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "The category dictionary the facts were mapped with.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryInfo"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "category_search": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "description": "1-based PDF page number.",
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "For each dictionary category no fact of this document maps to: the first page where one of its dictionary wordings is printed (couldn't confirm - check that page), or null when none is printed anywhere. Searched by the dictionary's wording only, not by meaning.",
+            "title": "Category Search",
+            "type": "object"
+          },
+          "checks_incomplete": {
+            "default": false,
+            "description": "True when model checks the user consented to could not all run (a provider refused - budget, rate limit, unprocessable - timed out, failed, or a cost or token cap was reached). What the local readers verified is still returned; everything else is couldn't confirm with its page.",
+            "title": "Checks Incomplete",
+            "type": "boolean"
+          },
+          "checks_incomplete_reasons": {
+            "description": "Why, as short codes (never document content).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Checks Incomplete Reasons",
+            "type": "array"
+          },
+          "claude_tokens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cumulative Claude token allowance, when one is set."
+          },
+          "contacts": {
+            "description": "The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "dictionary_version": {
+            "default": "",
+            "description": "Category dictionary version.",
+            "title": "Dictionary Version",
+            "type": "string"
+          },
+          "document_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentClassification"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6."
+          },
+          "document_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Document Sha256",
+            "type": "string"
+          },
+          "facts": {
+            "description": "Verified facts (both keys) and couldn't-confirm facts with their page.",
+            "items": {
+              "$ref": "#/components/schemas/Fact-Input"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "model_calls": {
+            "default": 0,
+            "description": "Cloud model calls made for this document.",
+            "title": "Model Calls",
+            "type": "integer"
+          },
+          "model_cost_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "description": "USD charged for this document's model calls at list price (capped per document); null when a call's cost could not be known.",
+            "title": "Model Cost Usd"
+          },
+          "model_usage": {
+            "description": "Tokens and cost per provider and stage.",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "Model Usage",
+            "type": "array"
+          },
+          "open_items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenItem"
+            },
+            "title": "Open Items",
+            "type": "array"
+          },
+          "pages": {
+            "minimum": 1.0,
+            "title": "Pages",
+            "type": "integer"
+          },
+          "parser": {
+            "$ref": "#/components/schemas/ParserInfo"
+          },
+          "plain": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Fact id -> one plain-words line, only for VERIFIED facts, written only from the fact's printed label and quote and checked against them (explanation, never evidence).",
+            "title": "Plain",
+            "type": "object"
+          },
+          "plan_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6."
+          },
+          "plan_levels": {
+            "description": "The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.",
+            "items": {
+              "$ref": "#/components/schemas/PlanLevel"
+            },
+            "title": "Plan Levels",
+            "type": "array"
+          },
+          "printed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Printed"
+            },
+            "description": "Fact id -> the exact printed words (and column) of its evidence (quotes).",
+            "title": "Printed",
+            "type": "object"
+          }
+        },
+        "required": [
+          "document_sha256",
+          "pages",
+          "parser",
+          "facts"
+        ],
+        "title": "Extraction",
+        "type": "object"
+      },
+      "Extraction-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "The category dictionary the facts were mapped with.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryInfo"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "category_search": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "description": "1-based PDF page number.",
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "For each dictionary category no fact of this document maps to: the first page where one of its dictionary wordings is printed (couldn't confirm - check that page), or null when none is printed anywhere. Searched by the dictionary's wording only, not by meaning.",
+            "title": "Category Search",
+            "type": "object"
+          },
+          "checks_incomplete": {
+            "default": false,
+            "description": "True when model checks the user consented to could not all run (a provider refused - budget, rate limit, unprocessable - timed out, failed, or a cost or token cap was reached). What the local readers verified is still returned; everything else is couldn't confirm with its page.",
+            "title": "Checks Incomplete",
+            "type": "boolean"
+          },
+          "checks_incomplete_reasons": {
+            "description": "Why, as short codes (never document content).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Checks Incomplete Reasons",
+            "type": "array"
+          },
+          "claude_tokens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cumulative Claude token allowance, when one is set."
+          },
+          "contacts": {
+            "description": "The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "dictionary_version": {
+            "default": "",
+            "description": "Category dictionary version.",
+            "title": "Dictionary Version",
+            "type": "string"
+          },
+          "document_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentClassification"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6."
+          },
+          "document_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Document Sha256",
+            "type": "string"
+          },
+          "facts": {
+            "description": "Verified facts (both keys) and couldn't-confirm facts with their page.",
+            "items": {
+              "$ref": "#/components/schemas/Fact-Output"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "model_calls": {
+            "default": 0,
+            "description": "Cloud model calls made for this document.",
+            "title": "Model Calls",
+            "type": "integer"
+          },
+          "model_cost_usd": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "description": "USD charged for this document's model calls at list price (capped per document); null when a call's cost could not be known.",
+            "title": "Model Cost Usd"
+          },
+          "model_usage": {
+            "description": "Tokens and cost per provider and stage.",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "Model Usage",
+            "type": "array"
+          },
+          "open_items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenItem"
+            },
+            "title": "Open Items",
+            "type": "array"
+          },
+          "pages": {
+            "minimum": 1.0,
+            "title": "Pages",
+            "type": "integer"
+          },
+          "parser": {
+            "$ref": "#/components/schemas/ParserInfo"
+          },
+          "plain": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Fact id -> one plain-words line, only for VERIFIED facts, written only from the fact's printed label and quote and checked against them (explanation, never evidence).",
+            "title": "Plain",
+            "type": "object"
+          },
+          "plan_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6."
           },
           "plan_levels": {
@@ -962,6 +1431,214 @@
         "title": "Fact",
         "type": "object"
       },
+      "Fact-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "benefit_label": {
+            "description": "The document's own wording.",
+            "minLength": 1,
+            "title": "Benefit Label",
+            "type": "string"
+          },
+          "category_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dictionary category, used only to match and order rows.",
+            "title": "Category Key"
+          },
+          "check_page": {
+            "anyOf": [
+              {
+                "description": "1-based PDF page number.",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the user should look (couldn't confirm).",
+            "title": "Check Page"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "mentioned_by_plan_ids": {
+            "description": "Other selected plans that state this benefit (not mentioned only).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "title": "Mentioned By Plan Ids",
+            "type": "array"
+          },
+          "plan_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "qualifiers": {
+            "$ref": "#/components/schemas/Qualifiers"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/FactScope",
+            "default": "shared"
+          },
+          "searched_document": {
+            "default": false,
+            "description": "The whole document was searched before 'not mentioned'.",
+            "title": "Searched Document",
+            "type": "boolean"
+          },
+          "semantics": {
+            "$ref": "#/components/schemas/Semantics"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FactState"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactValue-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "benefit_label",
+          "state",
+          "provenance"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
+      "Fact-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "benefit_label": {
+            "description": "The document's own wording.",
+            "minLength": 1,
+            "title": "Benefit Label",
+            "type": "string"
+          },
+          "category_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dictionary category, used only to match and order rows.",
+            "title": "Category Key"
+          },
+          "check_page": {
+            "anyOf": [
+              {
+                "description": "1-based PDF page number.",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the user should look (couldn't confirm).",
+            "title": "Check Page"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "mentioned_by_plan_ids": {
+            "description": "Other selected plans that state this benefit (not mentioned only).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "title": "Mentioned By Plan Ids",
+            "type": "array"
+          },
+          "plan_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "qualifiers": {
+            "$ref": "#/components/schemas/Qualifiers"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/FactScope",
+            "default": "shared"
+          },
+          "searched_document": {
+            "default": false,
+            "description": "The whole document was searched before 'not mentioned'.",
+            "title": "Searched Document",
+            "type": "boolean"
+          },
+          "semantics": {
+            "$ref": "#/components/schemas/Semantics"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FactState"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactValue-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "benefit_label",
+          "state",
+          "provenance"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
       "FactScope": {
         "enum": [
           "shared",
@@ -1056,6 +1733,161 @@
               }
             ],
             "default": null
+          }
+        },
+        "required": [
+          "kind",
+          "basis"
+        ],
+        "title": "FactValue",
+        "type": "object"
+      },
+      "FactValue-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/Basis"
+          },
+          "counts_toward_deductible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the document states it.",
+            "title": "Counts Toward Deductible"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "description": "ISO 4217 code.",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ValueKind"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Amount, percent, count or days.",
+            "title": "Number"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Short value in plain words.",
+            "title": "Text"
+          },
+          "year_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "basis"
+        ],
+        "title": "FactValue",
+        "type": "object"
+      },
+      "FactValue-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/Basis"
+          },
+          "counts_toward_deductible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the document states it.",
+            "title": "Counts Toward Deductible"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "description": "ISO 4217 code.",
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ValueKind"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Amount, percent, count or days.",
+            "title": "Number"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Short value in plain words.",
+            "title": "Text"
+          },
+          "year_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2256,6 +3088,65 @@
         ]
       }
     },
+    "/v1/compare": {
+      "post": {
+        "operationId": "compare_v1_compare_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare",
+        "tags": [
+          "comparison"
+        ]
+      }
+    },
     "/v1/extract": {
       "post": {
         "operationId": "extract_v1_extract_post",
@@ -2311,7 +3202,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Extraction"
+                  "$ref": "#/components/schemas/Extraction-Output"
                 }
               }
             },

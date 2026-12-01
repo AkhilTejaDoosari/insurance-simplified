@@ -52,6 +52,7 @@ from app.reconcile.layout import PageLayout, read_layouts
 from app.recovery.budget import Ledger, RunLimits, SpendLedger, spend_cap
 from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
+from app.recovery.contacts import contacts as read_contacts
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
 from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pages
@@ -62,6 +63,7 @@ from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import box_text, column_of, level_id, page_text, span_of, to_contract
 from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import model_family
+from app.schemas.contacts import Contact
 from app.schemas.document import ParserInfo
 from app.schemas.extraction import (
     CategoryInfo,
@@ -364,13 +366,15 @@ def extract_pdf(
         e.stage in MODEL_STAGES and e.status in ("ok", "failed", "invalid_output")
         for e in result.ledger.entries
     )
+    family = _plan_family(layouts, sha, levels)
     return Extraction(
         document_sha256=sha,
         pages=max(1, len(layouts)),
         parser=parser,
         facts=facts,
         plan_levels=levels,
-        plan_family=_plan_family(layouts, sha, levels),
+        plan_family=family,
+        contacts=read_contacts([layouts[n] for n in sorted(layouts)], sha, family.id),
         document_class=_document_class(layouts, sha),
         open_items=open_items,
         printed=printed,
@@ -399,6 +403,15 @@ def extract_pdf(
 _CHECK_PAGE = frozenset(
     str(s) for s in (ItemState.NOT_EXTRACTED, ItemState.UNRESOLVED, ItemState.REJECTED)
 )
+
+
+def contacts_of_pdf(pdf: bytes) -> list[Contact]:
+    """The contacts ``extract_pdf`` returns for this PDF (no model is involved): the
+    contact scorer reads them without running the fact readers."""
+    sha = sha256(pdf)
+    layouts = {lay.number: lay for lay in read_layouts(pdf)}
+    family = _plan_family(layouts, sha, _plan_levels(layouts, sha))
+    return read_contacts([layouts[n] for n in sorted(layouts)], sha, family.id)
 
 
 def _open_items(

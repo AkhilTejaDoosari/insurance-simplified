@@ -207,3 +207,45 @@ def test_cli_collect_reads_a_table_before_the_json(tmp_path: Path) -> None:
     out = tmp_path / "m.json"
     assert gates.main(["collect", "--brochures", str(b), "--out", str(out)]) == 0
     assert json.loads(out.read_text())["types"]["travel"]["verified"] == 3
+
+
+def test_collect_takes_contact_and_grouping_errors_per_type() -> None:
+    contacts = {
+        "contact_errors": 1,
+        "types": {"sbc": {"contact_errors": 0}, "travel": {"contact_errors": 1}},
+    }
+    grouping = {
+        "grouping_errors": 3,
+        "types": {
+            "sbc": {"false_unique": 0, "matching_errors": 0},
+            "student": {"false_unique": 2, "matching_errors": 1},
+        },
+    }
+    m = gates.collect(
+        mentions={"student": {"false_not_mentioned": 0, "false_unique": 1}},
+        contacts=contacts,
+        grouping=grouping,
+    )
+    assert m["types"]["sbc"] == {"contact_errors": 0, "false_unique": 0, "matching_errors": 0}
+    assert m["types"]["travel"] == {"contact_errors": 1}
+    # a false unique from either scorer counts: never hidden by the other's zero
+    assert m["types"]["student"]["false_unique"] == 3
+    assert m["types"]["student"]["matching_errors"] == 1
+    out = gates.evaluate(m)
+    shown = {(o.scope, o.gate.key): o.passed for o in out}
+    assert shown[("sbc", "contact_errors")] is True
+    assert shown[("travel", "contact_errors")] is False
+    assert shown[("student", "matching_errors")] is False
+    assert shown[("travel", "matching_errors")] is None  # not measured stays not measured
+
+
+def test_cli_collect_reads_contact_and_grouping_outputs(tmp_path: Path) -> None:
+    c = tmp_path / "c.json"
+    c.write_text(json.dumps({"types": {"sbc": {"contact_errors": 0}}}))
+    g = tmp_path / "g.json"
+    g.write_text(json.dumps({"types": {"sbc": {"false_unique": 0, "matching_errors": 2}}}))
+    out = tmp_path / "m.json"
+    argv = ["collect", "--contacts", str(c), "--grouping", str(g), "--out", str(out)]
+    assert gates.main(argv) == 0
+    sbc = json.loads(out.read_text())["types"]["sbc"]
+    assert sbc == {"contact_errors": 0, "false_unique": 0, "matching_errors": 2}

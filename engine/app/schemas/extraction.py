@@ -6,6 +6,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from app.schemas.common import ContractModel, PageNumber
+from app.schemas.contacts import Contact
 from app.schemas.document import ParserInfo
 from app.schemas.facts import Evidence, Fact
 from app.schemas.plans import DocumentFamily, PlanLevel
@@ -149,6 +150,15 @@ class Extraction(ContractModel):
         "ID card, brochure, unknown) with the printed words that decided it, and its "
         "scanned pages. Null only in results saved before WP6.",
     )
+    contacts: list[Contact] = Field(
+        default_factory=list,
+        description="The insurer's and plan's contacts the document prints (phone, email, "
+        "website, mailing address), each with its purpose, the printed sentence it is in "
+        "(purpose_label) and every printed place as evidence; proven by format from the "
+        "printed words, no model. Government and regulator contacts and contacts printed "
+        "only inside federally required notices are left out. Empty in results saved "
+        "before P5.",
+    )
     printed: dict[str, Printed] = Field(
         default_factory=dict,
         description="Fact id -> the exact printed words (and column) of its evidence (quotes).",
@@ -230,6 +240,13 @@ class Extraction(ContractModel):
             raise ValueError("evidence lies on a page of this document")
         if self.plan_family and self.plan_family.level_ids != [lvl.id for lvl in self.plan_levels]:
             raise ValueError("the family lists exactly the document's plan levels, in order")
+        for c in self.contacts:
+            if any(e.document_sha256 != self.document_sha256 for e in c.evidence):
+                raise ValueError("a contact's evidence is in this document")
+            if any(e.page > self.pages for e in c.evidence):
+                raise ValueError("a contact's evidence lies on a page of this document")
+            if self.plan_family and c.plan_family_id != self.plan_family.id:
+                raise ValueError("a contact belongs to this document's plan family")
         if self.document_class:
             pages = self.document_class.scanned_pages
             if any(p > self.pages for p in pages):

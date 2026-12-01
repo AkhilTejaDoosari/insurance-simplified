@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare */
+        post: operations["compare_v1_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/extract": {
         parameters: {
             query?: never;
@@ -195,6 +212,45 @@ export interface components {
          * @enum {string}
          */
         Comparator: "at_most" | "at_least" | "covered";
+        /** CompareDocument */
+        CompareDocument: {
+            extraction: components["schemas"]["Extraction"];
+            /**
+             * Pages
+             * @description The document's page text, one string per PDF page (the session's own text): searched before a cell says 'not mentioned in this document'.
+             */
+            pages: string[];
+        };
+        /**
+         * ComparePlan
+         * @description One column: a plan of a selected document - the document's whole plan, or one of
+         *     the plan levels it prints.
+         */
+        ComparePlan: {
+            /**
+             * Document Sha256
+             * @description Lowercase hex SHA-256.
+             */
+            document_sha256: string;
+            /**
+             * Level Id
+             * @description One of the document's plan_levels ids; required when the document prints levels, absent when it prints none.
+             * @default null
+             */
+            level_id: string | null;
+            /** Plan Id */
+            plan_id: string;
+        };
+        /**
+         * CompareRequest
+         * @description POST /v1/compare: the selected documents' extractions and the plans to compare.
+         */
+        CompareRequest: {
+            /** Documents */
+            documents: components["schemas"]["CompareDocument"][];
+            /** Plans */
+            plans: components["schemas"]["ComparePlan"][];
+        };
         /** Comparison */
         Comparison: {
             /** Plan Ids */
@@ -212,6 +268,13 @@ export interface components {
             /** Cells */
             cells: {
                 [key: string]: components["schemas"]["Fact"];
+            };
+            /**
+             * Details
+             * @description Every fact each plan states for this benefit (network tiers, persons, conditions), in document order; the plan's cell is the first. Absent for a plan whose cell is not mentioned or a search result.
+             */
+            details?: {
+                [key: string]: components["schemas"]["Fact"][];
             };
             group: components["schemas"]["ImportanceGroup"];
             /** Key */
@@ -395,6 +458,11 @@ export interface components {
              */
             claude_tokens: components["schemas"]["TokenAllowance"] | null;
             /**
+             * Contacts
+             * @description The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.
+             */
+            contacts?: components["schemas"]["Contact"][];
+            /**
              * Dictionary Version
              * @description Category dictionary version.
              * @default
@@ -459,6 +527,188 @@ export interface components {
                 [key: string]: components["schemas"]["Printed"];
             };
         };
+        /** Extraction */
+        "Extraction-Input": {
+            /**
+             * Categories
+             * @description The category dictionary the facts were mapped with.
+             */
+            categories?: components["schemas"]["CategoryInfo"][];
+            /**
+             * Category Search
+             * @description For each dictionary category no fact of this document maps to: the first page where one of its dictionary wordings is printed (couldn't confirm - check that page), or null when none is printed anywhere. Searched by the dictionary's wording only, not by meaning.
+             */
+            category_search?: {
+                [key: string]: number | null;
+            };
+            /**
+             * Checks Incomplete
+             * @description True when model checks the user consented to could not all run (a provider refused - budget, rate limit, unprocessable - timed out, failed, or a cost or token cap was reached). What the local readers verified is still returned; everything else is couldn't confirm with its page.
+             * @default false
+             */
+            checks_incomplete: boolean;
+            /**
+             * Checks Incomplete Reasons
+             * @description Why, as short codes (never document content).
+             */
+            checks_incomplete_reasons?: string[];
+            /** @description The cumulative Claude token allowance, when one is set. */
+            claude_tokens?: components["schemas"]["TokenAllowance"] | null;
+            /**
+             * Contacts
+             * @description The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.
+             */
+            contacts?: components["schemas"]["Contact"][];
+            /**
+             * Dictionary Version
+             * @description Category dictionary version.
+             * @default
+             */
+            dictionary_version: string;
+            /** @description What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6. */
+            document_class?: components["schemas"]["DocumentClassification"] | null;
+            /** Document Sha256 */
+            document_sha256: string;
+            /**
+             * Facts
+             * @description Verified facts (both keys) and couldn't-confirm facts with their page.
+             */
+            facts: components["schemas"]["Fact-Input"][];
+            /**
+             * Model Calls
+             * @description Cloud model calls made for this document.
+             * @default 0
+             */
+            model_calls: number;
+            /**
+             * Model Cost Usd
+             * @description USD charged for this document's model calls at list price (capped per document); null when a call's cost could not be known.
+             * @default 0
+             */
+            model_cost_usd: number | null;
+            /**
+             * Model Usage
+             * @description Tokens and cost per provider and stage.
+             */
+            model_usage?: components["schemas"]["ModelUsage"][];
+            /** Open Items */
+            open_items?: components["schemas"]["OpenItem"][];
+            /** Pages */
+            pages: number;
+            parser: components["schemas"]["ParserInfo"];
+            /**
+             * Plain
+             * @description Fact id -> one plain-words line, only for VERIFIED facts, written only from the fact's printed label and quote and checked against them (explanation, never evidence).
+             */
+            plain?: {
+                [key: string]: string;
+            };
+            /** @description The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6. */
+            plan_family?: components["schemas"]["DocumentFamily"] | null;
+            /**
+             * Plan Levels
+             * @description The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.
+             */
+            plan_levels?: components["schemas"]["PlanLevel"][];
+            /**
+             * Printed
+             * @description Fact id -> the exact printed words (and column) of its evidence (quotes).
+             */
+            printed?: {
+                [key: string]: components["schemas"]["Printed"];
+            };
+        };
+        /** Extraction */
+        "Extraction-Output": {
+            /**
+             * Categories
+             * @description The category dictionary the facts were mapped with.
+             */
+            categories?: components["schemas"]["CategoryInfo"][];
+            /**
+             * Category Search
+             * @description For each dictionary category no fact of this document maps to: the first page where one of its dictionary wordings is printed (couldn't confirm - check that page), or null when none is printed anywhere. Searched by the dictionary's wording only, not by meaning.
+             */
+            category_search?: {
+                [key: string]: number | null;
+            };
+            /**
+             * Checks Incomplete
+             * @description True when model checks the user consented to could not all run (a provider refused - budget, rate limit, unprocessable - timed out, failed, or a cost or token cap was reached). What the local readers verified is still returned; everything else is couldn't confirm with its page.
+             * @default false
+             */
+            checks_incomplete: boolean;
+            /**
+             * Checks Incomplete Reasons
+             * @description Why, as short codes (never document content).
+             */
+            checks_incomplete_reasons?: string[];
+            /** @description The cumulative Claude token allowance, when one is set. */
+            claude_tokens?: components["schemas"]["TokenAllowance"] | null;
+            /**
+             * Contacts
+             * @description The insurer's and plan's contacts the document prints (phone, email, website, mailing address), each with its purpose, the printed sentence it is in (purpose_label) and every printed place as evidence; proven by format from the printed words, no model. Government and regulator contacts and contacts printed only inside federally required notices are left out. Empty in results saved before P5.
+             */
+            contacts?: components["schemas"]["Contact"][];
+            /**
+             * Dictionary Version
+             * @description Category dictionary version.
+             * @default
+             */
+            dictionary_version: string;
+            /** @description What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6. */
+            document_class?: components["schemas"]["DocumentClassification"] | null;
+            /** Document Sha256 */
+            document_sha256: string;
+            /**
+             * Facts
+             * @description Verified facts (both keys) and couldn't-confirm facts with their page.
+             */
+            facts: components["schemas"]["Fact-Output"][];
+            /**
+             * Model Calls
+             * @description Cloud model calls made for this document.
+             * @default 0
+             */
+            model_calls: number;
+            /**
+             * Model Cost Usd
+             * @description USD charged for this document's model calls at list price (capped per document); null when a call's cost could not be known.
+             * @default 0
+             */
+            model_cost_usd: number | null;
+            /**
+             * Model Usage
+             * @description Tokens and cost per provider and stage.
+             */
+            model_usage?: components["schemas"]["ModelUsage"][];
+            /** Open Items */
+            open_items?: components["schemas"]["OpenItem"][];
+            /** Pages */
+            pages: number;
+            parser: components["schemas"]["ParserInfo"];
+            /**
+             * Plain
+             * @description Fact id -> one plain-words line, only for VERIFIED facts, written only from the fact's printed label and quote and checked against them (explanation, never evidence).
+             */
+            plain?: {
+                [key: string]: string;
+            };
+            /** @description The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6. */
+            plan_family?: components["schemas"]["DocumentFamily"] | null;
+            /**
+             * Plan Levels
+             * @description The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.
+             */
+            plan_levels?: components["schemas"]["PlanLevel"][];
+            /**
+             * Printed
+             * @description Fact id -> the exact printed words (and column) of its evidence (quotes).
+             */
+            printed?: {
+                [key: string]: components["schemas"]["Printed"];
+            };
+        };
         /** Fact */
         Fact: {
             /**
@@ -504,6 +754,90 @@ export interface components {
             /** @default null */
             value: components["schemas"]["FactValue"] | null;
         };
+        /** Fact */
+        "Fact-Input": {
+            /**
+             * Benefit Label
+             * @description The document's own wording.
+             */
+            benefit_label: string;
+            /**
+             * Category Key
+             * @description Dictionary category, used only to match and order rows.
+             */
+            category_key?: string | null;
+            /**
+             * Check Page
+             * @description Where the user should look (couldn't confirm).
+             */
+            check_page?: number | null;
+            /** Evidence */
+            evidence?: components["schemas"]["Evidence"][];
+            /** Id */
+            id: string;
+            /**
+             * Mentioned By Plan Ids
+             * @description Other selected plans that state this benefit (not mentioned only).
+             */
+            mentioned_by_plan_ids?: string[];
+            /** Plan Id */
+            plan_id: string;
+            provenance: components["schemas"]["Provenance"];
+            qualifiers?: components["schemas"]["Qualifiers"];
+            /** @default shared */
+            scope: components["schemas"]["FactScope"];
+            /**
+             * Searched Document
+             * @description The whole document was searched before 'not mentioned'.
+             * @default false
+             */
+            searched_document: boolean;
+            semantics?: components["schemas"]["Semantics"];
+            state: components["schemas"]["FactState"];
+            value?: components["schemas"]["FactValue-Input"] | null;
+        };
+        /** Fact */
+        "Fact-Output": {
+            /**
+             * Benefit Label
+             * @description The document's own wording.
+             */
+            benefit_label: string;
+            /**
+             * Category Key
+             * @description Dictionary category, used only to match and order rows.
+             */
+            category_key?: string | null;
+            /**
+             * Check Page
+             * @description Where the user should look (couldn't confirm).
+             */
+            check_page?: number | null;
+            /** Evidence */
+            evidence?: components["schemas"]["Evidence"][];
+            /** Id */
+            id: string;
+            /**
+             * Mentioned By Plan Ids
+             * @description Other selected plans that state this benefit (not mentioned only).
+             */
+            mentioned_by_plan_ids?: string[];
+            /** Plan Id */
+            plan_id: string;
+            provenance: components["schemas"]["Provenance"];
+            qualifiers?: components["schemas"]["Qualifiers"];
+            /** @default shared */
+            scope: components["schemas"]["FactScope"];
+            /**
+             * Searched Document
+             * @description The whole document was searched before 'not mentioned'.
+             * @default false
+             */
+            searched_document: boolean;
+            semantics?: components["schemas"]["Semantics"];
+            state: components["schemas"]["FactState"];
+            value?: components["schemas"]["FactValue-Output"] | null;
+        };
         /**
          * FactScope
          * @enum {string}
@@ -543,6 +877,52 @@ export interface components {
             text: string | null;
             /** @default null */
             year_kind: components["schemas"]["YearKind"] | null;
+        };
+        /** FactValue */
+        "FactValue-Input": {
+            basis: components["schemas"]["Basis"];
+            /**
+             * Counts Toward Deductible
+             * @description Only when the document states it.
+             */
+            counts_toward_deductible?: boolean | null;
+            /** Currency */
+            currency?: string | null;
+            kind: components["schemas"]["ValueKind"];
+            /**
+             * Number
+             * @description Amount, percent, count or days.
+             */
+            number?: number | string | null;
+            /**
+             * Text
+             * @description Short value in plain words.
+             */
+            text?: string | null;
+            year_kind?: components["schemas"]["YearKind"] | null;
+        };
+        /** FactValue */
+        "FactValue-Output": {
+            basis: components["schemas"]["Basis"];
+            /**
+             * Counts Toward Deductible
+             * @description Only when the document states it.
+             */
+            counts_toward_deductible?: boolean | null;
+            /** Currency */
+            currency?: string | null;
+            kind: components["schemas"]["ValueKind"];
+            /**
+             * Number
+             * @description Amount, percent, count or days.
+             */
+            number?: string | null;
+            /**
+             * Text
+             * @description Short value in plain words.
+             */
+            text?: string | null;
+            year_kind?: components["schemas"]["YearKind"] | null;
         };
         /**
          * FamilyNameRule
@@ -1080,6 +1460,41 @@ export interface operations {
             };
         };
     };
+    compare_v1_compare_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     extract_v1_extract_post: {
         parameters: {
             query: {
@@ -1102,7 +1517,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Extraction"];
+                    "application/json": components["schemas"]["Extraction-Output"];
                 };
             };
             /** @description Validation Error */

@@ -12,12 +12,12 @@ from fastapi.openapi.utils import get_openapi
 from pydantic.json_schema import models_json_schema
 
 from app import __version__
-from app.api import extract, health
+from app.api import compare, extract, health
 from app.core.config import Settings
 from app.core.logging import configure_logging, trace_id_var
 from app.schemas import CONTRACT_VERSION
 from app.schemas.chat import ChatAnswer
-from app.schemas.comparison import Comparison
+from app.schemas.comparison import CompareRequest, Comparison
 from app.schemas.contacts import Contact
 from app.schemas.document import Document
 from app.schemas.extraction import Extraction
@@ -33,6 +33,7 @@ CONTRACT_MODELS: tuple[type[Any], ...] = (
     Fact,
     PlanFamily,
     Comparison,
+    CompareRequest,
     Need,
     MatchScore,
     ChatAnswer,
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health.router)
     app.include_router(extract.router)
+    app.include_router(compare.router)
 
     @app.middleware("http")
     async def trace(
