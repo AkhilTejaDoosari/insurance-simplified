@@ -6,6 +6,9 @@
 //                callEngine; web/app/api/extract/route.ts before jobs are queued)
 //
 // Fail closed: the call is refused (SpendCapError) unless ALL of these hold:
+//   0. an LLM call does not target a free test tier or a development-only endpoint (Groq,
+//      Gemini API, NVIDIA): those never see a user's document (D-045, D-036;
+//      provider-policy.ts). Checked first, even for a local or unpriced setup;
 //   1. OPS_DAILY_SPEND_CAP_USD is a positive number (the owner's approved daily budget;
 //      the project's spending limit is $0 until the owner approves one, so unset = $0),
 //   2. the per-call worst-case estimate for that kind is configured,
@@ -18,11 +21,13 @@
 // Edge-safe: no node: imports (the middleware reads the day's total for "busy").
 
 import { resolveCounterStore, type CounterStore } from "@/app/lib/ops/counter-store";
+import { isPublicDocumentsOnlyEndpoint } from "@/app/lib/ops/provider-policy";
 
 // (No "embedding" kind: upload stopped embedding on 2026-11-29 and nothing else embeds.)
 export type PaidCallKind = "llm" | "engine";
 
 export type SpendRefusal =
+  | "provider_not_allowed"
   | "cap_not_configured"
   | "estimate_not_configured"
   | "store_unavailable"
@@ -109,13 +114,14 @@ function log(event: string, fields: Record<string, unknown>): void {
  *  throw SpendCapError. Call it immediately before the provider request. */
 export async function reservePaidCall(kind: PaidCallKind, units = 1, deps: SpendDeps = {}): Promise<void> {
   const env = deps.env ?? process.env;
-  if (!isPaidTarget(kind, env)) return;
-  if (!Number.isSafeInteger(units) || units < 1) throw new RangeError("units must be a positive integer");
-
   const refuse = (reason: SpendRefusal): never => {
     log("ops.spend_refused", { kind, reason, units });
     throw new SpendCapError(kind, reason);
   };
+  if (kind === "llm" && isPublicDocumentsOnlyEndpoint(env.LLM_BASE_URL)) return refuse("provider_not_allowed");
+  if (!isPaidTarget(kind, env)) return;
+  if (!Number.isSafeInteger(units) || units < 1) throw new RangeError("units must be a positive integer");
+
   const cap = dailyCapUsd(env);
   if (cap === null) return refuse("cap_not_configured");
   const estimate = estimateUsd(kind, env);
