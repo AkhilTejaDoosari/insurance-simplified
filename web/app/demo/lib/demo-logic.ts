@@ -54,7 +54,10 @@ export const NEED_DEFS: NeedDef[] = [
   // "no per-visit cap" is not something one printed value can prove: uploaded documents
   // are never scored as meeting it from the value alone
   { k: "er", l: "ER with no per-visit cap", test: (c) => (c.k === undefined ? c.n == 1 : null) },
-  { k: "pre", l: "Condition I had before covered", test: (c) => c.s == "v" },
+  // a verified value in this category (a waiting period, a limit) is not proof of cover:
+  // uploaded documents are never scored as meeting it from the value alone (the engine
+  // never verifies a "covered" reading, D-061)
+  { k: "pre", l: "Condition I had before covered", test: (c) => (c.k === undefined ? c.s == "v" : null) },
   { k: "ded", l: "Deductible per year at most", b: "year", test: (c, t) => (amount(c) ? c.n <= (t ?? 0) : null) },
   { k: "evac", l: "Evacuation at least", test: (c, t) => (amount(c) ? c.n >= (t ?? 0) : null) },
 ];
@@ -167,12 +170,25 @@ export function demoModel(B: DemoBundle) {
         li.push({ mark: "unknown", text: lab + " — " + LB[c.s] });
         return;
       }
+      if (c.s == "x") {
+        // Not covered never meets a need, whatever the threshold
+        tot += w;
+        li.push({ mark: "missed", text: lab + " — " + c.d });
+        if (st.must) miss.push(nd.l);
+        return;
+      }
       if (nd.b && c.b == "unstated") {
         li.push({ mark: "basis", text: lab + " — " + BL.unstated + ", not scored" });
         return;
       }
       if (nd.b && c.b && c.b != nd.b) {
         li.push({ mark: "basis", text: lab + " — different basis (" + BL[c.b] + "), not scored" });
+        return;
+      }
+      if (nd.b && !c.b && c.k !== undefined) {
+        // an uploaded document's value with no basis the engine could name: like basis
+        // with like basis only, so it is shown and never scored (D-047)
+        li.push({ mark: "basis", text: lab + " — no basis to compare, not scored" });
         return;
       }
       tot += w;
@@ -208,15 +224,22 @@ export function demoModel(B: DemoBundle) {
     return { differentBasis: bs.size > 1, differs: dif };
   }
 
+  /** Neighbouring columns of one document share a header (its family name). Grouped by
+   *  document, never by name: two documents with the same name stay two groups. */
   function famGroups(ids: string[]): FamilyGroup[] {
-    const g: FamilyGroup[] = [];
+    const g: { f: string; ids: string[]; doc: string }[] = [];
     ids.forEach((id) => {
-      const f = docOf(id).family;
-      if (!g.length || g[g.length - 1].f != f) g.push({ f, ids: [] });
+      const d = docOf(id);
+      if (!g.length || g[g.length - 1].doc != d.id) g.push({ f: d.family, ids: [], doc: d.id });
       g[g.length - 1].ids.push(id);
     });
-    return g;
+    return g.map(({ f, ids }) => ({ f, ids }));
   }
+
+  /** What must be equal for two levels' cells to merge: the same state, value (shown words
+   *  and value kind), basis, and the same printed words on the same page. A different basis
+   *  is never merged, even for the same number. */
+  const sameKey = (c: DemoFact) => JSON.stringify([c.s, c.d, c.b, c.k ?? null, c.w, c.p]);
 
   /** Number of levels when every level of the family states the same thing, else 0. */
   function sameForAllLevels(group: FamilyGroup, k: string): number {
@@ -224,8 +247,27 @@ export function demoModel(B: DemoBundle) {
     const eq =
       all.length > 1 &&
       all.every((i) => F(i, k)) &&
-      new Set(all.map((i) => (F(i, k) as DemoFact).s + (F(i, k) as DemoFact).d)).size == 1;
+      new Set(all.map((i) => sameKey(F(i, k) as DemoFact))).size == 1;
     return eq && group.ids.length > 1 ? all.length : 0;
+  }
+
+  /** What the screen must say about a document before its values (D-063): it only covers
+   *  what it prints (certificate / ID card), it is scanned, or some pages were not read. */
+  function docNotices(docId: string): string[] {
+    const d = docById(docId);
+    const out: string[] = [];
+    if (d.kind == "certificate_or_id_card")
+      out.push("This document only covers what it prints — upload the full plan document for the rest.");
+    if (d.scanned) out.push("Scanned document — it has no text we can read.");
+    else if (d.scannedPages?.length) {
+      const ps = d.scannedPages;
+      out.push(
+        ps.length == 1
+          ? `Page ${ps[0]} is an image and was not read.`
+          : `Pages ${ps.slice(0, -1).join(", ")} and ${ps[ps.length - 1]} are images and were not read.`,
+      );
+    }
+    return out;
   }
 
   /** Plan columns that fit: main area width → 1..5 (phone: 2). */
@@ -372,6 +414,7 @@ export function demoModel(B: DemoBundle) {
     rowMarks,
     famGroups,
     sameForAllLevels,
+    docNotices,
     capacity,
     counts,
     filterSummary,
