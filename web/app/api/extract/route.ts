@@ -1,7 +1,10 @@
 // Extraction endpoint: session documents + context → comparison table v1.
-// Picks the best available engine: the LLM whenever LLM_BASE_URL and
-// LLM_API_KEY are set, else the deterministic fallback. `engine` in the body
-// ("llm" | "fallback") is an explicit override for testing only.
+// Picks the best available engine: the Python engine when configured; else, with the
+// user's consent (`cloudConsent: true`), the LLM whenever LLM_BASE_URL and LLM_API_KEY
+// are set; else the deterministic fallback. Without consent no page text, quote or file
+// name is sent to a model (docs/operations.md "Where an upload can go"): local readers
+// only, and an explicit `engine: "llm"` is refused (400) before any call. `engine` in
+// the body ("llm" | "fallback") is an explicit override for testing only.
 // Output always validated (contracts/comparison-schema.md).
 //
 // Requires valid session capability (cookie / Authorization: Bearer / x-session-capability).
@@ -99,22 +102,32 @@ export async function POST(request: NextRequest) {
     return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
   }
 
+  // A model may read the user's documents only with the user's consent for this request.
+  const cloudConsent = body.cloudConsent === true;
+  if (body.engine === "llm" && !cloudConsent) {
+    return errorResponse("VALIDATION_ERROR", 400, {
+      requestId,
+      message: "Reading with a model needs your consent (cloudConsent: true). Nothing was sent.",
+    });
+  }
+
   // WP5: the Python engine, when configured, unless the caller pins another path.
   const useEngine =
     body.engine !== "llm" && body.engine !== "fallback" && isEngineConfigured();
+  // The LLM (extraction and grouping) only with consent: never page text without it.
   const useLlm =
-    body.engine === "llm" || (body.engine !== "fallback" && isLlmConfigured());
+    cloudConsent && (body.engine === "llm" || (body.engine !== "fallback" && isLlmConfigured()));
 
   // WP5: with ENGINE_JOBS=1 the engine reads in the background - one durable job per
   // document; the client follows GET /api/jobs/[sessionId]. Flag off: the synchronous
   // read below (the rollback path).
   if (useEngine && jobsEnabled()) {
     try {
-      if (body.cloudConsent === true) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", session.documents.length); // P8
+      if (cloudConsent) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", session.documents.length); // P8
       const jobs = await jobStore().enqueue(
         session.sessionId,
         session.documents.map((d) => d.documentId),
-        body.cloudConsent === true,
+        cloudConsent,
       );
       const names = new Map(session.documents.map((d) => [d.documentId, d.filename] as const));
       return NextResponse.json(
@@ -134,7 +147,7 @@ export async function POST(request: NextRequest) {
           const run = await runEngine(
             session.documents,
             (id) => readDocumentFile(session.sessionId, id),
-            { cloudConsent: body.cloudConsent === true },
+            { cloudConsent },
           );
           engineDocuments = registerEngineEvidence(session.sessionId, run.documents);
           return run.table;
