@@ -5,10 +5,13 @@
 #   2. create the private storage bucket named by SUPABASE_STORAGE_BUCKET;
 #   3. put SUPABASE_URL and the server secret key into the web service's environment
 #      (never into git, never NEXT_PUBLIC_*).
-# Free tier: projects pause after a week without activity; the "keep-alive" in
-# PROGRESS.md P8 needs an owner decision (paid plan, or a scheduled health request).
-# Session data is deleted after 24 hours (docs/v2/scope.md "Data"): the scheduled
-# deletion job is not built yet (docs/operations.md §2).
+# Plan: FREE tier (owner default 2026-11-30): no instance_size is set (the free tier's
+# shared instance). Free projects pause after a week without activity:
+# .github/workflows/supabase-keepalive.yml reads once a day (secret SUPABASE_OPS_KEY,
+# variable SUPABASE_URL). The free tier has no automatic backups and no point-in-time
+# recovery (supabase.com/pricing), and a deleted Storage object is gone unless bucket
+# versioning is on. Session data is deleted after 24 hours by the hourly sweep
+# (.github/workflows/expire-sessions.yml, docs/operations.md §2).
 
 terraform {
   required_providers {
@@ -23,6 +26,7 @@ resource "supabase_project" "prod" {
   name              = var.name
   database_password = var.db_password
   region            = var.region
+  # no instance_size: the free tier (a paid size is a billing decision, D-020)
 
   lifecycle {
     # the password is set once at creation and rotated outside Terraform

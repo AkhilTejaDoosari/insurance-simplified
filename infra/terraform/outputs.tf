@@ -13,3 +13,8 @@ output "engine_host" {
   description = "The engine host choice this configuration was planned with."
   value       = one(module.engine[*].host)
 }
+
+output "engine_deploy_command" {
+  description = "How the engine is deployed (names only)."
+  value       = one(module.engine[*].deploy_command)
+}

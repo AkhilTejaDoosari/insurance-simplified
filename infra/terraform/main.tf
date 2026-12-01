@@ -1,7 +1,9 @@
 # V2 hosting (docs/v2/scope.md "Architecture"; docs/operations.md §4):
 #
-#   browser -> Vercel (web/, Next.js) -> engine host (engine/, Docker, FastAPI)
-#                         \-> Supabase (Postgres + pgvector + Storage), production project
+#   browser -> Vercel Hobby (web/, Next.js) <- engine worker on the owner's VPS (pulls jobs)
+#                         \-> Supabase free tier (Postgres + Storage)
+# Owner defaults 2026-11-30. The VPS is not managed here (modules/engine-host is a
+# documented null module; infra/engine-vps/deploy.sh deploys it).
 #
 # SKELETON ONLY. Not applied, no state, no accounts. Creating these files is not
 # permission to deploy (docs/operations.md §4 "Approval boundary").
@@ -37,4 +39,7 @@ module "web" {
   github_repository = var.github_repository
   environment       = var.environment
   env               = var.web_env
+
+  bot_protection_action = var.bot_protection_action
+  ops_check_token       = var.ops_check_token
 }

@@ -1,45 +1,38 @@
-# Engine host (engine/, Docker, FastAPI on port 8000). STUB: the host is an owner
-# decision (PROGRESS.md §4 decision 3: Starkwolf VPS or a managed host), so no provider
-# and no resource is declared yet. This module only records the inputs and checks them.
+# Engine host = the owner's VPS ("Starkwolf"), owner default 2026-11-30. A DOCUMENTED NULL
+# MODULE: the VPS is not managed by Terraform (no provider, no resource, no credential).
+# The engine runs there as Docker containers from infra/engine-vps/docker-compose.yml and
+# is deployed by the owner with infra/engine-vps/deploy.sh <git-sha> (build from that
+# commit, docker compose up -d, wait for /health, roll back on failure).
 #
-# What the real module must provide, whichever host is chosen:
-#   - run the image by immutable digest (var.image), restart on failure, /health probe;
-#   - HTTPS only in front of the engine (the web calls ENGINE_URL over TLS);
-#   - inbound traffic only from the web service (Vercel egress) and the operator;
-#   - secrets (ENGINE_SERVICE_TOKEN, provider keys, ENGINE_PRICE_*, ENGINE_SPEND_CAP_USD
-#     and ENGINE_SPEND_LEDGER on a persistent volume) from the host's secret store,
-#     never from Terraform variables committed to git;
-#   - the engine worker (engine/app/jobs/worker.py) next to the API when ENGINE_JOBS=1;
-#   - logs without document content (docs/operations.md §6).
+# What the VPS setup provides (infra/engine-vps, docs/operations.md §4 "V2 hosting"):
+#   - engine API + background worker from one image, restart unless-stopped, /health probe;
+#   - no published engine port: the worker pulls jobs from the web app over HTTPS
+#     (ENGINE_JOBS=1 on the web); an opt-in Caddy profile ("tls") fronts the API with
+#     automatic HTTPS only for the synchronous read path;
+#   - read-only root filesystem, no capabilities, memory/CPU limits, /tmp as tmpfs;
+#   - spend ledgers on a persistent volume (production state never in /tmp);
+#   - secrets in an untracked .env (chmod 600) on the VPS, never in Terraform or git;
+#   - never the free test providers' keys (GEMINI_API_KEY, GROQ_API_KEY, D-045).
 #
-# Example shapes (commented; add the provider to ../../versions.tf when chosen):
-#
-#   # Starkwolf VPS: usually no Terraform provider -> provision by SSH/cloud-init, or a
-#   # generic provider the VPS offers. Keep this module as the single place for it.
-#
-#   # A managed container host (for example Fly.io, Render, Cloud Run):
-#   # resource "<provider>_service" "engine" {
-#   #   name  = var.name
-#   #   image = var.image
-#   #   port  = 8000
-#   #   min_instances = 0
-#   #   max_instances = 1    # docs/operations.md §4: keep max instances low
-#   # }
+# This module only records the choice and checks the inputs, so a later move to a managed
+# container host (Fly.io, Render, Cloud Run, ...) has one place to add its resource.
 
 terraform {
   required_version = ">= 1.9.0"
 }
 
-check "engine_host_chosen" {
+check "engine_host_known" {
   assert {
     condition     = contains(["starkwolf-vps", "managed"], var.host)
-    error_message = "engine host not chosen yet (owner decision): set engine_host before enabling the engine module."
+    error_message = "engine_host must be starkwolf-vps (default) or managed."
   }
 }
 
-check "engine_image_pinned" {
+check "managed_image_pinned" {
   assert {
-    condition     = var.image != null && can(regex("@sha256:[0-9a-f]{64}$", var.image))
-    error_message = "engine image must be pinned by digest (name@sha256:...), built by CI from a commit."
+    # The VPS builds its image from a git sha (deploy.sh); a managed host pulls a registry
+    # image, which must then be pinned by digest.
+    condition     = var.host != "managed" || (var.image != null && can(regex("@sha256:[0-9a-f]{64}$", coalesce(var.image, "-"))))
+    error_message = "a managed engine host needs an image pinned by digest (name@sha256:...)."
   }
 }

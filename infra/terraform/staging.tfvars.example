@@ -16,6 +16,8 @@ web_env = {
   # Durable counters from db/migrations/0009_ops_counters.sql.
   OPS_COUNTER_STORE = "postgrest"
   APP_ENV           = "staging"
+  # The engine worker on the VPS pulls jobs from the web app (owner default 2026-11-30).
+  ENGINE_JOBS = "1"
 
   # Per-call worst-case estimates: values still to be decided by the owner (PROGRESS.md
   # §4 #10); unset LLM estimate = that call is refused.
@@ -23,6 +25,15 @@ web_env = {
 
   # Secret values: add them in the untracked copy only, never here.
   # SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_STORAGE_BUCKET, CRON_SECRET,
-  # OPS_COUNTER_KEY_SALT, ENGINE_URL, ENGINE_SERVICE_TOKEN, LLM_BASE_URL, LLM_API_KEY,
-  # LLM_MODEL
+  # OPS_COUNTER_KEY_SALT, ENGINE_URL, ENGINE_SERVICE_TOKEN
+  # Leave LLM_BASE_URL / LLM_API_KEY / LLM_MODEL UNSET (no V2 path needs them; see
+  # infra/web-vercel/production.env.example).
 }
+
+# Engine: the owner's VPS (no Terraform resource; infra/engine-vps/deploy.sh).
+engine_host = "starkwolf-vps"
+
+# Bot protection on the Vercel project: challenge | log | off. The daily test upload's
+# bypass header value goes in the untracked copy only (TF_VAR_ops_check_token also works):
+# ops_check_token = "<same value as the GitHub secret OPS_CHECK_TOKEN>"
+bot_protection_action = "challenge"

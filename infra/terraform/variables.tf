@@ -17,7 +17,7 @@ variable "enable_supabase" {
 }
 
 variable "enable_engine" {
-  description = "Create the engine host (owner approval required; host not chosen yet)."
+  description = "Record the engine host choice (starkwolf-vps creates nothing; the VPS is deployed by infra/engine-vps/deploy.sh)."
   type        = bool
   default     = false
 }
@@ -65,6 +65,19 @@ variable "web_env" {
   sensitive   = true
 }
 
+variable "bot_protection_action" {
+  description = "Vercel Bot Protection managed ruleset on the web project: challenge (default) | log | off."
+  type        = string
+  default     = "challenge"
+}
+
+variable "ops_check_token" {
+  description = "Secret value of the x-ops-check header the daily test upload sends to bypass bot protection (same value as the GitHub secret OPS_CHECK_TOKEN); null = no bypass rule."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 # ------------------------------------------------------------------ Supabase
 variable "supabase_organization_id" {
   description = "Supabase organization slug that will own the production project."
@@ -87,9 +100,9 @@ variable "supabase_db_password" {
 
 # ------------------------------------------------------------------ engine host
 variable "engine_host" {
-  description = "Chosen engine host (owner decision): starkwolf-vps | managed (provider to be named)."
+  description = "Engine host: starkwolf-vps (owner default 2026-11-30; Docker on the VPS, deployed by infra/engine-vps/deploy.sh, no Terraform resource) | managed."
   type        = string
-  default     = "undecided"
+  default     = "starkwolf-vps"
 }
 
 variable "engine_image" {
