@@ -202,7 +202,8 @@ export interface V2Document {
   /** Some checks the user consented to couldn't run (a provider refused, timed out or a
    *  cap was reached): what wasn't checked shows as "couldn't confirm" with its page. */
   checksIncomplete: boolean;
-  /** The checks didn't run because the engine has no usable spend cap (D-053): the same
+  /** The checks didn't run because the engine has no usable spend cap (D-053) or its paid
+   *  budget is used up (`evaluation_budget_reservation`): the same
    *  "busy, try again later" state as the web's own daily cap, never a fact about the
    *  document. Absent = false. */
   checksBusy?: boolean;
@@ -216,9 +217,16 @@ export const SPEND_CAP_REASONS: ReadonlySet<string> = new Set([
   "spend_cap_zero_paid_call",
 ]);
 
-/** True when any reason is a spend-cap refusal. */
+/** Engine `checks_incomplete_reasons` that mean its paid-call budget is used up for now
+ *  (the spend ledger refused the reservation, engine `pipeline._reserve`): also "busy, try
+ *  again later", never a document result. The per-document cost cap is not one of them. */
+export const ENGINE_BUDGET_SPENT_REASONS: ReadonlySet<string> = new Set(["evaluation_budget_reservation"]);
+
+/** True when any reason is a spend-cap refusal or a used-up engine budget. */
 export function spendCapRefused(reasons: readonly unknown[] | null | undefined): boolean {
-  return (reasons ?? []).some((r) => typeof r === "string" && SPEND_CAP_REASONS.has(r));
+  return (reasons ?? []).some(
+    (r) => typeof r === "string" && (SPEND_CAP_REASONS.has(r) || ENGINE_BUDGET_SPENT_REASONS.has(r)),
+  );
 }
 
 export function toV2Documents(
