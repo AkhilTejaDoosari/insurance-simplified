@@ -562,3 +562,42 @@ replaced in place); 29 skipped (unchanged). Engine pytest 492 → 499 passed (7 
 | resolver › unregistered document → cannot be confirmed; refuses another authority; a resolution from another resolver is not rendered | issued results only | T › requires the session capability before reading anything; TB-3; TB2 attacks B–D |
 | materiality map (3): validates / refuses malformed; core carries no domain word lists; another domain's map works | domain data kept outside the core | N/A: behaviour removed (no materiality map in V2; the engine's category dictionary is its own adapter data) |
 
+
+## Lane B fixes (P8/P7b findings, 2026-11-30)
+
+### Edited: `tests/unit/extract-route-engine.test.ts` (inputs only, no assertion changed)
+
+A model may read an upload only with the user's consent (`docs/operations.md`, "Where an
+upload can go"); `/api/extract` now refuses the LLM path without `cloudConsent: true`.
+
+| Test | Old input | New input (assertions unchanged) |
+|---|---|---|
+| uses the LLM engine automatically when configured, with no engine field | no `cloudConsent` | `cloudConsent: true` |
+| honours an explicit engine override in either direction (the `engine: "llm"` half) | `{ engine: "llm" }` | `{ engine: "llm", cloudConsent: true }` |
+| a provider failure answers 503 with the fixed public message … | no `cloudConsent` | `cloudConsent: true` |
+| organizes only verified facts while preserving citations in the response | no `cloudConsent` | `cloudConsent: true` |
+
+No consent → no request to the LLM host (local readers only; `engine: "llm"` → 400):
+`tests/unit/extract-llm-consent.test.ts` (network edge, fetch recorded).
+
+### Edited: `tests/unit/ready-route.test.ts` (assertions changed, behaviour removed, §4 #37)
+
+| Test | Old expectation | New expectation |
+|---|---|---|
+| all four tests | `checks` includes `pgvector` | `checks` has no `pgvector` key (supabase, storage, llm) |
+| reports ready only when every ... probe succeeds | a GET to `/rest/v1/chunks?select=embedding&limit=0` was made | line removed; `tests/unit/ready-no-vector.test.ts`: **no** request reaches `/rest/v1/chunks` or names `embedding`, and a down database still fails readiness through the `supabase` check |
+
+### Readers of what a migration 0011 would drop (§4 #37), not removed
+
+After the `/api/ready` change no app code reads `chunks.embedding`, `match_chunks` or
+`fts_search_chunks`; `chunks` rows are still deleted by `deleteSessionData` (old sessions).
+These tests still read or write them. None is deleted here: each moves with 0011.
+
+| Test | What it reads/writes | Protection | Live path? | With 0011 |
+|---|---|---|---|---|
+| `tests/integration/postgres-vector.test.ts` › rejects a NULL or blank filter_session … | `match_chunks` RPC | DB refuses an unscoped vector search | No (nothing calls `match_chunks` since D-057/D-059) | remove with the RPC; N/A, behaviour removed |
+| `tests/integration/postgres-vector.test.ts` › ranks a session's chunks …, never another session's | `chunks` (+ `embedding`), `match_chunks` | DB-level session scope of vector search | No | remove with the RPC. Live session scope stays tested: `session-durability` › never loads a document outside the session scope …; `viewer-authorization` › session B's capability does not open session A; `session-deletion.db` / `upload-delete-route.db` › … the other session stays; chat T › requires the session capability … |
+| `tests/integration/rls-isolation.test.ts` › User A and User B reach only their own rows (rows, writes, vector, FTS) | `documents` (live), `chunks` (+ `embedding`), `match_chunks`, `fts_search_chunks` | RLS owner isolation for authenticated users (defense in depth) | `documents` yes; the rest no | **keep the test**; rewrite with 0011: seed `pages` instead of `chunks` (child-row inheritance on a live table) and drop the two RPC blocks. Not in CI (needs Supabase Auth keys) |
+| `tests/ops/migration-0010.db.test.ts` › keeps match_chunks and fts_search_chunks | both RPCs | 0010 left them in place | No | replace with a 0011 test (RPCs, column gone; `chunks` rows still deletable) |
+| `tests/ops/session-deletion.db.test.ts`, `upload-delete-route.db.test.ts`, `session-expiry.db.test.ts` (setup) | insert a `chunks` row **with `embedding`** | deletion removes old chunk rows; the other session stays | Yes (`deleteSessionData`) | drop the `embedding` field from the setup row (assertions unchanged); if `chunks` itself is dropped, drop the chunk row and its two assertions per file and the `chunks` step in `session-deletion.ts` |
+| `tests/ops/upload-failure-cleanup.db.test.ts` › `expectNothingLeft` | `chunks` rows (none) | a failed upload leaves no derived rows | Yes | unchanged unless `chunks` is dropped |

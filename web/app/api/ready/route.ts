@@ -29,25 +29,6 @@ async function checkSupabase(): Promise<Check> {
   }
 }
 
-async function checkPgvector(): Promise<Check> {
-  const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
-  const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
-  if (!url || !key) return "unconfigured";
-  try {
-    // limit=0 returns no chunk data; selecting the vector column verifies the
-    // existing chunks schema (session deletion still deletes old chunk rows) without
-    // mutating or reading documents. No vector is written or read any more.
-    const res = await withTimeout(
-      `${url}/rest/v1/chunks?select=embedding&limit=0`,
-      { headers: supabaseHeaders(key) },
-    );
-    await res.body?.cancel().catch(() => undefined);
-    return res.ok ? "reachable" : "unreachable";
-  } catch {
-    return "unreachable";
-  }
-}
-
 async function checkStorage(): Promise<Check> {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
@@ -83,14 +64,15 @@ async function checkLlm(): Promise<Check> {
 
 export async function GET() {
   // No embeddings check: upload stopped embedding on 2026-11-29 and nothing else
-  // embeds, so EMBEDDING_* is not a dependency (it is ignored when set).
-  const [supabase, storage, pgvector, llm] = await Promise.all([
+  // embeds, so EMBEDDING_* is not a dependency (it is ignored when set). No pgvector
+  // check either (§4 #37): nothing writes or reads chunks.embedding since D-059, so
+  // readiness does not depend on the column a later migration drops.
+  const [supabase, storage, llm] = await Promise.all([
     checkSupabase(),
     checkStorage(),
-    checkPgvector(),
     checkLlm(),
   ]);
-  const checks = { supabase, storage, pgvector, llm };
+  const checks = { supabase, storage, llm };
   const ready = Object.values(checks).every((c) => c === "reachable");
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });
 }
