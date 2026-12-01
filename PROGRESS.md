@@ -12,7 +12,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | Phase | Work | Lane | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
-| P1 | Plan levels and person columns (WP6) | A Engine | — | **Partial** (levels, persons done; family names, classification left) |
+| P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-058 merged `a1ab999`: recall 66/460, 0 false verified; Gemini/Groq rerun by owner) |
@@ -110,8 +110,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder (2026-11-30 run):** lane A `lane/a-p1` holds `engine/app/schemas/**`, `contracts/**`,
-`contract.gen.ts`; lane D `lane/d-p8` holds `db/migrations/**`; the lead holds the rest.
+**Lock holder (2026-11-30 run):** lane D `lane/d-p8` holds `db/migrations/**`; the lead holds the rest.
 
 ---
 
@@ -141,12 +140,13 @@ corpus = `main` + `parser-out/docling` (kept). Local-only stale branches in the 
 kept data branch); all tags pushed; CI green on `main`; every session works from `main`.
 
 ### P1 — Plan levels and person columns (WP6)
-**Lane:** A · **Status:** Partial — levels and persons done (D-049, on `main` d93ab14);
-plan family names and document classification left
+**Lane:** A · **Status:** Done 2026-11-30 — levels and persons (D-049); family name and document
+kind (D-063)
 
-- [ ] Contract `Fact` carries plan family, level and person column (proven from layout)
+- [x] Contract `Fact` carries plan family, level and person column (proven from layout)
       — level (`Extraction.plan_levels`, `qualifiers.plan_level_id`) and person
-      (`qualifiers.covered_person`) done (D-049); **plan family name not done**
+      (`qualifiers.covered_person`) done (D-049); family name `Extraction.plan_family` and
+      document kind `Extraction.document_class` done (D-063): 22/22 hand-checked, numbers unchanged
 - [x] Spanning cell applies to each plan only when the span is proven (ruled merged cell,
       or a printed line across the boundary on unruled pages; else couldn't confirm)
 - [x] Web types regenerated, labels added (each level is a plan; person rows labelled)
@@ -156,7 +156,7 @@ Evidence (2026-11-29): SBC 395/454, 0 false verified, 0 wrong basis · brochures
 6, e4a351 27 + 1 not covered (Standard 14, Platinum 14), 9f0351 2, ada8c8 10, f649df 4 —
 0 false verified, hand-checked (number, label, plan, person, basis) · level-binding errors
 0 · silent plan loss 0 (only e4a351 prints levels; both found) · contract test green.
-Gap: plan family names and document classification (WP6 rest).
+WP6 rest (2026-11-30, D-063): family name 22/22 from the document, kind 22/22 = manifest; 0 model calls.
 
 **Done when:** SBC 395/454, 0 false verified, 0 wrong basis · 5 brochures 0 false verified
 (hand-checked: number, label, plan, person, basis) · silent plan loss 0 and level-binding

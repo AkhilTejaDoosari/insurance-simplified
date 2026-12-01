@@ -1054,3 +1054,35 @@ path (17 SBCs, saved replies) demotes 16, all correct values: 13 "No charge" rea
 number check wants a printed digit), 2 "Covered as In- Network" (value text joins "InNetwork",
 the cover-words check compares word by word), 1 quote whose text layer splits "ded uctible" while
 the web's page text does not. 0 wrong values caught. Owner decides whether to relax these.
+
+# D-063 — Plan family name and document kind from the print (P1, WP6 rest)
+
+**Date:** 2026-11-30 · **Owner order:** finish P1 ("plan family names and document classification,
+no checklist") · **Lane:** A (`lane/a-p1`)
+
+1. **Family name.** `Extraction.plan_family` (`DocumentFamily`: id, name, `name_source`, rule,
+   evidence per printed line, level ids = `plan_levels` ids in order). SBC: the header the federal
+   form prints between its title and first paragraph, left of "Coverage for:". Other documents: the
+   cover title (largest print on the first page with text), used only when the same words are
+   printed again elsewhere; a line under it joins only when printed again with it. No proven name →
+   "Plan in this document", `name_source = not_from_document`, no evidence; the schema refuses any
+   other name without evidence. The existing `PlanFamily` model is unchanged.
+2. **Document kind.** `Extraction.document_class` (`DocumentClassification`): `sbc`,
+   `international_student_plan`, `travel_medical_plan`, `certificate_or_id_card`,
+   `marketing_brochure`, `unknown`, with the deciding rule and printed words as evidence. Order:
+   SBC form title on page 1 → certificate/ID card (≤ 2 pages and the title/first lines name one) →
+   student (visa class, "visa holders", "international students" on the first page with text) →
+   travel (travel, trips, abroad) → brochure (cover title only) → unknown. Scanned pages: < 10 words
+   and ≥ half the page covered by images (blank ≠ scanned); a fully scanned document is `unknown`.
+3. Both fields are optional (null only on results saved before this change).
+
+**Evidence:** 22/22 validation documents: family name from the document with page-1 evidence (17
+SBC header, 5 cover title), kind = manifest (17 SBC, 2 student, 3 travel), hand-checked
+(`~/insurance-eval-out/p1/handcheck.md`, outside git). Replay with 0 model calls: every other
+`Extraction` field identical; SBC 399/454, 0 false verified, 0 wrong basis; brochures 72 + 1 not
+covered, 0 / 0, recall 52/532 and 65/460; silent plan loss 0, level-binding 0. 16 of 17 new
+protections fail their test when off (the 17th, an unreachable evidence fallback, is backed by the
+schema check). Engine 556 passed / 1 skipped after rebase.
+**Risks:** rules seen on 22 documents only; certificate, brochure, unknown and scanned kinds are
+tested on made-up pages only; student wins over travel when both signs appear; a title printed once
+falls back to the neutral name (fails closed); one family per document assumed.
