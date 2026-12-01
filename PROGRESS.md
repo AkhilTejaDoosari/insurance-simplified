@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-11-30 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-11-30 (evening) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -25,7 +25,13 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
-- **Now (2026-11-30, afternoon):** #38 risks done (D-062): plain line rebuilt from the verified
+- **Now (2026-11-30, evening — owner standing orders: finish P1, P4, P5, P6, P7a, P7b, P8; prepare P9, P10):**
+  lane A `lane/a-p1` (P1 family names + document classification), lane D `lane/d-p8` (VPS engine compose +
+  deploy script, Vercel Hobby, Supabase keep-alive, daily test upload, budget alerts, bot protection behind
+  config, migration 0010, privacy notice draft), and a fresh P6 question-set writer (has never seen lane E's
+  set). KodeKey balance is not readable by API (403/404) → no paid calls this run; saved replies + free
+  providers only. #33 retry armed for 02:00 on AC power.
+- **Earlier (2026-11-30, afternoon):** #38 risks done (D-062): plain line rebuilt from the verified
   value, chat checks printed exclusions before "not mentioned", unconfirmed proposals are open
   items; risk 4 measured (16 of 113 verified SBC facts demoted by the read-back gate, all correct
   values, §4 #40). #33 ran at 11:44 on AC power (`p4d/run-now.sh` = `overnight2.sh` without the
@@ -104,7 +110,8 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** lead (no lane holds it).
+**Lock holder (2026-11-30 run):** lane A `lane/a-p1` holds `engine/app/schemas/**`, `contracts/**`,
+`contract.gen.ts`; lane D `lane/d-p8` holds `db/migrations/**`; the lead holds the rest.
 
 ---
 
