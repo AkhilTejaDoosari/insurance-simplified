@@ -7,6 +7,7 @@ import { bundleFromEngine, loadDemoBundle, type DemoBundle, type DemoTier } from
 import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
 import { askChat } from "@/app/lib/chat/client";
+import { readingEndedMessage } from "@/app/lib/jobs/busy";
 import { CUTN, TIERS, demoModel, initialNeeds, type NeedState } from "../lib/demo-logic";
 import type { Country } from "../lib/demo-prompt";
 import { ChatPanel } from "./ChatPanel";
@@ -147,12 +148,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         setJobs(d?.jobs ?? []);
         if (d?.done) {
           const docs = d.engine?.documents ?? [];
-          if (!docs.length)
-            throw new Error(
-              (d.jobs ?? []).every((j) => j.status === "cancelled")
-                ? "Reading was cancelled. Choose files to start again."
-                : "None of your documents could be read. Please try again.",
-            );
+          if (!docs.length) throw new Error(readingEndedMessage(d.jobs ?? []));
           show(docs);
           setPhase("done");
           return;
