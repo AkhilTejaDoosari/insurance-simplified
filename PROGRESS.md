@@ -276,7 +276,12 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
 - [ ] `/api/chat` reads V2 engine facts (no V1 rows left)
 - [ ] Six routes: comparison, document fact, calculation, general term, not mentioned, refuse
 - [ ] Answers name the plan/level; ambiguous plan → asks which; route tag shown
-- [ ] Fixed question set per validation document, written before the run
+- [x] Fixed question set per validation document, written before the run — fresh set (owner order
+      2026-11-30) by a writer that never saw the old set: `~/insurance-eval-out/p6-fresh/questions.tsv`,
+      sha256 `e9f7c049…1ecfe`, 193 questions (17 SBC × 8, 5 brochures × 9, 6 pair sessions), pinned as a
+      run-once suite (`P6_FRESH`); review pack `make_review.py` (wrong/uncertain + seeded 20% sample).
+      Refactored grader = old grader on the 182 pinned questions (0 differences). **Run once** when the
+      engine work of this run is merged (honest number)
 
 **Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
 set; every answer cites a page; no contract change made by this lane.
