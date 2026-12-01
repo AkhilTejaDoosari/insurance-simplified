@@ -94,6 +94,11 @@ export const STOP = new Set(
   ).split(" "),
 );
 
+/** STOP in comparison form: words() stems every word, and a few stop words stem to a form
+ *  STOP does not hold ("does" -> "doe"), so a stemmed word is a stop word when it is in
+ *  either set. */
+export const isStop = (w: string) => STOP.has(w) || STOP_STEMS.has(w);
+
 /** Words that say which part of the cost is asked about, not which benefit. */
 export const COST_WORDS = new Set(["copay", "coinsurance", "cost", "charge", "fee", "price", "pay", "amount", "share"]);
 
@@ -120,6 +125,18 @@ export function stem(word: string): string {
   else if (w.length > 4 && /(?:ss|x|ch|sh)es$/.test(w)) w = w.slice(0, -2);
   else if (w.length > 3 && w.endsWith("s") && !/(?:ss|us|is)$/.test(w)) w = w.slice(0, -1);
   return SAME[w] ?? w;
+}
+
+const STOP_STEMS = new Set([...STOP].map(stem));
+
+/** A stemmed word without a simple ending, for matching a question against a printed item:
+ *  "zumbling" / "zumble", "lenses" / "lens", "programs" / "program" meet. Whole words only:
+ *  it only ever cuts an ending, never looks for one word inside another, and keeps at least
+ *  three letters ("need", "bed" stay as they are). */
+export function root(word: string): string {
+  let w = word;
+  for (const end of ["ing", "ed", "e", "s"]) if (w.length - end.length >= 3 && w.endsWith(end)) w = w.slice(0, -end.length);
+  return w;
 }
 
 /** The comparison words of a text, in order. */

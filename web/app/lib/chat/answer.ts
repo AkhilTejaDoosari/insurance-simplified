@@ -23,7 +23,7 @@ import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import type { EngineChatRoute } from "@/app/lib/engine/contract";
 import { findTerm } from "./glossary";
 import { chatPlans, factsOf, namedPlans, planNameWords, type ChatPlan } from "./plans";
-import { COST_WORDS, GENERIC, STOP, dollarAmounts, eventCount, normalize, words } from "./text";
+import { COST_WORDS, GENERIC, dollarAmounts, eventCount, isStop, normalize, root, words } from "./text";
 
 export type ChatRoute = EngineChatRoute;
 
@@ -212,7 +212,7 @@ const ROUTE_WORDS = new Set(
 
 function topicOf(question: string, nameWords: Set<string>): Topic {
   const all = words(question).filter(
-    (w) => !STOP.has(w) && !ROUTE_WORDS.has(w) && !nameWords.has(w) && !/^\$?[\d.,%]+$/.test(w) && w.length > 1,
+    (w) => !isStop(w) && !ROUTE_WORDS.has(w) && !nameWords.has(w) && !/^\$?[\d.,%]+$/.test(w) && w.length > 1,
   );
   const network = all.includes("outnetwork") ? "out" : all.includes("innetwork") ? "in" : null;
   const rest = all.filter((w) => w !== "innetwork" && w !== "outnetwork" && w !== "network" && w !== "plan");
@@ -249,6 +249,11 @@ interface Indexed {
   own: string[];
   /** the engine's dictionary category name, in comparison form ([] when unmapped) */
   cat: string[];
+  /** `all` as roots (text.ts root): what a question's words are looked up in */
+  roots: Set<string>;
+  /** a fact with no stated value (a printed list item, an exclusion): the content words of
+   *  its printed words (quote), as roots; [] for a verified fact (see namesPrinted) */
+  item: string[];
 }
 
 /** Leading words a label shares with another, different label of the document: the printed
@@ -276,7 +281,9 @@ function index(doc: V2Document): Map<V2Fact, Indexed> {
       const cols = new Set([...words(f.column), ...labels[i]]);
       const own = labels[i].slice(headingLength(labels[i], labels));
       const row = new Set([...own, ...extra]);
-      return [f, { f, i, about, all, cols, row, own, cat }] as const;
+      const roots = new Set([...all].map(root));
+      const item = f.state === "verified" ? [] : [...new Set(words(f.quote).filter(contentWord).map(root))];
+      return [f, { f, i, about, all, cols, row, own, cat, roots, item }] as const;
     }),
   );
 }
@@ -371,23 +378,60 @@ function guarded(topic: Topic, x: Indexed): V2Fact {
 }
 
 /** First page whose words hold every benefit word of the question (search before "not
- *  mentioned"); null when none does. */
+ *  mentioned"), compared as roots; null when none does. */
 function pageMentioning(topic: Topic, pages: string[] | undefined): number | null {
-  const want = wanted(topic);
+  const want = wanted(topic).map(root);
   if (!want.length || !pages) return null;
   for (let p = 0; p < pages.length; p++) {
-    const w = new Set(words(pages[p]));
+    const w = new Set(words(pages[p]).map(root));
     if (want.every((x) => w.has(x))) return p + 1;
   }
   return null;
 }
 
-/** The facts whose printed words (label, words, column) hold every benefit word of the
- *  question: used only when no label names the benefit, before "not mentioned". */
-function printedNaming(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): V2Fact[] {
-  const want = wanted(topic);
-  if (!want.length) return [];
-  return facts.filter((f) => want.every((w) => idx.get(f)!.all.has(w)));
+/** A word that can name a service: not a stop, generic, cost or routing word, not a number. */
+const contentWord = (w: string) =>
+  !isStop(w) && !GENERIC.has(w) && !COST_WORDS.has(w) && !ROUTE_WORDS.has(w) && !/^\$?[\d.,%]+$/.test(w) && w.length > 1;
+
+/**
+ * PRINTED-WORDS MATCH (D-062 §2, D-067 §1; lane E2). Used only when no row label names the
+ * benefit (match + label-match guard found nothing), before the page search and before "not
+ * mentioned". A question names a fact's printed words when either
+ *
+ *   a. question ⊆ printed: every benefit word of the question (wanted: not stop, generic,
+ *      cost, routing or plan-name words) is among the fact's printed words (label, quote,
+ *      column); or
+ *   b. printed item ⊆ question: the fact states no value (an SBC "does NOT cover" / "Other
+ *      Covered Services" bullet, an exclusion: never a verified row) and every content word
+ *      of its printed words (its quote: the item) is among the question's benefit words -
+ *      "Are weight loss programs covered?" names the printed item "Weight loss".
+ *
+ * Words are compared whole, in comparison form (text.ts words: lower case, plural, synonyms,
+ * joined phrases) cut to a root (text.ts root: "-ing", "-ed", "-e", "-s"), so "programs" /
+ * "program" and "zumbling" / "zumble" meet. A word is never found inside another word: a
+ * made-up "ZORPfertility" is not "fertility". Content words only on both sides: a stop word,
+ * a generic word ("care", "services", "coverage", "plan"), a cost or routing word ("covered")
+ * and a number never count, so an item of generic words only ("Care services") names nothing
+ * and a question of one generic word names nothing (it is refused as too vague).
+ *
+ * Neither way states a value. (a) on a not-covered fact is the exclusion line in its printed
+ * words; every other match is "Couldn't confirm - page N prints ..., check page N". (b) on a
+ * not-covered fact is also couldn't confirm: the question's extra words ("... for toddlers")
+ * may be what the exclusion's exceptions are about.
+ */
+function namesPrinted(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>): { printed: V2Fact[]; listed: V2Fact[] } {
+  const want = wanted(topic).map(root);
+  if (!want.length) return { printed: [], listed: [] };
+  const printed = facts.filter((f) => want.every((w) => idx.get(f)!.roots.has(w)));
+  if (printed.length) return { printed, listed: [] };
+  const asked = new Set(topic.core.map(root));
+  const listed = facts.filter((f) => {
+    const item = idx.get(f)!.item;
+    return item.length > 0 && item.every((w) => asked.has(w));
+  });
+  // the items that name the most of the question first (a longer printed item is closer)
+  const size = (f: V2Fact) => idx.get(f)!.item.length;
+  return { printed: [], listed: listed.sort((a, b) => size(b) - size(a) || idx.get(a)!.i - idx.get(b)!.i) };
 }
 
 /** Pages with no readable text (they were not searched). */
@@ -448,6 +492,7 @@ function planLines(
   topic: Topic,
   pages: string[] | undefined,
   printed: V2Fact[] = [],
+  listed: V2Fact[] = [],
 ): "facts" | "page" | "none" {
   r.planIds.add(plan.id);
   const name: ChatPiece = { text: `${plan.name}: `, strong: true };
@@ -482,6 +527,18 @@ function planLines(
     ]);
     return "page";
   }
+  // a printed item the question names with more words than it prints (namesPrinted b)
+  const items = distinct(listed);
+  if (items.length) {
+    for (const f of items.slice(0, MAX_LINES_PER_PLAN)) {
+      r.lines.push([
+        name,
+        { text: `Couldn't confirm - page ${f.page} prints "${f.quote}", but no checked value answers the question. Check page ${f.page} ` },
+        r.cite(plan.documentId, f.page, f.quote),
+      ]);
+    }
+    return "page";
+  }
   const page = pageMentioning(topic, pages);
   if (page != null) {
     r.lines.push([
@@ -507,7 +564,7 @@ function planLines(
 /* ------------------------------------------------------------------ comparison */
 
 function compare(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute {
-  const found = targets.map((t) => ({ t, kind: planLines(r, t.plan, t.facts, topic, t.pages, t.printed) }));
+  const found = targets.map((t) => ({ t, kind: planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed) }));
   const verified = targets.map((t) => distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null)));
   if (!verified.some((v) => v.length)) return found.some((x) => x.kind !== "none") ? "document_fact" : "not_mentioned";
   const dir = ASCENDING.test(question) ? 1 : DESCENDING.test(question) ? -1 : 0;
@@ -577,7 +634,7 @@ function calculate(r: Reply, targets: Target[], topic: Topic, question: string):
     const name: ChatPiece = { text: `${t.plan.name}: `, strong: true };
     const facts = distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null));
     if (!t.facts.length) {
-      planLines(r, t.plan, t.facts, topic, t.pages);
+      planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed);
       continue;
     }
     any = true;
@@ -666,6 +723,8 @@ interface Target {
   facts: V2Fact[];
   /** When no label names the benefit: the plan's facts whose printed words do (owner #38-2). */
   printed: V2Fact[];
+  /** When neither does: the plan's printed items the question names with more words. */
+  listed: V2Fact[];
   idx: Map<V2Fact, Indexed>;
   pages: string[] | undefined;
 }
@@ -731,13 +790,16 @@ export function answerChat(input: ChatInput): ChatReply {
     const idx = indexes.get(plan.documentId)!;
     const own = factsOf(plan, doc);
     const facts = match(topic, own, idx).map((f) => guarded(topic, idx.get(f)!));
-    const printed = facts.length ? [] : printedNaming(topic, own, idx);
-    return { plan, idx, facts, printed, pages: input.pages[plan.documentId] };
+    const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, own, idx);
+    return { plan, idx, facts, printed, listed, pages: input.pages[plan.documentId] };
   });
 
   const anyFact = targets.some((t) => t.facts.length);
+  // a question that names words a document prints is about that document, even without an
+  // insurance word ("weight loss programs?")
+  const anyPrinted = targets.some((t) => t.printed.length || t.listed.length);
   if (!anyFact) {
-    if (!INSURANCE_WORDS.test(q)) return refuse(REFUSE.offTopic);
+    if (!INSURANCE_WORDS.test(q) && !anyPrinted) return refuse(REFUSE.offTopic);
     if (!wanted(topic).length) return refuse(REFUSE.vague);
   }
 
@@ -750,7 +812,7 @@ export function answerChat(input: ChatInput): ChatReply {
   if (comparing && targets.length > 1) {
     route = compare(r, targets, topic, question);
   } else {
-    const found = targets.map((t) => planLines(r, t.plan, t.facts, topic, t.pages, t.printed));
+    const found = targets.map((t) => planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed));
     route = found.every((k) => k === "none") ? "not_mentioned" : "document_fact";
     if (comparing && targets.length === 1 && selected.length === 1)
       r.lines.push([{ text: "Only one plan is selected, so there is nothing to compare it with." }]);
