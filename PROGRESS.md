@@ -20,7 +20,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
-| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Partial** (deletion fixed, 24 h expiry, 0009 — `63214e6`; hosting decisions before P9) |
+| P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
@@ -110,7 +110,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder (2026-11-30 run):** lane D `lane/d-p8` holds `db/migrations/**`; the lead holds the rest.
+**Lock holder:** lead (no lane holds it).
 
 ---
 
@@ -325,7 +325,7 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
 - [x] Daily spend cap before every web paid call (`reservePaidCall`: LLM, embeddings,
       engine with cloud consent); no cap configured → no paid call. Gap: job retries and
       lease re-claims are not reserved again on the web side
-- [ ] Bot protection (needs a new service, §4 #13)
+- [x] Bot protection: Vercel managed ruleset (challenge) as Terraform, bypass for `/api/internal/*` and the daily check (D-064); not proven on a deployed project
 - [x] Session deletion in the documented order, wired into `DELETE /api/upload` (D-054):
       real-stack test proves the PDF object, `extraction_jobs`, documents, pages, chunks,
       comparison results and `context_json` are gone, another session untouched
@@ -341,7 +341,10 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
       tests incl. the crash window)
 - [~] Terraform skeleton `infra/terraform/` (Vercel, production Supabase, engine host; off by
       default, no backend, no credentials); fmt / validate pass; nothing applied
-- [ ] Budget alerts; daily test upload job
+- [x] Budget alerts (hourly 80% workflow + KodeKey dashboard runbook); daily test upload job, local readers only (D-064)
+- [x] Engine on the owner's VPS: `infra/engine-vps/` compose + `deploy.sh` (sha, health, rollback), tested on the Mac (D-064)
+- [x] Supabase keep-alive (daily workflow); migration 0010 (§4 #21; part of #37) with down, tested up/down locally
+- [x] Privacy notice DRAFT `docs/privacy-notice-draft.md` (owner review, §4 #48)
 
 Evidence (lead, after rebase of P8b): `npm test` 1523 passed / 30 skipped · tsc ok · build ok ·
 licenses ok · local stack with 0009: DB integration 8 passed / 2 skipped, ops DB suites 7 passed ·
@@ -410,6 +413,12 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 41 | SBC "Services your plan does NOT cover" bullets are not facts: "Is weight loss programs covered?" (85c5ad, b2ee39 print "Weight loss") and "Is infertility treatment covered?" (89c615 prints "WINFertility") answer "not mentioned". Make the engine read these lists as not-covered facts (P4)? | P4 |
 | 42 | Groq judges numbered exclusion items read as "covered + negation" and rejects every one (9 of 10 judgments on 2026-11-30), spending its daily cap on facts D-046 holds anyway. Skip judging held exclusion items, or present them to the judge as "not covered"? | P4 |
 | 43 | Unconfirmed proposal on a row already verified (D-062 #3): a wrong model value for a label whose printed value verified still adds "Couldn't confirm" on that line (0 times today). Keep (literal "never dropped") or suppress? | P4 |
+| 44 | KodeKey for user uploads in production: KodeKloud says KodeKey is "built for learning and short experiments, not production-grade"; its terms allow internal, non-commercial or educational use only. Keep for the preview, or direct provider accounts (scope.md: "live app on direct provider accounts")? | P9 |
+| 45 | Vercel Hobby is non-commercial and lets Vercel train AI on content unless you opt out (account settings). Opt out; stay on Hobby for the preview? | P9 |
+| 46 | Engine spend ledger (`ENGINE_SPEND_CAP_USD`) is cumulative, not per day: on the VPS it is the total paid budget until reset. Make it per day (lane A)? | P9 |
+| 47 | VPS provider name and a contact address for the privacy notice | P9 |
+| 48 | Review `docs/privacy-notice-draft.md` (10 items marked "to confirm"; Supabase free plan: no automatic backups, no point-in-time recovery) | P9 |
+| 49 | Caddy (`caddy:2.10.2-alpine`, Apache-2.0) in the VPS compose's opt-in `tls` profile only: approve as a runtime component, or keep the engine without a public port (worker pulls jobs) | P9 |
 
 ## 5. Numbers now (2026-11-30)
 

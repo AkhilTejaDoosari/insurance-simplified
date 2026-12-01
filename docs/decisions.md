@@ -1086,3 +1086,51 @@ schema check). Engine 556 passed / 1 skipped after rebase.
 **Risks:** rules seen on 22 documents only; certificate, brochure, unknown and scanned kinds are
 tested on made-up pages only; student wins over travel when both signs appear; a title printed once
 falls back to the neutral name (fails closed); one family per document assumed.
+
+# D-064 — Hosting as built on the owner's defaults (P8)
+
+**Date:** 2026-11-30 · **Owner defaults (standing orders):** web on Vercel Hobby; engine as a Docker
+container on the owner's VPS with a compose file and a deploy script the owner runs; Supabase free
+tier with keep-alive. Nothing deployed (hard stop 1).
+
+1. **Engine on the VPS** (`infra/engine-vps/`): one image, two services (API + job worker). The web
+   runs with `ENGINE_JOBS=1`; the worker pulls jobs over HTTPS, so **no engine port is published**.
+   Read-only root, tmpfs `/tmp`, all capabilities dropped, no-new-privileges, memory/CPU limits,
+   `/health` healthcheck, log rotation; spend and token ledgers on a named volume. Only allow-listed
+   variable names reach a container. `deploy.sh <git sha>` builds, waits for health, rolls back to
+   the previous image on failure, and refuses a world-readable `.env` or any value for
+   `GEMINI_API_KEY`, `GROQ_API_KEY`, `LLM_*`, `ENGINE_CACHE_DIR`. Caddy (`caddy:2.10.2-alpine`,
+   Apache-2.0) only in the opt-in `tls` profile (owner approves before using it: new runtime component).
+2. **Terraform:** the VPS is not managed by Terraform (documented null module); Supabase free tier;
+   Vercel module carries the firewall. `fmt`/`validate` pass; `plan` stops at missing provider
+   credentials (owner command in `infra/README.md` §6). No apply, no state backend yet.
+3. **Bot protection (§4 #13):** Vercel's managed Bot Protection ruleset in challenge mode (Hobby, no
+   new account, no dependency), with two bypass rules first: `/api/internal/*` (each route checks its
+   own bearer secret) and the daily check's `x-ops-check` header (secret ≥ 32 characters).
+4. **Schedules (GitHub Actions, no new service):** Supabase keep-alive daily (reads one counter key
+   with a dedicated revocable secret key `SUPABASE_OPS_KEY`); spend alert hourly, failing when
+   today's reservations reach 80% of `OPS_DAILY_SPEND_CAP_USD`; daily test upload of the synthetic
+   fixture `web/tests/fixtures/plan-a.pdf` with `cloudConsent:false` (local readers only, never
+   spends), session closed and checked gone. Each skips with a notice until its variables are set.
+5. **Web-side provider rule:** every web model call refuses Groq, the Gemini API and NVIDIA hosts in
+   code before any budget is touched (`web/app/lib/ops/provider-policy.ts`; mirrors the engine's
+   `PUBLIC_DOCUMENTS_ONLY`, D-045).
+6. **Migration 0010** (`0010_lifetime_and_retrieval_cleanup`, with down): `extraction_jobs.expires_at`
+   default 24 h, index `sessions(created_at)`, drop the unused HNSW index (§4 #21 done). The rest of
+   §4 #37 waits: `chunks.embedding` (read by `/api/ready`), `match_chunks` and `fts_search_chunks`
+   (read by `postgres-vector` / `rls-isolation` tests), `chunks` (session deletion).
+7. **Privacy notice:** `docs/privacy-notice-draft.md`, DRAFT for owner review, not published.
+
+**Evidence:** VPS compose tested on the Mac (deploy, health, read-only root, synthetic PDF read with
+0 model calls, rollback on an unhealthy image, refusals before start); daily upload real local run
+(exit 0, session deleted, no spend counter); 0010 up ×2 / down ×2 on the local stack, DB suites in
+both states; engine upload-path tests (consented upload reaches only the KodeKey host; no consent →
+no call; google/groq/nvidia/gemini consent → 422 before any call; no or spent cap → nothing sent).
+23 protections each fail their test when off. Lead after rebase: engine 567 passed / 1 skipped;
+web 1372 passed / 31 skipped, tsc, build, licenses ok; DB suites 3 + 1 skipped and 12 passed; e2e
+28 passed / 9 skipped.
+**Found (owner decisions, §4 #44–#47):** KodeKloud describes KodeKey as "built for learning and short
+experiments, not production-grade" and its terms allow internal, non-commercial or educational use
+only; Vercel Hobby is non-commercial and lets Vercel train AI on content unless the account opts
+out; the engine spend ledger is cumulative, not per day; the VPS provider's name is needed for the
+privacy notice.
