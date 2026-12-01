@@ -71,6 +71,11 @@ class PageLayout:
     # cell borders - table verification never reads them (R8 was rejected); the prose
     # path uses them only to tell a header line from the clause text in the same cell.
     bands: list[tuple[float, float, float, float]] = field(default_factory=list)
+    # Share of the page area images cover (0..1): with almost no words, a scanned page.
+    image_cover: float = 0.0
+    # Printed words with no comparison form ("+", "&", "(+"): never matched or verified,
+    # kept only so a printed name is shown with them (identity.family_name).
+    marks: list[Word] = field(default_factory=list)
 
     @property
     def ruled(self) -> bool:
@@ -189,11 +194,24 @@ def _dedupe(rules: list[Rule]) -> list[Rule]:
     return out
 
 
+def _image_cover(page: Any) -> float:
+    """Share of the page's area covered by images (overlaps counted once per image)."""
+    width, height = float(page.width), float(page.height)
+    if width <= 0 or height <= 0:
+        return 0.0
+    area = 0.0
+    for im in page.images:
+        x0, x1 = max(0.0, float(im["x0"])), min(width, float(im["x1"]))
+        top, bottom = max(0.0, float(im["top"])), min(height, float(im["bottom"]))
+        area += max(0.0, x1 - x0) * max(0.0, bottom - top)
+    return min(1.0, area / (width * height))
+
+
 def read_layouts(pdf: bytes) -> list[PageLayout]:
     layouts = []
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         for number, page in enumerate(doc.pages, start=1):
-            words = [
+            printed = [
                 Word(
                     w["text"],
                     norm(w["text"]),
@@ -201,9 +219,19 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                 )
                 for w in page.extract_words(use_text_flow=False)
             ]
-            words = [w for w in words if w.key]
+            words = [w for w in printed if w.key]
             h, v = _rules(page, words)
             layouts.append(
-                PageLayout(number, float(page.width), float(page.height), words, h, v, _bands(page))
+                PageLayout(
+                    number,
+                    float(page.width),
+                    float(page.height),
+                    words,
+                    h,
+                    v,
+                    _bands(page),
+                    _image_cover(page),
+                    [w for w in printed if not w.key],
+                )
             )
     return layouts

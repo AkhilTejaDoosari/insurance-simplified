@@ -279,6 +279,66 @@ export interface components {
              */
             sha256: string;
         };
+        /**
+         * DocumentClassification
+         * @description The document's kind with the printed words that decided it, and its scanned pages
+         *     (an image and no text layer: nothing on them is read).
+         */
+        DocumentClassification: {
+            /**
+             * Evidence
+             * @description The printed words that decided the kind, one span per printed line. Empty only for unknown.
+             */
+            evidence?: components["schemas"]["Evidence"][];
+            kind: components["schemas"]["DocumentKind"];
+            rule: components["schemas"]["KindRule"];
+            /**
+             * Scanned
+             * @description Every page is scanned (no text layer).
+             * @default false
+             */
+            scanned: boolean;
+            /**
+             * Scanned Pages
+             * @description Pages that are an image with no text layer.
+             */
+            scanned_pages?: number[];
+        };
+        /**
+         * DocumentFamily
+         * @description The plan family one document describes (WP6): its name as the document prints it,
+         *     with the printed words as evidence, and the document's printed levels.
+         */
+        DocumentFamily: {
+            /**
+             * Evidence
+             * @description The printed name, one span per printed line. Empty only when the name is not from the document.
+             */
+            evidence?: components["schemas"]["Evidence"][];
+            /** Id */
+            id: string;
+            /**
+             * Level Ids
+             * @description Extraction.plan_levels ids in document order; empty when the document prints no levels (the family is one plan).
+             */
+            level_ids?: string[];
+            /**
+             * Name
+             * @description As printed; the neutral 'Plan in this document' when not from the document (the web may show the file name instead, labelled the same way).
+             */
+            name: string;
+            name_source: components["schemas"]["NameSource"];
+            rule: components["schemas"]["FamilyNameRule"];
+        };
+        /**
+         * DocumentKind
+         * @description What the document is (docs/v2/scope.md, Market and documents). Full support: SBC,
+         *     international student plan, travel medical plan. A certificate or ID card covers only
+         *     what it prints (the user is asked for the full plan document); a marketing brochure is
+         *     read conditionally; unknown is read best effort, labelled.
+         * @enum {string}
+         */
+        DocumentKind: "sbc" | "international_student_plan" | "travel_medical_plan" | "certificate_or_id_card" | "marketing_brochure" | "unknown";
         /** Evidence */
         Evidence: {
             /** @default null */
@@ -340,6 +400,11 @@ export interface components {
              * @default
              */
             dictionary_version: string;
+            /**
+             * @description What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6.
+             * @default null
+             */
+            document_class: components["schemas"]["DocumentClassification"] | null;
             /** Document Sha256 */
             document_sha256: string;
             /**
@@ -376,6 +441,11 @@ export interface components {
             plain?: {
                 [key: string]: string;
             };
+            /**
+             * @description The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6.
+             * @default null
+             */
+            plan_family: components["schemas"]["DocumentFamily"] | null;
             /**
              * Plan Levels
              * @description The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.
@@ -474,6 +544,15 @@ export interface components {
             /** @default null */
             year_kind: components["schemas"]["YearKind"] | null;
         };
+        /**
+         * FamilyNameRule
+         * @description How the printed name was found. ``sbc_header``: the header the federal SBC form
+         *     prints between its title and its first paragraph, left of "Coverage for:".
+         *     ``cover_title``: the largest print on the first page, printed again elsewhere in the
+         *     document. ``none``: no printed name proven.
+         * @enum {string}
+         */
+        FamilyNameRule: "sbc_header" | "cover_title" | "none";
         /** Footnote */
         Footnote: {
             /** Marker */
@@ -528,6 +607,18 @@ export interface components {
          */
         JobState: "uploaded" | "parsing" | "extracting" | "verifying" | "completed" | "failed" | "cancelled";
         /**
+         * KindRule
+         * @description The printed evidence that decided the kind, checked in this order:
+         *     ``sbc_form_title`` (the federal form's title on page 1), ``certificate_title`` (a
+         *     document of at most two pages whose first lines or cover title name an ID card,
+         *     certificate, proof or confirmation of coverage), ``student_words`` (a visa class, visa
+         *     holders or international students on the first page with text), ``travel_words``
+         *     (travel, trips, abroad there), ``cover_title`` (only a cover title), ``no_text_layer``
+         *     (every page scanned), ``no_rule`` (nothing to go on).
+         * @enum {string}
+         */
+        KindRule: "sbc_form_title" | "certificate_title" | "student_words" | "travel_words" | "cover_title" | "no_text_layer" | "no_rule";
+        /**
          * Market
          * @description Market packs. Design is market-neutral; US is the first pack.
          * @enum {string}
@@ -579,6 +670,13 @@ export interface components {
              */
             stage: string;
         };
+        /**
+         * NameSource
+         * @description Where a plan family's name comes from. ``not_from_document``: the engine could not
+         *     prove a printed name, so the family carries the neutral name (never a guessed one).
+         * @enum {string}
+         */
+        NameSource: "document" | "not_from_document";
         /** Need */
         Need: {
             /**

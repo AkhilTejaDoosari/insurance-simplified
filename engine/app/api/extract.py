@@ -30,6 +30,7 @@ ENGINE_CLAUDE_TOKEN_LEDGER; a cap without a ledger runs no Claude call). Tokens 
 are reported per provider and stage.
 """
 
+import hashlib
 import os
 import re
 from collections.abc import Callable
@@ -53,6 +54,7 @@ from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
+from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pages
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import PlainItem
@@ -63,14 +65,23 @@ from app.recovery.semantic import model_family
 from app.schemas.document import ParserInfo
 from app.schemas.extraction import (
     CategoryInfo,
+    DocumentClassification,
+    DocumentKind,
     Extraction,
+    KindRule,
     ModelUsage,
     OpenItem,
     Printed,
     TokenAllowance,
 )
 from app.schemas.facts import Evidence, Fact, FactState
-from app.schemas.plans import PlanLevel
+from app.schemas.plans import (
+    NEUTRAL_FAMILY_NAME,
+    DocumentFamily,
+    FamilyNameRule,
+    NameSource,
+    PlanLevel,
+)
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 _PLAN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -355,6 +366,8 @@ def extract_pdf(
         parser=parser,
         facts=facts,
         plan_levels=levels,
+        plan_family=_plan_family(layouts, sha, levels),
+        document_class=_document_class(layouts, sha),
         open_items=open_items,
         printed=printed,
         model_calls=calls,
@@ -439,6 +452,64 @@ def _plan_levels(layouts: dict[int, PageLayout], sha: str) -> list[PlanLevel]:
             )
         )
     return out
+
+
+def _line_evidence(
+    layouts: dict[int, PageLayout], sha: str, page: int, rows: tuple[Box4, ...]
+) -> list[Evidence] | None:
+    """One evidence span per printed line; None when a line's words cannot be located."""
+    out = []
+    for box in rows:
+        span = span_of(layouts[page], box)
+        if span is None:
+            return None
+        out.append(Evidence(document_sha256=sha, page=page, value_span=span))
+    return out
+
+
+def _plan_family(
+    layouts: dict[int, PageLayout], sha: str, levels: list[PlanLevel]
+) -> DocumentFamily:
+    """The document's plan family (WP6): its printed name with the printed lines as
+    evidence, else the neutral name labelled not from the document; and its levels."""
+    ids = [lvl.id for lvl in levels]
+    family_id = "fam-" + hashlib.sha256(f"family|{sha}".encode()).hexdigest()[:16]
+    name = family_name([layouts[n] for n in sorted(layouts)])
+    evidence = None if name is None else _line_evidence(layouts, sha, name.page, name.rows)
+    if name is None or not evidence:
+        return DocumentFamily(
+            id=family_id,
+            name=NEUTRAL_FAMILY_NAME,
+            name_source=NameSource.NOT_FROM_DOCUMENT,
+            rule=FamilyNameRule.NONE,
+            level_ids=ids,
+        )
+    return DocumentFamily(
+        id=family_id,
+        name=name.text[:200],
+        name_source=NameSource.DOCUMENT,
+        rule=name.rule,
+        evidence=evidence,
+        level_ids=ids,
+    )
+
+
+def _document_class(layouts: dict[int, PageLayout], sha: str) -> DocumentClassification:
+    """What the document is, with the printed words that decided it (identity.classify)."""
+    ordered = [layouts[n] for n in sorted(layouts)]
+    kind = classify(ordered)
+    scanned = scanned_pages(ordered)
+    evidence = _line_evidence(layouts, sha, kind.page, kind.rows) if kind.rows else []
+    if evidence is None:  # the deciding words cannot be shown: nothing decided
+        kind = Kind(DocumentKind.UNKNOWN, KindRule.NO_RULE)
+        evidence = []
+    return DocumentClassification(
+        kind=kind.kind,
+        rule=kind.rule,
+        evidence=evidence,
+        scanned=kind.rule is KindRule.NO_TEXT_LAYER,
+        scanned_pages=scanned,
+    )
 
 
 def categorise(

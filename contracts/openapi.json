@@ -509,6 +509,110 @@
         "title": "Document",
         "type": "object"
       },
+      "DocumentClassification": {
+        "additionalProperties": false,
+        "description": "The document's kind with the printed words that decided it, and its scanned pages\n(an image and no text layer: nothing on them is read).",
+        "properties": {
+          "evidence": {
+            "description": "The printed words that decided the kind, one span per printed line. Empty only for unknown.",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKind"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/KindRule"
+          },
+          "scanned": {
+            "default": false,
+            "description": "Every page is scanned (no text layer).",
+            "title": "Scanned",
+            "type": "boolean"
+          },
+          "scanned_pages": {
+            "description": "Pages that are an image with no text layer.",
+            "items": {
+              "description": "1-based PDF page number.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "title": "Scanned Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "rule"
+        ],
+        "title": "DocumentClassification",
+        "type": "object"
+      },
+      "DocumentFamily": {
+        "additionalProperties": false,
+        "description": "The plan family one document describes (WP6): its name as the document prints it,\nwith the printed words as evidence, and the document's printed levels.",
+        "properties": {
+          "evidence": {
+            "description": "The printed name, one span per printed line. Empty only when the name is not from the document.",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "level_ids": {
+            "description": "Extraction.plan_levels ids in document order; empty when the document prints no levels (the family is one plan).",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            "title": "Level Ids",
+            "type": "array"
+          },
+          "name": {
+            "description": "As printed; the neutral 'Plan in this document' when not from the document (the web may show the file name instead, labelled the same way).",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "name_source": {
+            "$ref": "#/components/schemas/NameSource"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/FamilyNameRule"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "name_source",
+          "rule"
+        ],
+        "title": "DocumentFamily",
+        "type": "object"
+      },
+      "DocumentKind": {
+        "description": "What the document is (docs/v2/scope.md, Market and documents). Full support: SBC,\ninternational student plan, travel medical plan. A certificate or ID card covers only\nwhat it prints (the user is asked for the full plan document); a marketing brochure is\nread conditionally; unknown is read best effort, labelled.",
+        "enum": [
+          "sbc",
+          "international_student_plan",
+          "travel_medical_plan",
+          "certificate_or_id_card",
+          "marketing_brochure",
+          "unknown"
+        ],
+        "title": "DocumentKind",
+        "type": "string"
+      },
       "Evidence": {
         "additionalProperties": false,
         "properties": {
@@ -637,6 +741,18 @@
             "title": "Dictionary Version",
             "type": "string"
           },
+          "document_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentClassification"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What the document is (SBC, student plan, travel plan, certificate or ID card, brochure, unknown) with the printed words that decided it, and its scanned pages. Null only in results saved before WP6."
+          },
           "document_sha256": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Document Sha256",
@@ -700,6 +816,18 @@
             "description": "Fact id -> one plain-words line, only for VERIFIED facts, written only from the fact's printed label and quote and checked against them (explanation, never evidence).",
             "title": "Plain",
             "type": "object"
+          },
+          "plan_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The plan family this document describes: its printed name with evidence (or the neutral name, labelled not from the document) and its level ids (every plan_levels id, in order). Null only in results saved before WP6."
           },
           "plan_levels": {
             "description": "The plan levels this document prints as table column headers, in document order (never ranked by name), each with its printed header as evidence. Empty when it prints none. A level-specific fact names one in qualifiers.plan_level_id; a shared fact applies to every level.",
@@ -937,6 +1065,16 @@
         "title": "FactValue",
         "type": "object"
       },
+      "FamilyNameRule": {
+        "description": "How the printed name was found. ``sbc_header``: the header the federal SBC form\nprints between its title and its first paragraph, left of \"Coverage for:\".\n``cover_title``: the largest print on the first page, printed again elsewhere in the\ndocument. ``none``: no printed name proven.",
+        "enum": [
+          "sbc_header",
+          "cover_title",
+          "none"
+        ],
+        "title": "FamilyNameRule",
+        "type": "string"
+      },
       "Footnote": {
         "additionalProperties": false,
         "properties": {
@@ -1068,6 +1206,20 @@
         "title": "JobState",
         "type": "string"
       },
+      "KindRule": {
+        "description": "The printed evidence that decided the kind, checked in this order:\n``sbc_form_title`` (the federal form's title on page 1), ``certificate_title`` (a\ndocument of at most two pages whose first lines or cover title name an ID card,\ncertificate, proof or confirmation of coverage), ``student_words`` (a visa class, visa\nholders or international students on the first page with text), ``travel_words``\n(travel, trips, abroad there), ``cover_title`` (only a cover title), ``no_text_layer``\n(every page scanned), ``no_rule`` (nothing to go on).",
+        "enum": [
+          "sbc_form_title",
+          "certificate_title",
+          "student_words",
+          "travel_words",
+          "cover_title",
+          "no_text_layer",
+          "no_rule"
+        ],
+        "title": "KindRule",
+        "type": "string"
+      },
       "Market": {
         "description": "Market packs. Design is market-neutral; US is the first pack.",
         "enum": [
@@ -1194,6 +1346,15 @@
         ],
         "title": "ModelUsage",
         "type": "object"
+      },
+      "NameSource": {
+        "description": "Where a plan family's name comes from. ``not_from_document``: the engine could not\nprove a printed name, so the family carries the neutral name (never a guessed one).",
+        "enum": [
+          "document",
+          "not_from_document"
+        ],
+        "title": "NameSource",
+        "type": "string"
       },
       "Need": {
         "additionalProperties": false,
