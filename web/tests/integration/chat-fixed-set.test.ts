@@ -36,9 +36,37 @@
 //   line is the exclusion ("Not covered - the document says ...") or "Couldn't confirm",
 //   each cites a key page, and the reply is never "not mentioned"; anything else is wrong.
 // The owner decides every reply pre-graded wrong or uncertain (docs/v2/scope.md).
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+//
+// FRESH SET (owner, 2026-11-30): a second set written by a separate writer that never saw
+// the set above, ~/insurance-eval-out/p6-fresh/questions.tsv (README.md beside it). It is
+// RUN ONCE - that run is the honest number - and pinned here; the run refuses any other file:
+//   questions.tsv  sha256 e9f7c0496eb10e10966fe6aa0cc4bb600b3038b2315ccf152f3160d005b1ecfe
+//                  194 lines (1 header + f001-f193: 17 SBC x 8, 5 brochures x 9,
+//                  6 two-document sessions x 2)
+// Same 8 columns. Inputs: P6_FRESH (that file), P6_EXTRACTIONS and P6_CORPUS (as above; the
+// extractions regenerated from main for this run), P6_FRESH_OUT (graded replies, JSON lines,
+// outside git - holds document words). Without them this suite reports SKIPPED.
+// Run once: if P6_FRESH_OUT exists the suite fails with "already ran". The file is claimed
+// (created) only after a preflight that opens every session and matches every level, so a
+// setup mistake does not use up the run; from then on a crash still counts as the run.
+// A reply that is not HTTP 200 is recorded (outcome "error") and the run goes on; the suite
+// then fails, listing them.
+// Pre-grading rules for the fresh set (written here before its run): the rules above,
+// unchanged, plus only what its columns need:
+// - Two-document rows: `page` lists one key page per document, in session order. A cited
+//   page is a key page only when it is the key page of the document it cites. One-document
+//   rows keep the rule above (any listed page).
+// - Rankings: the fresh key names the winner in free words ("...; the <plan> is lower",
+//   "<plan> pays more"), not as its first word, so no ranking is auto-graded: a reply
+//   whose other stated values pass and that ranks is "uncertain"; the owner decides it.
+// - general_term keys of the form "X (Y)" name one term two ways ("copay (copayment)"). The
+//   rule above is unchanged (the reply starts with the whole key); a reply that fails it but
+//   starts with X or with Y is "uncertain"; the owner decides it.
+// - Each graded line also carries flags for judgement (never a change of outcome): asked
+//   which plan, said not mentioned on a supported question, route differs, printed words
+//   matched by containment only. The review pack lists flagged replies as uncertain.
+import { closeSync, existsSync, readFileSync, readdirSync, writeFileSync, writeSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/chat/route";
@@ -48,7 +76,19 @@ import { toV2Documents } from "@/app/lib/engine/client";
 import type { components } from "@/app/lib/engine/contract.gen";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
 import { chatPlans } from "@/app/lib/chat/plans";
-import type { ChatPiece } from "@/app/lib/chat/answer";
+import {
+  claimOnce,
+  grade,
+  isInside,
+  keyPageOf,
+  lineCount,
+  lineText,
+  loadQuestions,
+  pinProblem,
+  sha256,
+  stated,
+  type Reply,
+} from "./chat-fixed-set-grade";
 
 const QUESTIONS_SHA256 = "3cae86bf2b9be426f428c067da5ade868a393cb83b62eb2ef452b49340119c0d";
 const QUESTIONS_LINES = 182;
@@ -62,105 +102,78 @@ const CORPUS = env("P6_CORPUS");
 const OUT = env("P6_OUT");
 const ready = Boolean(QUESTIONS && EXTRACTIONS && CORPUS && OUT && existsSync(QUESTIONS));
 const ADDED = QUESTIONS ? join(dirname(QUESTIONS), "questions-added.tsv") : "";
+const FRESH_SHA256 = "e9f7c0496eb10e10966fe6aa0cc4bb600b3038b2315ccf152f3160d005b1ecfe";
+const FRESH_LINES = 194;
+const FRESH = env("P6_FRESH");
+const FRESH_OUT = env("P6_FRESH_OUT");
+const freshReady = Boolean(FRESH && EXTRACTIONS && CORPUS && FRESH_OUT && existsSync(FRESH));
+const REPO_ROOT = resolve(__dirname, "../../..");
 
 type Extraction = components["schemas"]["Extraction"];
-interface Question {
-  id: string;
-  session: string;
-  levels: string;
-  question: string;
-  route: string;
-  expected: string;
-  pages: number[];
-}
-interface Reply {
-  route: string;
-  tag: string;
-  text: string;
-  lines: ChatPiece[][];
-  factIds: string[];
-  citations: { documentId: string; page: number; quote: string; evidenceId: string }[];
+
+const prefixOf = (documentId: string) => documentId.slice(0, 6);
+
+interface OpenSession {
+  sessionId: string;
+  capability: string;
+  /** The session's documents, in the order the question file names them. */
+  documentIds: string[];
+  planIds: (levels: string) => string[];
 }
 
-const canon = (n: string) => {
-  const s = n.replace(/[$,%]/g, "");
-  return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
-};
-const numbers = (s: string) => (s.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(canon);
-const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const lineText = (l: ChatPiece[]) => l.map((p) => ("cite" in p ? "" : p.text)).join("");
-
-/** The value a line states, if any: printed words, a calculated total, a ranking. */
-function stated(line: ChatPiece[]): { kind: "printed" | "total" | "rank"; value: string; cited: number[] } | null {
-  const text = lineText(line);
-  const cites = line.filter((p): p is { cite: number; label: string } => "cite" in p).map((p) => p.cite);
-  const strong = line.filter((p, i) => i > 0 && "text" in p && p.strong).map((p) => ("text" in p ? p.text : ""));
-  if (/^(Lowest|Highest): /.test(text)) return { kind: "rank", value: text, cited: cites };
-  if (/ = \$|paid once per /.test(text) && strong.length) return { kind: "total", value: strong[0], cited: cites };
-  if (/Couldn't confirm|Conflicting|not mentioned|Not calculated|more lines? on the same benefit/.test(text)) return null;
-  if (strong.length) return { kind: "printed", value: strong[strong.length - 1].replace(/^"|"$/g, ""), cited: cites };
-  return null;
-}
-
-function grade(q: Question, r: Reply, prefixOf: (documentId: string) => string) {
-  if (q.route === "exclusion") {
-    const lines = r.lines.map(lineText);
-    const ok =
-      r.route !== "not_mentioned" &&
-      lines.length > 0 &&
-      lines.every((t) => /Not covered - the document says|Couldn't confirm/.test(t)) &&
-      r.citations.length > 0 &&
-      r.citations.every((c) => !q.pages.length || q.pages.includes(c.page));
-    return { supported: true, outcome: ok ? "correct" : "wrong", cites: r.citations.length > 0 };
-  }
-  const supported = ["document_fact", "comparison", "calculation", "general_term"].includes(q.route);
-  if (!supported) {
-    const values = r.lines.map(stated).filter(Boolean);
-    return { supported, outcome: r.route === q.route && !values.length ? "correct" : values.length ? "wrong" : "not_refused", cites: true };
-  }
-  if (q.route === "general_term" || r.route === "general_term") {
-    if (r.route !== "general_term") return { supported, outcome: "abstained", cites: true };
-    return { supported, outcome: flat(r.text).startsWith(flat(q.expected)) ? "correct" : "wrong", cites: true };
-  }
-  const values = r.lines.map((l) => ({ l, s: stated(l) })).filter((x) => x.s);
-  if (!values.length) return { supported, outcome: "abstained", cites: true };
-  const keyNumbers = new Set(numbers(q.expected));
-  let ok = true;
-  let cites = true;
-  for (const { s } of values) {
-    if (!s) continue;
-    if (s.kind !== "rank" && !s.cited.length) cites = false;
-    for (const c of s.cited) if (q.pages.length && !q.pages.includes(r.citations[c].page)) ok = false;
-    if (s.kind === "rank") {
-      // the winner the key names: a document prefix or a level name
-      const want = q.expected.split(/ (lower|higher)/)[0].trim();
-      const named = s.value.replace(/^(Lowest|Highest): /, "");
-      const winnerDoc = r.citations.find((c) => named.includes(prefixOf(c.documentId)));
-      if (!(named.toLowerCase().includes(want.toLowerCase().split(" ")[0]) || (winnerDoc && want.startsWith(prefixOf(winnerDoc.documentId))))) ok = false;
-      continue;
+/** One chat session per question-file session key ("a+b" = one session, two documents):
+ *  the validation PDFs' page text, the saved engine extractions as the session's result. */
+function sessionOpener(extractionsDir: string, corpusDir: string) {
+  const pdfs = readdirSync(corpusDir).filter((f) => f.endsWith(".pdf"));
+  const shaOf = (prefix: string) => {
+    const f = pdfs.find((x) => x.startsWith(prefix));
+    if (!f) throw new Error(`no validation PDF for ${prefix}`);
+    return f.replace(/\.pdf$/, "");
+  };
+  const docCache = new Map<string, SessionDocument>();
+  const document = async (prefix: string): Promise<SessionDocument> => {
+    const sha = shaOf(prefix);
+    if (!docCache.has(sha)) {
+      const bytes = readFileSync(join(corpusDir, `${sha}.pdf`));
+      const { pageCount, pages } = await extractPages(new Uint8Array(bytes), `${prefix}.pdf`);
+      docCache.set(sha, { documentId: sha, filename: `${prefix}.pdf`, pageCount, pages });
     }
-    const n = numbers(s.value);
-    if (n.length) {
-      if (!n.every((x) => keyNumbers.has(x))) ok = false;
-    } else {
-      const v = flat(s.value);
-      const keys = q.expected.split(" || ").map((k) => flat(k.replace(/^\[[^\]]*\]\s*/, "")));
-      if (!keys.some((k) => k.includes(v) || v.includes(k))) ok = false;
-    }
-  }
-  return { supported, outcome: ok ? "correct" : "wrong", cites };
-}
-
-function sha256(path: string): string {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
-
-function loadQuestions(path: string): Question[] {
-  const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
-  return lines.slice(1).map((l) => {
-    const [id, session, levels, question, route, expected, page] = l.split("\t");
-    return { id, session, levels, question, route, expected, pages: (page ?? "").split(",").filter(Boolean).map(Number) };
-  });
+    return docCache.get(sha)!;
+  };
+  const bySession = new Map<string, OpenSession>();
+  const open = async (key: string) => {
+    if (bySession.has(key)) return bySession.get(key)!;
+    const docs = await Promise.all(key.split("+").map(document));
+    const extractions = new Map(
+      docs.map((d) => [d.documentId, JSON.parse(readFileSync(join(extractionsDir, `${d.documentId}.json`), "utf8")) as Extraction] as const),
+    );
+    const engineDocuments = toV2Documents(docs, extractions);
+    const { session, capability } = createSession(docs, {});
+    sessions.push(session.sessionId);
+    await saveComparisonResult({
+      sessionId: session.sessionId,
+      documentFingerprint: documentFingerprint(docs),
+      payload: {
+        schemaVersion: "v1",
+        factListVersion: "engine-v2",
+        documents: docs.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pageCount })),
+        rows: [],
+        userContext: {},
+        engine: { documents: engineDocuments },
+      },
+    });
+    const plans = chatPlans(engineDocuments);
+    const entry: OpenSession = {
+      sessionId: session.sessionId,
+      capability,
+      documentIds: docs.map((d) => d.documentId),
+      planIds: (levels: string) =>
+        levels ? plans.filter((p) => p.level?.toLowerCase().includes(levels.toLowerCase())).map((p) => p.id) : [],
+    };
+    bySession.set(key, entry);
+    return entry;
+  };
+  return { open, opened: () => bySession.size };
 }
 
 const sessions: string[] = [];
@@ -181,55 +194,7 @@ afterAll(async () => {
 
   it("answers every question through POST /api/chat and pre-grades it", { timeout: 600_000 }, async () => {
     const questions = [...loadQuestions(QUESTIONS!), ...loadQuestions(ADDED)];
-    const pdfs = readdirSync(CORPUS!).filter((f) => f.endsWith(".pdf"));
-    const shaOf = (prefix: string) => {
-      const f = pdfs.find((x) => x.startsWith(prefix));
-      if (!f) throw new Error(`no validation PDF for ${prefix}`);
-      return f.replace(/\.pdf$/, "");
-    };
-    const docCache = new Map<string, SessionDocument>();
-    const document = async (prefix: string): Promise<SessionDocument> => {
-      const sha = shaOf(prefix);
-      if (!docCache.has(sha)) {
-        const bytes = readFileSync(join(CORPUS!, `${sha}.pdf`));
-        const { pageCount, pages } = await extractPages(new Uint8Array(bytes), `${prefix}.pdf`);
-        docCache.set(sha, { documentId: sha, filename: `${prefix}.pdf`, pageCount, pages });
-      }
-      return docCache.get(sha)!;
-    };
-    const bySession = new Map<string, { sessionId: string; capability: string; planIds: (levels: string) => string[] }>();
-    const open = async (key: string) => {
-      if (bySession.has(key)) return bySession.get(key)!;
-      const docs = await Promise.all(key.split("+").map(document));
-      const extractions = new Map(
-        docs.map((d) => [d.documentId, JSON.parse(readFileSync(join(EXTRACTIONS!, `${d.documentId}.json`), "utf8")) as Extraction] as const),
-      );
-      const engineDocuments = toV2Documents(docs, extractions);
-      const { session, capability } = createSession(docs, {});
-      sessions.push(session.sessionId);
-      await saveComparisonResult({
-        sessionId: session.sessionId,
-        documentFingerprint: documentFingerprint(docs),
-        payload: {
-          schemaVersion: "v1",
-          factListVersion: "engine-v2",
-          documents: docs.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pageCount })),
-          rows: [],
-          userContext: {},
-          engine: { documents: engineDocuments },
-        },
-      });
-      const plans = chatPlans(engineDocuments);
-      const entry = {
-        sessionId: session.sessionId,
-        capability,
-        planIds: (levels: string) =>
-          levels ? plans.filter((p) => p.level?.toLowerCase().includes(levels.toLowerCase())).map((p) => p.id) : [],
-      };
-      bySession.set(key, entry);
-      return entry;
-    };
-    const prefixOf = (documentId: string) => documentId.slice(0, 6);
+    const { open, opened } = sessionOpener(EXTRACTIONS!, CORPUS!);
 
     const out: string[] = [];
     const tally: Record<string, Record<string, number>> = {};
@@ -272,6 +237,118 @@ afterAll(async () => {
     }
     writeFileSync(OUT!, out.join("\n") + "\n");
     // aggregates only: never document words in the test log
-    console.info(`[p6] ${questions.length} questions, ${bySession.size} sessions\n${JSON.stringify(tally, null, 1)}`);
+    console.info(`[p6] ${questions.length} questions, ${opened()} sessions\n${JSON.stringify(tally, null, 1)}`);
+  });
+});
+
+(freshReady ? describe : describe.skip)("P6 fresh chat question set (run once; validation, real PDFs)", () => {
+  it("uses exactly the pinned fresh question file", () => {
+    expect(sha256(FRESH!)).toBe(FRESH_SHA256);
+    expect(lineCount(FRESH!)).toBe(FRESH_LINES);
+  });
+
+  it("answers every fresh question once through POST /api/chat and pre-grades it", { timeout: 900_000 }, async () => {
+    // refusals first: nothing is opened or asked before these pass
+    if (existsSync(FRESH_OUT!)) throw new Error(`already ran: ${FRESH_OUT} exists - the fresh set is run once`);
+    if (isInside(FRESH_OUT!, REPO_ROOT)) throw new Error("P6_FRESH_OUT must be outside the repository (it holds document words)");
+    const pin = pinProblem(FRESH!, FRESH_SHA256, FRESH_LINES);
+    if (pin) throw new Error(`P6_FRESH is not the pinned fresh question file: ${pin}`);
+    const questions = loadQuestions(FRESH!);
+
+    // preflight: every session opens (PDF + extraction) and every level names a plan
+    const { open, opened } = sessionOpener(EXTRACTIONS!, CORPUS!);
+    const problems: string[] = [];
+    for (const q of questions) {
+      const s = await open(q.session);
+      if (q.levels && !s.planIds(q.levels).length) problems.push(`${q.id}: level "${q.levels}" names no plan of ${q.session}`);
+    }
+    expect(problems, "preflight (the run is not claimed)").toEqual([]);
+
+    // the run is claimed from here on: a crash after this line still counts as the run
+    const fd = claimOnce(FRESH_OUT!);
+    const write = (o: unknown) => writeSync(fd, JSON.stringify(o) + "\n");
+    const extractionDigests = Object.fromEntries(
+      [...new Set(questions.flatMap((q) => q.session.split("+")))]
+        .sort()
+        .map((prefix) => {
+          const f = readdirSync(EXTRACTIONS!).find((x) => x.startsWith(prefix) && x.endsWith(".json"));
+          return [prefix, f ? sha256(join(EXTRACTIONS!, f)) : null];
+        }),
+    );
+    write({ meta: "start", set: "p6-fresh", questions_sha256: FRESH_SHA256, questions: questions.length, started: new Date().toISOString(), extraction_sha256: extractionDigests });
+
+    const tally: Record<string, Record<string, number>> = {};
+    const add = (route: string, k: string) => {
+      tally[route] ??= {};
+      tally[route][k] = (tally[route][k] ?? 0) + 1;
+    };
+    const errors: string[] = [];
+    try {
+      for (const q of questions) {
+        const s = await open(q.session);
+        const planIds = s.planIds(q.levels);
+        const res = await POST(
+          new NextRequest("http://localhost/api/chat", {
+            method: "POST",
+            headers: { "content-type": "application/json", cookie: `${SESSION_CAPABILITY_COOKIE}=${s.capability}` },
+            body: JSON.stringify({ sessionId: s.sessionId, question: q.question, ...(planIds.length ? { planIds } : {}) }),
+          }),
+        );
+        const base = {
+          id: q.id,
+          session: q.session,
+          levels: q.levels,
+          question: q.question,
+          expected_route: q.route,
+          expected: q.expected,
+          key_pages: q.pages,
+          key_ref: q.keyRef,
+          status: res.status,
+        };
+        if (res.status !== 200) {
+          errors.push(`${q.id}: HTTP ${res.status}`);
+          add(q.route, "error");
+          const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+          write({ ...base, outcome: "error", error: typeof body.error === "string" ? body.error : null, cites: false, flags: [] });
+          continue;
+        }
+        const r = (await res.json()) as Reply;
+        const reply = {
+          route: r.route,
+          tag: r.tag,
+          text: r.text,
+          clarify: r.clarify ?? null,
+          citations: (r.citations ?? []).map((c) => ({ doc: prefixOf(c.documentId), page: c.page, quote: c.quote, evidenceId: c.evidenceId })),
+        };
+        let g: ReturnType<typeof grade>;
+        let statedValues: unknown[] = [];
+        try {
+          g = grade(q, r, prefixOf, { pageOk: keyPageOf(q, s.documentIds), rank: "owner", termNames: true });
+          statedValues = r.lines
+            .map((l) => ({ line: lineText(l), s: stated(l) }))
+            .filter((x) => x.s)
+            .map(({ line, s }) => ({
+              kind: s!.kind,
+              value: s!.value,
+              line,
+              cited: s!.cited.map((c) => ({ doc: prefixOf(r.citations[c].documentId), page: r.citations[c].page })),
+            }));
+        } catch (e) {
+          // the run is claimed: record the reply for the owner instead of stopping
+          errors.push(`${q.id}: pre-grade failed`);
+          g = { supported: true, outcome: "uncertain", cites: false, flags: [`pre-grade failed: ${(e as Error).message}`] };
+        }
+        add(q.route, g.outcome);
+        add(q.route, `route ${r.route === q.route ? "same" : "other"}`);
+        if (g.supported && g.outcome !== "abstained") add(q.route, g.cites ? "cites page" : "missing page");
+        write({ ...base, ...reply, stated: statedValues, outcome: g.outcome, cites: g.cites, flags: g.flags });
+      }
+      write({ meta: "end", finished: new Date().toISOString(), sessions: opened(), errors: errors.length, tally });
+    } finally {
+      closeSync(fd);
+    }
+    // aggregates only: never document words in the test log
+    console.info(`[p6-fresh] ${questions.length} questions, ${opened()} sessions\n${JSON.stringify(tally, null, 1)}`);
+    expect(errors, "every fresh question answered with HTTP 200 and pre-graded").toEqual([]);
   });
 });
