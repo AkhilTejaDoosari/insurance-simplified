@@ -1134,3 +1134,29 @@ experiments, not production-grade" and its terms allow internal, non-commercial 
 only; Vercel Hobby is non-commercial and lets Vercel train AI on content unless the account opts
 out; the engine spend ledger is cumulative, not per day; the VPS provider's name is needed for the
 privacy notice.
+
+# D-065 — P7b results screen fed by the engine: family header, document kind, verified-only gauge
+
+**Date:** 2026-11-30 · **Lane:** B (`lane/b-p7b`) · builds on D-063.
+
+1. **Header:** family name from `Extraction.plan_family` spanning its level columns, level name
+   below, linked to its evidence page; `not_from_document` → "Plan in <file>" with "Name not printed
+   in the document". Columns are grouped by document, so two families with the same level name are
+   never one header. "Same for all N levels" merges only when state, value, value kind, basis,
+   printed words and page are all the same (never different bases).
+2. **Kind:** a label per `document_class` kind (SBC shown as "Benefits summary (SBC)"); certificate /
+   ID card, fully scanned and scanned-pages notices with the owner's wording. Results saved before
+   D-063 render as before. Read-back: a saved family name is kept only while its page still prints
+   it (else not from the document); a kind only if the engine names it; scanned pages only if real.
+3. **Gauge (verified facts only):** "Not covered" never meets a need; a verified pre-existing-category
+   value on an uploaded document is "unknown", not "met" (owner to confirm, §4 #50); an amount with no
+   basis the engine could name is shown "no basis to compare, not scored". The Show filter never
+   changes the score.
+
+**Evidence:** 26 hand-computed keyed match cases + 3 filter + 3 wording checks written before the
+scorer change (9 failed on the old scorer) → 34/34 pass; demo parity unchanged. Lead after rebase:
+web 1448 passed / 33 skipped, tsc, build, licenses ok; e2e (local stack, 0010) 31 passed / 9 skipped.
+Screenshots `~/insurance-review/p7b-2026-11-30/` (saved replays: every fact couldn't confirm → 0%
+gauges; a demo-data breakdown shot included).
+**Switches to engine data at P5:** sections and counts (`ComparisonRow.section`), "Differs"/"Different
+basis" (`RowMarker`), score (`MatchScore`), contacts (`Contact`), importance groups incl. `admin`.

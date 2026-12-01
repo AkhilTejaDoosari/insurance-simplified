@@ -19,7 +19,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
-| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | Blocked |
+| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Partial** 2026-11-30 (D-065: headers, kind, filter, gauge 34/34 keyed; contacts + engine groups wait for P5; owner screenshots) |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
@@ -311,11 +311,14 @@ Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
 5 plans readable at 1366 px (Playwright check).
 
 ### P7b — Web, engine-fed screens
-**Lane:** B · **Depends:** P1, P4, P5 · **Status:** Blocked
+**Lane:** B · **Depends:** P1, P4, P5 · **Status:** Partial (D-065, 2026-11-30)
 
-- [ ] Family name spanning its level columns; "same for all N levels" merge
-- [ ] Importance filter (Show: must know / + important / everything)
-- [ ] Match gauge from verified facts only, breakdown, editable needs
+- [x] Family name spanning its level columns; "same for all N levels" merge (same value, basis, words, page)
+- [x] Importance filter (Show: must know / + important / everything); filter never changes the score
+- [x] Match gauge from verified facts only, breakdown, editable needs — keyed cases 34/34
+- [x] Document kind label and certificate / scanned notices (D-063 fields)
+- [ ] Contacts card and in-all / in-some / only-one from the engine (P5)
+- [ ] Owner screenshot approval (`~/insurance-review/p7b-2026-11-30/`; retake with verified data after P4)
 
 **Done when:** match-score correctness 100% on keyed cases; screenshots approved.
 
@@ -424,6 +427,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 47 | VPS provider name and a contact address for the privacy notice | P9 |
 | 48 | Review `docs/privacy-notice-draft.md` (10 items marked "to confirm"; Supabase free plan: no automatic backups, no point-in-time recovery) | P9 |
 | 49 | Caddy (`caddy:2.10.2-alpine`, Apache-2.0) in the VPS compose's opt-in `tls` profile only: approve as a runtime component, or keep the engine without a public port (worker pulls jobs) | P9 |
+| 50 | Match gauge (D-065): a verified pre-existing-condition value (e.g. a 180-day waiting period) now counts as "unknown", not "met". Confirm? | P7b |
+| 51 | P7b copy: "Benefits summary (SBC)" label; "Name not printed in the document"; "no basis to compare, not scored"; stricter "same for all N levels" (same printed words and page). Approve with the screenshots | P7b |
 
 ## 5. Numbers now (2026-11-30)
 
