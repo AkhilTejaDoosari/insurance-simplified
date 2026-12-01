@@ -16,7 +16,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-067: SBC lists read, judge budget; recall 65/460, 0 false verified; ceiling ~81/460 on saved replies; #33 at 02:00) |
-| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
+| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Running** (keys: corpus `a95d8ca` contact_cells 494 + grouping_pairs 298, draft lines wait §4 #58; engine lane A3) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Partial** 2026-11-30 (D-065: headers, kind, filter, gauge 34/34 keyed; contacts + engine groups wait for P5; owner screenshots) |
@@ -110,7 +110,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** lead (no lane holds it).
+**Lock holder:** lane A3 `lane/a-p5` holds `engine/app/schemas/**`, `contracts/**`, `contract.gen.ts`.
 
 ---
 
@@ -255,8 +255,11 @@ false "not mentioned" 0 · false "unique" 0 on document pairs · core recall mea
 type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 
 ### P5 — Contacts and comparison facts (engine part of WP9)
-**Lane:** A · **Depends:** P4 · **Status:** Blocked
+**Lane:** A · **Depends:** P4 · **Status:** Running (2026-11-30)
 
+- [x] Keys (lane C, PDFs only, corpus `a95d8ca`): `contact_cells.tsv` 494 lines (233 insurer, 261
+      boilerplate; 403 final, 91 draft), `grouping_pairs.tsv` 298 rows on 6 same-type pairs; README has
+      the boilerplate and same-benefit rules and owner questions C1–C7, G1–G3 (§4 #58)
 - [ ] Contacts as facts (phone, email, site, address, purpose label, page); boilerplate filtered
 - [ ] In all / in some / only one plan grouping; "differs" and "different basis" markers
 
@@ -435,6 +438,7 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 55 | Distinct printed lead-ins ("Tier 1:", "Tier 2:") tell amounts apart (changes D-048 rule 4 and its test)? 9 lines, all need a judge | P4 |
 | 56 | D-042: a sub-line counts as single-column when the only other text on its line is the benefit's coverage-% column? 7 f649df facts the judge already confirmed | P4 |
 | 57 | Frozen brochure scorer: a fact label "Row — Sub-label:" matches a key whose value starts with that sub-label? +4 lines (changes the frozen matching rules) | P4 |
+| 58 | P5 key questions in `insurance-corpus-private/answer-keys/README.md`: C1 insurer contacts inside required notices = boilerplate (48 lines); C2 NYSHIP sponsor not boilerplate; C3 glossary-sentence insurer phone not boilerplate (14); C4 vendors/broker not boilerplate — filter the broker? (22); C5 UHC "claims status + benefit questions" = customer service or claims? (4); C6 b6f371 p6 phone misprint?; C7 add a fax contact kind?; G1 15 unsure benefit matches; G2 e4a351 exclusions naming a type of care count as benefits? (27); G3 "different basis" only for the same kind of amount? (11) | P5 |
 
 ## 5. Numbers now (2026-11-30)
 
