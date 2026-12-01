@@ -13,3 +13,6 @@ override.tf.json
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+
+# engine-vps: the deployed image record (host state)
+engine-vps/.deployed-image

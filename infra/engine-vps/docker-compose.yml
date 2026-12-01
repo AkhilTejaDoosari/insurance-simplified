@@ -1,0 +1,153 @@
+# Engine on the owner's VPS ("Starkwolf"), owner default 2026-11-30 (docs/operations.md §4
+# "V2 hosting"). Run it only through ./deploy.sh <git-sha>, which builds the image from that
+# commit and sets ENGINE_IMAGE; nothing here is deployed by CI.
+#
+# Two containers from one image (engine/Dockerfile):
+#   engine  FastAPI (/health, /v1/extract) on the compose network only: NO published port.
+#   worker  the background reader (app.jobs.worker): claims jobs from the web app's internal
+#           job API over HTTPS (ENGINE_WEB_URL + ENGINE_SERVICE_TOKEN) - outbound only.
+# The web app runs with ENGINE_JOBS=1, so nothing on the internet needs to reach the engine.
+# Optional profile "tls" (COMPOSE_PROFILES=tls in .env) adds Caddy in front of the engine API
+# with automatic HTTPS, only for the synchronous read (ENGINE_JOBS unset, the rollback path).
+#
+# Environment: ONLY the names listed below reach a container (no env_file). Values come from
+# the untracked .env next to this file (names in .env.example). The free test providers'
+# keys (GEMINI_API_KEY, GROQ_API_KEY - D-045), NVIDIA's development endpoint (LLM_*) and the reply
+# cache (ENGINE_CACHE_DIR, derived document data that would outlive the 24-hour lifetime) are
+# deliberately absent: web/tests/ops/engine-vps.test.ts fails if one is added.
+name: insurance-engine
+
+x-engine-env: &engine-env
+  ENGINE_ENV: production
+  ENGINE_LOG_LEVEL: ${ENGINE_LOG_LEVEL:-INFO}
+  ENGINE_SERVICE_TOKEN: ${ENGINE_SERVICE_TOKEN:?set ENGINE_SERVICE_TOKEN in .env}
+  ENGINE_WEB_URL: ${ENGINE_WEB_URL:-}
+  ENGINE_JOB_POLL_SECONDS: ${ENGINE_JOB_POLL_SECONDS:-3}
+  # Paid models for user uploads: Claude and GPT through the KodeKey gateway (approved,
+  # paid). Without a key the read is local-readers only.
+  ENGINE_ANTHROPIC_API_KEY: ${ENGINE_ANTHROPIC_API_KEY:-}
+  ENGINE_ANTHROPIC_BASE_URL: ${ENGINE_ANTHROPIC_BASE_URL:-}
+  ENGINE_ANTHROPIC_MODEL: ${ENGINE_ANTHROPIC_MODEL:-}
+  ENGINE_OPENAI_API_KEY: ${ENGINE_OPENAI_API_KEY:-}
+  ENGINE_OPENAI_BASE_URL: ${ENGINE_OPENAI_BASE_URL:-}
+  ENGINE_OPENAI_MODEL: ${ENGINE_OPENAI_MODEL:-}
+  ENGINE_OPENAI_REASONING_EFFORT: ${ENGINE_OPENAI_REASONING_EFFORT:-}
+  ENGINE_PRICE_ANTHROPIC_IN: ${ENGINE_PRICE_ANTHROPIC_IN:-}
+  ENGINE_PRICE_ANTHROPIC_OUT: ${ENGINE_PRICE_ANTHROPIC_OUT:-}
+  ENGINE_PRICE_OPENAI_IN: ${ENGINE_PRICE_OPENAI_IN:-}
+  ENGINE_PRICE_OPENAI_OUT: ${ENGINE_PRICE_OPENAI_OUT:-}
+  # Cloud policy (engine/app/recovery/policy.py). google and groq are refused for user
+  # uploads in code whatever these say (PUBLIC_DOCUMENTS_ONLY).
+  ENGINE_CLOUD_PROVIDERS: ${ENGINE_CLOUD_PROVIDERS:-}
+  ENGINE_CLOUD_RETENTION_REVIEWED: ${ENGINE_CLOUD_RETENTION_REVIEWED:-}
+  ENGINE_CLOUD_CUSTOMER_DOCUMENTS: ${ENGINE_CLOUD_CUSTOMER_DOCUMENTS:-}
+  # Spend: unset cap = no model call at all (D-053). The ledgers live on the state volume
+  # (production state never in /tmp); their paths are fixed here, not configurable.
+  ENGINE_SPEND_CAP_USD: ${ENGINE_SPEND_CAP_USD:-}
+  ENGINE_SPEND_LEDGER: /engine/state/spend-ledger.json
+  ENGINE_DOCUMENT_COST_CAP_USD: ${ENGINE_DOCUMENT_COST_CAP_USD:-}
+  ENGINE_CLAUDE_TOKEN_CAP: ${ENGINE_CLAUDE_TOKEN_CAP:-}
+  ENGINE_CLAUDE_TOKEN_LEDGER: /engine/state/claude-token-ledger.json
+  ENGINE_PROVIDER_TIMEOUT_S: ${ENGINE_PROVIDER_TIMEOUT_S:-}
+  ENGINE_PROVIDER_MAX_ATTEMPTS: ${ENGINE_PROVIDER_MAX_ATTEMPTS:-}
+  ENGINE_PROVIDER_DEADLINE_S: ${ENGINE_PROVIDER_DEADLINE_S:-}
+  HOME: /tmp
+
+x-engine: &engine
+  image: ${ENGINE_IMAGE:?ENGINE_IMAGE is set by deploy.sh}
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp:size=1g,mode=1777 # request-scoped scratch only (PDF parsing); lost on restart
+  volumes:
+    - engine-state:/engine/state
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  environment: *engine-env
+
+services:
+  # One-shot: give the non-root engine user (uid 10001) its state volume.
+  state-init:
+    image: ${ENGINE_IMAGE:?ENGINE_IMAGE is set by deploy.sh}
+    user: "0:0"
+    command: ["chown", "10001:10001", "/engine/state"]
+    volumes:
+      - engine-state:/engine/state
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    restart: "no"
+
+  engine:
+    <<: *engine
+    depends_on:
+      state-init:
+        condition: service_completed_successfully
+    mem_limit: ${ENGINE_MEM_LIMIT:-2g}
+    cpus: ${ENGINE_CPUS:-1.5}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *engine
+    command: ["python", "-m", "app.jobs.worker"]
+    depends_on:
+      state-init:
+        condition: service_completed_successfully
+      engine:
+        condition: service_healthy
+    mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    cpus: ${WORKER_CPUS:-1.5}
+    healthcheck:
+      disable: true # no HTTP port; deploy.sh checks that it keeps running
+
+  # Optional TLS front for the synchronous read path only (COMPOSE_PROFILES=tls).
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      engine:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ENGINE_PUBLIC_HOST: ${ENGINE_PUBLIC_HOST:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  engine-state: {}
+  caddy-data: {}
+  caddy-config: {}

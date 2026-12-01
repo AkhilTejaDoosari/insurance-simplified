@@ -1,0 +1,14 @@
+# Used only with COMPOSE_PROFILES=tls (the synchronous read path, ENGINE_JOBS unset on the
+# web app). Automatic HTTPS for ENGINE_PUBLIC_HOST (DNS A/AAAA record to this VPS first).
+# The engine itself checks the service token on every route but /health.
+{$ENGINE_PUBLIC_HOST} {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy engine:8000
+	log {
+		output stdout
+		format json
+	}
+}
