@@ -84,6 +84,7 @@ from app.recovery.plain import (
 from app.recovery.policy import CloudAuthorization, CloudPolicy
 from app.recovery.present import page_text
 from app.recovery.restrictions import VerifiedFact, link
+from app.recovery.sbc_lists import form_list_facts
 from app.recovery.semantic import (
     JUDGE_PROMPT_VERSION,
     JUDGE_SCHEMA,
@@ -547,7 +548,7 @@ class RecoveryPipeline:
             for c in facts
             if (c.page, norm(c.evidence.anchor), norm(c.evidence.text)) not in table
         ]
-        return [*facts, *exclusion_facts(layouts)], verdicts
+        return [*facts, *exclusion_facts(layouts), *form_list_facts(layouts)], verdicts
 
     # ---------------------------------------------------------------- key 2
 

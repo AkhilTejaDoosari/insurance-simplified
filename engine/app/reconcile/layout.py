@@ -76,6 +76,10 @@ class PageLayout:
     # Printed words with no comparison form ("+", "&", "(+"): never matched or verified,
     # kept only so a printed name is shown with them (identity.family_name).
     marks: list[Word] = field(default_factory=list)
+    # Bullet glyphs ("\u2022", the Symbol font's private-use bullet ...): printed list
+    # markers. They have no comparison form, so they are not words (page text and spans
+    # are unchanged); only a bullet list reader uses them (app.recovery.sbc_lists).
+    bullets: list[Box] = field(default_factory=list)
 
     @property
     def ruled(self) -> bool:
@@ -102,6 +106,9 @@ class PageLayout:
         )
 
 
+# printed list markers: bullet, black circle, small and large squares, white bullet,
+# triangular bullet, hyphen bullet, and the Symbol/Wingdings private-use bullets
+BULLETS = frozenset("\u2022\u25cf\u25aa\u25a0\u25e6\u2023\u2043\uf0b7\uf0a7")
 THIN = 2.5  # a filled rectangle this thin is a drawn border, not a background
 
 
@@ -219,6 +226,7 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                 )
                 for w in page.extract_words(use_text_flow=False)
             ]
+            bullets = [w.box for w in printed if w.text and set(w.text) <= BULLETS]
             words = [w for w in printed if w.key]
             h, v = _rules(page, words)
             layouts.append(
@@ -232,6 +240,7 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                     _bands(page),
                     _image_cover(page),
                     [w for w in printed if not w.key],
+                    bullets,
                 )
             )
     return layouts
