@@ -224,3 +224,24 @@ def test_an_item_with_sub_bullets_is_couldnt_confirm() -> None:
     facts, _ = _facts(pdf)
     assert facts["Toy storage in winter"].state == "couldnt_confirm"
     assert facts["Kite repairs"].state == "not_covered"
+
+
+def test_a_line_printed_left_of_the_bullets_ends_the_list() -> None:
+    note = (30, 195, "1 This list applies only to members who joined before the start of the year")
+    pdf = _sbc_page(heading=PLAIN, other=(), other_heading="", after=False, extra=(note,))
+    labels = [label for _, label in _items(pdf)]
+    assert labels == [
+        "Kite repairs",
+        "Gizmo polish (except when ordered by a Fixer)",
+        "Toy storage",
+        "Bubble wrap",
+        "Rocket fuel for adult Fixers",
+    ]  # the footnote's words join no item
+    facts, _ = _facts(pdf)
+    assert facts["Bubble wrap"].state == "not_covered"  # the list ended before the page did
+
+
+def test_words_printed_further_down_a_column_are_not_the_items_text() -> None:
+    footer = (500, 262, "Page 4 of 9")
+    pdf = _sbc_page(heading=PLAIN, other=(), other_heading="", after=False, extra=(footer,))
+    assert ("not_covered", "Rocket fuel for adult Fixers") in _items(pdf)
