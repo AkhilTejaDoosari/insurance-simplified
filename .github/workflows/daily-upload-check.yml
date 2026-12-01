@@ -1,0 +1,42 @@
+# Daily test upload (P8; the P9 gate "daily test upload passes 7 days running"). Uploads
+# the public synthetic fixture web/tests/fixtures/plan-a.pdf (generated, in git - never a
+# real insurance PDF) to the deployed app, reads it WITHOUT cloud consent (local readers
+# only: no model call, no spend), waits for every job to complete, checks the result and
+# closes the session (infra/ops/daily-upload-check.mjs). A failed run notifies the owner.
+#
+# Configuration (repository settings, names only):
+#   variable APP_BASE_URL     the deployed app's https origin (shared with expire-sessions)
+#   secret   OPS_CHECK_TOKEN  optional: matches the Vercel firewall bypass rule so this
+#                             script passes bot protection (infra/terraform, web-vercel)
+# APP_BASE_URL missing -> the job skips with a notice.
+name: Daily test upload
+
+on:
+  schedule:
+    - cron: "41 7 * * *" # daily, 07:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-upload-check
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload, read, check, close
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Run the check against the deployed app
+        env:
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+          OPS_CHECK_TOKEN: ${{ secrets.OPS_CHECK_TOKEN }}
+        run: node infra/ops/daily-upload-check.mjs
