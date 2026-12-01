@@ -107,13 +107,7 @@ CREATE INDEX IF NOT EXISTS chunks_document_page_idx
 CREATE INDEX IF NOT EXISTS chunks_fts_idx
   ON chunks USING GIN (fts);
 
--- Cosine-similarity ANN index (not used by the session-scoped match_chunks,
--- which is exact per session since 0007). HNSW needs pgvector >= 0.7; fall back to
--- IVFFLAT is a DBA decision at provision time — either way this statement
--- is safe to re-run (IF NOT EXISTS) and safe to skip on small corpora
--- (exact search via <=> still works, just slower).
-CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw_idx
-  ON chunks USING hnsw (embedding vector_cosine_ops);
+-- (The HNSW index on embedding was dropped by 0010: nothing used it.)
 
 -- ------------------------------------------------- 5. sessions (P4)
 -- Request-scoped persistence sessions. Idempotent: every statement is
@@ -135,6 +129,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS sessions_status_idx
   ON sessions (status);
+-- the expiry sweep selects by created_at (0010)
+CREATE INDEX IF NOT EXISTS sessions_created_at_idx
+  ON sessions (created_at);
 
 -- ------------------------------------------------------- retrieval helpers
 -- Exact per-session cosine match (db/migrations/0007_exact_session_match.sql;
@@ -348,7 +345,7 @@ CREATE TABLE IF NOT EXISTS extraction_jobs (
   error_code        TEXT        NULL,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at        TIMESTAMPTZ NOT NULL DEFAULT now() + interval '30 days',
+  expires_at        TIMESTAMPTZ NOT NULL DEFAULT now() + interval '24 hours', -- 0010
   CONSTRAINT extraction_jobs_one_per_document UNIQUE (session_id, document_id)
 );
 

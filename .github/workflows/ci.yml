@@ -116,9 +116,9 @@ jobs:
       # P8: verified session deletion on real Postgres + PostgREST + Storage (local stack):
       # the deletion itself, DELETE /api/upload through it, the 24-hour expiry sweep, a failed
       # POST /api/upload cleaning up (and the crash window the sweep closes), and
-      # the durable ops counters (migration 0009)
+      # the durable ops counters (migration 0009) and the 24-hour job default (migration 0010)
       - name: Session deletion, expiry and ops counters against the local stack
-        run: npx vitest run tests/ops/session-deletion.db.test.ts tests/ops/upload-delete-route.db.test.ts tests/ops/session-expiry.db.test.ts tests/ops/upload-failure-cleanup.db.test.ts tests/ops/counter-store.db.test.ts
+        run: npx vitest run tests/ops/session-deletion.db.test.ts tests/ops/upload-delete-route.db.test.ts tests/ops/session-expiry.db.test.ts tests/ops/upload-failure-cleanup.db.test.ts tests/ops/counter-store.db.test.ts tests/ops/migration-0010.db.test.ts
         working-directory: web
       - run: npm run test:e2e
         working-directory: web

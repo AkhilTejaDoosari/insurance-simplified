@@ -2,9 +2,11 @@
 
 Supabase Postgres backing for the durable session store (`app/lib/rag/persist-session.ts`,
 `app/lib/session-db.ts`, `app/lib/ops/session-deletion.ts`). Since 2026-11-29 upload writes
-no chunk rows and no vectors (the V2 chat does no retrieval, D-057); the `chunks` table, its
-`embedding` column and the `match_chunks` / `fts_search_chunks` functions stay until an
-approved migration drops them, and session deletion still removes old chunk rows.
+no chunk rows and no vectors (the V2 chat does no retrieval, D-057). Migration 0010 dropped
+the HNSW index (nothing read it); the `chunks` table, its `embedding` column,
+`match_chunks` and `fts_search_chunks` stay until their last readers change (the
+`/api/ready` pgvector check, `tests/integration/postgres-vector.test.ts` and
+`rls-isolation.test.ts`), and session deletion still removes old chunk rows.
 
 ## Env contract
 
@@ -40,9 +42,10 @@ psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0006_schema_migratio
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0007_exact_session_match.sql
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0008_extraction_jobs.sql
 psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0009_ops_counters.sql
+psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0010_lifetime_and_retrieval_cleanup.sql
 # 3. Verify:
 psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations;"
-#    expect nine rows: 0001_init, 0002_object_key, 0003_rls, 0004_sessions, 0005_comparison_results, 0006_schema_migrations_lock, 0007_exact_session_match, 0008_extraction_jobs, 0009_ops_counters
+#    expect ten rows: 0001_init, 0002_object_key, 0003_rls, 0004_sessions, 0005_comparison_results, 0006_schema_migrations_lock, 0007_exact_session_match, 0008_extraction_jobs, 0009_ops_counters, 0010_lifetime_and_retrieval_cleanup
 ```
 
 `db/schema.sql` is the canonical readable reference; `db/migrations/*.sql`
@@ -86,10 +89,14 @@ re-embedding.
   (`claim_extraction_job`, `FOR UPDATE SKIP LOCKED`; an expired lease makes the
   job claimable again until `max_attempts`), heartbeat, finish, idempotent
   cancel and retry. Server-only (service role); `.down.sql` reverses it.
-  `expires_at` still defaults to 30 days; the web app sets it to 24 hours on every
-  insert (the session lifetime, `web/app/lib/ops/session-lifetime.ts`).
+  `expires_at` defaulted to 30 days; the web app sets it to 24 hours on every
+  insert (the session lifetime, `web/app/lib/ops/session-lifetime.ts`), and 0010
+  makes 24 hours the default too.
 - `migrations/0009_ops_counters.sql` — durable counters for the web app's rate
   limits and daily spend cap: `ops_counters` (opaque keys, integer values,
   `expires_at`) and `ops_counter_hit` (atomic add-within-limit under a row lock).
   Server-only (service role; RLS on, no policies); `.down.sql` reverses it.
   Then set `OPS_COUNTER_STORE=postgrest` on the web service.
+- `migrations/0010_lifetime_and_retrieval_cleanup.sql` — `extraction_jobs.expires_at`
+  defaults to 24 hours; index `sessions.created_at` (the hourly expiry sweep); drops
+  the HNSW index on `chunks.embedding` (no reader). `.down.sql` restores all three. Evidence: `web/tests/ops/migration-0010.db.test.ts` (local stack).
