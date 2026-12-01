@@ -331,8 +331,8 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
 - [x] Rate limits per IP and per session (`web/middleware.ts` → `app/lib/ops/guard.ts`):
       429 + Retry-After; no counter store → production answers 503 "busy" (fail closed)
 - [x] Daily spend cap before every web paid call (`reservePaidCall`: LLM, embeddings,
-      engine with cloud consent); no cap configured → no paid call. Gap: job retries and
-      lease re-claims are not reserved again on the web side
+      engine with cloud consent); no cap configured → no paid call. Job retries and lease
+      re-claims reserve again (D-066)
 - [x] Bot protection: Vercel managed ruleset (challenge) as Terraform, bypass for `/api/internal/*` and the daily check (D-064); not proven on a deployed project
 - [x] Session deletion in the documented order, wired into `DELETE /api/upload` (D-054):
       real-stack test proves the PDF object, `extraction_jobs`, documents, pages, chunks,
@@ -391,7 +391,7 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 11 | ~~Deletion route fix~~ ordered first (2026-11-29), lane D | — |
 | 12 | ~~24-hour scheduler~~ as code (see #7) | — |
 | 13 | Bot protection and provider budget alerts: later, before P9 | P9 |
-| 14 | ~~Engine cap~~ engine refuses model calls when no cap is set (2026-11-29); job-retry reservation open | P8 |
+| 14 | ~~Engine cap~~ engine refuses model calls when no cap is set (2026-11-29); job-retry reservation done (D-066) | — |
 | 15 | Vercel/Supabase plans, Terraform state backend: later, before P9 · spend-guard skip → test setup file (2026-11-29) | P9 |
 | 16 | ~~P3 findings~~ fixed (D-051); f649df "option as indicated on the declaration" fail closed confirmed (2026-11-29) | — |
 | 17 | ~~per_incident wording~~ (2026-11-29): printed "per illness/injury" / "per injury or illness" (both words) → per_incident; "per Injury" alone, "per Damage" → values the contract can't hold; lane C splits the key lines | — |
@@ -429,6 +429,8 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 49 | Caddy (`caddy:2.10.2-alpine`, Apache-2.0) in the VPS compose's opt-in `tls` profile only: approve as a runtime component, or keep the engine without a public port (worker pulls jobs) | P9 |
 | 50 | Match gauge (D-065): a verified pre-existing-condition value (e.g. a 180-day waiting period) now counts as "unknown", not "met". Confirm? | P7b |
 | 51 | P7b copy: "Benefits summary (SBC)" label; "Name not printed in the document"; "no basis to compare, not scored"; stricter "same for all N levels" (same printed words and page). Approve with the screenshots | P7b |
+| 52 | Engine token ledger used up (`evaluation_token_reservation`): show as "busy" like the budget ledger (D-066)? | P9 |
+| 53 | Migration 0011 (§4 #37 rest): drop `match_chunks`, `fts_search_chunks`, `chunks.embedding`, `chunks.fts` — or the whole `chunks` table? SQL drafted (D-066 report); no app code reads them now | P9 |
 
 ## 5. Numbers now (2026-11-30)
 

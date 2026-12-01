@@ -1160,3 +1160,29 @@ Screenshots `~/insurance-review/p7b-2026-11-30/` (saved replays: every fact coul
 gauges; a demo-data breakdown shot included).
 **Switches to engine data at P5:** sections and counts (`ComparisonRow.section`), "Differs"/"Different
 basis" (`RowMarker`), score (`MatchScore`), contacts (`Contact`), importance groups incl. `admin`.
+
+# D-066 — Web consent, busy and retry-reservation fixes; `/api/ready` stops probing pgvector
+
+**Date:** 2026-11-30 · **Lane:** B2 (`lane/b-fix`; found by lanes D and B) · amends D-059.
+
+1. **Consent on the LLM path:** `/api/extract` runs the LLM (extraction and the grouping step, which
+   sends quotes and file names) only with `cloudConsent === true`; without it the engine or the local
+   reader reads, and an explicit `engine:"llm"` without consent is a 400 before any call ("Nothing was
+   sent"). Four existing LLM-path tests now send `cloudConsent: true` (inputs only, no assertion
+   changed; the consent rule in `docs/operations.md` requires it).
+2. **Busy:** a used-up engine budget ledger (`evaluation_budget_reservation`) shows "busy, try again
+   later" (`ENGINE_BUDGET_SPENT_REASONS`; `SPEND_CAP_REASONS` stays the three D-053 codes). The
+   per-document cost cap is not "busy".
+3. **Retry / re-claim reserve** against the web daily cap (details in `docs/operations.md` §Retries).
+4. **D-059 amended (owner §4 #37 drops the retrieval tables):** `/api/ready` no longer probes
+   `chunks.embedding`; readiness = `{supabase, storage, llm}` and a down database still fails it. The
+   four `pgvector` expectations in `ready-route.test.ts` went with the behaviour (recorded in
+   `web/tests/CHAT-V1-TEST-MAP.md`). Migration 0011 is drafted, not written (§4 #53).
+5. **Chat plan names** = the results screen's (`web/app/lib/engine/plan-family.ts`): printed family
+   name when the engine proved it on a page, else "Plan in <file>", else the file name (pre-D-063).
+
+**Evidence:** each new test failed before its fix; 12/12 protections fail their test when off. Lead
+after rebase: web 1471 passed / 33 skipped, tsc, build, licenses ok; DB suites 3 passed / 1 skipped
+and 12 passed; e2e 31 passed / 9 skipped.
+**Open:** a job failing between the retry's list and reset is reset unreserved (schema change to
+close); a re-claim stopped by the cap while other documents completed shows no busy notice.

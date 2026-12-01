@@ -31,7 +31,7 @@ Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
 | Browser | Temporary UI state (active container, selected tiers, column order, chat open) | Documents, facts, evidence, authorization, citations |
 | Next.js app | All behaviour: routes, upload authorization, PDF reading, extraction, verification, deterministic rules, chat routing (no model), session lifecycle, deletion, health | Durable state (all of it lives in Supabase) |
 | PostgreSQL | Sessions, documents, pages, chunks, comparison results, ownership scope, lifecycle | PDF bytes |
-| pgvector | Nothing since 2026-11-29: upload writes no chunk or vector and nothing queries them; the `chunks` table, its `embedding` column and `match_chunks` stay until an approved migration drops them | Document truth |
+| pgvector | Nothing since 2026-11-29: upload writes no chunk or vector and nothing queries them (`/api/ready` stopped probing pgvector, D-066); the `chunks` table, its `embedding` column and `match_chunks` stay until an approved migration drops them | Document truth |
 | Storage | Original PDF bytes (private bucket) | Metadata |
 | Generation LLM | Language tasks inside the evidence contract | Authorization, truth, citations, numbers, eligibility, requirements |
 

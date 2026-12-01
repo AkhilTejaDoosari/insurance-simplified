@@ -284,9 +284,10 @@ Cloud Run text above describes the V1 single-service deployment.
   `extraction_jobs.expires_at` defaults to 24 hours; index `sessions(created_at)` for the
   sweep; drops the unused HNSW index on `chunks.embedding`. Up and down tested on the local
   stack (`web/tests/ops/migration-0010.db.test.ts`; CI e2e job). `chunks.embedding`,
-  `match_chunks`, `fts_search_chunks` and `chunks` stay until their readers change (the
-  `/api/ready` pgvector check, `tests/integration/postgres-vector.test.ts`,
-  `rls-isolation.test.ts`; lane B).
+  `match_chunks`, `fts_search_chunks` and `chunks` stay until a migration 0011 drops them;
+  since D-066 no app code reads them (`/api/ready` no longer probes pgvector); only
+  `tests/integration/postgres-vector.test.ts`, `rls-isolation.test.ts` and DB-test setup rows
+  do (map in `web/tests/CHAT-V1-TEST-MAP.md`).
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
 - **Privacy notice:** `docs/privacy-notice-draft.md` (DRAFT, not published).
 
@@ -330,14 +331,17 @@ Production: not decided (unset = $0 = no paid call). The per-call estimates
 `OPS_COST_*` are still owner decisions; an unset LLM estimate refuses that call. Upload
 makes no paid call (no model, no embedding), so it is never refused for spend.
 
-Known gaps: consented jobs re-run by `/api/jobs/[id]/retry` or re-claimed after a lease
-expiry are not reserved again in the web (the engine's per-document cap and
-`ENGINE_SPEND_CAP_USD` still apply; lane B owns the routes). The engine refuses every model
+Retries (D-066): `/api/jobs/[id]/retry` reserves one engine document per consented failed or
+cancelled job before resetting anything (503 "busy" at the cap); a consented job re-claimed on
+attempt 2+ reserves one document, and at the cap ends as failed `spend_cap_busy` (worker gets 204).
+Known gap: a job that fails between the retry's list and its reset is reset without a reservation
+(closing it needs the retry function to return its rows: schema change). The engine refuses every model
 call without `ENGINE_SPEND_CAP_USD` (D-053), but its ledger is **cumulative**, not per day:
 on the VPS it is the total paid budget until the owner resets the ledger file, while the
-web's cap is per UTC day. A used-up engine ledger reports `evaluation_budget_reservation`,
-which the web shows as "checks incomplete", not "busy" (`SPEND_CAP_REASONS` in
-`web/app/lib/engine/client.ts`, lane B).
+web's cap is per UTC day (owner §4 #46). A used-up engine ledger reports
+`evaluation_budget_reservation`, shown as "busy, try again later" (D-066,
+`ENGINE_BUDGET_SPENT_REASONS`); the token ledger's `evaluation_token_reservation` is not mapped
+to busy yet (§4 #52).
 
 **Counters store.** Counters must be durable (never memory or `/tmp`). The store is a
 table and function in the existing Supabase Postgres, migration
