@@ -1222,3 +1222,25 @@ verdicts in later replays and tonight's run. The lead found it (numbers jumped t
 what-if's), moved the 17 files to `~/insurance-eval-out/p4-a2/quarantine-whatif-cache/`, and re-ran:
 numbers back to the lane's. Rule from now on: what-if and stand-in runs write only to a copy of a
 cache, never to a saved-reply folder (lane briefs say so).
+
+# D-068 — Chat finds printed list items before "not mentioned" (item ⊆ question)
+
+**Date:** 2026-11-30 · **Lane:** E2 (`lane/e-chat`) · extends D-062 §2 to the D-067 list items.
+
+After the label-match guard and before the page search, a question names a fact's printed words when
+(a) every benefit word of the question is in the fact's label, quote or column, or (b) the fact
+states no value (an SBC list bullet or an exclusion; never a verified row) and every content word of
+its printed item is among the question's benefit words ("weight loss programs" names a printed
+"Weight loss"). Words are whole words in comparison form, cut to a root (-ing, -ed, -e, -s; ≥ 3
+letters); stop, generic ("care", "services", "coverage", "plan"), cost and routing words never
+count; a word is never matched inside another. Neither way states a value: (a) on a not-covered fact
+gives the exclusion line; every other match, including (b) on a not-covered fact (the extra words may
+be what the exclusion's exceptions cover), gives "Couldn't confirm - page N prints …, check page N".
+Also: "does" (stemmed "doe") is no longer a benefit word on the question side; calculation plans
+check printed facts before "not mentioned". The label guard's ratios, `STOP` and `GENERIC` are
+unchanged.
+**Evidence:** 15 new tests (made-up words); 10/10 mutations fail a test. Old pinned set (182
+questions, extractions-38) on main vs this branch: 0 outcome changes (93 correct, 85 abstained,
+3 wrong, 1 not refused on both), 1 route change. The fresh set was not opened.
+**Risks:** a one-word printed item ("Surgery") matches any question containing it (couldn't
+confirm with the page, never a value); root cutting can rarely merge unrelated words.
