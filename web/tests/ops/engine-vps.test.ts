@@ -136,7 +136,7 @@ function deploy(sha: string, healthy: string[], envText = "ENGINE_SERVICE_TOKEN=
       FAKE_HEALTHY: healthy.join(" "),
       DEPLOY_SKIP_FETCH: "1",
       DEPLOY_HEALTH_TIMEOUT: "3",
-    },
+    } as unknown as NodeJS.ProcessEnv,
   });
   return { status: r.status, out: `${r.stdout}${r.stderr}`, calls: readFileSync(log, "utf8") };
 }
