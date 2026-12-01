@@ -75,11 +75,12 @@ async function main() {
     const form = new FormData();
     form.append("documents", new Blob([pdf], { type: "application/pdf" }), "daily-check-plan-a.pdf");
     const up = await call("POST", "/api/upload", { body: form });
-    if (up.status !== 200 || typeof up.body?.sessionId !== "string") fail(`upload answered ${up.status}`);
-    sessionId = up.body.sessionId;
+    // keep what is needed to close the session before judging the answer
     const cap = (up.res.headers.getSetCookie?.() ?? []).find((c) => c.startsWith("sid_cap="));
-    if (!cap) fail("upload set no session cookie");
-    cookie = cap.split(";")[0];
+    if (cap) cookie = cap.split(";")[0];
+    if (typeof up.body?.sessionId === "string") sessionId = up.body.sessionId;
+    if (up.status < 200 || up.status > 201 || !sessionId) fail(`upload answered ${up.status}`);
+    if (!cookie) fail("upload set no session cookie");
     say("upload ok");
 
     // 2. read without cloud consent: local readers only, never a paid call

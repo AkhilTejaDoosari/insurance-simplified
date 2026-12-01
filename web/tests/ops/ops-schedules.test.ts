@@ -158,7 +158,7 @@ beforeAll(async () => {
     const authed = req.headers.cookie === `sid_cap=${CAP}`;
     if (req.method === "POST" && req.url === "/api/upload") {
       if (!body.includes("%PDF-")) return json(400, {});
-      return json(200, { sessionId: SID }, { "set-cookie": `sid_cap=${CAP}; Path=/; HttpOnly; Secure; SameSite=Lax` });
+      return json(201, { sessionId: SID }, { "set-cookie": `sid_cap=${CAP}; Path=/; HttpOnly; Secure; SameSite=Lax` });
     }
     if (!authed) return json(401, {});
     if (req.method === "POST" && req.url === "/api/extract") return json(202, { sessionId: SID, jobs: [{ status: "uploaded" }] });
