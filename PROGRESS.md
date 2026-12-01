@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-058 merged `a1ab999`: recall 66/460, 0 false verified; Gemini/Groq rerun by owner) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-067: SBC lists read, judge budget; recall 65/460, 0 false verified; ceiling ~81/460 on saved replies; #33 at 02:00) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | Blocked |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -431,6 +431,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 51 | P7b copy: "Benefits summary (SBC)" label; "Name not printed in the document"; "no basis to compare, not scored"; stricter "same for all N levels" (same printed words and page). Approve with the screenshots | P7b |
 | 52 | Engine token ledger used up (`evaluation_token_reservation`): show as "busy" like the budget ledger (D-066)? | P9 |
 | 53 | Migration 0011 (§4 #37 rest): drop `match_chunks`, `fts_search_chunks`, `chunks.embedding`, `chunks.fts` — or the whole `chunks` table? SQL drafted (D-066 report); no app code reads them now | P9 |
+| 54 | Judge sees a not-covered reading as "not covered", basis and network marked not applicable (judge prompt version bump)? Up to 9 e4a351 lines (D-067) | P4 |
+| 55 | Distinct printed lead-ins ("Tier 1:", "Tier 2:") tell amounts apart (changes D-048 rule 4 and its test)? 9 lines, all need a judge | P4 |
+| 56 | D-042: a sub-line counts as single-column when the only other text on its line is the benefit's coverage-% column? 7 f649df facts the judge already confirmed | P4 |
+| 57 | Frozen brochure scorer: a fact label "Row — Sub-label:" matches a key whose value starts with that sub-label? +4 lines (changes the frozen matching rules) | P4 |
 
 ## 5. Numbers now (2026-11-30)
 

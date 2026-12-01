@@ -1186,3 +1186,39 @@ after rebase: web 1471 passed / 33 skipped, tsc, build, licenses ok; DB suites 3
 and 12 passed; e2e 31 passed / 9 skipped.
 **Open:** a job failing between the retry's list and reset is reset unreserved (schema change to
 close); a re-claim stopped by the cap while other documents completed shows no busy notice.
+
+# D-067 — P4: SBC form lists read as items (all held); facts with an open condition never go to the judge
+
+**Date:** 2026-11-30 · **Lane:** A2 (`lane/a-p4`) · owner §4 #41, #42.
+
+1. **SBC form lists (#41).** On SBC documents only, items of the form's own lists ("Services Your Plan
+   Generally Does NOT Cover", "Other Covered Services") are read from bullet glyphs with page
+   evidence (`engine/app/recovery/sbc_lists.py`; `PageLayout.bullets`; no glyph → no item). Under a
+   hedged "does NOT cover" heading ("Generally … Check your policy or plan document") every item is
+   **Couldn't confirm – check page N**: the exceptions are printed in another document, so the
+   governing context is incomplete (EC-5, D-046). Never "not covered", never "not mentioned".
+   Without a hedge the numbered-list rules apply (not covered with the heading as second evidence,
+   unless a D-046 condition, the item's own rule, a plan level, a footnote marker, a column crossing,
+   sub-bullets or a page end holds it). "Other Covered Services" items are always couldn't confirm
+   (D-061: no cover reading is verified). 248 items on 17/17 SBCs, hand-checked against the pages.
+2. **Judge budget (#42).** A fact that keeps an open condition is never sent to the judge (no verdict
+   can change its outcome); it keeps `judge_not_run` and stays couldn't confirm. Facts the code
+   reading fails were already never sent (now pinned by a test). The 9 rejections of 2026-11-30 were
+   list items that passed D-058 rule 5 and were rejected on basis / network (owner question #54).
+
+**Evidence (replay, 0 model calls; lead re-run after rebase on the cleaned cache):** brochures 72 + 1
+not covered, 0 false verified, 0 wrong basis/person/level, recall 52/532 and 65/460 (per-line file
+identical to the lane's); SBC 399/454, 0 false verified, basis 95/176/0 wrong; false not mentioned 0
+and false unique 0 on 5 brochures and 17 SBCs; SBC clause facts 68 → 316. Engine 585 passed /
+1 skipped. Every new protection fails its test when off.
+**Ceiling (lane A2, `~/insurance-eval-out/p4-a2/ceiling.md`):** of 460 owner-definition lines, 65 hit;
+16 wait for a judge; 137 sit on pages with no saved model reply; 89 held by evidence rules; 65 label
+mismatch; 59 not discovered; 18 refused by the layout check; 7 judge rejected; 4 value form. With
+every unjudged fact confirmed by a stand-in judge: 81/460 (17.6%), still 0 false verified. With owner
+changes #54–#57: about 103/460 (22%). More needs model reads (137 lines) or rule changes.
+**Incident (process, not code):** the lane's stand-in-judge what-if wrote 17 "confirm everything"
+verdict files into the real saved-reply cache (`p4d/run-d1`), which would have counted as real judge
+verdicts in later replays and tonight's run. The lead found it (numbers jumped to exactly the
+what-if's), moved the 17 files to `~/insurance-eval-out/p4-a2/quarantine-whatif-cache/`, and re-ran:
+numbers back to the lane's. Rule from now on: what-if and stand-in runs write only to a copy of a
+cache, never to a saved-reply folder (lane briefs say so).
