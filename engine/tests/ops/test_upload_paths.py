@@ -132,4 +132,6 @@ def test_a_used_up_cap_sends_nothing(everything_configured: Path, hosts: list[st
     assert hosts == []
     assert body["checks_incomplete"] is True
     assert body["model_cost_usd"] in (0, 0.0, None)
-    assert body["checks_incomplete_reasons"], "a reason the web shows as busy"
+    # GAP (reported, lane B): the web maps only spend_cap_* reasons to "busy"
+    # (web/app/lib/engine/client.ts SPEND_CAP_REASONS); this one shows as "checks incomplete".
+    assert "evaluation_budget_reservation" in body["checks_incomplete_reasons"]
