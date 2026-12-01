@@ -14,6 +14,18 @@ type Extraction = components["schemas"]["Extraction"];
 type EngineFact = components["schemas"]["Fact"];
 export type EngineValue = components["schemas"]["FactValue"];
 export type EngineCategory = components["schemas"]["CategoryInfo"];
+export type DocumentKind = components["schemas"]["DocumentKind"];
+/** Every document kind the engine names (D-063), in its contract order. */
+export const DOCUMENT_KINDS: readonly DocumentKind[] = [
+  "sbc",
+  "international_student_plan",
+  "travel_medical_plan",
+  "certificate_or_id_card",
+  "marketing_brochure",
+  "unknown",
+];
+/** The engine's neutral family name when no printed name is proven (D-063). */
+export const FAMILY_NOT_FROM_DOCUMENT = "Plan in this document";
 
 /** Options for one engine read. `cloudConsent`: the user agreed, for this request, that
  *  Claude may read the pages the engine's own readers can't settle and that Claude and GPT
@@ -177,6 +189,16 @@ export interface V2Document {
   categories: EngineCategory[];
   /** Categories with no fact here: first page printing their wording, or null. */
   categorySearch: Record<string, number | null>;
+  /** The plan family's name (D-063). `fromDocument`: printed on `page` (the name is those
+   *  printed words); otherwise no printed name was proven and the screen names the plan
+   *  after its file. Absent in results saved before D-063 (the file name, as before). */
+  family?: { name: string; fromDocument: boolean; page: number | null };
+  /** What the document is (D-063); absent in results saved before D-063. */
+  kind?: DocumentKind;
+  /** Every page is an image with no text layer: nothing in it was read (D-063). */
+  scanned?: boolean;
+  /** Pages that are images with no text layer: not read (D-063). */
+  scannedPages?: number[];
   /** Some checks the user consented to couldn't run (a provider refused, timed out or a
    *  cap was reached): what wasn't checked shows as "couldn't confirm" with its page. */
   checksIncomplete: boolean;
@@ -243,9 +265,32 @@ export function toV2Documents(
         // a spend-cap refusal means checks did not run: incomplete, and shown as "busy"
         checksIncomplete: ex.checks_incomplete === true || spendCapRefused(ex.checks_incomplete_reasons),
         ...(spendCapRefused(ex.checks_incomplete_reasons) ? { checksBusy: true } : {}),
+        ...documentIdentity(ex),
       },
     ];
   });
+}
+
+/** The family name and document kind (D-063), only when the engine sent them: results
+ *  saved before D-063 carry neither, and the screen then behaves as before. A name is from
+ *  the document only with its printed evidence (the page the screen links to). */
+function documentIdentity(ex: Extraction): Pick<V2Document, "family" | "kind" | "scanned" | "scannedPages"> {
+  const out: Pick<V2Document, "family" | "kind" | "scanned" | "scannedPages"> = {};
+  const fam = ex.plan_family;
+  if (fam) {
+    const page = fam.evidence?.[0]?.page ?? null;
+    out.family =
+      fam.name_source === "document" && page != null
+        ? { name: fam.name, fromDocument: true, page }
+        : { name: FAMILY_NOT_FROM_DOCUMENT, fromDocument: false, page: null };
+  }
+  const kind = ex.document_class;
+  if (kind) {
+    out.kind = kind.kind;
+    out.scanned = kind.scanned === true;
+    out.scannedPages = [...new Set(kind.scanned_pages ?? [])].sort((a, b) => a - b);
+  }
+  return out;
 }
 
 export interface EngineRun {

@@ -1,7 +1,20 @@
 "use client";
 
-import { Fragment, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, CircleHelp, Copy, Mail, Menu, X, type LucideIcon } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Check,
+  CircleAlert,
+  CircleHelp,
+  Copy,
+  FileText,
+  Mail,
+  Menu,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import s from "../demo.module.css";
 import type { DemoTier } from "../lib/demo-adapter";
 import { GN, TIERS, money, type BreakdownMark, type ContactCard, type NeedState } from "../lib/demo-logic";
@@ -9,6 +22,89 @@ import { MAILTO_SAFE_LENGTH, buildDrafts } from "../lib/email-drafts";
 import { BenefitLabel, Cell, PdfButton, SourceButton, cx, useDemo } from "./shared";
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * A document's family name as the header shows it (D-063): the printed name links to the
+ * page that prints it; a name not printed in the document ("Plan in <file>") says so.
+ * `link` false: plain words (the screen-reader copy of the phone header).
+ */
+function FamilyName({ docId, link = true }: { docId: string; link?: boolean }) {
+  const { M, openPdf } = useDemo();
+  const d = M.docById(docId);
+  if (d.nameFrom == "document" && d.namePage && link)
+    return (
+      <button
+        type="button"
+        className={s.famLink}
+        aria-label={`${d.family}: the name as printed on page ${d.namePage}. Open the PDF`}
+        onClick={(e) => openPdf(d.id, d.namePage as number, e.currentTarget)}
+      >
+        {d.family}
+      </button>
+    );
+  return (
+    <>
+      <span>{d.family}</span>
+      {d.nameFrom == "file" && <span className={s.famNote}>Name not printed in the document</span>}
+    </>
+  );
+}
+
+/** Under the single plan's heading: where its name comes from (uploaded documents only). */
+function NameSource({ docId }: { docId: string }) {
+  const { M, openPdf } = useDemo();
+  const d = M.docById(docId);
+  if (d.nameFrom == "document" && d.namePage)
+    return (
+      <button
+        type="button"
+        className={s.srcl}
+        aria-label={`${d.family}: the name as printed on page ${d.namePage}. Open the PDF`}
+        onClick={(e) => openPdf(d.id, d.namePage as number, e.currentTarget)}
+      >
+        <FileText size={14} aria-hidden className={s.icon} />
+        Name as printed on page {d.namePage}
+      </button>
+    );
+  if (d.nameFrom == "file")
+    return (
+      <span className={cx(s.muted, s.small)}>
+        The plan&apos;s name isn&apos;t printed in this document, so it is named after the file.
+      </span>
+    );
+  return null;
+}
+
+/** What each shown document is (D-063) and what the screen must say about it first:
+ *  certificate / ID card, scanned, pages not read. Nothing for older saved results. */
+function DocumentNotes({ ids }: { ids: string[] }) {
+  const { M } = useDemo();
+  const docs = [...new Set(ids.map((i) => M.docOf(i).id))].map((id) => M.docById(id)).filter((d) => d.kind);
+  if (!docs.length) return null;
+  return (
+    <div className={s.docNotes}>
+      <div className={s.counts} style={{ marginTop: 0 }}>
+        {docs.map((d) => (
+          <span key={d.id}>
+            <b>{d.family}</b>: {d.type}
+          </span>
+        ))}
+      </div>
+      {docs.flatMap((d) =>
+        M.docNotices(d.id).map((n) => (
+          <div className={s.checksNotice} role="note" key={d.id + n}>
+            <CircleAlert size={18} aria-hidden className={s.icon} />
+            <div>
+              {docs.length > 1 && <b>{d.family}: </b>}
+              {n}
+            </div>
+          </div>
+        )),
+      )}
+    </div>
+  );
+}
 
 const MARK: Record<BreakdownMark, [LucideIcon, string]> = {
   met: [Check, "Met"],
@@ -82,18 +178,32 @@ function ComparisonTable({
   const { M } = useDemo();
   const headRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const famRowRef = useRef<HTMLTableRowElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
   const fg = M.famGroups(ids);
   const style = vars({ "--n": ids.length });
 
+  // The family row grows with long or noted names: the level row pins right under it.
+  useIsoLayoutEffect(() => {
+    const row = famRowRef.current;
+    const box = tableRef.current;
+    if (!row || !box) return;
+    const measure = () => box.style.setProperty("--h1", row.offsetHeight + "px");
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, []);
+
   const headRows = (withMoves: boolean) => (
     <>
-      <tr>
+      <tr ref={withMoves ? famRowRef : undefined}>
         <th className={s.lab}>
           <span className={s.srOnly}>Plan family</span>
         </th>
-        {fg.map((g, i) => (
-          <th key={g.f + i} colSpan={g.ids.length} scope="colgroup">
-            <span>{g.f}</span>
+        {fg.map((g) => (
+          <th key={g.ids[0]} colSpan={g.ids.length} scope="colgroup">
+            <FamilyName docId={M.docOf(g.ids[0]).id} link={withMoves} />
           </th>
         ))}
       </tr>
@@ -179,7 +289,7 @@ function ComparisonTable({
 
   if (!swipe)
     return (
-      <div className={s.tw}>
+      <div className={s.tw} ref={tableRef}>
         <table className={s.cmp} style={style}>
           <thead>{headRows(true)}</thead>
           {body}
@@ -193,7 +303,7 @@ function ComparisonTable({
     if (to && to.scrollLeft != from.scrollLeft) to.scrollLeft = from.scrollLeft;
   };
   return (
-    <div className={cx(s.tw, s.swipe)}>
+    <div className={cx(s.tw, s.swipe)} ref={tableRef}>
       <div className={s.swipeHead} ref={headRef} onScroll={(e) => follow(e.currentTarget, bodyRef.current)}>
         <table className={s.cmp} style={style}>
           <thead>{headRows(true)}</thead>
@@ -331,6 +441,8 @@ export function ResultsMain({
         })}
       </div>
 
+      <DocumentNotes ids={ids} />
+
       <div className={cx(s.gauges, swipe && s.gaugesSwipe)} style={vars({ "--n": ids.length })}>
         {ids.map((i) => (
           <Gauge key={i} id={i} ids={ids} needs={needs} animate={animateGauges} />
@@ -357,6 +469,7 @@ export function ResultsMain({
           <div className={s.sechead}>
             <h2>{M.nm(ids[0])}</h2>
             <span className={cx(s.muted, s.small)}>Everything this document states, in plain English</span>
+            <NameSource docId={M.docOf(ids[0]).id} />
           </div>
           <div className={s.tw}>
             <table className={s.cmp}>

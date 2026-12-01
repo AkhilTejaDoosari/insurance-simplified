@@ -15,7 +15,13 @@
 import type { SessionDocument } from "@/app/lib/session";
 import type { RegisteredComparisonTable, RegisteredTableRow } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
-import { verdictFor, type V2Document, type V2Fact } from "@/app/lib/engine/client";
+import {
+  DOCUMENT_KINDS,
+  FAMILY_NOT_FROM_DOCUMENT,
+  verdictFor,
+  type V2Document,
+  type V2Fact,
+} from "@/app/lib/engine/client";
 
 /** Lower-case word tokens (letters and digits), so spacing and punctuation don't matter. */
 const tokens = (s: string) => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -84,6 +90,36 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };
 }
 
+/**
+ * A saved family name is shown as the document's own only while its page still prints it
+ * (an edited name, or one moved to another page, falls back to "not from the document":
+ * the screen then names the plan after its file). A saved kind is kept only when it is one
+ * the engine names; scanned pages only as real page numbers. Results saved before D-063
+ * have none of these and stay as they were.
+ */
+function confirmIdentity(d: V2Document, pages: string[]): Pick<V2Document, "family" | "kind" | "scanned" | "scannedPages"> {
+  const out: Pick<V2Document, "family" | "kind" | "scanned" | "scannedPages"> = {};
+  const fam = d.family as Partial<NonNullable<V2Document["family"]>> | undefined;
+  if (fam) {
+    const page = typeof fam.page === "number" && Number.isInteger(fam.page) ? pages[fam.page - 1] : undefined;
+    out.family =
+      fam.fromDocument === true && typeof fam.name === "string" && page !== undefined && printedOn(fam.name, page)
+        ? { name: fam.name, fromDocument: true, page: fam.page as number }
+        : { name: FAMILY_NOT_FROM_DOCUMENT, fromDocument: false, page: null };
+  }
+  if (d.kind !== undefined && DOCUMENT_KINDS.includes(d.kind)) out.kind = d.kind;
+  if (d.scanned !== undefined) out.scanned = d.scanned === true;
+  if (d.scannedPages !== undefined)
+    out.scannedPages = [
+      ...new Set(
+        (Array.isArray(d.scannedPages) ? d.scannedPages : []).filter(
+          (p) => Number.isInteger(p) && p >= 1 && p <= pages.length,
+        ),
+      ),
+    ].sort((a, b) => a - b);
+  return out;
+}
+
 export function confirmSavedEngineDocuments(
   saved: V2Document[],
   session: { documentId: string; pages: string[] }[],
@@ -95,8 +131,10 @@ export function confirmSavedEngineDocuments(
       const pages = byId.get(d.documentId)!;
       // a saved level is kept only when the document prints its name
       const levels = (d.levels ?? []).filter((l) => pages.some((p) => printedOn(l, p)));
+      const { family: _family, kind: _kind, scanned: _scanned, scannedPages: _scannedPages, ...rest } = d;
       return {
-        ...d,
+        ...rest,
+        ...confirmIdentity(d, pages),
         ...(d.levels ? { levels } : {}),
         checksIncomplete: d.checksIncomplete === true,
         ...(d.checksBusy === true ? { checksBusy: true } : {}),

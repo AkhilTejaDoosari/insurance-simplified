@@ -80,6 +80,12 @@ export function Sidebar(p: SidebarProps) {
               <b>{d.family}</b>
             </button>
             <div className={s.fileName}>
+              {d.kind && (
+                <>
+                  {d.type}
+                  <br />
+                </>
+              )}
               {d.file}
               <br />
               <PdfButton docId={d.id} page={1} label="Open the PDF" />

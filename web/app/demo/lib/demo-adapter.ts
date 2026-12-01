@@ -8,7 +8,7 @@
  * is checked once at load, so a broken copy fails loudly instead of rendering
  * wrong values.
  */
-import type { EngineValue, V2Document, V2Fact } from "@/app/lib/engine/client";
+import type { DocumentKind, EngineValue, V2Document, V2Fact } from "@/app/lib/engine/client";
 import raw from "../data/demo-data.json";
 
 /** 1 = Must know, 2 = Important, 3 = Good to know. */
@@ -71,7 +71,28 @@ export interface DemoDoc {
   plans: string[];
   initial: boolean;
   contacts: DemoContact[];
+  /** Uploaded documents (D-063): where the family name comes from. "document": printed on
+   *  `namePage`; "file": no printed name was proven, so the plan is named after its file.
+   *  Absent for the demo's own data and results saved before D-063. */
+  nameFrom?: "document" | "file";
+  namePage?: number;
+  /** Uploaded documents (D-063): what the document is; absent when not known. */
+  kind?: DocumentKind;
+  /** Every page is an image: nothing in it was read. */
+  scanned?: boolean;
+  /** Pages that are images and were not read. */
+  scannedPages?: number[];
 }
+
+/** The label shown for each document kind (D-063). */
+export const KIND_LABEL: Record<DocumentKind, string> = {
+  sbc: "Benefits summary (SBC)",
+  international_student_plan: "International student plan",
+  travel_medical_plan: "Travel medical plan",
+  certificate_or_id_card: "Certificate / ID card",
+  marketing_brochure: "Marketing brochure",
+  unknown: "Unknown document type (read best effort)",
+};
 
 /** [docId, level] */
 export type DemoPlanRef = [docId: string, level: string];
@@ -120,6 +141,16 @@ export function parseDemoBundle(input: unknown): DemoBundle {
       const a = d[f];
       if (!Array.isArray(a) || a.length === 0) fail(`${at}.${f}`, "must be a non-empty array");
       a.forEach((x, j) => str(x, `${at}.${f}[${j}]`));
+    }
+    if (d.nameFrom !== undefined && d.nameFrom !== "document" && d.nameFrom !== "file")
+      fail(`${at}.nameFrom`, "must be document or file");
+    if (d.namePage !== undefined) num(d.namePage, `${at}.namePage`);
+    if (d.nameFrom === "document" && d.namePage === undefined) fail(`${at}.namePage`, "is needed for a printed name");
+    if (d.kind !== undefined && !(String(d.kind) in KIND_LABEL)) fail(`${at}.kind`, "is not a known kind");
+    if (d.scanned !== undefined && typeof d.scanned !== "boolean") fail(`${at}.scanned`, "must be a boolean");
+    if (d.scannedPages !== undefined) {
+      if (!Array.isArray(d.scannedPages)) fail(`${at}.scannedPages`, "must be an array");
+      d.scannedPages.forEach((x, j) => num(x, `${at}.scannedPages[${j}]`));
     }
     if (!Array.isArray(d.contacts)) fail(`${at}.contacts`, "must be an array");
     d.contacts.forEach((c, j) => {
@@ -289,6 +320,27 @@ function family(filename: string): string {
   return base ? base.charAt(0).toUpperCase() + base.slice(1) : filename;
 }
 
+/** The family name, kind and scanned pages of one uploaded document (D-063). The name is
+ *  the document's printed name, linked to its page; with no printed name proven, "Plan in
+ *  <file name>" (labelled on screen as not printed in the document). Results saved before
+ *  D-063 carry none of this: the name comes from the file, as before, and no kind is shown. */
+function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" | "namePage" | "kind" | "scanned" | "scannedPages"> {
+  const fam = d.family;
+  const named =
+    fam?.fromDocument && fam.page != null
+      ? { family: fam.name, nameFrom: "document" as const, namePage: fam.page }
+      : fam
+        ? { family: `Plan in ${d.filename}`, nameFrom: "file" as const }
+        : { family: family(d.filename) };
+  return {
+    ...named,
+    type: d.kind ? KIND_LABEL[d.kind] : "Uploaded document",
+    ...(d.kind ? { kind: d.kind } : {}),
+    ...(d.scanned ? { scanned: true } : {}),
+    ...(d.scannedPages?.length ? { scannedPages: d.scannedPages } : {}),
+  };
+}
+
 /** The plans of one uploaded document: one per printed plan level (in document order),
  *  else the document itself. */
 function plansOf(doc: V2Document): { id: string; level: string }[] {
@@ -368,8 +420,7 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
     DOCS: docs.map((d) => ({
       id: d.documentId,
       file: d.filename,
-      family: family(d.filename),
-      type: "Uploaded document",
+      ...identity(d),
       pages: d.pages,
       offset: 0,
       levels: plansOf(d).map((p) => p.level),
