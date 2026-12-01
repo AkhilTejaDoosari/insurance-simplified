@@ -5,6 +5,7 @@
  * (`bundleFromEngine`): `<documentId>~<n>` for the n-th level, else the document id.
  */
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
+import { familyFromFilename, planFamilyName } from "@/app/lib/engine/plan-family";
 import { GENERIC, hasPhrase, words } from "./text";
 
 export interface ChatPlan {
@@ -12,19 +13,19 @@ export interface ChatPlan {
   documentId: string;
   /** The printed level name, or null when the document prints no levels. */
   level: string | null;
-  /** Family (from the file name) and level, as the answer names the plan. */
+  /** Family and level, as the answer names the plan: the results screen's own family name
+   *  (printed in the document, else "Plan in <file>", else the file name before D-063). */
   name: string;
 }
 
-/** The file name as a family name (same rule as the results screen). */
-export function familyName(filename: string): string {
-  const base = filename.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-  return base ? base.charAt(0).toUpperCase() + base.slice(1) : filename;
+/** The family name of a document, the results screen's rule (D-063, D-065). */
+export function familyName(doc: Pick<V2Document, "family" | "filename">): string {
+  return planFamilyName(doc).name;
 }
 
 export function chatPlans(documents: V2Document[]): ChatPlan[] {
   return documents.flatMap((d): ChatPlan[] => {
-    const family = familyName(d.filename);
+    const family = familyName(d);
     const levels = d.levels ?? [];
     if (!levels.length) return [{ id: d.documentId, documentId: d.documentId, level: null, name: family }];
     return levels.map((level, i) => ({
@@ -41,13 +42,16 @@ export function factsOf(plan: ChatPlan, doc: V2Document): V2Fact[] {
   return doc.facts.filter((f) => !f.planLevel || f.planLevel === plan.level);
 }
 
-/** Words of a file name that are not insurance words and not benefit words: the only
- *  family words a question can name a plan by. */
+/** Words a document's family is known by: its shown family name and its file name. */
+const nameWords = (d: V2Document) => [...words(familyName(d)), ...words(familyFromFilename(d.filename))];
+
+/** Words of the family name or file name that are not insurance words and not benefit
+ *  words: the only family words a question can name a plan by. */
 function familyWords(plan: ChatPlan, documents: V2Document[], all: ChatPlan[]): string[] {
   const doc = documents.find((d) => d.documentId === plan.documentId);
   if (!doc) return [];
   const benefitWords = new Set(documents.flatMap((d) => d.facts.flatMap((f) => words(f.label))));
-  const own = words(familyName(doc.filename)).filter(
+  const own = [...new Set(nameWords(doc))].filter(
     (w) => w.length >= 4 && !/\d/.test(w) && !GENERIC.has(w) && !benefitWords.has(w) && !FILE_WORDS.has(w),
   );
   // a word another document's name also has names neither
@@ -56,7 +60,7 @@ function familyWords(plan: ChatPlan, documents: V2Document[], all: ChatPlan[]): 
       .filter((p) => p.documentId !== plan.documentId)
       .flatMap((p) => {
         const d = documents.find((x) => x.documentId === p.documentId);
-        return d ? words(familyName(d.filename)) : [];
+        return d ? nameWords(d) : [];
       }),
   );
   return own.filter((w) => !others.has(w));

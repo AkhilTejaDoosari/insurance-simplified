@@ -9,6 +9,7 @@
  * wrong values.
  */
 import type { DocumentKind, EngineValue, V2Document, V2Fact } from "@/app/lib/engine/client";
+import { planFamilyName } from "@/app/lib/engine/plan-family";
 import raw from "../data/demo-data.json";
 
 /** 1 = Must know, 2 = Important, 3 = Good to know. */
@@ -315,23 +316,19 @@ function factOf(f: V2Fact, s: DemoState): DemoFact {
   };
 }
 
-function family(filename: string): string {
-  const base = filename.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-  return base ? base.charAt(0).toUpperCase() + base.slice(1) : filename;
-}
-
 /** The family name, kind and scanned pages of one uploaded document (D-063). The name is
  *  the document's printed name, linked to its page; with no printed name proven, "Plan in
  *  <file name>" (labelled on screen as not printed in the document). Results saved before
  *  D-063 carry none of this: the name comes from the file, as before, and no kind is shown. */
 function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" | "namePage" | "kind" | "scanned" | "scannedPages"> {
-  const fam = d.family;
+  // one rule for the screen and the chat (app/lib/engine/plan-family.ts)
+  const fam = planFamilyName(d);
   const named =
-    fam?.fromDocument && fam.page != null
+    fam.from === "document"
       ? { family: fam.name, nameFrom: "document" as const, namePage: fam.page }
-      : fam
-        ? { family: `Plan in ${d.filename}`, nameFrom: "file" as const }
-        : { family: family(d.filename) };
+      : fam.from === "file"
+        ? { family: fam.name, nameFrom: "file" as const }
+        : { family: fam.name };
   return {
     ...named,
     type: d.kind ? KIND_LABEL[d.kind] : "Uploaded document",
