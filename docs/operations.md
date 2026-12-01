@@ -55,8 +55,11 @@ state with retry.
   `comparison_results.expires_at` and `extraction_jobs.expires_at` (set by the web on
   insert; the 0008 column default of 30 days is not used).
 - Accepted limitations: provider backups and storage soft-delete windows keep
-  deleted rows and objects for their own periods (not proven, see below) — no claim
-  of immediate physical erasure; legacy tmp-fallback `*.result.json` files are not
+  deleted rows and objects for their own periods — no claim of immediate physical
+  erasure. On the Supabase **free** plan there are no automatic backups and no PITR, and a
+  deleted Storage object is permanent unless bucket versioning is on (Supabase docs, read
+  2026-11-30; `docs/privacy-notice-draft.md`); model providers keep what they received
+  under their own terms (e.g. up to 30 days); legacy tmp-fallback `*.result.json` files are not
   wiped at close.
 - Third-party document handling: real PDFs that were authorized only for local
   processing must not be sent to an external LLM, telemetry, storage or
@@ -132,10 +135,12 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   against a deployed app.
 
 Not proven, owner/lead action:
-- Hosted Supabase behaviour: point-in-time backups and storage soft-delete windows
-  keep deleted data for the plan's own period; nothing here shortens them.
+- Hosted Supabase behaviour on the project itself (free plan per its published docs: no
+  automatic backups, no PITR, Storage deletion permanent unless versioning is on): to be
+  confirmed on the real project (plan, bucket versioning off, no manual exports).
 - The sweep has never run on a deployed project (nothing deployed); the GitHub Actions
-  schedule has never run with `CRON_SECRET` and `APP_BASE_URL` configured.
+  schedules (sweep, keep-alive, spend alert, daily test upload) have never run with
+  their secrets and variables configured.
 - Closed (lane B, 2026-11-29; not deployed): a failed upload now deletes what it stored
   (see "A failed upload" above); before, it only marked the session DELETED and a PDF
   object stored before its `documents` row was named by no row. A request that dies
@@ -157,7 +162,11 @@ operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
 `OPS_COST_ENGINE_DOCUMENT_USD`,
 `OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_IP`,
 `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
-unset = the sweep refuses to run). Without LLM credentials the app runs the deterministic engine
+unset = the sweep refuses to run). Background reads: `ENGINE_JOBS=1` (production; the VPS
+worker pulls jobs). Production list: `infra/web-vercel/production.env.example` (no
+`NEXT_PUBLIC_*`; `LLM_*` left unset). Engine host: `infra/engine-vps/.env.example`.
+GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; variables
+`APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
@@ -195,14 +204,91 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
   `npm run build`, Docker build; provider and production smoke tests are
   separate, explicitly authorized stages. No auto-deploy.
 
-**V2 hosting (P8 code, nothing deployed).** V2 targets Vercel for `web/`, an engine
-host (owner decision) and a production Supabase project (`docs/v2/scope.md`). The
-Terraform skeleton is `infra/terraform/` (every part off by default, no backend, no
-credentials; `infra/README.md` says how it would be applied). The Cloud Run text above
-describes the V1 single-service deployment. Vercel plan: Hobby (owner, 2026-11-29), so no
-Vercel Cron; the hourly expiry sweep is the GitHub Actions workflow
-`.github/workflows/expire-sessions.yml` (§2 "The schedule"; repository secret
-`CRON_SECRET`, repository variable `APP_BASE_URL`).
+**V2 hosting (owner defaults 2026-11-30; code and config only, nothing deployed).** The
+Cloud Run text above describes the V1 single-service deployment.
+
+| Part | Where | As code | Evidence |
+| --- | --- | --- | --- |
+| `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
+| `engine/` | **Docker on the owner's VPS ("Starkwolf")**: engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
+| Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
+
+- **Engine on the VPS.** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
+  the web's internal job API over HTTPS (`ENGINE_WEB_URL`, `ENGINE_SERVICE_TOKEN`), so the
+  engine publishes **no port**. Containers: read-only root, `/tmp` tmpfs (request scratch
+  only), no capabilities, `no-new-privileges`, memory/CPU limits, `restart: unless-stopped`,
+  `/health` healthcheck, rotated logs. The spend and token ledgers live on the named
+  volume `engine-state` (never `/tmp`). Only allow-listed variable names reach a container
+  (no `env_file`): `GEMINI_API_KEY`, `GROQ_API_KEY`, `LLM_*` (NVIDIA development endpoint)
+  and `ENGINE_CACHE_DIR` (derived document data beyond 24 h) are never passed, and
+  `deploy.sh` refuses to run while `.env` gives one a value or is readable by others.
+  `deploy.sh <git-sha>` builds `insurance-engine:<sha12>` from that commit's `engine/`
+  (`git archive`, no checkout), runs `docker compose up -d`, waits for `/health` inside the
+  engine container and a running worker, and on failure brings back the previous image
+  (`.deployed-image`). Optional profile `tls` adds Caddy (ports 80/443, automatic HTTPS)
+  only for the synchronous read path (`ENGINE_JOBS` unset). Evidence 2026-11-30 (this Mac,
+  dummy token): `docker compose config` ok; `deploy.sh cb2060b` built and started engine +
+  worker, `/health` answered, no published port, root read-only, the state volume
+  writable, a synthetic PDF read through `/v1/extract` (2 pages, 0 model calls, $0);
+  `deploy.sh` of a commit whose image never answered `/health` rolled back to the
+  previous image (exit 1, previous healthy); refusals (bad sha, readable `.env`, a
+  forbidden name) started nothing; stack stopped and removed. shellcheck clean.
+- **Bot protection (§4 #13).** Vercel's Bot Protection managed ruleset (available on all
+  plans) in **challenge** mode, as Terraform (`vercel_firewall_config`, created with the web
+  project): a JavaScript challenge for traffic unlikely to be a browser; a page that passed
+  it keeps a session in which its own `/api/*` calls go through. Two bypass rules run first:
+  `/api/internal/*` (the sweep and the engine worker; every such route checks its own bearer
+  secret, tested) and the daily check's `x-ops-check` header (only when `ops_check_token` is
+  set, ≥ 32 characters). No new service, account or dependency. `log` or `off` via
+  `bot_protection_action`. Emergency switch: Vercel Attack Mode (dashboard, all plans).
+  The rate limits and spend cap below stay the hard limits. Not proven: the challenge on a
+  deployed project (it is off for non-production preview URLs unless configured).
+- **Where an upload can go (P8 task 7).** Only the engine's local readers and, with the
+  user's consent per document, Claude and GPT through the KodeKey gateway. Proven by
+  tests at the network edge: `engine/tests/ops/test_upload_paths.py` (every provider
+  configured and approved, Gemini/Groq/NVIDIA keys set; a consented upload contacts only
+  the gateway host; no consent contacts nothing; consent naming google, groq, nvidia or
+  gemini is refused 422 before any call; no engine cap, or a used-up one, sends nothing)
+  and `web/tests/ops/upload-provider-paths.test.ts` (the web's only model path,
+  `completeJson`, refuses Groq, the Gemini API and NVIDIA hosts in `reservePaidCall`
+  before any budget is touched, in code: `web/app/lib/ops/provider-policy.ts`).
+- **Daily test upload (P9 gate "7 days running").** `.github/workflows/daily-upload-check.yml`
+  runs `infra/ops/daily-upload-check.mjs` at 07:41 UTC: uploads the generated fixture
+  `web/tests/fixtures/plan-a.pdf` (never a real document), reads it with
+  `cloudConsent: false` (local readers only, nothing reserved or spent), waits for every job
+  to complete, checks one document with pages and facts or open items and no model checks,
+  closes the session and checks it is gone (the session is closed even after a failure).
+  Skips until `APP_BASE_URL` is set. Evidence: fake-app tests (`ops-schedules.test.ts`),
+  and a real run 2026-11-30 against `next start` + the engine container + the local
+  Supabase stack (synchronous path): upload, read, result (2 pages, 3 open items), close —
+  exit 0, no spend counter written. The jobs path (202 + polling) is proven against the
+  fake app only.
+- **Budget alerts.** `.github/workflows/spend-alert.yml` (hourly at :47) runs
+  `infra/ops/spend-alert.sh`: today's reservations (`ops_counters` key `spend:day:<UTC
+  day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`)
+  fail the run; GitHub notifies the user who last changed the workflow's cron line. Prints a
+  percentage only. No new service. Alerts are warnings; the caps are the stops.
+  **KodeKey dashboard limit (owner runbook):** the gateway's own limit is the last stop
+  for the paid models and is set only in the KodeKey dashboard: (1) sign in to KodeKey;
+  (2) set the key's daily (or monthly) spend limit no higher than the app's cap
+  (`OPS_DAILY_SPEND_CAP_USD`, staging $2/day) and the engine's `ENGINE_SPEND_CAP_USD`;
+  (3) turn on its usage e-mail if offered; (4) one key per deployment (VPS engine only),
+  so it can be revoked alone; (5) after a spend alert: compare the dashboard's usage with
+  the alert, and lower `OPS_DAILY_SPEND_CAP_USD` or set it to 0 (no paid call) if they
+  disagree. KodeKloud describes KodeKey as "not production-grade" and limits it to
+  non-commercial use (privacy draft): an owner decision before P9.
+- **Keep-alive.** `.github/workflows/supabase-keepalive.yml` (daily, 06:23 UTC) reads one
+  opaque key from `ops_counters` with a dedicated Supabase secret key (`SUPABASE_OPS_KEY`,
+  revocable on its own). The spend alert reads the project every hour too.
+- **Migration 0010** (`db/migrations/0010_lifetime_and_retrieval_cleanup.sql`, `.down.sql`):
+  `extraction_jobs.expires_at` defaults to 24 hours; index `sessions(created_at)` for the
+  sweep; drops the unused HNSW index on `chunks.embedding`. Up and down tested on the local
+  stack (`web/tests/ops/migration-0010.db.test.ts`; CI e2e job). `chunks.embedding`,
+  `match_chunks`, `fts_search_chunks` and `chunks` stay until their readers change (the
+  `/api/ready` pgvector check, `tests/integration/postgres-vector.test.ts`,
+  `rls-isolation.test.ts`; lane B).
+- **Owner commands** (names only): `infra/README.md` "Owner runs these".
+- **Privacy notice:** `docs/privacy-notice-draft.md` (DRAFT, not published).
 
 ### Abuse and spend controls (P8, 2026-11-29)
 
@@ -245,9 +331,13 @@ Production: not decided (unset = $0 = no paid call). The per-call estimates
 makes no paid call (no model, no embedding), so it is never refused for spend.
 
 Known gaps: consented jobs re-run by `/api/jobs/[id]/retry` or re-claimed after a lease
-expiry are not reserved again in the web (the engine's own per-document cap and, if
-set, `ENGINE_SPEND_CAP_USD` still apply); the engine runs model calls without a
-cumulative cap when `ENGINE_SPEND_CAP_USD` is unset (lane A decision).
+expiry are not reserved again in the web (the engine's per-document cap and
+`ENGINE_SPEND_CAP_USD` still apply; lane B owns the routes). The engine refuses every model
+call without `ENGINE_SPEND_CAP_USD` (D-053), but its ledger is **cumulative**, not per day:
+on the VPS it is the total paid budget until the owner resets the ledger file, while the
+web's cap is per UTC day. A used-up engine ledger reports `evaluation_budget_reservation`,
+which the web shows as "checks incomplete", not "busy" (`SPEND_CAP_REASONS` in
+`web/app/lib/engine/client.ts`, lane B).
 
 **Counters store.** Counters must be durable (never memory or `/tmp`). The store is a
 table and function in the existing Supabase Postgres, migration
