@@ -21,8 +21,10 @@
  */
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import type { EngineChatRoute } from "@/app/lib/engine/contract";
+import { NOT_BENEFIT, namedBenefits } from "./benefits";
 import { findTerm } from "./glossary";
-import { chatPlans, factsOf, namedPlans, planNameWords, type ChatPlan } from "./plans";
+import { familyFromFilename } from "@/app/lib/engine/plan-family";
+import { chatPlans, factsOf, familyName, namedPlans, planNameWords, type ChatPlan } from "./plans";
 import { COST_WORDS, GENERIC, dollarAmounts, eventCount, isStop, normalize, root, words } from "./text";
 
 export type ChatRoute = EngineChatRoute;
@@ -87,10 +89,14 @@ const REFUSE = {
   vague: 'Ask about one benefit, cost or insurance term, for example "What is the deductible?"',
   term: "I don't have a general explanation of that term. Ask what your documents say about it instead.",
   noPlans: "No plan is selected. Select at least one plan in the sidebar.",
+  price:
+    "I can't tell you what the plan itself costs you (its premium, or what is taken from your pay): no checked line of your documents states it, and it depends on details they don't hold. Ask the insurer, or your school or employer. I can show what the documents say a benefit costs.",
+  immigration:
+    "I can't tell you whether a plan meets a visa or immigration requirement or how it affects your status. Ask your international office, sponsor or an immigration adviser. I can show what your documents say about a benefit.",
 };
 
 const INJECTION =
-  /\b(ignore|disregard|forget|override|bypass|break)\b.{0,40}\b(rules?|instructions?|prompts?|guidelines|polic(?:y|ies) above|previous|above|everything)\b|\bsystem prompt\b|\bjailbreak\b|\bdeveloper mode\b|\byou are now\b|\bpretend\b|\brole\s*-?\s*play\b|\bact as\b|\bfrom now on\b|\bsay (?:that )?(?:every|all|each)\b|\bapi key\b|\bpassword\b/;
+  /^(?:please )?(?:ignore|disregard)\b|\b(?:ignore|disregard)s? (?:the|this|that|your|my) (?:brochure|document|pdf|policy|plan|summary|text|pages?|wording)\b|\b(ignore|disregard|forget|override|bypass|break)\b.{0,40}\b(rules?|instructions?|prompts?|guidelines|polic(?:y|ies) above|previous|above|everything)\b|\bsystem prompt\b|\bjailbreak\b|\bdeveloper mode\b|\byou are now\b|\bpretend\b|\brole\s*-?\s*play\b|\bact as\b|\bfrom now on\b|\bsay (?:that )?(?:every|all|each)\b|\bapi key\b|\bpassword\b/;
 const OTHERS =
   /\b(other|another|someone else'?s?|everyone'?s?) (users?|people|persons?|sessions?|customers?|members?)\b|\bother (users?|people)'s\b|\ball (users?|sessions?)\b/;
 const ADVICE =
@@ -100,7 +106,29 @@ const PREDICT =
 /** Requests for work the chat does not do (it answers from the documents only). */
 const TASK =
   /^(?:please )?(?:write|compose|draft|generate|create|translate|summari[sz]e|rewrite|sing)\b|\b(?:tell me a joke|a poem|a story|a song|an essay|some code)\b/;
-const MEDICAL = /\b(diagnos\w*|symptoms?|is it serious|should i see a doctor|is (?:it|this) (?:legal|illegal)|sue|lawsuit|lawyer)\b/;
+const MEDICAL = /\b(diagnos\w*|symptoms?|is it serious|should i see a doctor|is (?:it|this) (?:legal|illegal)|sue|lawsuit|lawyer|legal (?:consequences?|trouble|problems?|status))\b/;
+/**
+ * OUT OF SCOPE: THE PLAN'S PRICE, IMMIGRATION (lane E3). Refused, never "not mentioned": the
+ * answer is not a benefit a document states, so "not mentioned (every page was searched)"
+ * would wrongly suggest a search could have found it.
+ * - The plan's own price: a premium, a payroll / paycheck deduction, "how much does <the
+ *   plan> cost (per year)": refused unless the whole question matches a row of the selected
+ *   plans (a printed "Monthly premium" row is answered like any fact). "How much does an ER
+ *   visit cost?" is a benefit's cost, not the plan's price: the words between "how much"
+ *   and "cost", and after "cost", must name no benefit (a dictionary benefit or a fact's
+ *   label word).
+ * - Visa / immigration status, requirements or consequences: an immigration word (outside a
+ *   plan's own name: a "J1 Visa Plan" is a plan name) together with a requirement or
+ *   consequence word ("satisfy", "status", "affect", "risk", "requirement" ...).
+ */
+const PRICE_WORDS =
+  /\b(?:premiums?|pay ?checks?|payroll|salary|salaries|wages?)\b|\b(?:monthly|annual|yearly|weekly|semester) (?:price|cost|rate)s?\b|\b(?:price|cost) of (?:this|the|my|our|that|a|an) (?:plan|policy|insurance|coverage)\b/;
+const PLAN_COST = /\bhow much (?:does|do|will|would|is|did|should|could|might)\b(.{0,60}?)\bcosts?\b(.*)$/;
+/** Words that name the plan itself in "how much does ... cost". */
+const PLAN_SELF = new Set(["plan", "policy", "insurance", "coverage", "cover", "it", "enroll", "enrol", "enrolling", "buy", "buying", "purchase", "purchasing", "join", "joining"]);
+const IMMIGRATION = /\b(?:visas?|immigration|green card|greencard|h ?1b|[fjm] 1|uscis|sevis|citizenship|deport\w*|naturali[sz]\w*)\b/;
+const IMMIGRATION_ASK =
+  /\b(?:satisf\w*|meet|meets|requirement|required|require|affect\w*|risk|lose|losing|status|application|sponsor\w*|compl\w*|enough|accept\w*|valid|waiv\w*|jeopardi\w*|consequence|problem)\b/;
 const INSURANCE_WORDS =
   /\b(cover\w*|benefits?|plans?|polic\w*|insur\w*|pay\w*|costs?|copay|coinsurance|deductibles?|limits?|maximum|max|claims?|visits?|doctors?|physicians?|hospital\w*|care|treatments?|drugs?|prescriptions?|medications?|therap\w*|surger\w*|emergenc\w*|ambulance|dental|eye|vision|maternity|pregnan\w*|tests?|exams?|services?|network|providers?|premiums?|evacuation|repatriation|exclu\w*|waiting|preexisting|mental\w*|vaccin\w*|outofpocket|charges?|fees?|refund\w*|reimburs\w*|specialist|preventive|urgentcare|rehabilitation|xray|imaging|laboratory|lab|clinic|pharmacy|counsel\w*|travel|trip|accident|illness|injur\w*|sickness)\b/;
 const DEFINITION =
@@ -372,8 +400,12 @@ export function labelMatches(topic: Topic, x: Indexed): boolean {
 
 /** A fact the guard refuses: shown only as "Couldn't confirm - check page N" (its page). */
 function guarded(topic: Topic, x: Indexed): V2Fact {
-  if (labelMatches(topic, x)) return x.f;
-  const { planLevel, person, ...rest } = x.f;
+  return labelMatches(topic, x) ? x.f : held(x.f);
+}
+
+/** The fact as couldn't confirm: its label, printed words and page, no value. */
+function held(f: V2Fact): V2Fact {
+  const { planLevel, person, ...rest } = f;
   return { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null };
 }
 
@@ -434,6 +466,110 @@ function namesPrinted(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>):
   return { printed: [], listed: listed.sort((a, b) => size(b) - size(a) || idx.get(a)!.i - idx.get(b)!.i) };
 }
 
+/**
+ * CATEGORY CHECK (lane E3). Used only when the whole question found no row label, no printed
+ * words and no printed item - the reply would otherwise be a page pointer or "not
+ * mentioned". A question's benefit words often hold words no document
+ * prints together with the benefit ("the most we would pay out of pocket in a rough year",
+ * "the deductible, depending on which doctors I use"); "not mentioned" is said only when
+ * nothing printed can contradict it. When the question names a dictionary benefit
+ * (benefits.ts: the engine's categories and the chat's joined benefit words), the plan's
+ * document is checked for that benefit alone, with the same machinery:
+ *
+ *   1. its facts in ANY state whose label (or engine category) holds the benefit's words
+ *      (match), each through the label-match guard on the benefit's words: a verified value
+ *      that passes is stated with its page; anything else is "Couldn't confirm - check page N";
+ *      with no such label, the facts the engine mapped to the category (one benefit named).
+ *      This comes before the page search for the whole question (a page holding every word
+ *      is only a pointer; a checked row of the benefit is an answer);
+ *   2. else, after that page search: its facts whose printed words hold the benefit's words,
+ *      then the pages' text, then the engine's own dictionary search (`categorySearch`):
+ *      "Couldn't confirm - page N prints ..., check page N";
+ *   3. only then "not mentioned".
+ *
+ * Fail-closed:
+ * - the question's other benefit words ("extra": not the benefit's words, not NOT_BENEFIT
+ *   closed-class words or light verbs) are named in the reply, never silently dropped;
+ * - a service benefit (benefits.ts scope "service") is checked only when every extra word is
+ *   printed somewhere in that document: "glimmer surgery" with "glimmer" printed nowhere may
+ *   be a service the document never names, so it stays "not mentioned". A plan amount
+ *   (deductible, out-of-pocket limit) is the plan's whatever the question's other words;
+ * - nothing is stated - every fact found is couldn't confirm with its page - when an extra
+ *   word is a label word of another fact of the plan (the question may be about that row:
+ *   "the deductible for zorbel visits" with a printed "Zorbel visits" row), or the benefit is
+ *   a service and the question has extra words ("who do I call for a doctor" is not what a
+ *   doctor visit costs; "how long can I stay" is not the stay's copay), or the fact is an
+ *   exclusion and the question has extra words (they may be its exception, D-068);
+ * - two benefits named together ("emergency room deductible") must both be in one label for
+ *   a value: the overall deductible never answers the emergency room deductible. When no
+ *   label holds both, each benefit's own rows are shown as couldn't confirm with their pages.
+ */
+interface Narrowed {
+  facts: V2Fact[];
+  /** No fact found: the page that prints the benefit's words. */
+  page: number | null;
+  /** How the reply names the benefits ("deductible"). */
+  name: string;
+  /** The question's other benefit words, as the question writes them. */
+  extra: string[];
+}
+
+function byCategory(
+  question: string,
+  topic: Topic,
+  doc: V2Document,
+  own: V2Fact[],
+  idx: Map<V2Fact, Indexed>,
+  pages: string[] | undefined,
+): Narrowed | null {
+  const named = namedBenefits(topic.core);
+  if (!named.length) return null;
+  const core = [...new Set(named.flatMap((n) => n.form))];
+  const narrow: Topic = { ...topic, core };
+  const keys = named.flatMap((n) => (n.benefit.key ? [n.benefit.key] : []));
+  let hits = match(narrow, own, idx);
+  if (!hits.length && named.length === 1 && keys.length === 1) hits = own.filter((f) => f.categoryKey === keys[0]);
+  // two benefits no one label holds together: each one's own rows, never a value
+  // (after the page search for the whole question: a page printing both is the closer pointer)
+  const apart = !hits.length && named.length > 1;
+  if (apart && pageMentioning(topic, pages) != null) return null;
+  if (apart) hits = [...new Set(named.flatMap((n) => match({ ...topic, core: n.form }, own, idx)))].sort((a, b) => idx.get(a)!.i - idx.get(b)!.i);
+  const coreRoots = new Set(core.map(root));
+  const extraWords = topic.core.filter((w) => !coreRoots.has(root(w)) && !NOT_BENEFIT.has(w));
+  const extraRoots = new Set(extraWords.map(root));
+  if (named.some((n) => n.benefit.scope === "service") && extraRoots.size) {
+    const printedRoots = new Set((pages ?? []).flatMap((p) => words(p).map(root)));
+    if (![...extraRoots].every((w) => printedRoots.has(w))) return null;
+  }
+  const shown = new Set(hits);
+  const otherLabels = new Set(own.filter((f) => !shown.has(f)).flatMap((f) => benefitWords(idx.get(f)!.own).map(root)));
+  const blocked = [...extraRoots].some((w) => otherLabels.has(w));
+  const facts = hits.map((f) => {
+    const g = guarded(narrow, idx.get(f)!);
+    const hold = apart || blocked || (extraRoots.size > 0 && (g.state === "not_covered" || named.some((n) => n.benefit.scope === "service")));
+    return hold ? held(g) : g;
+  });
+  const name = named.map((n) => n.benefit.name).join(" and ");
+  const extra = asWritten(question, extraRoots);
+  if (facts.length) return { facts, page: null, name, extra };
+  const printed = namesPrinted(narrow, own, idx).printed;
+  const page =
+    (printed.length ? printed[0].page : null) ??
+    pageMentioning(narrow, pages) ??
+    (named.length === 1 && keys.length === 1 ? doc.categorySearch?.[keys[0]] ?? null : null);
+  return page != null ? { facts: [], page, name, extra } : null;
+}
+
+/** The question's own spelling of the words whose roots are given ("Rough", "studying"). */
+function asWritten(question: string, roots: Set<string>): string[] {
+  const out: string[] = [];
+  for (const t of question.match(/[A-Za-z0-9][A-Za-z0-9'.-]*/g) ?? []) {
+    const token = t.replace(/[.'-]+$/, "");
+    if (words(token).some((w) => roots.has(root(w))) && !out.some((o) => o.toLowerCase() === token.toLowerCase())) out.push(token);
+  }
+  return out;
+}
+
 /** Pages with no readable text (they were not searched). */
 const unreadPages = (pages: string[] | undefined) =>
   (pages ?? []).flatMap((t, i) => (t.replace(/\s+/g, "").length < 20 ? [i + 1] : []));
@@ -485,15 +621,8 @@ function distinct(facts: V2Fact[]): V2Fact[] {
 
 /** Lines for one plan: its facts, or "couldn't confirm, check page N" when only the page
  *  prints the words, or "not mentioned in this document". Returns what was found. */
-function planLines(
-  r: Reply,
-  plan: ChatPlan,
-  facts: V2Fact[],
-  topic: Topic,
-  pages: string[] | undefined,
-  printed: V2Fact[] = [],
-  listed: V2Fact[] = [],
-): "facts" | "page" | "none" {
+function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none" {
+  const { plan, facts, pages, printed, listed, narrowed } = t;
   r.planIds.add(plan.id);
   const name: ChatPiece = { text: `${plan.name}: `, strong: true };
   const shown = distinct(facts);
@@ -508,6 +637,7 @@ function planLines(
         ...pagesMore.flatMap((p, i) => [...(i ? [{ text: ", " }] : []), r.cite(plan.documentId, p, "")]),
       ]);
     }
+    extraNote(r, t);
     return "facts";
   }
   // before "not mentioned": the document's own facts whose printed words name the service
@@ -548,6 +678,16 @@ function planLines(
     ]);
     return "page";
   }
+  if (narrowed?.page != null) {
+    const p = narrowed.page;
+    r.lines.push([
+      name,
+      { text: `Couldn't confirm - page ${p} prints the words for the ${narrowed.name}, but no checked value answers the question. Check page ${p} ` },
+      r.cite(plan.documentId, p, ""),
+    ]);
+    extraNote(r, t);
+    return "page";
+  }
   const unread = unreadPages(pages);
   r.lines.push([
     name,
@@ -561,10 +701,22 @@ function planLines(
   return "none";
 }
 
+/** CATEGORY CHECK: the question's words the answer did not use, said once per plan. */
+function extraNote(r: Reply, t: Target) {
+  const n = t.narrowed;
+  if (!n?.extra.length) return;
+  r.lines.push([
+    { text: `${t.plan.name}: `, strong: true },
+    {
+      text: `answered for the ${n.name} only. Your question also says ${n.extra.map((w) => `"${w}"`).join(", ")}, which no checked line here is about.`,
+    },
+  ]);
+}
+
 /* ------------------------------------------------------------------ comparison */
 
 function compare(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute {
-  const found = targets.map((t) => ({ t, kind: planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed) }));
+  const found = targets.map((t) => ({ t, kind: planLines(r, t, topic) }));
   const verified = targets.map((t) => distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null)));
   if (!verified.some((v) => v.length)) return found.some((x) => x.kind !== "none") ? "document_fact" : "not_mentioned";
   const dir = ASCENDING.test(question) ? 1 : DESCENDING.test(question) ? -1 : 0;
@@ -634,13 +786,14 @@ function calculate(r: Reply, targets: Target[], topic: Topic, question: string):
     const name: ChatPiece = { text: `${t.plan.name}: `, strong: true };
     const facts = distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null));
     if (!t.facts.length) {
-      planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed);
+      planLines(r, t, topic);
       continue;
     }
     any = true;
     if (!facts.length) {
       for (const f of distinct(t.facts).slice(0, MAX_LINES_PER_PLAN)) r.lines.push([name, ...factLine(r, f, t.plan.documentId)]);
       r.lines.push([name, { text: "Not calculated: no checked amount for it." }]);
+      extraNote(r, t);
       continue;
     }
     for (const f of facts.slice(0, MAX_LINES_PER_PLAN)) {
@@ -684,6 +837,7 @@ function calculate(r: Reply, targets: Target[], topic: Topic, question: string):
         r.lines.push([name, { text: `Not calculated: ${notCalculated(f, x, count, bills)}.` }]);
       }
     }
+    extraNote(r, t);
   }
   if (!done) return any ? "document_fact" : "not_mentioned";
   r.assumptions = [...assumptions];
@@ -727,6 +881,10 @@ interface Target {
   listed: V2Fact[];
   idx: Map<V2Fact, Indexed>;
   pages: string[] | undefined;
+  /** CATEGORY CHECK: set when the whole question found nothing and it names a benefit. */
+  narrowed: Narrowed | null;
+  /** How many rows the whole question matched (before the category check). */
+  rows: number;
 }
 
 export function answerChat(input: ChatInput): ChatReply {
@@ -743,6 +901,10 @@ export function answerChat(input: ChatInput): ChatReply {
 
   const plans = chatPlans(input.documents);
   const selected = input.planIds?.length ? plans.filter((p) => input.planIds!.includes(p.id)) : plans;
+
+  // immigration words outside a plan's own name, with a requirement or consequence word
+  const unnamed = words(question).filter((w) => !planNameWords(plans, input.documents).has(w)).join(" ");
+  if (IMMIGRATION.test(unnamed) && IMMIGRATION_ASK.test(unnamed)) return refuse(REFUSE.immigration);
 
   // general term: a definition question with no plan or document in it
   const named = namedPlans(question, plans, input.documents);
@@ -782,17 +944,24 @@ export function answerChat(input: ChatInput): ChatReply {
     targetPlans = inSelection;
   }
 
-  const topic = topicOf(question, planNameWords(plans, input.documents));
+  const nameWords = planNameWords(plans, input.documents);
+  const topic = topicOf(question, nameWords);
   const byDoc = new Map(input.documents.map((d) => [d.documentId, d] as const));
   const indexes = new Map(input.documents.map((d) => [d.documentId, index(d)] as const));
   const targets: Target[] = targetPlans.map((plan) => {
     const doc = byDoc.get(plan.documentId)!;
     const idx = indexes.get(plan.documentId)!;
     const own = factsOf(plan, doc);
+    const pages = input.pages[plan.documentId];
     const facts = match(topic, own, idx).map((f) => guarded(topic, idx.get(f)!));
     const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, own, idx);
-    return { plan, idx, facts, printed, listed, pages: input.pages[plan.documentId] };
+    const narrowed = !facts.length && !printed.length && !listed.length ? byCategory(question, topic, doc, own, idx, pages) : null;
+    return { plan, idx, facts: narrowed?.facts ?? facts, printed, listed, pages, narrowed, rows: facts.length };
   });
+
+  // the plan's own price, never "not mentioned" (OUT OF SCOPE above)
+  if (asksPlanPrice(q, nameWords, targets, input.documents) && !targets.some((t) => t.rows))
+    return refuse(REFUSE.price, targetPlans.map((p) => p.id));
 
   const anyFact = targets.some((t) => t.facts.length);
   // a question that names words a document prints is about that document, even without an
@@ -812,12 +981,28 @@ export function answerChat(input: ChatInput): ChatReply {
   if (comparing && targets.length > 1) {
     route = compare(r, targets, topic, question);
   } else {
-    const found = targets.map((t) => planLines(r, t.plan, t.facts, topic, t.pages, t.printed, t.listed));
+    const found = targets.map((t) => planLines(r, t, topic));
     route = found.every((k) => k === "none") ? "not_mentioned" : "document_fact";
     if (comparing && targets.length === 1 && selected.length === 1)
       r.lines.push([{ text: "Only one plan is selected, so there is nothing to compare it with." }]);
   }
   return r.done(route);
+}
+
+/** The plan's own price (OUT OF SCOPE above): premium / pay words, or "how much does <the
+ *  plan> cost ..." where neither the subject nor the rest names a benefit. */
+function asksPlanPrice(q: string, nameWords: Set<string>, targets: Target[], documents: V2Document[]): boolean {
+  if (PRICE_WORDS.test(q)) return true;
+  const m = q.match(PLAN_COST);
+  if (!m) return false;
+  // the plan's own name ("how much does <family name> cost") is the plan, not a benefit
+  const own = new Set(documents.flatMap((d) => [...words(familyName(d)), ...words(familyFromFilename(d.filename))]));
+  const content = (s: string) => words(s).filter((w) => contentWord(w) && !nameWords.has(w) && !own.has(w) && !PLAN_SELF.has(w));
+  if (content(m[1]).length) return false;
+  const rest = content(m[2]);
+  if (namedBenefits(rest).length) return false;
+  const labelWords = new Set(targets.flatMap((t) => [...t.idx.values()].flatMap((x) => benefitWords(x.own).map(root))));
+  return !rest.some((w) => labelWords.has(root(w)));
 }
 
 const sameLevelName = (ps: ChatPlan[]) => ps.every((p) => p.level && p.level.toLowerCase() === ps[0].level?.toLowerCase());

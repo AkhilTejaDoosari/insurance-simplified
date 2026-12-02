@@ -59,6 +59,10 @@ const SAME: Record<string, string> = {
   prenatal: "maternity",
   postnatal: "maternity",
   delivery: "maternity",
+  kid: "child",
+  kids: "child",
+  children: "child",
+  childrens: "child",
   dentist: "dental",
   teeth: "dental",
   tooth: "dental",
@@ -110,9 +114,25 @@ export const GENERIC = new Set([
   ),
 ]);
 
-/** Lower case, one apostrophe style, phrases joined: the comparison form of any text. */
+/** Contractions written out ("we'd" -> "we would", "don't" -> "do not"), so their halves are
+ *  the stop words they are instead of new words ("wed", "dont", "im") a label must hold. */
+const CONTRACTIONS: [RegExp, string][] = [
+  [/\bcan't\b/g, "can not"],
+  [/\bwon't\b/g, "will not"],
+  [/\bshan't\b/g, "shall not"],
+  [/\b([a-z]+)n't\b/g, "$1 not"],
+  [/\b(i|you|we|they|he|she|it|who|that|there)'d\b/g, "$1 would"],
+  [/\b(i|you|we|they|he|she|it|who|that|there)'ll\b/g, "$1 will"],
+  [/\b(you|we|they|who)'re\b/g, "$1 are"],
+  [/\b(i|you|we|they|who)'ve\b/g, "$1 have"],
+  [/\bi'm\b/g, "i am"],
+];
+
+/** Lower case, one apostrophe style, contractions written out, phrases joined: the
+ *  comparison form of any text. */
 export function normalize(text: string): string {
   let s = ` ${text.toLowerCase().replace(/[‘’ʼ`]/g, "'").replace(/&/g, " and ")} `;
+  for (const [rx, to] of CONTRACTIONS) s = s.replace(rx, to);
   for (const [rx, to] of PHRASES) s = s.replace(rx, to);
   return s.replace(/\s+/g, " ").trim();
 }
