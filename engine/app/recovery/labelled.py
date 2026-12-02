@@ -65,8 +65,12 @@ def single_column(
 
 
 def _rows(layout: PageLayout) -> list[list[Word]]:
+    return _rows_of(layout.words)
+
+
+def _rows_of(words: Sequence[Word]) -> list[list[Word]]:
     rows: list[list[Word]] = []
-    for w in sorted(layout.words, key=lambda w: (w.box.top, w.box.x0)):
+    for w in sorted(words, key=lambda w: (w.box.top, w.box.x0)):
         if rows and abs(rows[-1][0].box.top - w.box.top) <= 2.5:
             rows[-1].append(w)
         else:
@@ -261,62 +265,212 @@ _GENERIC_START = re.compile(
 )
 
 
+# A label made only of limit words names no benefit either (P4, 2026-12-02): "Maximum
+# Limit per Family", "Combined Maximum Limit", "Overnight limit", "Limit per day". Closed
+# word lists, whole words only: at least one limit word; every other word a modifier or
+# a unit, and a unit only after a limit word or "per"/"each" ("Accident maximum" names
+# something before its limit word and is left alone).
+_LIMIT_WORDS = frozenset(
+    "maximum maximums max limit limits limitation amount amounts sum cap".split()
+)
+_LIMIT_MODIFIERS = frozenset(
+    "the a an of for any all combined overall total aggregate lifetime annual yearly daily "
+    "nightly weekly monthly overnight principal benefit benefits covered".split()
+)
+_LIMIT_UNITS = frozenset(
+    "person persons people adult adults child children family families individual "
+    "individuals member members insured traveler travelers traveller travellers student "
+    "students spouse dependent dependents day days night nights week weeks month months "
+    "year years trip trips visit visits period policy certificate occurrence occurrences "
+    "incident incidents accident accidents injury injuries illness illnesses sickness "
+    "item items article articles pet pets claim claims event events confinement stay "
+    "coverage lifetime".split()
+)
+_PER_WORDS = frozenset({"per", "each"})
+
+
+def limit_only_label(label: str) -> bool:
+    """True when every printed word of the label is a limit, modifier or unit word (see
+    the word lists above): the label says how much, never of which benefit."""
+    words = re.findall(r"[a-z]+", label.casefold())
+    seen_limit = False
+    for i, w in enumerate(words):
+        if w in _LIMIT_WORDS:
+            seen_limit = True
+        elif w in _LIMIT_UNITS and (seen_limit or _PER_WORDS & set(words[:i])):
+            continue
+        elif w not in _LIMIT_MODIFIERS and w not in _PER_WORDS:
+            return False
+    return seen_limit
+
+
 def generic_label(label: str) -> bool:
     """True when the printed label alone doesn't name the benefit."""
     text = " ".join(label.replace("…", " ").split()).strip(" .:;,-\u2013\u2014*")
-    return bool(text) and bool(_GENERIC_WHOLE.match(text) or _GENERIC_START.match(text))
+    return bool(text) and bool(
+        _GENERIC_WHOLE.match(text) or _GENERIC_START.match(text) or limit_only_label(text)
+    )
+
+
+def _vertical(w: Word) -> bool:
+    """A word printed top to bottom (a rotated side tab, "LAICNANIF"): three or more
+    letters in a box much taller than wide. It is not part of any horizontal line."""
+    return len(w.key) >= 3 and (w.box.bottom - w.box.top) > 1.5 * (w.box.x1 - w.box.x0)
+
+
+_VALUE_ONLY = re.compile(r"^[\d$%.,\s]+$")
+_COLUMN_REACH = 30.0  # a label's column reaches this far left of the label's first word
 
 
 def section_heading(layout: PageLayout, label_words: Sequence[Word]) -> str:
-    """The printed heading a generic row label sits under, or "" when it can't be proven.
+    """The printed benefit heading a generic row label belongs to, or "" when it can't be
+    proven. From geometry only (never from a model's words), on the page's horizontal
+    lines (``_vertical`` words are not part of a line):
 
-    Proven like a column header, from geometry only: walking up from the label's line
-    through sibling rows (their first segment starts at the label's x, ±2 pt) with no
-    larger vertical gap than 1.7 line heights, the next line up starts at least 3 pt to
-    the left (less indented), lies wholly in the label column (left of the value column)
-    and carries no value of its own. A heading wrapped over several lines at the same x
-    is joined. Anything else - no such line, a gap, a line with a value - is unproven."""
+    * **above** (``_heading_above``): the label sits in its benefit's block, under the
+      benefit name - walking up through sibling lines (same indentation, ±2 pt) with no
+      vertical gap over 1.7 line heights, the next line starts at least 3 pt to the left (less
+      indented), lies in the label column (left of the value column, and the label starts
+      under its text or less than a column gap after it) as one segment and prints no
+      amount. A line that lies wholly right of the label's own text and prints
+      only numbers ("100%", the benefit's share column) belongs to another column and is
+      passed over; any other line ends the walk. A name wrapped over several lines at the
+      same x is joined;
+    * **beside** (``_heading_beside``): the label opens its block in the value column, on
+      the benefit name's own printed line (as a table row: name, then value) - see there.
+
+    A heading that itself names no benefit (``generic_label``: "Maximum Limits") is not a
+    benefit heading: unproven. Anything else - no such line, a gap, a line with a value,
+    an indentation the outline does not prove - is unproven."""
     if not label_words:
         return ""
-    rows = _rows(layout)
+    words = [w for w in layout.words if not _vertical(w)]
+    rows = _rows_of(words)
     first = label_words[0]
     r = next((i for i, row in enumerate(rows) if first in row), None)
     if r is None:
         return ""
+    heading = _heading_above(rows, r, first) or _heading_beside(words, first)
+    return "" if generic_label(heading) else heading
+
+
+def _contiguous(upper: Sequence[Word], lower: Sequence[Word]) -> bool:
+    return min(w.box.top for w in lower) - max(w.box.bottom for w in upper) <= 1.7 * _height(upper)
+
+
+def _one_line_name(row: Sequence[Word]) -> bool:
+    """One printed segment with no amount: a name, never a value line."""
+    return len(_segment_starts(row)) == 1 and not _AMOUNT.search(" ".join(w.text for w in row))
+
+
+def _heading_above(rows: list[list[Word]], r: int, first: Word) -> str:
     x = first.box.x0
     row = rows[r]
+    k = row.index(first)
+    text_end = row[_segment_end(row, k)].box.x1  # the label line's own text ends here
     value_x = next(
         (row[s].box.x0 for s in sorted(_segment_starts(row)) if row[s].box.x0 > first.box.x1),
         None,
     )
 
-    def contiguous(upper: list[Word], lower: list[Word]) -> bool:
-        return lower[0].box.top - max(w.box.bottom for w in upper) <= 1.7 * _height(upper)
+    def other_column(line: list[Word]) -> bool:
+        # wholly right of the label's text and only numbers: a share/value cell beside
+        # the block ("100%"), never a heading or a boundary of the label column
+        return min(w.box.x0 for w in line) > text_end and bool(
+            _VALUE_ONLY.match(" ".join(w.text for w in line))
+        )
+
+    def up_from(i: int) -> int | None:
+        """The nearest line above rows[i] in the label column, if contiguous with it."""
+        j = i - 1
+        while j >= 0 and other_column(rows[j]):
+            j -= 1
+        if j < 0 or not _contiguous(rows[j], rows[i]):
+            return None
+        return j
 
     i = r
-    while i > 0 and contiguous(rows[i - 1], rows[i]) and abs(rows[i - 1][0].box.x0 - x) <= 2:
-        i -= 1  # a sibling sub-row (same indentation)
-    if i == 0 or not contiguous(rows[i - 1], rows[i]):
+    while (j := up_from(i)) is not None and abs(rows[j][0].box.x0 - x) <= 2:
+        i = j  # a sibling sub-line (same indentation)
+    if j is None:
         return ""
-    h = i - 1
-    head = rows[h]
+    head = rows[j]
     hx = head[0].box.x0
-    if hx > x - 3 or len(_segment_starts(head)) != 1:
-        return ""  # not less indented, or the line carries a value of its own
+    if hx > x - 3 or not _one_line_name(head):
+        return ""  # not less indented, or a line with a value of its own
+    if x - max(w.box.x1 for w in head) > _gap(head):
+        return ""  # the label starts a column gap right of the line's text: another column
     if value_x is not None and max(w.box.x1 for w in head) >= value_x:
         return ""  # reaches into the value column: not a heading of the label column
     lines = [head]
+    at: int | None = j
     while (
-        h > 0
-        and contiguous(rows[h - 1], rows[h])
-        and abs(rows[h - 1][0].box.x0 - hx) <= 2
-        and len(_segment_starts(rows[h - 1])) == 1
-        and (value_x is None or max(w.box.x1 for w in rows[h - 1]) < value_x)
-        and not rows[h - 1][-1].text.rstrip().endswith((".", ":"))
+        at is not None
+        and (at := up_from(at)) is not None
+        and abs(rows[at][0].box.x0 - hx) <= 2
+        and _one_line_name(rows[at])
+        and (value_x is None or max(w.box.x1 for w in rows[at]) < value_x)
+        and not rows[at][-1].text.rstrip().endswith((".", ":"))
     ):
-        h -= 1
-        lines.insert(0, rows[h])
+        lines.insert(0, rows[at])
     return " ".join(w.text for line in lines for w in line).strip()
+
+
+def _heading_beside(words: Sequence[Word], first: Word) -> str:
+    """The benefit name printed on the label's own line, left of it in the benefit column
+    ("Personal Liability ... Combined Maximum Limit: $25,000"). Proven when:
+
+    * the words left of the label whose tops lie within half a line height of the label's
+      form one segment, ending a column gap before the label, with no amount;
+    * the label opens its own column's block: nothing printed in the label's column
+      (from the label's x, -30 pt, to its line's end) on the lines directly above it
+      (contiguous, under 1.7 line heights);
+    * the name opens a block in the benefit column: the next line below it there
+      (contiguous) is indented at least 3 pt more (its sub-lines), and the line directly
+      above it there (contiguous) is not at its x (no name wrapped from above) nor left of
+      it (it is not itself a sub-line).
+    Anything else is unproven."""
+    lx = first.box.x0
+    h = max(6.0, first.box.bottom - first.box.top)
+    upright = [w for w in words if w is not first]
+    left = sorted(
+        (w for w in upright if w.box.x1 < lx and abs(w.box.top - first.box.top) <= h / 2),
+        key=lambda w: w.box.x0,
+    )
+    if not left or not _one_line_name(left) or lx - left[-1].box.x1 <= _gap(left):
+        return ""
+    bx, top, bottom = left[0].box.x0, min(w.box.top for w in left), max(w.box.bottom for w in left)
+    own = [first, *left]
+    same_line = {id(w) for w in own}
+    # the label's column above it: the label must open its block there
+    line_end = max(
+        (w.box.x1 for w in upright if abs(w.box.top - first.box.top) <= h / 2 and w.box.x0 >= lx),
+        default=first.box.x1,
+    )
+    column_above = [
+        w
+        for w in upright
+        if id(w) not in same_line
+        and w.box.bottom <= first.box.top + 1
+        and w.box.x1 > lx - _COLUMN_REACH
+        and w.box.x0 < line_end
+    ]
+    if column_above and first.box.top - max(w.box.bottom for w in column_above) <= 1.7 * h:
+        return ""
+    benefit_rows = _rows_of(
+        [w for w in upright if id(w) not in same_line and w.box.x1 < lx - _gap(left)]
+    )
+    below = next((row for row in benefit_rows if min(w.box.top for w in row) > top), None)
+    above = next(
+        (row for row in reversed(benefit_rows) if max(w.box.bottom for w in row) < bottom), None
+    )
+    if below is None or not _contiguous(left, below):
+        return ""
+    if below[0].box.x0 < bx + 3:
+        return ""  # no indented sub-line under it: not proven a benefit name
+    if above is not None and _contiguous(above, left) and above[0].box.x0 <= bx + 2:
+        return ""  # a wrapped name, or itself a sub-line of the line above
+    return " ".join(w.text for w in left).strip()
 
 
 # "Sub-label: value" printed as one line ("Maximum limit: $100,000"): the sub-label, then
