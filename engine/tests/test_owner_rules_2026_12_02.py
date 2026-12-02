@@ -31,7 +31,8 @@ def test_per_covered_incident_reads_per_incident() -> None:
         assert printed_basis(words) is Basis.PER_INCIDENT, words
         assert prints_owner_incident(words), words
     (reading,) = interpret("$400 per covered incident", label="Maximum limit:").interpretations
-    assert (reading.number, reading.basis) == (400, Basis.PER_INCIDENT)
+    assert reading.number == 400
+    assert reading.basis is Basis.PER_INCIDENT
 
 
 def test_other_words_between_still_do_not_read_per_incident() -> None:

@@ -370,8 +370,9 @@ def _new_discovery_held(code: CodeCheck, proposed_by: set[str], printed: str) ->
     reads per incident fails the code reading, unless its printed words (``printed``:
     label and value) say "per illness/injury" or "per injury or illness" (both words),
     "per incident" or "per covered incident" - the wordings the owner ruled per incident
-    (2026-11-29 and 2026-12-02, PROGRESS §4 #17, #34 and #65). "per Injury" alone, "per Accident", "per Damage" and "per occurrence" never
-    read per incident (semantic._UNREPRESENTED)."""
+    (2026-11-29 and 2026-12-02, PROGRESS §4 #17, #34 and #65). "per Injury" alone, "per
+    Accident", "per Damage" and "per occurrence" never read per incident
+    (semantic._UNREPRESENTED)."""
     if proposed_by != {"layout"}:
         return code
     if not any(r.basis is Basis.PER_INCIDENT for r in code.interpretations):
