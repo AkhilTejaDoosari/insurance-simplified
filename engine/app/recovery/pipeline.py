@@ -448,7 +448,7 @@ class RecoveryPipeline:
         self.tokens = tokens
         self.token_providers = token_providers
         self.progress = progress  # optional per-call progress lines (evaluation only)
-        self.spend = spend  # cumulative evaluation budget (P0-05); None in production
+        self.spend = spend  # spend ledger (P0-05): per UTC day for ENGINE_SPEND_CAP_USD (#46)
         self.limits = limits or RunLimits()
         self.cache = cache or Cache(None)
         self.policy = policy or CloudPolicy()
@@ -1129,7 +1129,7 @@ class RecoveryPipeline:
 
     def _reserve(self, usd: float | None, ledger: Ledger, label: str) -> tuple[str, str | None]:
         """P0-05: admit a call only if its worst case fits the document cap and the
-        cumulative evaluation budget. Returns (refusal reason or "", reservation id)."""
+        spend ledger (per UTC day, #46). Returns (refusal reason or "", reservation id)."""
         if usd is None:  # no price and no cap: _allowed already decided this is free
             return "", None
         cap = self.limits.max_cost_usd

@@ -87,3 +87,84 @@ def test_a_printed_period_word_next_to_overnight_still_gives_its_basis() -> None
     # a different word: a printed "per day" is a basis, so the limit is per day, not "not
     # stated" - the pin above is about the word "overnight" only
     assert printed_basis("Overnight limit: $250 per day") is Basis.PER_DAY
+
+
+# ------------------------------------------- #46 the engine spend cap is per UTC day
+
+
+def _day_ledger(tmp_path: Any, day: list[str], cap: float = 1.0) -> Any:
+    from app.recovery.budget import SpendLedger  # noqa: PLC0415
+
+    return SpendLedger(tmp_path / "spend.jsonl", cap, daily=True, today=lambda: day[0])
+
+
+def test_yesterdays_spend_does_not_count_today(tmp_path: Any) -> None:
+    from app.recovery.budget import BudgetExceededError  # noqa: PLC0415
+
+    day = ["2026-12-01"]
+    ledger = _day_ledger(tmp_path, day)
+    ledger.settle(ledger.reserve(0.9, "a"), 0.8)
+    try:
+        ledger.reserve(0.3, "b")  # 0.8 + 0.3 > 1.0 on the same day: refused
+        raise AssertionError("same day must be refused")
+    except BudgetExceededError:
+        pass
+    day[0] = "2026-12-02"
+    assert ledger.committed_usd() == 0
+    ledger.reserve(0.3, "c")  # a new UTC day: the cap is free again
+    assert ledger.committed_usd() == 0.3
+
+
+def test_todays_spend_still_counts_and_a_settlement_keeps_its_reservation_day(
+    tmp_path: Any,
+) -> None:
+    from app.recovery.budget import BudgetExceededError  # noqa: PLC0415
+
+    day = ["2026-12-02"]
+    ledger = _day_ledger(tmp_path, day)
+    rid = ledger.reserve(0.6, "a")
+    day[0] = "2026-12-03"
+    ledger.settle(rid, 0.5)  # settled the next day: counts on the reservation's day
+    assert ledger.committed_usd() == 0
+    day[0] = "2026-12-02"
+    assert ledger.committed_usd() == 0.5
+    try:
+        ledger.reserve(0.6, "b")
+        raise AssertionError("today's committed spend must still count")
+    except BudgetExceededError:
+        pass
+
+
+def test_rows_without_a_day_count_every_day(tmp_path: Any) -> None:
+    from app.recovery.budget import BudgetExceededError, SpendLedger  # noqa: PLC0415
+
+    old = SpendLedger(tmp_path / "spend.jsonl", 1.0)  # written before the cap was daily
+    old.settle(old.reserve(0.9, "old"), 0.9)
+    day = ["2026-12-09"]
+    ledger = _day_ledger(tmp_path, day)
+    assert ledger.committed_usd() == 0.9  # fail closed: never freed by a new day
+    try:
+        ledger.reserve(0.2, "new")
+        raise AssertionError("undated spend must count")
+    except BudgetExceededError:
+        pass
+
+
+def test_the_engine_spend_ledger_is_daily_and_evaluation_ledgers_stay_cumulative(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    from app.api.extract import claude_token_ledger, spend_ledger  # noqa: PLC0415
+    from app.recovery.budget import SpendLedger  # noqa: PLC0415
+
+    monkeypatch.setenv("ENGINE_SPEND_CAP_USD", "2")
+    monkeypatch.setenv("ENGINE_SPEND_LEDGER", str(tmp_path / "spend.jsonl"))
+    spend, why = spend_ledger()
+    assert why == "" and spend is not None and spend.daily
+    monkeypatch.setenv("ENGINE_CLAUDE_TOKEN_CAP", "1000")
+    monkeypatch.setenv("ENGINE_CLAUDE_TOKEN_LEDGER", str(tmp_path / "tokens.jsonl"))
+    tokens, why = claude_token_ledger()
+    assert why == "" and tokens is not None and not tokens.daily
+    assert not SpendLedger(tmp_path / "eval.jsonl", 1.0).daily
+    # no cap: still no model call at all (fail closed, unchanged)
+    monkeypatch.delenv("ENGINE_SPEND_CAP_USD")
+    assert spend_ledger() == (None, "spend_cap_not_set")

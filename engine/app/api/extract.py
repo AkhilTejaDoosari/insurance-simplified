@@ -185,12 +185,13 @@ def claude_token_ledger() -> tuple[SpendLedger | None, str]:
 
 
 def spend_ledger() -> tuple[SpendLedger | None, str]:
-    """(the cumulative model spend allowance across documents or None, why models may not
-    run or ""). ENGINE_SPEND_CAP_USD is required (owner, 2026-11-29; budget.spend_cap):
+    """(the model spend allowance across documents for today (UTC) or None, why models may
+    not run or ""). ENGINE_SPEND_CAP_USD is required (owner, 2026-11-29; budget.spend_cap):
     unset or invalid - no model call at all; ``0`` - only providers priced 0, no ledger
     needed; positive - with a ledger file at ENGINE_SPEND_LEDGER, every call reserves its
-    worst case against it first (a hard stop across documents and runs). A positive cap
-    without a ledger: no model call at all."""
+    worst case against it first (a hard stop across documents and runs). The cap is per
+    UTC day (owner 2026-12-02, PROGRESS §4 #46): the ledger counts today's calls only. A
+    positive cap without a ledger: no model call at all."""
     cap, refusal = spend_cap()
     if cap is None:
         return None, refusal
@@ -199,7 +200,7 @@ def spend_ledger() -> tuple[SpendLedger | None, str]:
     path = os.environ.get("ENGINE_SPEND_LEDGER", "").strip()
     if not path:
         return None, "spend_ledger_not_configured"
-    return SpendLedger(path, cap), ""
+    return SpendLedger(path, cap, daily=True), ""
 
 
 def model_usage(ledger: Ledger) -> list[ModelUsage]:

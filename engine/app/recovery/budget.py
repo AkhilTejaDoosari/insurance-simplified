@@ -61,7 +61,8 @@ def spend_cap() -> tuple[float | None, str]:
     * not a finite number >= 0: ``spend_cap_invalid`` - no model call at all;
     * ``0``: only providers whose configured price is 0 (the free test providers, D-045);
     * positive: paid calls too, each reserved against the cap first (its ledger,
-      ENGINE_SPEND_LEDGER, is required by ``app.api.extract.spend_ledger``)."""
+      ENGINE_SPEND_LEDGER, is required by ``app.api.extract.spend_ledger``). The cap is
+      per UTC day (owner 2026-12-02, PROGRESS §4 #46; ``SpendLedger(daily=True)``)."""
     raw = os.environ.get(SPEND_CAP_VAR, "").strip()
     if not raw:
         return None, "spend_cap_not_set"
@@ -198,42 +199,71 @@ class BudgetExceededError(RuntimeError):
     pass
 
 
+def utc_day() -> str:
+    """Today's date in UTC (the web's daily cap counts the same day, ops/spend-cap.ts)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    return datetime.now(UTC).date().isoformat()
+
+
 class SpendLedger:
-    """Cumulative evaluation spending, shared by every run that names the same file.
+    """Spending shared by every run that names the same file: cumulative (evaluation
+    budgets, the Claude token allowance) or, with ``daily``, per UTC day (the engine's
+    ENGINE_SPEND_CAP_USD, owner 2026-12-02, PROGRESS §4 #46).
 
     Append-only JSON lines under an exclusive file lock. A reservation counts as spent
     until it is settled, so a run that crashes mid-call leaves its worst case on the
-    books (conservative). ``cap_usd`` is the approved evaluation budget."""
+    books (conservative). ``cap_usd`` is the approved budget (per day with ``daily``).
+    A daily ledger counts a call on the UTC day it was reserved (its settlement replaces
+    the reservation, whatever day it is written). A row without a day (written before
+    the ledger was daily) counts on every day: fail closed - an old file never frees
+    budget it already spent; a new file starts the daily count."""
 
-    def __init__(self, path: "os.PathLike[str] | str", cap_usd: float) -> None:
+    def __init__(
+        self,
+        path: "os.PathLike[str] | str",
+        cap_usd: float,
+        *,
+        daily: bool = False,
+        today: Callable[[], str] = utc_day,
+    ) -> None:
         from pathlib import Path  # noqa: PLC0415
 
         if cap_usd <= 0:
             raise ValueError("cap_usd must be positive")
         self.path = Path(path)
         self.cap_usd = cap_usd
+        self.daily = daily
+        self.today = today
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(exist_ok=True)
 
     def _locked(self) -> "_Lock":
         return _Lock(self.path)
 
-    @staticmethod
-    def _committed(lines: list[str]) -> float:
+    def _committed(self, lines: list[str]) -> float:
         import json  # noqa: PLC0415
 
-        reserved: dict[str, float] = {}
-        settled: dict[str, float] = {}
+        # per call id: (usd, the day it counts on); a settlement replaces the reservation's
+        # amount and keeps its day
+        calls: dict[str, tuple[float, str | None]] = {}
         for line in lines:
             if not line.strip():
                 continue
             row = json.loads(line)
-            (reserved if row["kind"] == "reserve" else settled)[row["id"]] = float(row["usd"])
-        return sum(settled.get(k, v) for k, v in reserved.items()) + sum(
-            v for k, v in settled.items() if k not in reserved
+            rid, usd, day = row["id"], float(row["usd"]), row.get("day")
+            if row["kind"] == "reserve":
+                settled = calls.get(rid)
+                calls[rid] = (settled[0] if settled else usd, day)
+            else:
+                calls[rid] = (usd, calls[rid][1] if rid in calls else day)
+        today = self.today() if self.daily else None
+        return sum(
+            usd for usd, day in calls.values() if today is None or day is None or day == today
         )
 
     def committed_usd(self) -> float:
+        """What counts against the cap now: everything, or today's with ``daily``."""
         with self._locked() as f:
             return round(self._committed(f.read().splitlines()), 6)
 
@@ -249,7 +279,10 @@ class SpendLedger:
                     f"evaluation budget: {committed:.4f} committed + {usd:.4f} > {self.cap_usd}"
                 )
             rid = uuid.uuid4().hex
-            f.write(json.dumps({"kind": "reserve", "id": rid, "usd": usd, "label": label}) + "\n")
+            row: dict[str, object] = {"kind": "reserve", "id": rid, "usd": usd, "label": label}
+            if self.daily:
+                row["day"] = self.today()
+            f.write(json.dumps(row) + "\n")
             return rid
 
     def settle(self, rid: str, usd: float) -> None:
@@ -258,7 +291,10 @@ class SpendLedger:
 
         with self._locked() as f:
             f.read()
-            f.write(json.dumps({"kind": "settle", "id": rid, "usd": usd}) + "\n")
+            row: dict[str, object] = {"kind": "settle", "id": rid, "usd": usd}
+            if self.daily:
+                row["day"] = self.today()
+            f.write(json.dumps(row) + "\n")
 
 
 class _Lock:
