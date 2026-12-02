@@ -260,3 +260,19 @@ describe("out of scope: the plan's own price and immigration are refused, never 
     expect(text(r)).toMatch(/I can only tell you what your documents say/);
   });
 });
+
+describe("'what does X cost?' asks a document, not for a definition", () => {
+  it("is answered from the plan's row, never as a general term or a refused term", () => {
+    const r = ask("What do plimbic visits cost?");
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain("Plimbic visits: $20 copay/visit");
+    const er = ask("What does an emergency room visit cost?");
+    expect(er.route).toBe("document_fact");
+    expect(text(er)).toContain("$300 copay/visit");
+  });
+
+  it("a definition question is still a general term", () => {
+    expect(ask("What is a deductible?").route).toBe("general_term");
+    expect(ask("What does coinsurance mean?").route).toBe("general_term");
+  });
+});
