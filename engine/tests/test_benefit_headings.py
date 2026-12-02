@@ -74,7 +74,7 @@ CARRIER = [
     # "100%" between the benefit name and its only sub-line (f649df p9)
     (59, 240, "Zephyr Mishap Benefit"),
     (401, 245, "100%"),
-    (67, 251, "Maximum limit per covered accident: $300"),
+    (67, 251, "Maximum limit per insured person: $300"),
     # the value column's first line on the benefit name's own line, 2.6 pt lower
     (59, 300, "Gizmo Liability"),
     (349, 302.6, "Combined Maximum Limit: $25,000"),
@@ -83,7 +83,7 @@ CARRIER = [
 ]
 CARRIER_LINES = (
     ("Maximum Limit per Family:", "$250,000"),
-    ("Maximum limit per covered accident:", "$300"),
+    ("Maximum limit per insured person:", "$300"),
     ("Combined Maximum Limit:", "$25,000"),
 )
 
@@ -92,7 +92,7 @@ def test_a_limit_only_label_is_shown_with_its_printed_benefit_heading() -> None:
     facts = _facts(CARRIER, *CARRIER_LINES)
     for label, number in (
         ("Gizmo Carrier Mishap — Maximum Limit per Family:", 250000),
-        ("Zephyr Mishap Benefit — Maximum limit per covered accident:", 300),
+        ("Zephyr Mishap Benefit — Maximum limit per insured person:", 300),
         ("Gizmo Liability — Combined Maximum Limit:", 25000),
     ):
         f = facts[label]
@@ -106,7 +106,7 @@ def test_a_limit_only_label_is_shown_with_its_printed_benefit_heading() -> None:
 
 def test_the_heading_proof_is_geometric() -> None:
     assert _heading(CARRIER, "Maximum Limit per Family:") == "Gizmo Carrier Mishap"
-    assert _heading(CARRIER, "Maximum limit per covered accident:") == "Zephyr Mishap Benefit"
+    assert _heading(CARRIER, "Maximum limit per insured person:") == "Zephyr Mishap Benefit"
     assert _heading(CARRIER, "Combined Maximum Limit:") == "Gizmo Liability"
 
 
@@ -119,7 +119,7 @@ UNPROVABLE = [
     # a line of another column that is not a number stands between name and sub-line
     (59, 240, "Zephyr Mishap Benefit"),
     (401, 245, "See schedule"),
-    (67, 251, "Maximum limit per covered accident: $300"),
+    (67, 251, "Maximum limit per insured person: $300"),
     # a value-column label beside a benefit name with no indented sub-line under it
     (59, 300, "Gizmo Liability"),
     (349, 302.6, "Combined Maximum Limit: $25,000"),
@@ -131,7 +131,7 @@ def test_without_a_provable_heading_a_limit_only_label_is_couldnt_confirm() -> N
     facts = _facts(UNPROVABLE, *CARRIER_LINES)
     for label in (
         "Maximum Limit per Family:",
-        "Maximum limit per covered accident:",
+        "Maximum limit per insured person:",
         "Combined Maximum Limit:",
     ):
         f = facts[label]
@@ -257,3 +257,42 @@ def test_a_rotated_side_tab_is_not_part_of_the_heading_line() -> None:
     assert rows[1][0].text in ("SIDEWARD", "DRAWEDIS")
     row = next(r for r in rows if r[0].text == "Maximum")
     assert section_heading(layout, row[:4]) == "Kite Return"
+
+
+# ------------------------- "per covered accident" is "per accident" (D-060, lead 2026-12-02)
+
+COVERED_WORDING = [
+    *HEAD,
+    (59, 165, "Zephyr Mishap Benefit"),
+    (67, 176, "Maximum limit per covered accident: $300"),
+    (59, 240, "Gizmo Mishap Benefit"),
+    (67, 251, "Maximum limit: $400 per covered incident"),
+    (59, 300, "Widget Mishap Benefit"),
+    (67, 311, "Maximum limit per covered person: $500"),
+]
+
+
+def test_per_covered_accident_is_unclear_in_the_label_or_the_value() -> None:
+    from app.recovery.semantic import printed_basis  # noqa: PLC0415
+    from app.schemas.facts import Basis  # noqa: PLC0415
+
+    for words in ("per covered accident", "$300 each Covered Accident", "per covered incidents"):
+        assert printed_basis(words) is Basis.UNCLEAR, words
+    assert printed_basis("per covered person") is None  # not an accident or incident
+    # a closed list: only "covered" between the per-word and accident/incident
+    assert printed_basis("per insured accident") is None
+    facts = _facts(
+        COVERED_WORDING,
+        ("Maximum limit per covered accident:", "$300"),
+        ("Maximum limit:", "$400 per covered incident"),
+        ("Maximum limit per covered person:", "$500"),
+    )
+    for label in (
+        "Zephyr Mishap Benefit — Maximum limit per covered accident:",  # in the label
+        "Gizmo Mishap Benefit — Maximum limit:",  # in the value line
+    ):
+        assert facts[label].state == "couldnt_confirm" and facts[label].value is None, label
+        assert facts[label].check_page == 1 or {e.page for e in facts[label].evidence} == {1}
+    person = facts["Widget Mishap Benefit — Maximum limit per covered person:"]
+    assert person.state == "verified" and person.value is not None
+    assert person.value.number == 500

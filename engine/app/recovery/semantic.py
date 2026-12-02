@@ -118,6 +118,10 @@ _UNREPRESENTED = re.compile(
     # 2026-11-29: the contract holds per illness and injury together only; an accident is
     # an injury only, §4 #34)
     rf"|{_PER_ONE}(?:occurrence|damage|sickness)\b|{_PER}accidents?\b"
+    # the same wording with "covered" between: "per covered accident" is "per accident"
+    # (D-060, lead 2026-12-02); "per covered incident" is held the same way (fail closed:
+    # the owner ruled "per incident" itself, not this wording). Closed list, whole words.
+    rf"|{_PER_ONE}covered\s+(?:accident|incident)s?\b"
     rf"|{_PER_ONE}illness\b(?!{_AND}injury)|{_PER_ONE}injury\b(?!{_AND}illness)",
     re.I,
 )
