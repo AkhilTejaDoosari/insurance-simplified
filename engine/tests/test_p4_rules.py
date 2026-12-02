@@ -23,7 +23,7 @@ from app.reconcile.layout import read_layouts
 from app.recovery.clauses import candidates_from_sub_lines
 from app.recovery.page_context import Binding, Column
 from app.recovery.pipeline import Engines, RecoveryPipeline, _repeats_header
-from app.recovery.present import _contract_label, split_label
+from app.recovery.present import _contract_label, group_heading, split_label
 from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import interpret
 from app.schemas.facts import Basis
@@ -115,6 +115,16 @@ def test_a_section_heading_the_name_repeats_is_printed_once() -> None:
     # a heading the name does not repeat stays in front of it
     label, _ = _contract_label(_table_fact(("Travel Extras",), LABEL), layout)
     assert label == "Travel Extras Widget Onset of Earlier Ailments"
+
+
+def test_the_contract_names_the_section_heading_a_label_starts_with() -> None:
+    (layout,) = read_layouts(_page(CELL))
+    # the heading the label starts with travels with the fact, for comparison
+    assert group_heading(_table_fact(("Travel Extras",), LABEL), layout) == "Travel Extras"
+    # a heading the row's name repeats is printed once: the label has no heading
+    repeated = ("Widget Onset of Earlier Ailments",)
+    assert group_heading(_table_fact(repeated, LABEL), layout) is None
+    assert group_heading(_table_fact((), LABEL), layout) is None
 
 
 # ------------------------------------------- 3. a first data row read as the header row

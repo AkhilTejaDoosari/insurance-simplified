@@ -11,7 +11,11 @@ states the benefit.
   Two facts are the same benefit when their names map to the same dictionary category by
   the verified synonym match (``app.categories``), or, for names no category holds, when
   the names are equal in comparison form. Anything else stays a separate row ("below the
-  cutoff kept separate"); no fuzzy or model matching is done.
+  cutoff kept separate"); no fuzzy or model matching is done. A printed section heading
+  the name starts with (the reader's group row, ``Fact.group_heading``, or a heading
+  several of the plan's names share, ``group_headings``) is not part of the benefit: the
+  row name after it matches another document's whole name (``_Row.holds``), and under
+  the reader's heading the row name decides the category.
 * **Cells.** A plan that states the benefit shows its first fact in document order
   (verified first, then not covered, conflicting, couldn't confirm) and lists every fact
   under ``details``. A plan that does not is searched first (search before "not
@@ -51,7 +55,7 @@ from app.schemas.comparison import (
 from app.schemas.extraction import Extraction
 from app.schemas.facts import Basis, Fact, FactState, NetworkTier, Provenance
 
-__all__ = ["benefit_name", "category_of", "compare", "name_tokens", "same_label"]
+__all__ = ["after_heading", "benefit_name", "category_of", "compare", "name_tokens", "same_label"]
 
 SUB_LABEL = " — "  # "Row — Sub-label:" (the engine's brochure sub-label join)
 GROUPS = {
@@ -231,6 +235,28 @@ def group_headings(names: Iterable[str]) -> dict[str, str]:
     return out
 
 
+def after_heading(name: str, heading: str | None) -> str:
+    """The row name printed after the fact's section heading as the reader proved it
+    (``Fact.group_heading``): "Emergency Services Political Evacuation" under "Emergency
+    Services" -> "Political Evacuation". Empty when there is no heading, the name does not
+    start with it, or nothing follows it."""
+    head = [t for w in (heading or "").split() if (t := norm(w))]
+    if not head:
+        return ""
+    words = name.split()
+    i = k = 0
+    while i < len(words) and k < len(head):
+        t = norm(words[i])
+        i += 1
+        if not t:
+            continue
+        if t != head[k]:
+            return ""
+        k += 1
+    rest = " ".join(words[i:]).strip()
+    return rest if k == len(head) and name_tokens(rest) else ""
+
+
 def _assign(rows: list[_Row], plan_id: str, fact: Fact, headings: dict[str, str]) -> None:
     """The row of a fact: a row holding the same printed name (``same_label``); else the
     row of its dictionary category, unless this plan already states that row under another
@@ -241,10 +267,12 @@ def _assign(rows: list[_Row], plan_id: str, fact: Fact, headings: dict[str, str]
     forms = [tokens]
     if ":" in name and (head := name_tokens(name.split(":", 1)[0])):
         forms.append(head)  # "6. PREVENTATIVE CARE: Charges for ..." is preventative care
-    row_name = headings.get(name, "")
+    proven = after_heading(name, fact.group_heading)
+    row_name = headings.get(name, "") or proven
     row_only = name_tokens(row_name) if row_name else None
     category = (
-        category_of(name)
+        (category_of(proven) if proven else None)
+        or category_of(name)
         or (fact.category_key if name == fact.benefit_label else None)
         or (category_of(row_name) if row_name else None)
     )

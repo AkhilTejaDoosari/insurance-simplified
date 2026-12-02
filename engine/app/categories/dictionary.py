@@ -211,6 +211,7 @@ CATEGORIES: tuple[Category, ...] = (
         "urgent care center",
         "urgent care facility",
         "urgent care visit",
+        "urgent care clinic",
     ),
     _c(
         "rx",
@@ -349,6 +350,27 @@ CATEGORIES: tuple[Category, ...] = (
         "intercollegiate sports rider",
         "intercollegiate sports",
         "sports rider",
+    ),
+    # Dictionary growth (categories.md §2 learning loop; P5 lead decision 2026-12-02, for
+    # the owner's review): tier 3 like any unrecognized row, so they change which printed
+    # names are one benefit, never the order of the tiers.
+    _c(
+        "ambulance",
+        "Ambulance",
+        3,
+        7,
+        "A ride to a hospital by ambulance.",
+        "ambulance",
+        "emergency local ambulance",
+    ),
+    _c(
+        "luggage",
+        "Lost luggage",
+        3,
+        8,
+        "Money toward checked bags that are lost on your trip.",
+        "lost luggage",
+        "lost checked luggage",
     ),
 )
 

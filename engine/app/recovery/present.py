@@ -94,18 +94,36 @@ def split_label(
     return label, []
 
 
+def _label_parts(fact: VerifiedFact, layout: PageLayout) -> tuple[list[str], str, list[str]]:
+    """A table fact's printed group labels (section headings), row name and the label-cell
+    lines that are its conditions (split_label). A group label that the row's name repeats
+    is printed once."""
+    f = fact.fact
+    name, lines = split_label(layout, f.label, f.value_box)
+    groups = [g for g in f.group_labels if g.strip()]
+    if groups and norm(name).startswith(norm(groups[-1])):
+        groups = groups[:-1]  # a section heading printed again as the row's name
+    return groups, name, lines
+
+
 def _contract_label(fact: VerifiedFact, layout: PageLayout) -> tuple[str, list[str]]:
     """The label a person reads for a table fact, and the label-cell lines that are its
     conditions (split_label). A group label that the row's name repeats is printed once."""
     f = fact.fact
-    name, lines = split_label(layout, f.label, f.value_box)
-    groups = list(f.group_labels)
-    if groups and norm(name).startswith(norm(groups[-1])):
-        groups = groups[:-1]  # a section heading printed again as the row's name
+    groups, name, lines = _label_parts(fact, layout)
     label = " ".join((*groups, name)).strip() or f.header
     if fact.column_label:  # shown with its column's heading ("Coinsurance — Surgery")
         label = f"{fact.column_label} — {label}"
     return label, lines
+
+
+def group_heading(fact: VerifiedFact, layout: PageLayout) -> str | None:
+    """The printed section heading(s) the contract label starts with, when a row name
+    follows them ("Emergency Services" in "Emergency Services Political Evacuation"); None
+    for a label without one."""
+    groups, name, _ = _label_parts(fact, layout)
+    heading = " ".join(" ".join(groups).split())
+    return heading[:500] if heading and name.strip() else None
 
 
 def _order(layout: PageLayout) -> list[Word]:
@@ -220,8 +238,10 @@ def to_contract(
         page, box = f.page, f.value_box
         # the printed row label; a row without one is named by its printed group or column
         label, label_lines = _contract_label(fact, layouts[page])
+        heading = group_heading(fact, layouts[page])
     else:
         page, label, box = fact.page, fact.evidence.label, fact.evidence.text_boxes[0]
+        heading = None
     layout = layouts[page]
     span = span_of(layout, box)
     now = datetime.now(UTC)
@@ -297,6 +317,7 @@ def to_contract(
                     ),
                     plan_id=plan_id,
                     benefit_label=label,
+                    group_heading=heading,
                     state=FactState.COULDNT_CONFIRM,
                     scope=w.scope,
                     qualifiers=Qualifiers(
@@ -333,6 +354,7 @@ def to_contract(
                     ),
                     plan_id=plan_id,
                     benefit_label=label,
+                    group_heading=heading,
                     state=FactState.NOT_COVERED if negated_cover else FactState.VERIFIED,
                     scope=w.scope,
                     value=None if negated_cover else _value(r),

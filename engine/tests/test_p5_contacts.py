@@ -185,6 +185,9 @@ def test_a_fax_and_a_form_number_are_not_contacts() -> None:
         _doc(_para(60, "Phone: 1-617-234-5000 Fax: 1-617-234-5001", "Form 0938-1146 rev 2030"))
     )
     assert [f.value for f in found] == ["1-617-234-5000"]
+    # the relay number is never a contact, inside a notice or not
+    relay = _found(_doc(_para(60, "Hearing impaired? Call TTY 711 or 1-617-234-5002.")))
+    assert [f.value for f in relay if not f.boilerplate] == ["1-617-234-5002"]
 
 
 def test_an_address_split_across_lines_is_read_whole_and_a_sentence_word_is_not() -> None:

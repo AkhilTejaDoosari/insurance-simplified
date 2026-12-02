@@ -175,6 +175,15 @@ class Fact(ContractModel):
     category_key: str | None = Field(
         default=None, description="Dictionary category, used only to match and order rows."
     )
+    group_heading: str | None = Field(
+        default=None,
+        max_length=500,
+        description=(
+            "The printed section heading the label's row name follows (the table's group "
+            "row, as the reader proved it), when the label starts with one. Comparison "
+            "matches the row name without it."
+        ),
+    )
     state: FactState
     scope: FactScope = FactScope.SHARED
     value: FactValue | None = None

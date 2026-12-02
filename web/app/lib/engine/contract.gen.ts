@@ -730,6 +730,12 @@ export interface components {
             check_page: number | null;
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
+            /**
+             * Group Heading
+             * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
+             * @default null
+             */
+            group_heading: string | null;
             /** Id */
             id: string;
             /**
@@ -773,6 +779,11 @@ export interface components {
             check_page?: number | null;
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
+            /**
+             * Group Heading
+             * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
+             */
+            group_heading?: string | null;
             /** Id */
             id: string;
             /**
@@ -815,6 +826,11 @@ export interface components {
             check_page?: number | null;
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
+            /**
+             * Group Heading
+             * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
+             */
+            group_heading?: string | null;
             /** Id */
             id: string;
             /**

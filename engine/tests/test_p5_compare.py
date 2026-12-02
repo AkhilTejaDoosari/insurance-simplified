@@ -12,7 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.compare import compare, group_headings, name_tokens, same_label
+from app.categories.dictionary import match_synonym
+from app.compare import after_heading, compare, group_headings, name_tokens, same_label
 from app.core.config import Environment, Settings
 from app.main import create_app
 from app.schemas.comparison import (
@@ -228,6 +229,69 @@ def test_different_benefits_stay_separate() -> None:
     }
 
 
+def test_a_section_heading_the_reader_proved_is_not_part_of_the_benefit() -> None:
+    # "Widget Services" is the table's group row printed above one row only, so no
+    # heading shared by several names reveals it; the reader's own heading does
+    a = doc("a", [verified("a", "Gadget Rescue")])
+    b_fact = verified(
+        "b",
+        "Coinsurance — Widget Services Gadget Rescue and Return",
+        group_heading="Widget Services",
+    )
+    out = run(a, doc("b", [b_fact]))
+    assert len(out.rows) == 1 and out.rows[0].section is Section.IN_ALL
+    assert out.rows[0].details["b"][0].id == b_fact.id
+    # control: the same label without a proven heading stays a separate benefit
+    bare = b_fact.model_copy(update={"group_heading": None})
+    assert len(run(a, doc("b", [bare])).rows) == 2
+    # the benefit's category comes from the row name, not from words of its heading
+    shares = doc("a", [verified("a", "Coinsurance", "20")])
+    oop = verified(
+        "b",
+        "Coinsurance for Widget Expenses Out of Pocket Maximum",
+        group_heading="Coinsurance for Widget Expenses",
+    )
+    out = run(shares, doc("b", [verified("b", "Coinsurance", "30"), oop]))
+    assert row_of(out, "b", oop.benefit_label).category_key == "oop"
+    assert [f.benefit_label for f in row_of(out, "b", "Coinsurance").details["b"]] == [
+        "Coinsurance"
+    ]
+    # a heading the name does not start with strips nothing
+    assert after_heading("Gadget Rescue and Return", "Widget Services") == ""
+    assert after_heading("Widget Services", "Widget Services") == ""
+    assert after_heading("Widget Services: Gadget Rescue", "Widget Services") == "Gadget Rescue"
+
+
+def test_dictionary_synonyms_join_other_wordings_of_one_benefit() -> None:
+    # entries in the synonym dictionary only (no fuzzy or model matching): made-up labels
+    for label, key in [
+        ("Lost Checked Luggage (per trip)", "luggage"),
+        ("Lost Luggage", "luggage"),
+        ("Emergency Local Ambulance - per Injury", "ambulance"),
+        ("Ambulance Services", "ambulance"),
+        ("Urgent Care Clinic (In-Network)", "urgent"),
+    ]:
+        hit = match_synonym(label)
+        assert hit is not None and hit.key == key, label
+    for label in ("Lost Passport", "Air Ambulance Transfer", "Luggage Delay"):
+        assert match_synonym(label) is None, label
+    a = doc(
+        "a",
+        [
+            verified("a", "Lost Checked Luggage"),
+            verified("a", "Emergency Local Ambulance"),
+            verified("a", "Urgent Care Clinic — Copayment:"),
+        ],
+    )
+    b = doc(
+        "b",
+        [verified("b", "Lost Luggage"), verified("b", "Ambulance"), verified("b", "Urgent Care")],
+    )
+    out = run(a, b)
+    assert len(out.rows) == 3 and all(r.section is Section.IN_ALL for r in out.rows)
+    assert {r.category_key for r in out.rows} == {"luggage", "ambulance", "urgent"}
+
+
 def test_different_basis_is_marked_and_never_same() -> None:
     a = doc("a", [verified("a", "Deductible", "250", Basis.PER_YEAR)])
     b = doc("b", [verified("b", "Deductible", "250", Basis.PER_INCIDENT)])
@@ -241,6 +305,15 @@ def test_different_basis_is_marked_and_never_same() -> None:
     # only verified values are compared
     cc = run(a, doc("b", [unconfirmed("b", "Deductible")])).rows[0]
     assert cc.markers == []
+    # a value read but not verified (couldn't confirm) is never compared either
+    read = unconfirmed("b", "Deductible").model_copy(
+        update={
+            "value": FactValue(
+                kind=ValueKind.AMOUNT, number=Decimal(900), currency="USD", basis=Basis.PER_INCIDENT
+            )
+        }
+    )
+    assert run(a, doc("b", [read])).rows[0].markers == []
     # compared per network tier
     a2 = doc(
         "a",

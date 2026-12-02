@@ -1368,6 +1368,20 @@
             "title": "Evidence",
             "type": "array"
           },
+          "group_heading": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
+            "title": "Group Heading"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Id",
@@ -1473,6 +1487,19 @@
             "title": "Evidence",
             "type": "array"
           },
+          "group_heading": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
+            "title": "Group Heading"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Id",
@@ -1576,6 +1603,19 @@
             },
             "title": "Evidence",
             "type": "array"
+          },
+          "group_heading": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
+            "title": "Group Heading"
           },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
