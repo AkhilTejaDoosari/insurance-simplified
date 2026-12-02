@@ -231,3 +231,174 @@ def test_tier_amounts_verify_as_separate_facts_with_their_lead_in() -> None:
         if f.state == "verified" and f.value is not None and f.semantics is not None
     )
     assert got == [(10, ["Tier 1"]), (20, ["Tier 2"]), (30, ["Tier 3"])]
+
+
+# ----------------------- #42/#54 not-covered readings go to the judge as "not covered"
+
+
+def _not_covered_item(header: str = "") -> Any:
+    from app.recovery.semantic import JudgeItem  # noqa: PLC0415
+
+    code = interpret("Not covered", label="5. Bubble wrap", header=header)
+    assert code.passed and code.interpretations[0].negated
+    return JudgeItem("5. Bubble wrap", header, "Not covered", (), tuple(code.interpretations))
+
+
+def test_a_not_covered_reading_is_shown_to_the_judge_as_not_covered() -> None:
+    import json  # noqa: PLC0415
+
+    from app.recovery.semantic import judge_request, judged_as_not_covered  # noqa: PLC0415
+
+    item = _not_covered_item()
+    assert judged_as_not_covered(item)
+    (reading,) = json.loads(judge_request([item]))["facts"][0]["readings"]
+    assert reading["kind"] == "not_covered" and reading["negation"] is True
+    assert reading["basis"] == "not_applicable" and reading["network_tier"] == "not_applicable"
+    assert reading["number"] is None
+
+
+def test_a_network_a_column_proved_stays_and_covered_readings_are_unchanged() -> None:
+    import json  # noqa: PLC0415
+
+    from app.recovery.semantic import JudgeItem, judge_request, judged_as_not_covered  # noqa: PLC0415
+
+    (reading,) = json.loads(judge_request([_not_covered_item("Out-of-Network")]))["facts"][0][
+        "readings"
+    ]
+    assert reading["kind"] == "not_covered" and reading["network_tier"] == "out_of_network"
+    # a covered amount: the judge-1 presentation, untouched
+    code = interpret("$45 copay/visit", label="Specialist visit", header="In-Network")
+    item = JudgeItem(
+        "Specialist visit", "In-Network", "$45 copay/visit", (), tuple(code.interpretations)
+    )
+    assert not judged_as_not_covered(item)
+    (amount,) = json.loads(judge_request([item]))["facts"][0]["readings"]
+    assert (amount["kind"], amount["basis"], amount["network_tier"]) == (
+        "amount",
+        "per_visit",
+        "in_network",
+    )
+
+
+class _RecordingJudge:
+    model = "fake-claude"
+
+    def __init__(self, confirm: bool) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.confirm = confirm
+
+    def complete_json(self, system: str, user: str, *_: Any) -> Any:
+        from app.providers.base import ModelReply, Usage  # noqa: PLC0415
+        from tests.test_key2_extract import _confirm_all  # noqa: PLC0415
+
+        self.calls.append((system, user))
+        data = _confirm_all(user)
+        if not self.confirm:
+            for v in data["verdicts"]:
+                v["fields"]["negation"] = "reject"
+        return ModelReply("anthropic", self.model, data, Usage(10, 10), 0.0)
+
+
+def _old_key_verdict(cache: Any, item: Any) -> None:
+    """A confirming verdict saved for this exact fact under the OLD prompt (judge-1)."""
+    import hashlib  # noqa: PLC0415
+
+    from app.recovery.cache import Cache  # noqa: PLC0415
+    from app.recovery.semantic import JUDGE_PROMPT_VERSION, judge_request  # noqa: PLC0415
+    from tests.test_key2_extract import _confirm_all  # noqa: PLC0415
+
+    key = Cache.key(
+        "a" * 64,
+        "judge-fact",
+        "anthropic",
+        "fake-claude",
+        prompt=JUDGE_PROMPT_VERSION,
+        fact=hashlib.sha256(judge_request([item]).encode()).hexdigest(),
+    )
+    cache.put(key, _confirm_all(judge_request([item]))["verdicts"][0])
+
+
+def _judge_once(tmp_path: Any, item: Any, judge: _RecordingJudge) -> Any:
+    from app.recovery.budget import Ledger  # noqa: PLC0415
+    from app.recovery.cache import Cache  # noqa: PLC0415
+    from app.recovery.pipeline import Engines, RecoveryPipeline  # noqa: PLC0415
+
+    cache = Cache(tmp_path)
+    _old_key_verdict(cache, item)
+    pipe = RecoveryPipeline(Engines(primary=None), cache=cache)  # type: ignore[arg-type]
+    got, missed = pipe._judge(
+        "a" * 64, judge, [item], Ledger(), provider="anthropic", family="anthropic-claude"
+    )
+    assert missed == []
+    return got[0]
+
+
+def test_a_verdict_saved_for_the_old_prompt_is_never_reused_for_a_not_covered_reading(
+    tmp_path: Any,
+) -> None:
+    from app.recovery.semantic import JUDGE_NOT_COVERED_SYSTEM  # noqa: PLC0415
+
+    judge = _RecordingJudge(confirm=False)
+    verdict = _judge_once(tmp_path, _not_covered_item(), judge)
+    assert len(judge.calls) == 1  # asked again, under the new prompt
+    assert judge.calls[0][0] == JUDGE_NOT_COVERED_SYSTEM
+    assert not verdict.confirmed  # the judge's own (new) verdict, not the saved confirm
+
+
+def test_a_covered_fact_keeps_its_saved_verdict_under_the_unchanged_prompt(
+    tmp_path: Any,
+) -> None:
+    from app.recovery.semantic import JudgeItem  # noqa: PLC0415
+
+    code = interpret("$45 copay/visit", label="Specialist visit", header="In-Network")
+    item = JudgeItem(
+        "Specialist visit", "In-Network", "$45 copay/visit", (), tuple(code.interpretations)
+    )
+    judge = _RecordingJudge(confirm=False)
+    verdict = _judge_once(tmp_path, item, judge)
+    assert judge.calls == [] and verdict.confirmed  # judge-1 itself did not change
+
+
+def test_exclusion_items_go_to_the_judge_under_the_not_covered_prompt_only() -> None:
+    import json  # noqa: PLC0415
+
+    from app.recovery.semantic import JUDGE_NOT_COVERED_SYSTEM  # noqa: PLC0415
+    from tests.test_p4_judge_budget import _Gpt, _Judge, _list_page  # noqa: PLC0415
+
+    systems: list[tuple[str, str]] = []
+
+    class _Sys(_Judge):
+        def complete_json(self, system: str, user: str, name: str, *a: Any) -> Any:
+            if name == "judge":
+                systems.append((system, user))
+            return super().complete_json(system, user, name, *a)
+
+    from app.api.extract import extract_pdf  # noqa: PLC0415
+    from app.parsing.base import sha256  # noqa: PLC0415
+    from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass  # noqa: PLC0415
+
+    pdf = _list_page()
+    both = frozenset({"anthropic", "openai"})
+    auth = CloudAuthorization(sha256(pdf), DocumentClass.PUBLIC_CORPUS, both, "t")
+    x = extract_pdf(
+        pdf,
+        "p",
+        auth,
+        text_model=_Sys([]),
+        gpt_model=_Gpt([]),
+        policy=CloudPolicy(enabled_providers=both, retention_reviewed=both),
+    )
+    asked = {
+        f["printed"]["row_or_question"]: (system, f["readings"])
+        for system, user in systems
+        for f in json.loads(user)["facts"]
+    }
+    for label in ("1. Kite repairs", "5. Bubble wrap"):
+        system, readings = asked[label]
+        assert system == JUDGE_NOT_COVERED_SYSTEM
+        assert [r["kind"] for r in readings] == ["not_covered"]
+    states = {f.benefit_label: f for f in x.facts}
+    kite = states["1. Kite repairs"]
+    assert kite.state == "not_covered"
+    assert kite.provenance.judge_check is not None
+    assert kite.provenance.judge_check.checker_version == "judge-2-not-covered"

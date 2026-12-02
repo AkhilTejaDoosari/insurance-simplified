@@ -27,8 +27,11 @@ from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import (
     CHECKER,
     CHECKER_VERSION,
+    JUDGE_NOT_COVERED_PROMPT_VERSION,
+    JUDGE_PROMPT_VERSION,
     Interpretation,
     JudgeVerdict,
+    is_not_covered,
     proposer_families,
 )
 from app.schemas.document import BBox, ParserInfo, TextSpan
@@ -250,7 +253,10 @@ def to_contract(
         CheckResult(
             passed=verdict.confirmed,
             checker=verdict.model,
-            checker_version="judge-1",
+            # the prompt the fact was judged with (pipeline._judge_prompt)
+            checker_version=JUDGE_NOT_COVERED_PROMPT_VERSION
+            if readings and all(is_not_covered(r) for r in readings)
+            else JUDGE_PROMPT_VERSION,
             model_family=verdict.family,
             reasons=list(verdict.reasons),
         )

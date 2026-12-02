@@ -34,6 +34,10 @@ from app.schemas.facts import Basis, NetworkTier, PersonLevel, ValueKind, YearKi
 CHECKER = "semantic_code"
 CHECKER_VERSION = "1"
 JUDGE_PROMPT_VERSION = "judge-1"
+# not-covered readings are shown to the judge as "not covered" under their own prompt and
+# version (owner 2026-12-02, PROGRESS §4 #42/#54): a verdict saved for "judge-1" is never
+# reused for them (the cache key carries the version)
+JUDGE_NOT_COVERED_PROMPT_VERSION = "judge-2-not-covered"
 
 _MONEY = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?")
 _PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s?%")
@@ -652,6 +656,20 @@ JUDGE_SYSTEM = (
     "propose new values. Return one verdict for every fact id."
 )
 
+# the same rules, plus what a "not covered" reading means (owner 2026-12-02, #42/#54): an
+# exclusion has no amount, so its basis (and its network, unless a column printed one) is
+# not applicable - the judge checks that the printed words exclude the service
+JUDGE_NOT_COVERED_SYSTEM = (
+    JUDGE_SYSTEM
+    + ' Every fact here is read as NOT COVERED: kind "not_covered" means the printed text '
+    "says the plan does not cover the service or item named (an exclusion); it has no "
+    'amount. A field marked "not_applicable" does not apply to an exclusion: confirm it '
+    "unless the printed text gives this exclusion its own basis or network. Confirm the "
+    "negation only if the printed text itself (the item and the heading or lead-in quoted "
+    "with it) says it is not covered; say the meaning is incomplete if an exception, "
+    "condition or time limit to the exclusion is printed but missing from the reading."
+)
+
 FIELDS = ("value", "basis", "network_tier", "person_level", "negation", "conditions")
 
 _VERDICT: dict[str, Any] = {
@@ -689,7 +707,36 @@ class JudgeItem:
     elsewhere: tuple[str, ...] = ()  # retrieval candidates (e.g. exclusion items)
 
 
+NOT_APPLICABLE = "not_applicable"
+
+
+def is_not_covered(r: Interpretation) -> bool:
+    """A "not covered" reading: the printed words negate the cover (an exclusion)."""
+    return r.kind is ValueKind.COVERED and r.negated
+
+
+def judged_as_not_covered(item: "JudgeItem") -> bool:
+    """Every reading of the fact is "not covered": it goes to the judge under the
+    not-covered prompt (JUDGE_NOT_COVERED_*; owner 2026-12-02, #42/#54)."""
+    return bool(item.readings) and all(is_not_covered(r) for r in item.readings)
+
+
 def _reading(r: Interpretation) -> dict[str, Any]:
+    if is_not_covered(r):
+        # shown as "not covered", basis and network not applicable (a network a column
+        # proved stays: "Out-of-network: Not covered" is not covered out of network)
+        return {
+            "printed": r.printed,
+            "kind": "not_covered",
+            "number": None,
+            "basis": NOT_APPLICABLE,
+            "network_tier": NOT_APPLICABLE
+            if r.network_tier is NetworkTier.UNSPECIFIED
+            else str(r.network_tier),
+            "person_level": str(r.person_level),
+            "negation": True,
+            "conditions": list(r.conditions),
+        }
     return {
         "printed": r.printed,
         "kind": str(r.kind),
@@ -819,6 +866,8 @@ def confirmed(
 
 __all__ = [
     "FIELDS",
+    "JUDGE_NOT_COVERED_PROMPT_VERSION",
+    "JUDGE_NOT_COVERED_SYSTEM",
     "JUDGE_SCHEMA",
     "JUDGE_SYSTEM",
     "SBC_TITLE",
@@ -830,7 +879,9 @@ __all__ = [
     "amount_role",
     "confirmed",
     "interpret",
+    "is_not_covered",
     "judge_request",
+    "judged_as_not_covered",
     "model_family",
     "parse_judge",
     "person_scoped",

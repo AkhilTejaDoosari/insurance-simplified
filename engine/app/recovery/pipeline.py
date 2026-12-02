@@ -86,6 +86,8 @@ from app.recovery.present import page_text
 from app.recovery.restrictions import VerifiedFact, link
 from app.recovery.sbc_lists import form_list_facts
 from app.recovery.semantic import (
+    JUDGE_NOT_COVERED_PROMPT_VERSION,
+    JUDGE_NOT_COVERED_SYSTEM,
     JUDGE_PROMPT_VERSION,
     JUDGE_SCHEMA,
     JUDGE_SYSTEM,
@@ -99,6 +101,7 @@ from app.recovery.semantic import (
     interpret,
     is_column_header,
     judge_request,
+    judged_as_not_covered,
     parse_judge,
     person_scoped,
     printed_basis,
@@ -740,17 +743,23 @@ class RecoveryPipeline:
         comes up again, and is then saved per fact."""
         out: dict[int, JudgeVerdict] = {}
         missed: list[int] = []
-        pending: list[int] = []
+        pending: dict[bool, list[int]] = {False: [], True: []}  # by the not-covered prompt
         for i, item in enumerate(items):
             saved = self.cache.get(self._fact_key(sha, provider, judge.model, item))
             if saved is None:
-                pending.append(i)
+                pending[judged_as_not_covered(item)].append(i)
                 continue
             out[i] = parse_judge({"verdicts": [{**saved, "id": 0}]}, 1, family, judge.model)[0]
             ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "cached", "fact"))
         size = max(1, self.limits.judge_facts_per_call)
-        for start in range(0, len(pending), size):
-            idx = pending[start : start + size]
+        # one prompt per batch: covered facts under JUDGE_SYSTEM, not-covered readings under
+        # JUDGE_NOT_COVERED_SYSTEM with its own version (owner 2026-12-02, #42/#54)
+        batches = [
+            (nc, ids[start : start + size])
+            for nc, ids in pending.items()
+            for start in range(0, len(ids), size)
+        ]
+        for not_covered, idx in batches:
             batch = [items[i] for i in idx]
             if ledger.calls("judge") >= self.limits.max_judge_calls or self._exhausted(ledger):
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "skipped", "limit"))
@@ -761,7 +770,7 @@ class RecoveryPipeline:
                 "judge",
                 provider,
                 judge.model,
-                prompt=JUDGE_PROMPT_VERSION,
+                prompt=_judge_prompt(not_covered)[0],
                 pages=[],
                 request=hashlib.sha256(request.encode()).hexdigest(),
             )
@@ -769,7 +778,9 @@ class RecoveryPipeline:
             if data is not None:
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "cached"))
             else:
-                data = self._judge_call(judge, provider, request, ledger, sha)
+                data = self._judge_call(
+                    judge, provider, request, ledger, sha, system=_judge_prompt(not_covered)[1]
+                )
             if data is None:
                 missed += idx
             else:
@@ -785,7 +796,7 @@ class RecoveryPipeline:
             "judge-fact",
             provider,
             model,
-            prompt=JUDGE_PROMPT_VERSION,
+            prompt=_judge_prompt(judged_as_not_covered(item))[0],
             fact=hashlib.sha256(judge_request([item]).encode()).hexdigest(),
         )
 
@@ -803,13 +814,20 @@ class RecoveryPipeline:
                     self.cache.put(self._fact_key(sha, provider, model, batch[i]), v)
 
     def _judge_call(
-        self, judge: TextModel, provider: str, request: str, ledger: Ledger, sha: str
+        self,
+        judge: TextModel,
+        provider: str,
+        request: str,
+        ledger: Ledger,
+        sha: str,
+        *,
+        system: str = JUDGE_SYSTEM,
     ) -> Any:
         return self.json_call(
             "judge",
             judge,
             provider,
-            JUDGE_SYSTEM,
+            system,
             request,
             "judge",
             JUDGE_SCHEMA,
@@ -1428,6 +1446,14 @@ class RecoveryPipeline:
             verified_by_stage=verified_by_stage,
             reconciled=rec,
         )
+
+
+def _judge_prompt(not_covered: bool) -> tuple[str, str]:
+    """(prompt version, system prompt) a fact is judged with: the not-covered prompt for a
+    fact whose readings are all "not covered" (owner 2026-12-02, #42/#54), else judge-1."""
+    if not_covered:
+        return JUDGE_NOT_COVERED_PROMPT_VERSION, JUDGE_NOT_COVERED_SYSTEM
+    return JUDGE_PROMPT_VERSION, JUDGE_SYSTEM
 
 
 def _unruled_lines(
