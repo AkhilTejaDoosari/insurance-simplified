@@ -525,3 +525,57 @@ def test_both_kinds_together_keep_their_states() -> None:
         (1, "rejected", QUANDRY_LINE),
         (1, "superseded", VEXLO_LINE),
     ]
+
+
+# --------------- #56 a sub-line beside only the benefit's coverage-% column (D-042)
+
+COINS_HEAD = [(59, 140, "Benefits"), (391, 140, "Coinsurance")]
+
+
+def _evac(
+    *extra: tuple[float, float, str], head: Sequence[tuple[float, float, str]] = COINS_HEAD
+) -> Any:
+    words = [
+        *head,
+        *extra,
+        (59, 618, "Gizmo Evacuation"),
+        (67, 629, "Maximum limit: $1,000,000"),
+        (401, 629, "100%"),
+        (67, 640, "Approved in advance by the company"),
+    ]
+    return _facts(words, ("Maximum limit:", "$1,000,000"))["Gizmo Evacuation — Maximum limit:"]
+
+
+def test_a_sub_line_with_only_the_coverage_percent_beside_it_is_single_column() -> None:
+    fact = _evac()
+    assert fact.state == "verified" and fact.value is not None
+    assert fact.value.number == 1_000_000
+    # cells of the same column printed between the heading and the line keep the proof
+    fact = _evac((401, 300, "100%"), (401, 450, "80%"))
+    assert fact.state == "verified"
+
+
+def test_a_percent_not_proven_to_be_the_coverage_column_still_holds() -> None:
+    # no "Coinsurance" heading over that column
+    assert _evac(head=[(59, 140, "Benefits"), (391, 140, "Notes")]).state == "couldnt_confirm"
+    # another word printed in that column between the heading and the line
+    assert _evac((360, 400, "Injury to third person:")).state == "couldnt_confirm"
+    # "Coinsurance" inside a sentence is not a column heading
+    sentence = [(59, 140, "Benefits"), (300, 140, "Not subject to Deductible and Coinsurance")]
+    assert _evac(head=sentence).state == "couldnt_confirm"
+
+
+def test_anything_but_one_coverage_percent_beside_the_line_still_holds() -> None:
+    words = [
+        *COINS_HEAD,
+        (59, 618, "Gizmo Evacuation"),
+        (67, 629, "Maximum limit: $1,000,000"),
+        (401, 629, "$500"),  # an amount, not a percentage: a second value column
+        (59, 700, "Zephyr Evacuation"),
+        (67, 711, "Maximum limit: $2,000"),
+        (401, 711, "100%"),
+        (440, 711, "80%"),  # two cells beside it
+    ]
+    facts = _facts(words, ("Maximum limit:", "$1,000,000"), ("Maximum limit:", "$2,000"))
+    assert facts["Gizmo Evacuation — Maximum limit:"].state == "couldnt_confirm"
+    assert facts["Zephyr Evacuation — Maximum limit:"].state == "couldnt_confirm"

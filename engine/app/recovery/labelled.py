@@ -23,7 +23,9 @@ own text layer shows all of this, on that page:
 The result is a ClauseFact (anchor = label, text = quote). It carries ``column_unproven``
 (never presentable as verified) unless the line is provably single-column
 (``single_column``): the page is unruled, the label starts the printed line, nothing but
-the quote follows it on that line, and no network-tier wording (in-network, out-of-network,
+the quote follows it on that line - or only a cell of the benefit's coverage-% column
+proven by its "Coinsurance" heading (owner 2026-12-02, PROGRESS §4 #56,
+``coverage_column_cell``) - and no network-tier wording (in-network, out-of-network,
 participating, preferred provider ...) is printed anywhere else on the page - so there is
 no column the value could belong to. Agreement and model confidence are never evidence.
 """
@@ -56,12 +58,48 @@ def single_column(
     last_on_line = [w for w in quote_words if w in row]
     if not last_on_line:
         return False
-    tail = row[row.index(last_on_line[-1]) + 1 :]
-    if any(norm(w.text) != SEPARATOR for w in tail):
+    tail = [w for w in row[row.index(last_on_line[-1]) + 1 :] if norm(w.text) != SEPARATOR]
+    share = tail[0] if len(tail) == 1 and coverage_column_cell(rows, row, tail[0]) else None
+    if tail and share is None:
         return False  # another value follows on the same line: a second column
-    used = {id(w) for w in (*label_words, *quote_words)}
+    used = {id(w) for w in (*label_words, *quote_words, *([share] if share else []))}
     rest = " ".join(w.text for w in layout.words if id(w) not in used)
     return TIER_WORDS.search(rest) is None
+
+
+# the benefit's coverage-% column (owner 2026-12-02, PROGRESS §4 #56): its heading, and a
+# cell of it - a bare percentage
+_COVERAGE_HEADING = re.compile(r"^co-?insurance$", re.IGNORECASE)
+_BARE_PERCENT = re.compile(r"^\d{1,3}(?:\.\d+)?%$")
+
+
+def coverage_column_cell(rows: Sequence[Sequence[Word]], row: Sequence[Word], word: Word) -> bool:
+    """``word`` (on ``row``) is a cell of the page's coverage-% column, proven from the
+    layout (owner 2026-12-02, #56; D-042): it is a bare percentage ("100%"), and walking up
+    from its row, every word printed across its x-range is a bare percentage until a
+    column heading "Coinsurance" (a segment of its own on its row) whose span holds the
+    word's centre - a header row above, with nothing else in between in that column.
+    Anything else is unproven."""
+    if not _BARE_PERCENT.match(word.text.strip()):
+        return False
+    cx = word.box.cx
+    r = next((i for i, other in enumerate(rows) if other is row), None)
+    if r is None:
+        return False
+    for above in reversed(rows[:r]):
+        hit = [w for w in above if w.box.x0 - 2 <= cx <= w.box.x1 + 2]
+        if not hit:
+            continue
+        if len(hit) != 1:
+            return False
+        text = hit[0].text.strip()
+        k = list(above).index(hit[0])
+        alone = k in _segment_starts(above) and _segment_end(above, k) == k
+        if _COVERAGE_HEADING.match(text) and alone:
+            return True  # a column heading: a segment of its own on its row
+        if not _BARE_PERCENT.match(text):
+            return False  # something else printed in that column: unproven
+    return False
 
 
 def _rows(layout: PageLayout) -> list[list[Word]]:
@@ -574,6 +612,7 @@ def limit_contradicted(layout: PageLayout, label_box: tuple[float, float, float,
 
 
 __all__ = [
+    "coverage_column_cell",
     "generic_label",
     "limit_contradicted",
     "section_heading",
