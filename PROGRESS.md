@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-02 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-02 (evening) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -424,13 +424,20 @@ nothing deployed to production without the owner's yes.
 ### P9 — V2-preview (WP13)
 **Lane:** All · **Depends:** P1–P8 · **Status:** Blocked · 🔒 owner approves going live
 
-- [ ] Live link · scorecard published (counts per type, whatever the numbers)
-- [ ] Daily test upload passes
+- [ ] Live link · scorecard published (counts per type, whatever the numbers) — **prepared**: scorecard
+      and V2.0 gate table from `evaluation/gates.py` (`bffe815`); draft on `04c9f89`, 0 model calls:
+      `~/insurance-review/scorecard-DRAFT-2026-12-02.md` (measures `~/insurance-eval-out/p9/m2/`, script
+      `~/insurance-eval-out/p9/measure-all.sh`). 🔒 owner: go live + publish (hard stop 1)
+- [ ] Daily test upload passes (workflow ready, D-064; needs the deploy)
 
 **Done when:** 0 wrong Verified on validation, scorecard public, link live.
 
 ### P10 — Blind run → V2.0 (WP14)
 Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
+**Prepared (2026-12-02):** gate scorer `evaluation/gates.py gates` (a count not measured fails its gate)
+and `engine/scripts/run_blind.sh` (refuses before opening a batch unless the owner's phrase names the
+batch and the code sha, the tree is clean on origin/main, keys, spend cap and an unused output folder
+are set; runs once per release candidate). 🔒 owner opens and runs the sealed batches (hard stop 2).
 
 ---
 
@@ -524,3 +531,11 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
 | Brochures (5 docs, 543 final key lines; scorer) | 103 + 1 not covered; core recall 78/532 (14.7%) · owner def. 93/460 (20.2%) (round 7, 2026-12-02) | 0 | 0 |
+
+Also on `04c9f89` (0 model calls; `~/insurance-eval-out/p9/m2/`): false "not mentioned" 0 and false
+"unique" 0 in the mentions scorer (SBC + brochures) · contacts 0 errors on final key lines (SBC, student,
+travel; 7 on draft lines) · grouping errors on final lines SBC 5 / student 3 / travel 4 (false unique
+0 / 1 / 2; 7 of the 12 are frozen-scorer artifacts) · chat (fresh set, one honest run on `341cd83`,
+pre-grade): supported 28/40 answered of 151, refusals 32/42, citations 36/40; D-073 since merged
+(tuned replay, not honest: 44 → 23 false "not mentioned", refusals 40/42). Paid AI this run: 52,256
+KodeKey tokens, $0.42 at list.
