@@ -215,6 +215,15 @@ def test_one_contact_per_value_and_purpose_with_every_printed_place() -> None:
     assert terms[0].purpose is ContactPurpose.OTHER
 
 
+def test_a_contact_whose_words_cannot_be_located_is_not_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pdf = _doc([*HEADER])
+    assert contacts_of_pdf(pdf)  # control: shown while its words are located
+    monkeypatch.setattr("app.recovery.contacts._span", lambda layout, words: None)
+    assert contacts_of_pdf(pdf) == []
+
+
 def test_extract_returns_the_contacts_with_the_documents_family() -> None:
     pdf = _doc([*HEADER])
     x = extract_pdf(pdf, "plan-a")
