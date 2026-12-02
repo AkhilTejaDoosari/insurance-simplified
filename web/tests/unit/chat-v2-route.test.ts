@@ -59,7 +59,8 @@ describe("POST /api/chat (V2)", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ schemaVersion: "v2", route: "document_fact", tag: "From your documents" });
-    expect(body.text).toContain("Alpha student plan: Deductible: $250 per Policy Year");
+    // owner order 2026-12-02: the results screen's own row
+    expect(body.text).toContain('Alpha student plan Plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
     expect(body.citations).toHaveLength(1);
     const [c] = body.citations;
     expect(c).toMatchObject({ documentId: "d-alpha", page: 1, quote: "$250 per Policy Year" });
@@ -154,7 +155,8 @@ describe("POST /api/chat (V2)", () => {
     const res = await ask(sessionId, capability, { question: "What is the Gold deductible?" });
     const body = await res.json();
     expect(body.planIds).toEqual(["d-beta~2"]);
-    expect(body.text).toContain("Beta travel plan Gold: Deductible (Gold): $50 per Period of Coverage");
+    // owner order 2026-12-02: the results screen's own row (its label and value)
+    expect(body.text).toContain('Beta travel plan Gold: Deductible: $50 per period of coverage - the document says "$50 per Period of Coverage"');
     expect(body.text).not.toContain("$100");
   });
 });

@@ -69,7 +69,8 @@ describe("contractions are written out before matching", () => {
   it("'the most we'd pay' is the out-of-pocket limit, stated with its page", () => {
     const r = ask("What's the most we'd pay in a year?");
     expect(r.route).toBe("document_fact");
-    expect(text(r)).toContain("What is the out-of-pocket limit for this plan?: $4,100 person / $8,200 family");
+// owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain('Quill plan Plan: What is the out-of-pocket limit for this plan?: $4,100 per year - the document says "$4,100 person / $8,200 family"');
     expect(r.factIds).toEqual(["q2"]);
     expect(r.citations[0]).toMatchObject({ page: 1 });
     citesEveryStatement(r);
@@ -83,7 +84,8 @@ describe("synonyms", () => {
     ]);
     const r = ask("Are my kids' zorbel exams covered?", [KIDS], { "d-kids": ["", "", "Children's zorbel exam $15 copay/visit"] });
     expect(r.route).toBe("document_fact");
-    expect(text(r)).toContain("Children's zorbel exam: $15 copay/visit");
+// owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain(`Kids Plan: Children's zorbel exam: $15 per visit - the document says "$15 copay/visit"`);
     expect(r.citations[0]).toMatchObject({ page: 3 });
   });
 });
@@ -92,7 +94,8 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
   it("a plan amount: the question's other words do not hide the deductible; they are named in the reply", () => {
     const r = ask("Is there a deductible while I am snorkelling in Vrandia?");
     expect(r.route).toBe("document_fact");
-    expect(text(r)).toContain("What is the overall deductible?: $700 person / $1,400 family");
+// owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain('Quill plan Plan: What is the overall deductible?: $700 per year - the document says "$700 person / $1,400 family"');
     expect(text(r)).not.toContain("not mentioned");
     expect(r.factIds).toEqual(["q1"]);
     expect(r.citations).toEqual([{ documentId: "d-quill", page: 1, quote: "$700 person / $1,400 family" }]);
@@ -112,7 +115,8 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
       fact({ id: "k1", label: "Annual threshold", quote: "$900 per year", page: 2, categoryKey: "ded", value: amount(900, "per_year") }),
     ]);
     const r = ask("What deductible for a snorkelling year?", [KEYED], { "d-keyed": ["", "Annual threshold $900 per year", "", ""] });
-    expect(text(r)).toContain("Annual threshold: $900 per year");
+// owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain('Keyed Plan: Deductible: $900 per year - the document says "$900 per year"');
     expect(r.citations[0]).toMatchObject({ page: 2 });
   });
 
@@ -177,7 +181,7 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
   it("nothing printed anywhere is still 'not mentioned'", () => {
     const BARE = doc("d-bare", "bare.pdf", [fact({ id: "x1", label: "Plimbic visits", quote: "$20", page: 1, value: amount(20, "per_visit") })]);
     const r = ask("Is there a deductible while snorkelling?", [BARE], { "d-bare": ["Plimbic visits $20", "", "", ""] });
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(r.citations).toEqual([]);
   });
 
@@ -203,14 +207,16 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
 
   it("a service with an extra word printed nowhere stays 'not mentioned' (it may be another service)", () => {
     const r = ask("Is grombly urgent care covered?");
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(r.citations).toEqual([]);
   });
 
-  it("light verbs are not extra words: a service asked with 'go' is answered, and calculated", () => {
+  it("light verbs are not extra words: a service asked with 'go' is answered (quoted, never calculated: owner order 2026-12-02)", () => {
     const r = ask("If I go to urgent care twice, how much are the copays?");
-    expect(r.route).toBe("calculation");
-    expect(text(r)).toContain("2 × $45 per visit = $90");
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain("Urgent care (Network Provider): $45 per visit");
+    expect(text(r)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
+    expect(text(r)).not.toContain("= $90");
     citesEveryStatement(r);
   });
 
@@ -270,7 +276,8 @@ describe("out of scope: the plan's own price and immigration are refused, never 
   it("a benefit's cost is not the plan's price", () => {
     const r = ask("How much does a plimbic visit cost?");
     expect(r.route).toBe("document_fact");
-    expect(text(r)).toContain("Plimbic visits: $20 copay/visit");
+    // owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain('Plimbic visits: $20 per visit - the document says "$20 copay/visit"');
     const er = ask("How much does it cost to go to the emergency room?");
     expect(er.route).not.toBe("refuse");
     expect(text(er)).toContain("$300 copay/visit");
@@ -324,7 +331,8 @@ describe("'what does X cost?' asks a document, not for a definition", () => {
   it("is answered from the plan's row, never as a general term or a refused term", () => {
     const r = ask("What do plimbic visits cost?");
     expect(r.route).toBe("document_fact");
-    expect(text(r)).toContain("Plimbic visits: $20 copay/visit");
+    // owner order 2026-12-02: the results screen's own row
+    expect(text(r)).toContain('Plimbic visits: $20 per visit - the document says "$20 copay/visit"');
     const er = ask("What does an emergency room visit cost?");
     expect(er.route).toBe("document_fact");
     expect(text(er)).toContain("$300 copay/visit");

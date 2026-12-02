@@ -125,8 +125,10 @@ describe("a question naming a printed list item is never 'not mentioned'", () =>
       documents: [RATES, HELD],
       pages: { "d-rates": ["Plimsor surgery $100 copay/visit"], "d-held": [] },
     });
-    expect(r.route).toBe("calculation");
-    expect(text(r)).toContain("3 × $100 per visit = $300");
+    // owner order 2026-12-02: no computed totals
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).not.toContain("= $300");
+    expect(text(r)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
     expect(text(r)).toContain("Couldn't confirm - page 3 prints these words");
     expect(text(r)).not.toContain("not mentioned");
   });
@@ -135,15 +137,15 @@ describe("a question naming a printed list item is never 'not mentioned'", () =>
 describe("matching stays honest: no false 'page N prints'", () => {
   it("an unrelated service with nothing printed is still not mentioned", () => {
     const r = ask("Is glimmer surgery covered?");
-    expect(r.route).toBe("not_mentioned");
-    expect(text(r)).toContain("not mentioned in this document");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
+    expect(text(r)).toContain("I can't confirm that from your documents");
     expect(r.citations).toEqual([]);
   });
 
   it("an item matches only when every one of its content words is asked", () => {
     // "Trevan loss" needs both words; "loss" alone is a different, unprinted service here
     const r = ask("Is grobbit loss covered?");
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(text(r)).not.toContain("Trevan");
   });
 
@@ -159,26 +161,26 @@ describe("matching stays honest: no false 'page N prints'", () => {
   it("an item of generic words only names nothing", () => {
     // "Care services" is printed, but has no content word: "blarg care" is not it
     const r = ask("Is blarg care covered?");
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(text(r)).not.toContain("Care services");
   });
 
   it("whole words only: a brand word that contains a term does not match it", () => {
     // printed "ZORPfertility program": "fertility" is not one of its words
     const r = ask("Is fertility covered?");
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(text(r)).not.toContain("ZORPfertility");
     // and the other way: a printed "Fertility" is not named by a brand word
     const FERT: V2Document = { ...LISTS, documentId: "d-fert", facts: [item("f1", "Fertility", 2)] };
     const b = ask("Is ZORPfertility program covered?", [FERT], { "d-fert": ["", "", "", "", "", ""] });
-    expect(b.route).toBe("not_mentioned");
+    expect(b.route).toBe("refuse"); // owner order 2026-12-02
   });
 
   it("a table row's label is not a printed item: its value words decide, never its label alone", () => {
     // ALPHA's "Emergency Room" row (couldn't confirm, quote "$150 copay per visit"): asking
     // about another service at the emergency room does not make the row name that service
     const r = answerChat({ question: "Is zibble therapy covered in the emergency room?", documents: [ALPHA], pages: { "d-alpha": ALPHA_PAGES } });
-    expect(r.route).toBe("not_mentioned");
+    expect(r.route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"; no page = refusal
     expect(text(r)).not.toContain("prints");
   });
 });

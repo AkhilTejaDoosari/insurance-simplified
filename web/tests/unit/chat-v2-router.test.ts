@@ -43,7 +43,8 @@ describe("document fact", () => {
     const r = ask("What is the deductible?", ["d-alpha"]);
     expect(r.route).toBe("document_fact");
     expect(r.tag).toBe(ROUTE_TAG.document_fact);
-    expect(text(r)).toContain("Alpha student plan: Deductible: $250 per Policy Year (per year)");
+    // owner order 2026-12-02: the results screen's own row - plan, label, value, printed words, page
+    expect(text(r)).toContain('Alpha student plan Plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
     expect(r.factIds).toEqual(["a1"]);
     expect(r.citations).toEqual([{ documentId: "d-alpha", page: 1, quote: "$250 per Policy Year" }]);
     citesEveryStatement(r);
@@ -149,7 +150,7 @@ describe("the row asked, not a neighbour", () => {
     expect(replyText(r)).not.toContain("$0");
   });
 
-  it("a per-visit amount under a 'you will pay' column is calculated", () => {
+  it("a per-visit amount under a 'you will pay' column is quoted, never calculated (owner order 2026-12-02)", () => {
     const ETA = {
       ...ALPHA,
       documentId: "d-eta",
@@ -159,8 +160,10 @@ describe("the row asked, not a neighbour", () => {
       ],
     };
     const r = answerChat({ question: "How much would I pay for 3 specialist visits?", documents: [ETA], pages: { "d-eta": ["Specialist visit $40/visit"] } });
-    expect(r.route).toBe("calculation");
-    expect(replyText(r)).toContain("3 × $40 per visit = $120");
+    expect(r.route).toBe("document_fact");
+    expect(replyText(r)).toContain("Specialist visit (Tier 1 Provider (You will pay the least)): $40 per visit");
+    expect(replyText(r)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
+    expect(replyText(r)).not.toContain("= $120");
   });
 
   it("label-match guard: 'not included in the out-of-pocket limit' is not the out-of-pocket limit", () => {
@@ -247,12 +250,13 @@ describe("the row asked, not a neighbour", () => {
 
 describe("not mentioned and search before it", () => {
   it("says not mentioned in the document, never not covered, never no", () => {
+    // owner order 2026-12-02: no "not mentioned" from the chat's own search; no page to cite = refusal
     const r = ask("Is acupuncture covered?", ["d-alpha"]);
-    expect(r.route).toBe("not_mentioned");
-    expect(r.tag).toBe(ROUTE_TAG.not_mentioned);
-    expect(text(r)).toContain("not mentioned in this document");
+    expect(r.route).toBe("refuse");
+    expect(r.tag).toBe(ROUTE_TAG.refuse);
+    expect(text(r)).toContain("I can't confirm that from your documents");
     expect(text(r)).toContain("does not mean it is excluded");
-    expect(text(r)).toContain("page 3, which had no readable text");
+    expect(text(r)).toContain("no readable text and were not searched: Alpha student plan: page 3");
     expect(text(r)).not.toMatch(/\bnot covered\b|\bno\b,|^no\b/i);
     expect(r.citations).toEqual([]);
   });
@@ -295,7 +299,7 @@ describe("not mentioned and search before it", () => {
   });
 
   it("a service no fact and no page prints is still not mentioned", () => {
-    expect(askExcl("Is glimmer surgery covered?").route).toBe("not_mentioned");
+    expect(askExcl("Is glimmer surgery covered?").route).toBe("refuse"); // owner order 2026-12-02: never "not mentioned"
   });
 });
 
@@ -327,7 +331,11 @@ describe("comparison", () => {
     const r = ask("Which plan has the lowest deductible?", ["d-beta~1", "d-beta~2"]);
     expect(r.route).toBe("comparison");
     expect(r.tag).toBe(ROUTE_TAG.comparison);
-    expect(text(r)).toContain("Lowest: Beta travel plan Gold ($50 per Period of Coverage).");
+    // owner order 2026-12-02: no derived rankings - each plan's quoted row
+    expect(text(r)).not.toContain("Lowest:");
+    expect(text(r)).toContain('Beta travel plan Standard: Deductible: $100 per period of coverage - the document says "$100 per Period of Coverage"');
+    expect(text(r)).toContain('Beta travel plan Gold: Deductible: $50 per period of coverage - the document says "$50 per Period of Coverage"');
+    expect(text(r)).toContain("Not ranked: this chat shows each plan's checked line as printed");
     citesEveryStatement(r);
   });
 
@@ -346,17 +354,22 @@ describe("comparison", () => {
 
   it("compare without a direction says same or differ", () => {
     const r = ask("Compare the out-of-pocket maximum", ["d-beta~1", "d-beta~2"]);
-    expect(text(r)).toContain("Same value in every selected plan.");
+    // owner order 2026-12-02: no derived "same" / "differ"
+    expect(text(r)).not.toContain("Same value in every selected plan.");
+    expect(text(r)).toContain("Not ranked: this chat shows each plan's checked line as printed");
   });
 });
 
 describe("calculation", () => {
-  it("multiplies a per-visit copay, with assumptions", () => {
+  // owner order 2026-12-02: no computed totals - the quoted row and "Not calculated"
+  it("a per-visit copay is quoted, never multiplied", () => {
     const r = ask("How much would I pay for 3 specialist visits?", ["d-alpha"]);
-    expect(r.route).toBe("calculation");
-    expect(r.tag).toBe(ROUTE_TAG.calculation);
-    expect(text(r)).toContain("3 × $40 per visit = $120");
-    expect(r.assumptions.length).toBeGreaterThan(0);
+    expect(r.route).toBe("document_fact");
+    expect(r.tag).toBe(ROUTE_TAG.document_fact);
+    expect(text(r)).toContain("Specialist visit: $40 per visit");
+    expect(text(r)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
+    expect(text(r)).not.toContain("= $120");
+    expect(r.assumptions).toEqual([]);
     expect(r.factIds).toEqual(["a3"]);
     citesEveryStatement(r);
   });
@@ -374,19 +387,24 @@ describe("calculation", () => {
     expect(replyText(r)).toContain("Not calculated: the document doesn't state what this amount applies to");
   });
 
-  it("a deductible per year is paid once; per illness or injury again", () => {
+  it("a deductible asked twice is quoted, never totalled (owner order 2026-12-02)", () => {
     const once = ask("Do I pay the deductible again for a second illness?", ["d-alpha"]);
-    expect(once.route).toBe("calculation");
-    expect(text(once)).toContain("paid once per year: $250 in total, not 2 times");
+    expect(once.route).toBe("document_fact");
+    expect(text(once)).not.toContain("paid once per year");
+    expect(text(once)).toContain("Deductible: $250 per year");
+    expect(text(once)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
     const again = ask("Do I pay the deductible again for a second illness?", ["d-gamma~1"]);
-    expect(text(again)).toContain("2 × $300 per illness or injury = $600");
+    expect(text(again)).not.toContain("= $600");
+    expect(text(again)).toContain("Deductible: $300 per illness or injury");
   });
 
   it("coinsurance on a bill only when the order is printed and it is your share", () => {
+    // owner order 2026-12-02: no computed share - the quoted row and "Not calculated"
     const r = ask("If I have a $1,000 bill for a specialist visit, how much would I pay?", ["d-gamma~1"]);
-    expect(r.route).toBe("calculation");
-    expect(text(r)).toContain("20% of $1,000 = $200");
-    expect(r.assumptions).toContain("you have already paid your deductible");
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).not.toContain("20% of $1,000 = $200");
+    expect(text(r)).toContain("Not calculated: this chat quotes checked values as printed and does no arithmetic");
+    expect(r.assumptions).toEqual([]);
     // "80% after Deductible" does not say whose share it is: never calculated
     const alpha = ask("If I have a $1,000 bill, how much coinsurance would I pay?", ["d-alpha"]);
     expect(alpha.route).toBe("document_fact");

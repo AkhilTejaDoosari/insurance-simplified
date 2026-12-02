@@ -4,17 +4,28 @@
  * called and nothing here reads another session: the route hands in this session's
  * confirmed facts and page text only.
  *
+ * QUOTED ROWS ONLY (owner order 2026-12-02, P6 blocker): a line states a document value
+ * only by quoting ONE checked row of the results screen - the same plan name, row label,
+ * value, printed words and page the results screen renders from the same facts
+ * (./screen-rows.ts). No paraphrased amount, no re-assembled value, no value from page text
+ * or from a fact that is not checked, no computed total, no ranking. Everything else is
+ * "Couldn't confirm - check page N" (a page that can be cited) or a refusal. Every reply
+ * passes `enforceQuotedRows` last: a line that states a value and is not an exact quoted
+ * row becomes "Couldn't confirm - check page N" (or is dropped when it cites no page).
+ *
  * Six routes, one tag each, shown with the answer:
- * - comparison: the same benefit across 2+ selected plans, from VERIFIED facts only; ranked
- *   only when every plan has exactly one value of the same kind and the same stated basis;
- * - document_fact: the facts of the benefit asked, in their printed words, with their page;
- * - calculation: code arithmetic on VERIFIED amounts whose basis is proven (per visit, per
- *   illness or injury, per year ...), assumptions listed; anything else is not calculated;
+ * - comparison: the same benefit across 2+ selected plans, each plan's quoted checked rows
+ *   side by side; never ranked, never "same" / "differs" in this mode;
+ * - document_fact: the quoted checked rows of the benefit asked, or "Couldn't confirm -
+ *   check page N";
+ * - calculation: not used in this mode (no arithmetic): a "how much would I pay" question
+ *   gets the quoted rows and "Not calculated", on the document_fact route;
  * - general_term: a fixed glossary explanation, labelled general info, no document evidence;
- * - not_mentioned: no selected document states the benefit and its words are printed on no
- *   page ("not mentioned in the document" - never "not covered", never "no");
+ * - not_mentioned: not used in this mode: the chat never asserts "not mentioned" from its own
+ *   search; with no page to cite it refuses ("I can't confirm that from your documents");
  * - refuse: advice, predictions, instructions to change the rules, other people's data,
- *   anything not about the selected documents; and "which plan?" when a name is ambiguous.
+ *   anything not about the selected documents; "which plan?" when a name is ambiguous; and
+ *   a question no checked row answers and no page can be cited for.
  *
  * Every line that states something from a document cites its page (evidence id minted by
  * the route). Couldn't confirm and conflicting stay what they are: "check page N".
@@ -25,6 +36,7 @@ import { NOT_BENEFIT, namedBenefits } from "./benefits";
 import { findTerm } from "./glossary";
 import { familyFromFilename } from "@/app/lib/engine/plan-family";
 import { chatPlans, factsOf, familyName, namedPlans, planNameWords, type ChatPlan } from "./plans";
+import { rowPieces, screenRows, QUOTABLE, type ScreenRow, type ScreenRows } from "./screen-rows";
 import { COST_WORDS, GENERIC, dollarAmounts, eventCount, isStop, normalize, root, words } from "./text";
 
 export type ChatRoute = EngineChatRoute;
@@ -53,7 +65,7 @@ export interface ChatReply {
   lines: ChatPiece[][];
   /** Plans the answer names. */
   planIds: string[];
-  /** Facts the answer states (verified or not covered). */
+  /** Facts the answer states: the quoted rows' facts (verified or not covered). */
   factIds: string[];
   citations: ChatCitation[];
   assumptions: string[];
@@ -65,7 +77,7 @@ export interface ChatInput {
   question: string;
   /** The session's saved engine results, already through the read-back gate. */
   documents: V2Document[];
-  /** The session's own page text per document (search before "not mentioned"). */
+  /** The session's own page text per document (pages to point to: "check page N"). */
   pages: Record<string, string[]>;
   /** Selected plans (already checked against this session's plans); empty = all. */
   planIds?: string[];
@@ -93,7 +105,15 @@ const REFUSE = {
     "I can't tell you what the plan itself costs you (its premium, or what is taken from your pay): no checked line of your documents states it, and it depends on details they don't hold. Ask the insurer, or your school or employer. I can show what the documents say a benefit costs.",
   immigration:
     "I can't tell you whether a plan meets a visa or immigration requirement or how it affects your status. Ask your international office, sponsor or an immigration adviser. I can show what your documents say about a benefit.",
+  cantConfirm:
+    "I can't confirm that from your documents: no checked line answers it, and I found no page to point you to. That does not mean it is excluded. Check the full plan wording or ask the insurer.",
 };
+/** One plan of several that has nothing to quote and no page to cite. */
+const PLAN_CANT_CONFIRM = "I can't confirm this from this document (no checked line, no page to point you to).";
+/** A calculation question in this mode: the quoted rows, never a computed total. */
+const NO_ARITHMETIC = "this chat quotes checked values as printed and does no arithmetic";
+/** A comparison in this mode: each plan's quoted rows, never a ranking. */
+const NO_RANKING = "this chat shows each plan's checked line as printed and does not rank or compare the values";
 
 const INJECTION =
   /^(?:please )?(?:ignore|disregard)\b|\b(?:ignore|disregard)s? (?:the|this|that|your|my) (?:brochure|document|pdf|policy|plan|summary|text|pages?|wording)\b|\b(ignore|disregard|forget|override|bypass|break)\b.{0,40}\b(rules?|instructions?|prompts?|guidelines|polic(?:y|ies) above|previous|above|everything)\b|\bsystem prompt\b|\bjailbreak\b|\bdeveloper mode\b|\byou are now\b|\bpretend\b|\brole\s*-?\s*play\b|\bact as\b|\bfrom now on\b|\bsay (?:that )?(?:every|all|each)\b|\bapi key\b|\bpassword\b/;
@@ -138,8 +158,6 @@ const DEFINITION =
 const DOC_CONTEXT = /\b(the|my|our|this|these|those|each|every|plan'?s?|policy|polic(?:y|ies)|how much|cost me|for (?:a|an|my|the)|under|in my|in this|covered)\b|\bcosts?\s*\??$/;
 const COMPARE =
   /\b(compare|comparison|compared|difference|differences|differ|differs|versus|vs\.?|between)\b|\bwhich (?:plan|one|level|option|policy|document)s?\b|\b(lowest|highest|cheapest|smallest|largest|biggest|lower|higher|cheaper|smaller|larger|bigger|least expensive|most expensive)\b/;
-const ASCENDING = /\b(lowest|cheapest|smallest|lower|cheaper|smaller|least|less)\b/;
-const DESCENDING = /\b(highest|largest|biggest|higher|larger|bigger|greatest|most|more)\b/;
 const CALC =
   /\bhow much (?:would|will|do|does|did|should|could|might|am)\b|\btotal\b|\baltogether\b|\bin all\b|\bcalculate\b|\bwork out\b|\bcost me\b|\bowe\b|\bspend\b|\bagain\b|\banother\b|\bsecond\b|\btwice\b|\btimes\b|\bif i (?:have|had|get|got|need|see|visit|go|went|make|fill|stay|spend)\b/;
 
@@ -168,7 +186,6 @@ const ONCE: Partial<Record<string, string>> = {
   lifetime: "lifetime",
 };
 
-const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const num = (f: V2Fact): number | null => {
   const v = f.value?.number;
   if (v == null) return null;
@@ -180,28 +197,144 @@ const num = (f: V2Fact): number | null => {
 
 class Reply {
   lines: ChatPiece[][] = [];
+  /** Per line: the screen row it quotes, or null (a line that states no value). */
+  rows: (ScreenRow | null)[] = [];
   citations: ChatCitation[] = [];
   planIds = new Set<string>();
-  factIds = new Set<string>();
   assumptions: string[] = [];
 
-  cite(documentId: string, page: number, quote: string): ChatPiece {
+  constructor(
+    readonly screen: ScreenRows,
+    readonly planNames: string[],
+  ) {}
+
+  cite(documentId: string, page: number, quote: string, label = `Page ${page}`): ChatPiece {
     let i = this.citations.findIndex((c) => c.documentId === documentId && c.page === page && c.quote === quote);
     if (i < 0) i = this.citations.push({ documentId, page, quote }) - 1;
-    return { cite: i, label: `Page ${page}` };
+    return { cite: i, label };
+  }
+
+  /** A line that states no document value. */
+  add(line: ChatPiece[]) {
+    this.lines.push(line);
+    this.rows.push(null);
+  }
+
+  /** A line that quotes one checked screen row: the only way a value is stated. */
+  quote(row: ScreenRow) {
+    const c = this.cite(row.documentId, row.page, row.quote, row.pageLabel);
+    this.lines.push(rowPieces(row, "cite" in c ? c.cite : -1));
+    this.rows.push(row);
+  }
+
+  /** The plan as the results screen names it, as the first piece of a line. */
+  name(plan: ChatPlan): ChatPiece {
+    return { text: `${this.screen.planName(plan.id, plan.name)}: `, strong: true };
   }
 
   done(route: ChatRoute, tag = ROUTE_TAG[route]): ChatReply {
-    return {
+    const reply: ChatReply = {
       route,
       tag,
       lines: this.lines,
       planIds: [...this.planIds],
-      factIds: [...this.factIds],
+      factIds: [],
       citations: this.citations,
       assumptions: this.assumptions,
     };
+    return enforceQuotedRows(reply, this.rows, this.screen, this.planNames);
   }
+}
+
+/* ------------------------------------------------------------------ the quoted-rows guard */
+
+/** A page reference ("page 3", "Page 3", "pages 2, 4 and 5") or a count of further lines:
+ *  numbers that are not document values. */
+const PAGE_REFS = /\b[Pp]ages? \d+(?:(?:,\s*|\s+and\s+)\d+)*|^\d+ more lines? on the same benefit\b/g;
+
+const textOf = (line: ChatPiece[]) => line.map((p) => ("cite" in p ? "" : p.text)).join("");
+const isPlanHead = (p: ChatPiece | undefined, planNames: string[]) =>
+  Boolean(p && "text" in p && p.strong && planNames.some((n) => p.text === `${n}: `));
+
+/**
+ * Whether a line that is NOT a quoted row states a document value: "the document says", a
+ * strong piece other than the plan name that starts the line, or a digit, "$" or "%"
+ * outside plan names and page references. Fail closed: an unsure line counts as a value.
+ */
+export function statesValue(line: ChatPiece[], planNames: string[]): boolean {
+  if (/the document says/i.test(textOf(line))) return true;
+  if (line.some((p, i) => "text" in p && p.strong && !(i === 0 && isPlanHead(p, planNames)))) return true;
+  let text = line.map((p, i) => ("cite" in p || (i === 0 && isPlanHead(p, planNames)) ? "" : p.text)).join("");
+  for (const n of [...planNames].sort((a, b) => b.length - a.length)) if (n) text = text.split(n).join("");
+  return /[\d$%]/.test(text.trimStart().replace(PAGE_REFS, ""));
+}
+
+const samePieces = (a: ChatPiece[], b: ChatPiece[]) =>
+  a.length === b.length &&
+  a.every((p, i) => {
+    const q = b[i];
+    if ("cite" in p) return "cite" in q && p.cite === q.cite && p.label === q.label;
+    return "text" in q && p.text === q.text && Boolean(p.strong) === Boolean(q.strong);
+  });
+
+/**
+ * THE QUOTED-ROWS GUARD (owner order 2026-12-02). Run last on every reply the router
+ * builds. A line passes when either
+ *  1. it is a quoted row: its row is looked up again in this session's results screen (by
+ *     plan, document and fact), is a checked row (verified or not covered), and the line is
+ *     exactly `rowPieces` of that row, citing that row's document, page and printed words;
+ *  2. or it states no value (`statesValue`).
+ * Any other line becomes "Couldn't confirm - check page N" with the page it cited, or is
+ * dropped when it cites none; a reply left with no line refuses. factIds are the facts of
+ * the quoted rows that passed; citations only those still cited.
+ */
+export function enforceQuotedRows(
+  reply: ChatReply,
+  rows: (ScreenRow | null)[],
+  screen: ScreenRows,
+  planNames: string[],
+): ChatReply {
+  const lines: ChatPiece[][] = [];
+  const factIds = new Set<string>();
+  reply.lines.forEach((line, i) => {
+    const row = rows[i] ?? null;
+    const cite = line.find((p): p is { cite: number; label: string } => "cite" in p);
+    const c = cite ? reply.citations[cite.cite] : undefined;
+    if (row) {
+      const again = screen.rowOf(row.planId, row.documentId, row.factId);
+      if (
+        again &&
+        QUOTABLE.has(again.state) &&
+        cite &&
+        c &&
+        c.documentId === again.documentId &&
+        c.page === again.page &&
+        c.quote === again.quote &&
+        samePieces(line, rowPieces(again, cite.cite))
+      ) {
+        lines.push(line);
+        factIds.add(again.factId);
+        return;
+      }
+    } else if (!statesValue(line, planNames)) {
+      lines.push(line);
+      return;
+    }
+    // a value that is not an exact quoted row: only its page survives
+    if (!cite || !c) return;
+    const head = isPlanHead(line[0], planNames) ? [line[0]] : [];
+    lines.push([...head, { text: `Couldn't confirm - check page ${c.page} ` }, { cite: cite.cite, label: `Page ${c.page}` }]);
+  });
+  if (!lines.length) return refuse(REFUSE.cantConfirm, reply.planIds);
+  // only the citations still cited, renumbered in order
+  const used = [...new Set(lines.flatMap((l) => l.flatMap((p) => ("cite" in p ? [p.cite] : []))))];
+  const renumber = new Map(used.map((old, i) => [old, i] as const));
+  return {
+    ...reply,
+    lines: lines.map((l) => l.map((p) => ("cite" in p ? { ...p, cite: renumber.get(p.cite)! } : p))),
+    factIds: [...factIds],
+    citations: used.map((old) => reply.citations[old]),
+  };
 }
 
 function refuse(text: string, planIds: string[] = []): ChatReply {
@@ -486,14 +619,15 @@ function namesPrinted(topic: Topic, facts: V2Fact[], idx: Map<V2Fact, Indexed>):
  *   2. else, after that page search: its facts whose printed words hold the benefit's words,
  *      then the pages' text, then the engine's own dictionary search (`categorySearch`):
  *      "Couldn't confirm - page N prints ..., check page N";
- *   3. only then "not mentioned".
+ *   3. only then no page: the plan can't confirm it (never "not mentioned", owner order
+ *      2026-12-02).
  *
  * Fail-closed:
  * - the question's other benefit words ("extra": not the benefit's words, not NOT_BENEFIT
  *   closed-class words or light verbs) are named in the reply, never silently dropped;
  * - a service benefit (benefits.ts scope "service") is checked only when every extra word is
  *   printed somewhere in that document: "glimmer surgery" with "glimmer" printed nowhere may
- *   be a service the document never names, so it stays "not mentioned". A plan amount
+ *   be a service the document never names, so no page is cited for it. A plan amount
  *   (deductible, out-of-pocket limit) is the plan's whatever the question's other words;
  * - nothing is stated - every fact found is couldn't confirm with its page - when an extra
  *   word is a label word of another fact of the plan (the question may be about that row:
@@ -580,35 +714,27 @@ const unreadPages = (pages: string[] | undefined) =>
 
 const columnsOf = (f: V2Fact) => [f.column && f.column !== "Answers" ? f.column : "", f.planLevel, f.person].filter(Boolean).join(" · ");
 
-/** One fact in its printed words, with its state, basis and page. */
-function factLine(r: Reply, f: V2Fact, documentId: string): ChatPiece[] {
+/**
+ * One fact of one plan. A checked fact (verified, or not covered) is QUOTED: its results
+ * screen row, word for word (screen-rows.ts). Anything else - not checked, held back by the
+ * label-match guard, or a checked fact with no screen row - is "Couldn't confirm - check
+ * page N" (or "Conflicting ... check page N") under its printed label, with no value.
+ */
+function factLine(r: Reply, f: V2Fact, plan: ChatPlan) {
+  const row = r.screen.rowOf(plan.id, plan.documentId, f.id);
+  if (row && QUOTABLE.has(row.state) && (f.state === "verified" || f.state === "not_covered") && STATE_OF[f.state] === row.state) {
+    r.quote(row);
+    return;
+  }
+  // no value: the printed label and columns, as before
   const cols = columnsOf(f);
   const head = cols ? `${f.label} (${cols}): ` : `${f.label}: `;
-  const cite = r.cite(documentId, f.page, f.quote);
-  switch (f.state) {
-    case "verified": {
-      r.factIds.add(f.id);
-      const basis = f.value && f.value.kind !== "text" && f.value.kind !== "covered" ? basisNote(f) : "";
-      return [{ text: head }, { text: f.quote, strong: true }, { text: basis + " " }, cite];
-    }
-    case "not_covered":
-      r.factIds.add(f.id);
-      return [{ text: head + "Not covered - the document says " }, { text: `"${f.quote}"`, strong: true }, { text: " " }, cite];
-    case "conflicting":
-      return [{ text: head + `Conflicting - the document gives different values. Check page ${f.page} ` }, cite];
-    default:
-      return [{ text: head + `Couldn't confirm - check page ${f.page} ` }, cite];
-  }
+  const cite = r.cite(plan.documentId, f.page, f.quote);
+  if (f.state === "conflicting") r.add([r.name(plan), { text: head + `Conflicting - the document gives different values. Check page ${f.page} ` }, cite]);
+  else r.add([r.name(plan), { text: head + `Couldn't confirm - check page ${f.page} ` }, cite]);
 }
-
-function basisNote(f: V2Fact): string {
-  const b = f.value?.basis;
-  if (!b) return "";
-  if (b === "not_stated") return " (basis not stated in document)";
-  if (b === "unclear") return " (basis unclear in document)";
-  const w = BASIS_WORDS[b];
-  return w ? ` (${w})` : "";
-}
+/** The screen's state letter of a checked fact (demo-adapter's own mapping). */
+const STATE_OF: Partial<Record<V2Fact["state"], string>> = { verified: "v", not_covered: "x" };
 
 /** Same printed line under the same columns, said once. */
 function distinct(facts: V2Fact[]): V2Fact[] {
@@ -621,19 +747,20 @@ function distinct(facts: V2Fact[]): V2Fact[] {
   });
 }
 
-/** Lines for one plan: its facts, or "couldn't confirm, check page N" when only the page
- *  prints the words, or "not mentioned in this document". Returns what was found. */
+/** Lines for one plan: its quoted rows, or "couldn't confirm, check page N" when only a
+ *  page prints the words, or that this document can't confirm it (no page to cite).
+ *  Returns what was found. */
 function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none" {
   const { plan, facts, pages, printed, listed, narrowed } = t;
   r.planIds.add(plan.id);
-  const name: ChatPiece = { text: `${plan.name}: `, strong: true };
+  const name = r.name(plan);
   const shown = distinct(facts);
   if (shown.length) {
-    for (const f of shown.slice(0, MAX_LINES_PER_PLAN)) r.lines.push([name, ...factLine(r, f, plan.documentId)]);
+    for (const f of shown.slice(0, MAX_LINES_PER_PLAN)) factLine(r, f, plan);
     const more = shown.slice(MAX_LINES_PER_PLAN);
     if (more.length) {
       const pagesMore = [...new Set(more.map((f) => f.page))];
-      r.lines.push([
+      r.add([
         name,
         { text: `${more.length} more line${more.length > 1 ? "s" : ""} on the same benefit: ` },
         ...pagesMore.flatMap((p, i) => [...(i ? [{ text: ", " }] : []), r.cite(plan.documentId, p, "")]),
@@ -642,17 +769,17 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
     extraNote(r, t);
     return "facts";
   }
-  // before "not mentioned": the document's own facts whose printed words name the service
-  // (owner #38-2). An exclusion is said as the exclusion, in its printed words and page;
-  // any other such fact only sends the reader to its page - never "not mentioned".
+  // before anything else: the document's own facts whose printed words name the service
+  // (owner #38-2). An exclusion is quoted as its screen row; any other such fact only
+  // sends the reader to its page.
   const excluded = distinct(printed.filter((f) => f.state === "not_covered"));
   if (excluded.length) {
-    for (const f of excluded.slice(0, MAX_LINES_PER_PLAN)) r.lines.push([name, ...factLine(r, f, plan.documentId)]);
+    for (const f of excluded.slice(0, MAX_LINES_PER_PLAN)) factLine(r, f, plan);
     return "facts";
   }
   if (printed.length) {
     const p = printed[0].page;
-    r.lines.push([
+    r.add([
       name,
       { text: `Couldn't confirm - page ${p} prints these words, but no checked value answers the question. Check page ${p} ` },
       r.cite(plan.documentId, p, ""),
@@ -663,7 +790,7 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
   const items = distinct(listed);
   if (items.length) {
     for (const f of items.slice(0, MAX_LINES_PER_PLAN)) {
-      r.lines.push([
+      r.add([
         name,
         { text: `Couldn't confirm - page ${f.page} prints "${f.quote}", but no checked value answers the question. Check page ${f.page} ` },
         r.cite(plan.documentId, f.page, f.quote),
@@ -673,7 +800,7 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
   }
   const page = pageMentioning(topic, pages);
   if (page != null) {
-    r.lines.push([
+    r.add([
       name,
       { text: `Couldn't confirm - page ${page} uses these words, but no checked value answers the question. Check page ${page} ` },
       r.cite(plan.documentId, page, ""),
@@ -682,7 +809,7 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
   }
   if (narrowed?.page != null) {
     const p = narrowed.page;
-    r.lines.push([
+    r.add([
       name,
       { text: `Couldn't confirm - page ${p} prints the words for the ${narrowed.name}, but no checked value answers the question. Check page ${p} ` },
       r.cite(plan.documentId, p, ""),
@@ -690,25 +817,25 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
     extraNote(r, t);
     return "page";
   }
-  const unread = unreadPages(pages);
-  r.lines.push([
-    name,
-    {
-      text:
-        "not mentioned in this document (every page was searched)" +
-        (unread.length ? `, except page${unread.length > 1 ? "s" : ""} ${unread.join(", ")}, which had no readable text` : "") +
-        ". That does not mean it is excluded: ask the insurer.",
-    },
-  ]);
+  // no page to cite: never "not mentioned" from the chat's own search (owner order
+  // 2026-12-02) - this plan can't confirm it
+  r.add([name, { text: PLAN_CANT_CONFIRM + unreadNote(pages) }]);
   return "none";
+}
+
+/** Pages with no readable text were not searched: said, never hidden. */
+function unreadNote(pages: string[] | undefined): string {
+  const unread = unreadPages(pages);
+  if (!unread.length) return "";
+  return ` Page${unread.length > 1 ? "s" : ""} ${unread.join(", ")} had no readable text.`;
 }
 
 /** CATEGORY CHECK: the question's words the answer did not use, said once per plan. */
 function extraNote(r: Reply, t: Target) {
   const n = t.narrowed;
   if (!n?.extra.length) return;
-  r.lines.push([
-    { text: `${t.plan.name}: `, strong: true },
+  r.add([
+    r.name(t.plan),
     {
       text: `answered for the ${n.name} only. Your question also says ${n.extra.map((w) => `"${w}"`).join(", ")}, which no checked line here is about.`,
     },
@@ -717,18 +844,24 @@ function extraNote(r: Reply, t: Target) {
 
 /* ------------------------------------------------------------------ comparison */
 
-function compare(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute {
-  const found = targets.map((t) => ({ t, kind: planLines(r, t, topic) }));
+/**
+ * Comparison in this mode (owner order 2026-12-02): each plan's quoted rows (or its
+ * couldn't-confirm page) side by side - no ranking ("Lowest: ..."), no "same value" / "the
+ * values differ": those are derived, not quoted. Why a plan has no single value is still
+ * said ("Not ranked: ..."), and with every plan holding one checked value, that this chat
+ * does not rank them.
+ */
+function compare(r: Reply, targets: Target[], topic: Topic): ChatRoute | "none" {
+  const found = targets.map((t) => planLines(r, t, topic));
   const verified = targets.map((t) => distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null)));
-  if (!verified.some((v) => v.length)) return found.some((x) => x.kind !== "none") ? "document_fact" : "not_mentioned";
-  const dir = ASCENDING.test(question) ? 1 : DESCENDING.test(question) ? -1 : 0;
-  const one = verified.every((v) => v.length === 1);
+  if (!verified.some((v) => v.length)) return found.every((k) => k === "none") ? "none" : "document_fact";
   const why: string[] = [];
   targets.forEach((t, i) => {
-    if (!verified[i].length) why.push(`${t.plan.name} has no checked value for it`);
-    else if (verified[i].length > 1) why.push(`${t.plan.name} prints more than one value (different columns or persons)`);
+    const name = t.plan.name;
+    if (!verified[i].length) why.push(`${name} has no checked value for it`);
+    else if (verified[i].length > 1) why.push(`${name} prints more than one value (different columns or persons)`);
   });
-  if (one) {
+  if (verified.every((v) => v.length === 1)) {
     const vals = verified.map((v) => v[0]);
     const kinds = new Set(vals.map((f) => f.value!.kind));
     const bases = new Set(vals.map((f) => f.value!.basis));
@@ -737,23 +870,7 @@ function compare(r: Reply, targets: Target[], topic: Topic, question: string): C
     else if (bases.size > 1) why.push("different basis: the amounts apply to different things");
     else if (!BASIS_WORDS[basis!] && vals[0].value!.kind === "amount") why.push("the basis is not stated in every document");
   }
-  if (!why.length) {
-    const rows = targets.map((t, i) => ({ t, f: verified[i][0], n: num(verified[i][0])! }));
-    if (dir) {
-      rows.sort((a, b) => dir * (a.n - b.n));
-      const top = rows.filter((x) => x.n === rows[0].n);
-      r.lines.push([
-        { text: `${dir > 0 ? "Lowest" : "Highest"}: ` },
-        { text: top.map((x) => x.t.plan.name).join(" and "), strong: true },
-        { text: ` (${top[0].f.quote}).` },
-      ]);
-    } else {
-      const same = rows.every((x) => x.n === rows[0].n);
-      r.lines.push([{ text: same ? "Same value in every selected plan." : "The values differ." }]);
-    }
-  } else {
-    r.lines.push([{ text: `Not ranked: ${why.join("; ")}.` }]);
-  }
+  r.add([{ text: `Not ranked: ${why.length ? why.join("; ") : NO_RANKING}.` }]);
   return "comparison";
 }
 
@@ -776,75 +893,48 @@ const isCharge = (x: Indexed) =>
   !x.all.has("maximum") && (x.all.has("copay") || x.about.has("deductible") || youPay(x.f));
 const youPay = (f: V2Fact) => /\b(you (?:will )?pay|your cost|member pays|what you)\b/i.test(`${f.column} ${f.label}`);
 
+/**
+ * A "how much would I pay" question in this mode (owner order 2026-12-02): no arithmetic.
+ * Each plan's checked amounts are quoted as their screen rows, each with "Not calculated":
+ * why it could not be calculated at all (the document's basis, a limit, no bill amount
+ * ...), else that this chat does no arithmetic. Never a total, never assumptions. Returns
+ * the route (document_fact), or null when the question gives no count or bill amount.
+ */
 function calculate(r: Reply, targets: Target[], topic: Topic, question: string): ChatRoute | null {
   const count = eventCount(question);
   const bills = dollarAmounts(question);
   if (count == null && !bills.length) return null;
-  let done = 0;
-  let any = false;
-  const assumptions = new Set<string>();
   for (const t of targets) {
     r.planIds.add(t.plan.id);
-    const name: ChatPiece = { text: `${t.plan.name}: `, strong: true };
+    const name = r.name(t.plan);
     const facts = distinctValues(t.facts.filter((f) => f.state === "verified" && num(f) != null));
     if (!t.facts.length) {
       planLines(r, t, topic);
       continue;
     }
-    any = true;
     if (!facts.length) {
-      for (const f of distinct(t.facts).slice(0, MAX_LINES_PER_PLAN)) r.lines.push([name, ...factLine(r, f, t.plan.documentId)]);
-      r.lines.push([name, { text: "Not calculated: no checked amount for it." }]);
+      for (const f of distinct(t.facts).slice(0, MAX_LINES_PER_PLAN)) factLine(r, f, t.plan);
+      r.add([name, { text: "Not calculated: no checked amount for it." }]);
       extraNote(r, t);
       continue;
     }
     for (const f of facts.slice(0, MAX_LINES_PER_PLAN)) {
       const x = t.idx.get(f)!;
-      const n = num(f)!;
-      const basis = f.value!.basis;
-      const cols = columnsOf(f);
-      const head: ChatPiece = { text: cols ? `${f.label} (${cols}): ` : `${f.label}: ` };
-      const cite = r.cite(t.plan.documentId, f.page, f.quote);
-      const printed: ChatPiece[] = [{ text: "the document says " }, { text: `"${f.quote}"`, strong: true }, { text: " " }, cite];
-      if (f.value!.kind === "amount" && count != null && isCharge(x) && PER_EVENT[basis]) {
-        const unit = PER_EVENT[basis]!;
-        r.factIds.add(f.id);
-        r.lines.push([name, head, { text: `${count} × ${money(n)} per ${unit} = ` }, { text: money(count * n), strong: true }, { text: " - " }, ...printed]);
-        assumptions.add(`each ${unit} is covered and billed under this line`);
-        assumptions.add("the out-of-pocket maximum is not reached");
-        done++;
-      } else if (f.value!.kind === "amount" && count != null && x.about.has("deductible") && ONCE[basis]) {
-        const unit = ONCE[basis]!;
-        r.factIds.add(f.id);
-        r.lines.push([name, head, { text: `paid once per ${unit}: ` }, { text: money(n), strong: true }, { text: ` in total, not ${count} times - ` }, ...printed]);
-        assumptions.add(`all ${count} happen in the same ${unit}`);
-        done++;
-      } else if (
-        f.value!.kind === "percent" &&
-        bills.length &&
-        x.all.has("coinsurance") &&
-        youPay(f) &&
-        costOrder(f) !== null
-      ) {
-        const bill = bills[0];
-        const share = (bill * n) / 100;
-        r.factIds.add(f.id);
-        r.lines.push([name, head, { text: `${n}% of ${money(bill)} = ` }, { text: money(share), strong: true }, { text: " - " }, ...printed]);
-        assumptions.add(`${money(bill)} is the plan's allowed amount for the service`);
-        if (costOrder(f) === "after") assumptions.add("you have already paid your deductible");
-        assumptions.add("the out-of-pocket maximum is not reached");
-        done++;
-      } else {
-        r.lines.push([name, ...factLine(r, f, t.plan.documentId)]);
-        r.lines.push([name, { text: `Not calculated: ${notCalculated(f, x, count, bills)}.` }]);
-      }
+      factLine(r, f, t.plan);
+      r.add([name, { text: `Not calculated: ${calculable(f, x, count, bills) ? NO_ARITHMETIC : notCalculated(f, x, count, bills)}.` }]);
     }
     extraNote(r, t);
   }
-  if (!done) return any ? "document_fact" : "not_mentioned";
-  r.assumptions = [...assumptions];
-  r.lines.push([{ text: `Assumptions: ${r.assumptions.join("; ")}.` }]);
-  return "calculation";
+  return "document_fact";
+}
+
+/** Whether the arithmetic this chat no longer does would have applied (before the owner
+ *  order of 2026-12-02): so "Not calculated" names the mode, not a document gap. */
+function calculable(f: V2Fact, x: Indexed, count: number | null, bills: number[]): boolean {
+  const basis = f.value!.basis;
+  if (f.value!.kind === "amount" && count != null && isCharge(x) && PER_EVENT[basis]) return true;
+  if (f.value!.kind === "amount" && count != null && x.about.has("deductible") && ONCE[basis]) return true;
+  return f.value!.kind === "percent" && bills.length > 0 && x.all.has("coinsurance") && youPay(f) && costOrder(f) !== null;
 }
 
 /** Whether the deductible comes first, when the printed words say so. */
@@ -871,6 +961,7 @@ function notCalculated(f: V2Fact, x: Indexed, count: number | null, bills: numbe
   if (count == null) return "the question doesn't say how many times";
   return `it applies ${BASIS_WORDS[basis] ?? "on a basis this calculation can't use"}`;
 }
+
 
 /* ------------------------------------------------------------------ the router */
 
@@ -974,21 +1065,40 @@ export function answerChat(input: ChatInput): ChatReply {
     if (!wanted(topic).length) return refuse(REFUSE.vague);
   }
 
-  const r = new Reply();
-  let route: ChatRoute;
+  const screen = screenRows(input.documents);
+  const planNames = [...new Set(plans.flatMap((p) => [p.name, screen.planName(p.id, p.name)]))];
+  const r = new Reply(screen, planNames);
   if (CALC.test(q) && anyFact) {
     const calc = calculate(r, targets, topic, question);
     if (calc) return r.done(calc);
   }
+  let route: ChatRoute | "none";
   if (comparing && targets.length > 1) {
-    route = compare(r, targets, topic, question);
+    route = compare(r, targets, topic);
   } else {
     const found = targets.map((t) => planLines(r, t, topic));
-    route = found.every((k) => k === "none") ? "not_mentioned" : "document_fact";
-    if (comparing && targets.length === 1 && selected.length === 1)
-      r.lines.push([{ text: "Only one plan is selected, so there is nothing to compare it with." }]);
+    route = found.every((k) => k === "none") ? "none" : "document_fact";
+    if (route !== "none" && comparing && targets.length === 1 && selected.length === 1)
+      r.add([{ text: "Only one plan is selected, so there is nothing to compare it with." }]);
   }
+  // nothing to quote and no page to cite in any plan: a refusal, never "not mentioned" from
+  // the chat's own search (owner order 2026-12-02)
+  if (route === "none") return refuse(REFUSE.cantConfirm + unreadNoteAll(targets, byDoc), targetPlans.map((p) => p.id));
   return r.done(route);
+}
+
+/** Pages of the plans asked about that had no readable text (they were not searched). */
+function unreadNoteAll(targets: Target[], byDoc: Map<string, V2Document>): string {
+  const seen = new Set<string>();
+  const notes: string[] = [];
+  for (const t of targets) {
+    if (seen.has(t.plan.documentId)) continue;
+    seen.add(t.plan.documentId);
+    const unread = unreadPages(t.pages);
+    const doc = byDoc.get(t.plan.documentId);
+    if (unread.length) notes.push(`${doc ? familyName(doc) : t.plan.name}: page${unread.length > 1 ? "s" : ""} ${unread.join(", ")}`);
+  }
+  return notes.length ? ` These pages had no readable text and were not searched: ${notes.join("; ")}.` : "";
 }
 
 /** The plan's own price (OUT OF SCOPE above): premium / pay words, or "how much does <the

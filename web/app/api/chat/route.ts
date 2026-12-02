@@ -5,13 +5,15 @@
 // resolved here, in code, before any fact or page is read: the answer reads only this
 // session's saved engine facts, re-checked against this session's own page text by the
 // read-back gate (app/lib/engine/read-back.ts, TB-3), and this session's page text for the
-// search before "not mentioned". No model is called and no other session is read.
+// page it can point to when no checked row answers ("Couldn't confirm - check page N").
+// No model is called and no other session is read.
 //
 // Body: { sessionId, question, planIds? }. planIds narrows the answer to the plans selected
 // on the results screen; every id must be one of this session's plans (else 400) - it
 // only narrows, it never grants. The answer (app/lib/chat/answer.ts) carries one of the six
-// routes and its tag; every line that states something from a document cites its page,
-// with an evidence id minted here and registered for the session's viewer.
+// routes and its tag; a value is stated only as a quoted results-screen row (owner order
+// 2026-12-02); every line that states something from a document cites its page, with an
+// evidence id minted here and registered for the session's viewer.
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
