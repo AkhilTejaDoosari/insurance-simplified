@@ -2,8 +2,10 @@
  * Read-back gate for saved engine results (reload of "/"). A saved result is data at rest:
  * before it is shown again, every fact is re-checked against the session's own documents.
  *
- * - its printed words (quote) must still be on its page of the uploaded document;
- * - a VERIFIED value's number must be printed inside that quote.
+ * - its printed words (quote) must still be on its page of the uploaded document (spaces
+ *   inside a word don't count: "ded uctible" is "deductible", owner §4 #40);
+ * - a VERIFIED value's number must be printed inside that quote ($0 also as the printed
+ *   words "no charge", owner §4 #40).
  *
  * A fact that fails is shown as "couldn't confirm" on its page, without a value or a
  * plain-words line, and without its saved words when they are not on the page
@@ -39,17 +41,91 @@ function printedOn(quote: string, page: string): boolean {
   return false;
 }
 
+/**
+ * The text as units for the split-word compare (owner §4 #40 b, c): each run of digits is
+ * its own unit, exactly as printed between separators (never joined to a neighbour, so
+ * "$250" never meets "$25.0" or "$2,500"); the letters between two digit runs are one unit
+ * with every space and mark removed ("ded uctible" = "deductible", "In- Network" =
+ * "InNetwork"). Each letter unit keeps where its words start, in letters.
+ */
+type Letters = { letters: string; starts: number[] };
+type Unit = { digits: string } | Letters;
+function units(s: string): Unit[] {
+  const out: Unit[] = [];
+  for (const t of tokens(s))
+    for (const part of t.match(/[0-9]+|[a-z]+/g) ?? []) {
+      const last = out[out.length - 1];
+      if (/^[0-9]/.test(part)) out.push({ digits: part });
+      else if (last && "letters" in last) {
+        last.starts.push(last.letters.length);
+        last.letters += part;
+      } else out.push({ letters: part, starts: [0] });
+    }
+  return out;
+}
+
+/** Letters `a` sit in `b` from word start `st` to a word end. */
+const onWordEdges = (a: string, b: Letters, st: number) =>
+  b.starts.includes(st) &&
+  b.letters.startsWith(a, st) &&
+  (st + a.length === b.letters.length || b.starts.includes(st + a.length));
+
+/**
+ * The quote is printed on the page when spaces inside words are ignored (owner §4 #40 b, c:
+ * a text layer that splits "ded uctible", or "Covered as In- Network" read as "InNetwork").
+ * Digit runs must match one for one, letters between them must match letter for letter, and
+ * the quote's first and last letters must sit on a word edge of the page: never a different
+ * number, never half a word.
+ */
+function printedIgnoringSpaces(quote: string, page: string): boolean {
+  const q = units(quote);
+  const p = units(page);
+  if (!q.length) return false;
+  outer: for (let i = 0; i + q.length <= p.length; i++) {
+    for (let j = 0; j < q.length; j++) {
+      const a = q[j];
+      const b = p[i + j];
+      if ("digits" in a || "digits" in b) {
+        if ("digits" in a && "digits" in b && a.digits === b.digits) continue;
+        continue outer;
+      }
+      const first = j === 0;
+      const last = j === q.length - 1;
+      const ok =
+        first && last
+          ? b.starts.some((st) => onWordEdges(a.letters, b, st))
+          : first
+            ? onWordEdges(a.letters, b, b.letters.length - a.letters.length)
+            : last
+              ? onWordEdges(a.letters, b, 0)
+              : a.letters === b.letters;
+      if (!ok) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Printed, word for word or with spaces inside words ignored (owner §4 #40 b, c). */
+const printedLoosely = (quote: string, page: string) => printedOn(quote, page) || printedIgnoringSpaces(quote, page);
+
 /** A number as compared: no thousands separators, no trailing decimal zeros. */
 const canon = (n: string) => {
   const s = n.replace(/,/g, "");
   return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
 };
 
-/** The value's number is one of the whole numbers printed in the quote. */
+/** The value's number is one of the whole numbers printed in the quote; a $0 value is also
+ *  printed when the quote prints the words "no charge" (owner §4 #40 a). No other number is
+ *  ever read from words. */
 function numberPrinted(n: string, quote: string): boolean {
   const printed = quote.match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
+  if (canon(n) === "0" && NO_CHARGE.test(quote)) return true;
   return printed.some((x) => canon(x) === canon(n));
 }
+
+/** The printed words that mean $0 (an SBC's "No charge"). */
+const NO_CHARGE = /\bno\s+charge\b/i;
 
 /** Words the engine reads as an exclusion (engine `semantic._NOT_COVERED`). */
 const EXCLUSION_WORDS = /\bnot covered\b|\bno coverage\b|\bexcluded\b/i;
@@ -66,7 +142,7 @@ function claimsNoUnprintedCover(f: V2Fact): boolean {
   if (!v) return false;
   if (v.kind === "covered") return false;
   if (v.number == null && EXCLUSION_WORDS.test(f.quote)) return false;
-  if (v.text && /\bcover/i.test(v.text) && !printedOn(v.text, f.quote)) return false;
+  if (v.text && /\bcover/i.test(v.text) && !printedLoosely(v.text, f.quote)) return false;
   return true;
 }
 
@@ -75,7 +151,7 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   // rebuild it from the verified value (owner #38-1, D-062)
   const { plain: _plain, ...f } = saved as V2Fact & { plain?: unknown };
   const page = pages[f.page - 1];
-  const onPage = page !== undefined && printedOn(f.quote, page);
+  const onPage = page !== undefined && printedLoosely(f.quote, page);
   const valueOk =
     f.state !== "verified" ||
     (f.value !== null &&
