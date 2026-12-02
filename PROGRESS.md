@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (round 6, D-069 paid reads: recall 67/532 · 82/460, 0 false verified, 0 wrong basis; lane A4 heading labels) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070 merged: contacts 0 errors on final lines; grouping 10 on final lines = 7 frozen-scorer artifacts + 3 real; owner §4 #58-#61) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -213,7 +213,7 @@ prints the table used by the scorecard.
 **Lane:** A · **Depends:** P3 · **Status:** Blocked
 
 - [ ] Discovery: every benefit a document states, in its own words (no checklist)
-- [ ] Headings in labels where they name the benefit (like the age-band fix)
+- [x] Headings in labels where they name the benefit (like the age-band fix) — D-071, layout-proven, else couldn't confirm
 - [ ] Cross-document matching with the dictionary; below cutoff kept separate
 - [ ] Search before "not mentioned"; unverifiable candidate → "Couldn't confirm, page X"
 - [ ] Conflicting state for contradictions inside one document
@@ -261,12 +261,17 @@ ones lack their benefit heading** ("Maximum Limit per Family: $250,000" under Co
 Accidental Death, "Maximum limit per covered accident: $300" under Supplemental Accident Benefit,
 "Combined Maximum Limit: $25,000" under Personal Liability) - shown alone they read as plan-wide
 limits; no code proves a heading today (older labels had it only because the model wrote it).
-Lane A4 makes the heading a layout-proven rule (fail closed otherwise); these 3 are not shown in
-the preview until it merges. **Ceiling now:** every routed page has a reply; 83 missed lines sit
+Fixed in round 7 (D-071). **Ceiling now:** every routed page has a reply; 83 missed lines sit
 on 8 pages the pipeline never routes (80 are e4a351 p14-18 numbered exclusion items, held by D-046
 whoever reads them; ada8c8 p1, p6, f649df p11: 4 lines) - not bought. The rest are on read pages:
 evidence rules, judge, label/value form, discovery (D-067 table). ≥ 90% stays unreachable with these
 keys and rules (old-def. maximum 416/532 by design).
+Round 7 (2026-12-02, D-071, lane A4; saved replies `~/insurance-eval-out/p4b/run-groq` = paid replies +
+2 free Groq batch calls on f649df): a limit-only label gets its benefit heading only when the layout
+proves it, else couldn't confirm; "per covered accident" = "per accident" (unclear). **Core recall old
+78/532 (14.7%), owner 93/460 (20.2%)** (student 33/298 · 37/226, travel 45/234 · 56/234) · verified
+103 + 1 not covered · **0 false verified, 0 wrong basis** · 8 unkeyed, all hand-checked right with
+their heading · mentions 0/0 · SBC 399/454 unchanged. Lead re-scored independently (same numbers).
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -472,6 +477,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 
 | 59 | P5 dictionary (D-070): new tier-3 categories `ambulance` ("A ride to a hospital by ambulance.") and `luggage` ("Money toward checked bags that are lost on your trip."), "urgent care clinic" under urgent care; also add "local ambulance" (printed in ada8c8)? | P5 |
 | 60 | Frozen grouping scorer v2: compare whole words in its "ends with" label rule (removes the 7 artifacts; changes a frozen rule) | P5 |
+| 62 | "Overnight limit: $250" (f649df Hospital Indemnity) shows basis not stated; is "overnight" a period word (per night)? (D-071) | P4 |
+| 63 | A sibling "Subject to deductible and coinsurance" line in a limit's block (f649df Dental Treatment — Limit: $300; Emergency Eye Examination — Limit: $150): attach it to the limit as a condition? (D-071) | P4 |
+| 64 | D-071 "beside" heading risk: two independent benefit lists on one page could give a headless limit line the wrong heading (not seen in the 5 brochures). Accept for the preview? | P4 |
+| 65 | "per covered incident": unclear (as built) or per_incident like "per incident" (#17)? | P4 |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 
 ## 5. Numbers now (2026-12-02)
@@ -479,4 +488,4 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 91 + 1 not covered; core recall 67/532 (12.6%) · owner def. 82/460 (17.8%) (round 6, 2026-12-02; 3 verified labels lack their heading, lane A4) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 103 + 1 not covered; core recall 78/532 (14.7%) · owner def. 93/460 (20.2%) (round 7, 2026-12-02) | 0 | 0 |

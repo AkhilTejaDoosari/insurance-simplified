@@ -1301,3 +1301,35 @@ marker while e4a351 deductibles are unverified; #228 split). Lead after rebase o
 **Risks:** rules tuned on the 22 validation documents; compare search reads the web's (pdf.js) page
 text; prefix/heading matching may over-merge on unseen documents; `Provenance.created_at` makes
 `/v1/compare` output non-deterministic.
+
+# D-071 — A limit-only label carries its proven benefit heading; "per covered accident" is "per accident" (P4)
+
+**Date:** 2026-12-02 · **Lane:** A4 (`lane/a-p4b`) · no contract change. Found by the lead's hand-check
+of the D-069 paid reads (3 verified f649df facts shown without the benefit they belong to).
+
+1. A brochure label made only of limit words ("maximum", "limit", "amount", "sum", "cap"), modifiers
+   ("combined", "overall", "overnight", "annual" …) and units after a limit word or "per/each" ("per
+   Family", "per covered accident") names no benefit (`labelled.limit_only_label`). It is shown as
+   "‹benefit heading› — ‹label›" only when `labelled.section_heading` proves the heading from the page
+   geometry, never from the model's words; else couldn't confirm on its page (`heading_unproven`).
+   Proof: (a) above — the nearest less-indented, one-segment, amount-free line, passing over sibling
+   sub-lines and number-only cells of another column ("100%"), the label starting under its text or
+   less than a column gap after it; (b) beside — the benefit name on the label's own line, when the
+   label opens its column's block and the name opens its block (indented sub-line below, nothing
+   same-x or less indented directly above) and prints no amount. Rotated side-tab words are ignored;
+   a heading made only of limit words is refused; labels that name their benefit are unchanged. The
+   text-layer sub-line discovery uses the same proof (finds sub-lines after "100%" cells).
+2. A printed "per covered accident" / "per covered incident" (only "covered" between the per-word and
+   accident/incident, whole words) is a basis the contract cannot hold, like "per accident" (D-060):
+   unclear → couldn't confirm with its page, in the label or the value line. "per covered person" is
+   not affected. ("per covered incident" is not mapped to per_incident: §4 #65.)
+
+**Evidence:** 9 + 1 new tests (made-up labels); 11/11 heading mutations and 4/4 wording mutations
+fail a test. Replay, 0 paid calls (saved Claude/Gemini replies + 2 free Groq batch calls on f649df):
+brochures 103 + 1 verified, **0 false verified, 0 wrong basis**, 8 unkeyed hand-checked right (all
+f649df, all now with their heading); core recall old **78/532**, owner **93/460** (main on the same
+replies 75/532, 90/460: the code adds +3/+3, 8 new Groq verdicts the rest); mentions 0/0; SBC 399/454,
+basis 95/176/0, unchanged. Lead re-scored independently: same numbers. pytest 623 passed / 1 skipped
+(pymupdf parser-eval group); ruff, mypy, licenses ok; `docker build engine` ok (lane).
+**Risks:** two independent benefit lists on one page could give a headless limit line the wrong
+"beside" heading (§4 #64; not in the 5 brochures).
