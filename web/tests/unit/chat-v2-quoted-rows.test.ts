@@ -255,6 +255,29 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
     expect(r.citations).toEqual([]);
   });
 
+  it("two reduced lines of one plan and page are said once; a comparison with no quoted value is not 'compared'", () => {
+    const head = { text: "Alpha student plan Plan: ", strong: true };
+    const forged: ChatReply = {
+      ...base(
+        [
+          [head, { text: "Tier 1 visit: Couldn't confirm - check page 1 " }, { cite: 0, label: "Page 1" }],
+          [head, { text: "Tier 2 visit: Couldn't confirm - check page 1 " }, { cite: 1, label: "Page 1" }],
+        ],
+        [
+          { documentId: "d-alpha", page: 1, quote: "x" },
+          { documentId: "d-alpha", page: 1, quote: "y" },
+        ],
+      ),
+      route: "comparison",
+      tag: "Compared from verified values",
+    };
+    const r = enforceQuotedRows(forged, [null, null], screen, names);
+    expect(replyText(r)).toBe("Alpha student plan Plan: Couldn't confirm - check page 1 (Page 1)");
+    expect(r.citations).toEqual([{ documentId: "d-alpha", page: 1, quote: "x" }]);
+    expect(r.route).toBe("document_fact");
+    expect(r.tag).toBe("From your documents");
+  });
+
   it("lines that state no value pass unchanged", () => {
     const lines = [
       [{ text: "Alpha student plan Plan: ", strong: true }, { text: "Emergency Room: Couldn't confirm - check page 1 " }, { cite: 0, label: "Page 1" }],

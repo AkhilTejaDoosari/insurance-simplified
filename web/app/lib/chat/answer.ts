@@ -284,9 +284,10 @@ const samePieces = (a: ChatPiece[], b: ChatPiece[]) =>
  *     plan, document and fact), is a checked row (verified or not covered), and the line is
  *     exactly `rowPieces` of that row, citing that row's document, page and printed words;
  *  2. or it states no value (`statesValue`).
- * Any other line becomes "Couldn't confirm - check page N" with the page it cited, or is
- * dropped when it cites none; a reply left with no line refuses. factIds are the facts of
- * the quoted rows that passed; citations only those still cited.
+ * Any other line becomes "Couldn't confirm - check page N" with the page it cited (once per
+ * plan and page), or is dropped when it cites none; a reply left with no line refuses, and
+ * a comparison left with no quoted value is a document_fact. factIds are the facts of the
+ * quoted rows that passed; citations only those still cited.
  */
 export function enforceQuotedRows(
   reply: ChatReply,
@@ -296,6 +297,7 @@ export function enforceQuotedRows(
 ): ChatReply {
   const lines: ChatPiece[][] = [];
   const factIds = new Set<string>();
+  const reduced = new Set<string>();
   reply.lines.forEach((line, i) => {
     const row = rows[i] ?? null;
     const cite = line.find((p): p is { cite: number; label: string } => "cite" in p);
@@ -320,17 +322,24 @@ export function enforceQuotedRows(
       lines.push(line);
       return;
     }
-    // a value that is not an exact quoted row: only its page survives
+    // a value that is not an exact quoted row: only its page survives (said once)
     if (!cite || !c) return;
     const head = isPlanHead(line[0], planNames) ? [line[0]] : [];
+    const key = `${textOf(head)}\u0000${c.documentId}\u0000${c.page}`;
+    if (reduced.has(key)) return;
+    reduced.add(key);
     lines.push([...head, { text: `Couldn't confirm - check page ${c.page} ` }, { cite: cite.cite, label: `Page ${c.page}` }]);
   });
   if (!lines.length) return refuse(REFUSE.cantConfirm, reply.planIds);
+  // "Compared from verified values" only while a checked value is still quoted
+  const route = reply.route === "comparison" && !factIds.size ? "document_fact" : reply.route;
   // only the citations still cited, renumbered in order
   const used = [...new Set(lines.flatMap((l) => l.flatMap((p) => ("cite" in p ? [p.cite] : []))))];
   const renumber = new Map(used.map((old, i) => [old, i] as const));
   return {
     ...reply,
+    route,
+    tag: route === reply.route ? reply.tag : ROUTE_TAG[route],
     lines: lines.map((l) => l.map((p) => ("cite" in p ? { ...p, cite: renumber.get(p.cite)! } : p))),
     factIds: [...factIds],
     citations: used.map((old) => reply.citations[old]),
