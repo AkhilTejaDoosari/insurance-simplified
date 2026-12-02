@@ -13,6 +13,7 @@ const CATS = [
   { key: "oop", name: "Most you pay in a year", tier: 1, order: 2, explain: "" },
   { key: "er", name: "ER visit", tier: 1, order: 3, explain: "" },
   { key: "urgent", name: "Urgent care", tier: 2, order: 3, explain: "" },
+  { key: "pre", name: "Condition you had before", tier: 1, order: 6, explain: "" },
 ];
 
 const doc = (id: string, filename: string, facts: V2Document["facts"], extra: Partial<V2Document> = {}): V2Document => ({
@@ -113,6 +114,46 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
     const r = ask("What deductible for a snorkelling year?", [KEYED], { "d-keyed": ["", "Annual threshold $900 per year", "", ""] });
     expect(text(r)).toContain("Annual threshold: $900 per year");
     expect(r.citations[0]).toMatchObject({ page: 2 });
+  });
+
+  it("a row the engine mapped to the category, with neither label nor category name holding the words: couldn't confirm with its page", () => {
+    // the category name ("Condition you had before") does not hold "pre-existing"
+    const KEYED = doc("d-keyed", "keyed.pdf", [
+      fact({ id: "k2", label: "Earlier ailments rule", quote: "Excluded for 6 months", page: 2, categoryKey: "pre", state: "couldnt_confirm" }),
+    ]);
+    const r = ask("Is my pre-existing condition covered while snorkelling?", [KEYED], { "d-keyed": ["Snorkelling trips", "Earlier ailments rule. Excluded for 6 months", "", ""] });
+    expect(text(r)).toContain("Earlier ailments rule: Couldn't confirm - check page 2");
+    expect(text(r)).not.toContain("not mentioned");
+    expect(r.citations[0]).toMatchObject({ page: 2 });
+  });
+
+  it("the label-match guard still decides: a row that sets itself apart is couldn't confirm", () => {
+    const APART = doc("d-apart", "apart.pdf", [
+      fact({ id: "a1", label: "Out-of-pocket limit not counting zorbel fees", quote: "$5,000", page: 1, value: amount(5000, "per_year") }),
+    ]);
+    const r = ask("What's the most we'd pay out of pocket in a grizzly year?", [APART], { "d-apart": ["Out-of-pocket limit not counting zorbel fees $5,000"] });
+    expect(text(r)).toContain("Couldn't confirm - check page 1");
+    expect(text(r)).not.toContain("$5,000");
+    expect(r.factIds).toEqual([]);
+  });
+
+  it("an exclusion found for a plan amount, asked with extra words, is couldn't confirm", () => {
+    const EXCL = doc("d-excl", "excl.pdf", [
+      fact({ id: "e1", label: "Zorbel deductible", quote: "Zorbel deductible not covered", page: 2, state: "not_covered" }),
+    ]);
+    const r = ask("Is the deductible covered while snorkelling?", [EXCL], { "d-excl": ["", "Zorbel deductible not covered"] });
+    expect(text(r)).toContain("Zorbel deductible: Couldn't confirm - check page 2");
+    expect(text(r)).not.toContain("Not covered");
+    expect(r.factIds).toEqual([]);
+  });
+
+  it("two plan amounts no label holds together, with no page printing the whole question: no value for either", () => {
+    const r = ask("Is the deductible part of the out-of-pocket limit?");
+    expect(text(r)).toContain("What is the overall deductible?: Couldn't confirm - check page 1");
+    expect(text(r)).toContain("What is the out-of-pocket limit for this plan?: Couldn't confirm - check page 1");
+    expect(text(r)).not.toContain("$700");
+    expect(text(r)).not.toContain("$4,100");
+    expect(r.factIds).toEqual([]);
   });
 
   it("no fact: the page that prints the benefit's words, as couldn't confirm with that page", () => {
@@ -262,6 +303,12 @@ describe("out of scope: the plan's own price and immigration are refused, never 
 
   it("a plan whose own name holds 'visa' is still asked about normally", () => {
     const r = ask("What is the deductible on the Quux Visa plan?", [VISA], { "d-visa": QUILL_PAGES });
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain("$700 person / $1,400 family");
+  });
+
+  it("an immigration word that is part of the plan's own name never refuses a benefit question", () => {
+    const r = ask("Is a deductible required on the Quux Visa plan?", [VISA], { "d-visa": QUILL_PAGES });
     expect(r.route).toBe("document_fact");
     expect(text(r)).toContain("$700 person / $1,400 family");
   });

@@ -530,8 +530,9 @@ function byCategory(
   const keys = named.flatMap((n) => (n.benefit.key ? [n.benefit.key] : []));
   let hits = match(narrow, own, idx);
   if (!hits.length && named.length === 1 && keys.length === 1) hits = own.filter((f) => f.categoryKey === keys[0]);
-  // two benefits no one label holds together: each one's own rows, never a value
-  // (after the page search for the whole question: a page printing both is the closer pointer)
+  // two benefits no one label holds together: each one's own rows, never a value - the guard
+  // below runs on both benefits' words, which no such row holds (after the page search for
+  // the whole question: a page printing both is the closer pointer)
   const apart = !hits.length && named.length > 1;
   if (apart && pageMentioning(topic, pages) != null) return null;
   if (apart) hits = [...new Set(named.flatMap((n) => match({ ...topic, core: n.form }, own, idx)))].sort((a, b) => idx.get(a)!.i - idx.get(b)!.i);
@@ -547,7 +548,7 @@ function byCategory(
   const blocked = [...extraRoots].some((w) => otherLabels.has(w));
   const facts = hits.map((f) => {
     const g = guarded(narrow, idx.get(f)!);
-    const hold = apart || blocked || (extraRoots.size > 0 && (g.state === "not_covered" || named.some((n) => n.benefit.scope === "service")));
+    const hold = blocked || (extraRoots.size > 0 && (g.state === "not_covered" || named.some((n) => n.benefit.scope === "service")));
     return hold ? held(g) : g;
   });
   const name = named.map((n) => n.benefit.name).join(" and ");
