@@ -75,6 +75,18 @@ describe("contractions are written out before matching", () => {
   });
 });
 
+describe("synonyms", () => {
+  it("'kids' and a printed 'Children's' are the same word", () => {
+    const KIDS = doc("d-kids", "kids.pdf", [
+      fact({ id: "c1", label: "Children's zorbel exam", quote: "$15 copay/visit", page: 3, value: amount(15, "per_visit") }),
+    ]);
+    const r = ask("Are my kids' zorbel exams covered?", [KIDS], { "d-kids": ["", "", "Children's zorbel exam $15 copay/visit"] });
+    expect(r.route).toBe("document_fact");
+    expect(text(r)).toContain("Children's zorbel exam: $15 copay/visit");
+    expect(r.citations[0]).toMatchObject({ page: 3 });
+  });
+});
+
 describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not mentioned' when the document prints it", () => {
   it("a plan amount: the question's other words do not hide the deductible; they are named in the reply", () => {
     const r = ask("Is there a deductible while I am snorkelling in Vrandia?");
