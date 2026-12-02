@@ -378,7 +378,7 @@ afterEach(async () => {
   }
 });
 
-async function seed(extractions: Record<string, Extraction> | null = EXTRACTIONS) {
+async function seed(extractions: Record<string, Extraction> | null = EXTRACTIONS, engineDocs: V2Document[] = [DOC_A, DOC_B]) {
   const docs: SessionDocument[] = [
     { documentId: "da", filename: DOC_A.filename, pageCount: 3, pages: PAGES_A, sha256: SHA_A },
     { documentId: "db", filename: DOC_B.filename, pageCount: 2, pages: PAGES_B, sha256: SHA_B },
@@ -394,7 +394,7 @@ async function seed(extractions: Record<string, Extraction> | null = EXTRACTIONS
       documents: [],
       rows: [],
       userContext: {},
-      engine: { documents: [DOC_A, DOC_B], ...(extractions ? { extractions } : {}) },
+      engine: { documents: engineDocs, ...(extractions ? { extractions } : {}) },
     },
   });
   return { sessionId: session.sessionId, capability };
@@ -441,6 +441,22 @@ describe("POST /api/compare", () => {
     expect(body.comparison.rows[0].cells["da~1"].fact.quote).toBe("$250 per Policy Year");
     expect(JSON.stringify(body)).not.toContain("made-up-token");
     expect(JSON.stringify(body)).not.toContain("Dental care page"); // never page text
+  });
+
+  it("a saved fact edited after the read is lowered by the read-back gate, never shown as the engine's value", async () => {
+    engineOn();
+    const edited = { ...DOC_B, facts: [{ ...DOC_B.facts[0], quote: "$30 per year", value: value("30") }] };
+    const { sessionId, capability } = await seed(EXTRACTIONS, [DOC_A, edited]);
+    vi.mocked(postToEngine).mockResolvedValueOnce(
+      reply(200, {
+        plan_ids: ["p1", "p2"],
+        rows: [row("row-ded", { markers: ["differs"], cells: { p1: cell("p1", { id: "a1" }), p2: cell("p2", { id: "b1" }) } })],
+      }),
+    );
+    const body = await (await post(sessionId, capability, ["da~1", "db"])).json();
+    const shown = body.comparison.rows[0];
+    expect(shown.cells.db.fact).toMatchObject({ id: "b1", state: "couldnt_confirm", value: null, quote: "" });
+    expect(shown.markers).toEqual([]);
   });
 
   it("needs the session's capability before anything", async () => {

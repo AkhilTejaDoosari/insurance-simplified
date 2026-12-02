@@ -1419,6 +1419,11 @@
   gap: var(--s3);
   align-items: flex-start;
 }
+/* a long file name wraps; Open in new tab and Close stay on screen */
+.vheadRow > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .vhead h3 {
   font-size: 19px;
 }
