@@ -16,7 +16,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (round 6, D-069 paid reads: recall 67/532 · 82/460, 0 false verified, 0 wrong basis; lane A4 heading labels) |
-| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Running** (keys: corpus `a95d8ca` contact_cells 494 + grouping_pairs 298, draft lines wait §4 #58; engine lane A3) |
+| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070 merged: contacts 0 errors on final lines; grouping 10 on final lines = 7 frozen-scorer artifacts + 3 real; owner §4 #58-#61) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Partial** 2026-11-30 (D-065: headers, kind, filter, gauge 34/34 keyed; contacts + engine groups wait for P5; owner screenshots) |
@@ -110,7 +110,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** lane A3 `lane/a-p5` holds `engine/app/schemas/**`, `contracts/**`, `contract.gen.ts`.
+**Lock holder:** none (returned to the lead 2026-12-02 when lane A3 merged).
 
 ---
 
@@ -273,13 +273,25 @@ false "not mentioned" 0 · false "unique" 0 on document pairs · core recall mea
 type, **target ≥ 90%** (V2.0 gate is ≥ 95% on blind).
 
 ### P5 — Contacts and comparison facts (engine part of WP9)
-**Lane:** A · **Depends:** P4 · **Status:** Running (2026-11-30)
+**Lane:** A · **Depends:** P4 · **Status:** Partial — merged 2026-12-02 (D-070)
 
 - [x] Keys (lane C, PDFs only, corpus `a95d8ca`): `contact_cells.tsv` 494 lines (233 insurer, 261
       boilerplate; 403 final, 91 draft), `grouping_pairs.tsv` 298 rows on 6 same-type pairs; README has
       the boilerplate and same-benefit rules and owner questions C1–C7, G1–G3 (§4 #58)
-- [ ] Contacts as facts (phone, email, site, address, purpose label, page); boilerplate filtered
-- [ ] In all / in some / only one plan grouping; "differs" and "different basis" markers
+- [x] Contacts as facts (phone, email, site, address, purpose label, page); boilerplate filtered —
+      **0 contact errors on the 403 final key lines**; 7 on the 91 draft lines (wait §4 #58)
+- [~] In all / in some / only one plan grouping (`POST /v1/compare`, stateless); "differs" and
+      "different basis" markers from verified values only — grouping errors on final lines **10**
+      under the frozen scorer: 7 scorer artifacts (raw-character "ends with": Preferred/Non-preferred
+      drugs ×2, Habilitation/Rehabilitation ×3, Evacuation/Emergency Reunion, Surgery/Reconstructive
+      Surgery; engine rows hand-checked right; §4 #60) + 3 real: #202 couldn't confirm instead of
+      only one (safe direction), #226 no different-basis marker while e4a351 deductibles are
+      unverified, #228 Physician/Specialist Visit vs Office Visit split (not added to the dictionary)
+
+Evidence (lead after rebase on `53e6dbe`): replay 0 model calls - SBC 399/454, brochures 72 + 1,
+52/532 and 65/460, mentions 0/0, all unchanged; 21/21 mutations fail a test; pytest 613 passed /
+1 skipped; web `npm test` 1486 passed / 33 skipped, tsc, build ok; `docker build engine` ok (lane).
+Contract: `Extraction.contacts`, `ComparisonRow.details`, `Fact.group_heading`, Compare* types.
 
 **Done when:** contact errors 0 and grouping errors 0 on validation keys.
 
@@ -457,6 +469,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 56 | D-042: a sub-line counts as single-column when the only other text on its line is the benefit's coverage-% column? 7 f649df facts the judge already confirmed | P4 |
 | 57 | Frozen brochure scorer: a fact label "Row — Sub-label:" matches a key whose value starts with that sub-label? +4 lines (changes the frozen matching rules) | P4 |
 | 58 | P5 key questions in `insurance-corpus-private/answer-keys/README.md`: C1 insurer contacts inside required notices = boilerplate (48 lines); C2 NYSHIP sponsor not boilerplate; C3 glossary-sentence insurer phone not boilerplate (14); C4 vendors/broker not boilerplate — filter the broker? (22); C5 UHC "claims status + benefit questions" = customer service or claims? (4); C6 b6f371 p6 phone misprint?; C7 add a fax contact kind?; G1 15 unsure benefit matches; G2 e4a351 exclusions naming a type of care count as benefits? (27); G3 "different basis" only for the same kind of amount? (11) | P5 |
+
+| 59 | P5 dictionary (D-070): new tier-3 categories `ambulance` ("A ride to a hospital by ambulance.") and `luggage` ("Money toward checked bags that are lost on your trip."), "urgent care clinic" under urgent care; also add "local ambulance" (printed in ada8c8)? | P5 |
+| 60 | Frozen grouping scorer v2: compare whole words in its "ends with" label rule (removes the 7 artifacts; changes a frozen rule) | P5 |
+| 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 
 ## 5. Numbers now (2026-12-02)
 

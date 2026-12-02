@@ -1261,3 +1261,43 @@ at the fallback reader).
 **Evidence:** new test `test_live_claude_reads_only_the_batches_no_saved_reply_covers` (live
 Claude asked only for `table_cells`, never when a saved Claude or Gemini reply answers; token ledger
 charged per call); it fails with the chain removed. pytest 586 passed / 1 skipped.
+
+# D-070 — Contacts, /v1/compare, markers, heading strip and dictionary growth (P5, WP9 engine)
+
+**Date:** 2026-12-02 · **Lane:** A3 (`lane/a-p5`) · contract change approved by the owner's standing
+orders 2026-12-01 (regenerated types).
+
+1. **Contacts** are facts read by code from the printed words (no model): phone (NANP 10-digit or
+   vanity), email, website, mailing address - each with format proof and every word located on the
+   page (span and box); a contact whose words cannot be located is not shown. Purpose from the
+   nearest printed words (pre-approval > emergency 24/7 > claims > customer service > other); the
+   purpose label is the printed sentence. Never shown: fax, the 711 relay, the federal numbers the
+   SBC form prints, contacts inside a federally required notice (running footers excepted), language
+   taglines, non-plan `.gov` sites/emails, rating agencies, owners named as a government body. One
+   contact per kind, value and purpose, one evidence entry per printed place; `Extraction` refuses
+   contact evidence from another document or page.
+2. **POST /v1/compare** (service token) is stateless: extractions + page text in, `Comparison` out.
+   Each benefit lands in one section (in all / in some / only one). A plan that does not state a
+   benefit is searched first (dictionary search, printed names, unread scanned page): found →
+   couldn't confirm with the page; not found → not mentioned. No fuzzy or model matching.
+3. **Markers from verified values only.** Different basis: both plans print a basis for the same
+   network tier and the bases differ (never shown as "same"). Differs: verified values differ, or
+   covered vs not covered.
+4. **Heading strip:** optional `Fact.group_heading` carries the section heading the table reader
+   proved (`present.group_heading`); comparison matches and categorises by the row name after it.
+5. **Dictionary growth** (owner review, §4 #59): tier-3 categories `ambulance` (ambulance, emergency
+   local ambulance) and `luggage` (lost luggage, lost checked luggage); "urgent care clinic" under
+   urgent care. Physician/Specialist Visit ↔ Office Visit deliberately not added (#228 gap).
+
+**Evidence:** 21/21 mutations fail a test (2 tests added after a surviving mutation). Replay, 0
+model calls: SBC 399/454, brochures 72 + 1 not covered, recall 52/532 and 65/460, mentions 0/0 -
+all unchanged (brochure per-line output byte-identical). Contacts: 0 errors on final key lines, 7 on
+draft lines (owner #58). Grouping on final lines 14 → 10 under the frozen scorer: 7 scorer
+artifacts (raw-character "ends with": #14, #63, #30, #79, #127, #177, #253 - engine rows hand-checked
+right), 3 real (#202 couldn't confirm instead of only one - safe direction; #226 no different-basis
+marker while e4a351 deductibles are unverified; #228 split). Lead after rebase on `53e6dbe`: pytest
+613 passed / 1 skipped (pymupdf parser-eval group), ruff, mypy, licenses ok; web tsc ok, `npm test`
+1486 passed / 33 skipped, build ok; contract regenerated, no diff.
+**Risks:** rules tuned on the 22 validation documents; compare search reads the web's (pdf.js) page
+text; prefix/heading matching may over-merge on unseen documents; `Provenance.created_at` makes
+`/v1/compare` output non-deterministic.
