@@ -477,3 +477,51 @@ def test_a_box_whose_layout_is_not_proven_gives_no_not_covered_fact() -> None:
     assert held["Bubble wrap"] == "couldnt_confirm"
     assert held["Rocket fuel for adult Fixers"] == "couldnt_confirm"
     assert held["Kite repairs"] == "not_covered"
+
+
+# ------------- #43 a wrong proposal on a row already verified: logged, never displayed
+
+VEXLO_LINE = "Vexlo Benefit $345 per Trimble"
+
+
+def _proposal_run(*values: dict[str, Any]) -> Any:
+    from tests.test_unconfirmed_proposals import PAGE, _check_control, _reader  # noqa: PLC0415
+    from tests.test_wp6_plan_levels import _extract  # noqa: PLC0415
+
+    x = _extract(PAGE, _reader(values=list(values)))
+    _check_control(x)  # "Vexlo Benefit $345" verifies from its printed line
+    return x
+
+
+def test_a_wrong_proposal_on_a_verified_row_is_logged_not_displayed() -> None:
+    from tests.test_unconfirmed_proposals import COULDNT, _no_model_words  # noqa: PLC0415
+
+    wrong = {"page": 1, "label": "Vexlo Benefit", "value": "$812", "quote": "$812 per Snorvel"}
+    x = _proposal_run(wrong)
+    _no_model_words(x)
+    # no "Couldn't confirm" on the verified line or its page ...
+    assert not [i for i in x.open_items if i.state in COULDNT]
+    # ... but it stays in the open items: logged, never silent
+    assert [(i.page, i.state, i.line) for i in x.open_items] == [(1, "superseded", VEXLO_LINE)]
+
+
+def test_a_wrong_proposal_on_a_row_not_verified_is_still_displayed() -> None:
+    from tests.test_unconfirmed_proposals import QUANDRY_LINE  # noqa: PLC0415
+
+    # a different row: its printed text does not verify, so the proposal is a check-page item
+    wrong = {"page": 1, "label": "Quandry Fee", "value": "$812", "quote": "$812 per Snorvel"}
+    x = _proposal_run(wrong)
+    assert [(i.page, i.state, i.line) for i in x.open_items] == [(1, "rejected", QUANDRY_LINE)]
+
+
+def test_both_kinds_together_keep_their_states() -> None:
+    from tests.test_unconfirmed_proposals import QUANDRY_LINE  # noqa: PLC0415
+
+    x = _proposal_run(
+        {"page": 1, "label": "Vexlo Benefit", "value": "$812", "quote": "$812 per Snorvel"},
+        {"page": 1, "label": "Quandry Fee", "value": "$812", "quote": "$812 per Snorvel"},
+    )
+    assert [(i.page, i.state, i.line) for i in x.open_items] == [
+        (1, "rejected", QUANDRY_LINE),
+        (1, "superseded", VEXLO_LINE),
+    ]

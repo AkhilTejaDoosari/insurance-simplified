@@ -435,6 +435,9 @@ def _open_items(
     for item in [
         *(OpenItem(page=i.page, state=str(i.state), line=i.line) for i in result.unconfirmed),
         *unshown,
+        # last: a proposal on a row shown verified is logged, never a "check page" line
+        # (owner 2026-12-02, PROGRESS §4 #43; state "superseded", not in _CHECK_PAGE)
+        *(OpenItem(page=i.page, state=str(i.state), line=i.line) for i in result.superseded),
     ]:
         if not _already_open(items, item):
             items.append(item)
@@ -447,9 +450,12 @@ def _page_of(fact: Fact) -> int | None:
 
 def _already_open(items: list[OpenItem], item: OpenItem) -> bool:
     """The same printed line on the same page is already open; for a page-level item
-    (no line), the page already has a couldn't-confirm item sending the user there."""
+    (no line), the page already has a couldn't-confirm item sending the user there. A
+    superseded item (#43) never stands in for a "check page" one: they come last."""
     if item.line:
         return any(i.page == item.page and i.line == item.line for i in items)
+    if item.state == str(ItemState.SUPERSEDED):
+        return any(i.page == item.page and i.line == "" for i in items)
     return any(i.page == item.page and i.state in _CHECK_PAGE for i in items)
 
 

@@ -40,6 +40,9 @@ class ItemState(StrEnum):
     UNRESOLVED = "unresolved"
     CONFLICTING = "conflicting"
     REJECTED = "rejected"
+    # an unconfirmed model proposal on a row whose printed value is shown verified (owner
+    # 2026-12-02, PROGRESS §4 #43): logged in the open items, never a "check page" line
+    SUPERSEDED = "superseded"
 
 
 TO_CONTRACT = {
@@ -49,6 +52,7 @@ TO_CONTRACT = {
     ItemState.NOT_EXTRACTED: FactState.COULDNT_CONFIRM,
     ItemState.REJECTED: FactState.COULDNT_CONFIRM,
     ItemState.UNRESOLVED: FactState.COULDNT_CONFIRM,
+    ItemState.SUPERSEDED: FactState.VERIFIED,  # the row's own printed value is verified
 }
 
 
@@ -169,16 +173,29 @@ def not_stated(
 
 
 UNCONFIRMED_PROPOSAL = "model_proposal_not_confirmed"
+ROW_VERIFIED = "row_printed_value_verified"
 
 
 def proposal_items(
-    layouts: Sequence[PageLayout], proposals: Iterable[tuple[int, str]]
+    layouts: Sequence[PageLayout],
+    proposals: Iterable[tuple[int, str]],
+    *,
+    superseded: bool = False,
 ) -> list[CoverageItem]:
     """Model proposals no check confirmed (owner 2026-11-30): each ``(page, label)`` is a
     ``rejected`` item on the page it names - "Couldn't confirm - check page N" - so a
     wrong proposal never becomes a value and is never dropped either. The line is the
     page's own printed words only: the line its label is printed on, when the page prints
-    the label on one line; otherwise "" (the page). The model's words never travel."""
+    the label on one line; otherwise "" (the page). The model's words never travel.
+
+    ``superseded``: proposals on a row whose printed value is shown verified (owner
+    2026-12-02, #43) - the same items in state ``superseded``: logged, not displayed (no
+    "Couldn't confirm" is added on a verified line)."""
+    state, why = (
+        (ItemState.SUPERSEDED, (UNCONFIRMED_PROPOSAL, ROW_VERIFIED))
+        if superseded
+        else (ItemState.REJECTED, (UNCONFIRMED_PROPOSAL,))
+    )
     by_page = {lay.number: lay for lay in layouts}
     out: dict[tuple[int, str], CoverageItem] = {}
     for page, label in proposals:
@@ -187,9 +204,7 @@ def proposal_items(
             continue  # not a page of this document: nothing to send the user to
         lines = {_line_at(layout, o.box.top) for o in locate(layout, label)}
         line = next(iter(lines)) if len(lines) == 1 else ""
-        out.setdefault(
-            (page, line), CoverageItem(page, ItemState.REJECTED, line, (UNCONFIRMED_PROPOSAL,))
-        )
+        out.setdefault((page, line), CoverageItem(page, state, line, why))
     return list(out.values())
 
 
@@ -199,6 +214,7 @@ def _line_at(layout: PageLayout, top: float) -> str:
 
 
 __all__ = [
+    "ROW_VERIFIED",
     "TO_CONTRACT",
     "UNCONFIRMED_PROPOSAL",
     "CoverageItem",

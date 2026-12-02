@@ -173,6 +173,9 @@ class RecoveryResult:
     review: list[ReviewItem] = field(default_factory=list)  # P0-03: scanned pages
     # model proposals no check confirmed: open items on their pages, never values
     unconfirmed: list[CoverageItem] = field(default_factory=list)
+    # the same on a row whose printed value is shown verified (owner 2026-12-02, #43):
+    # logged as open items in state "superseded", never displayed as "Couldn't confirm"
+    superseded: list[CoverageItem] = field(default_factory=list)
 
 
 Box4 = tuple[float, float, float, float]
@@ -1426,6 +1429,9 @@ class RecoveryPipeline:
         _governing(facts, clauses, layouts)
         sbc = any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2])
         self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
+        unconfirmed, superseded = _open_proposals(
+            layouts, extra, rec, clause_verdicts, (facts, clauses)
+        )
         return RecoveryResult(
             document_sha256=sha,
             facts=facts,
@@ -1441,7 +1447,8 @@ class RecoveryPipeline:
             clauses=clauses,
             clause_verdicts=clause_verdicts,
             review=review,
-            unconfirmed=proposal_items(layouts, _unconfirmed(extra, rec, clause_verdicts)),
+            unconfirmed=unconfirmed,
+            superseded=superseded,
             ledger=ledger,
             verified_by_stage=verified_by_stage,
             reconciled=rec,
@@ -1502,6 +1509,40 @@ def _unconfirmed(
         if any((c.page, norm(c.anchor), norm(t)) in settled for t in (c.text, c.value) if t):
             continue
         out.append((c.page, c.anchor))
+    return out
+
+
+def _open_proposals(
+    layouts: list[PageLayout],
+    model_cells: Sequence[Candidate],
+    rec: Reconciled,
+    clause_verdicts: Sequence[ClauseVerdict],
+    read: tuple[list[VerifiedFact], list[ClauseFact]],
+) -> tuple[list[CoverageItem], list[CoverageItem]]:
+    """(unconfirmed, superseded): the model proposals no check confirmed as open items
+    (D-062 #3), split by whether their row's printed value is shown verified (owner
+    2026-12-02, #43: superseded - logged, never displayed). Call after the judge."""
+    proposed = _unconfirmed(model_cells, rec, clause_verdicts)
+    shown = _shown_rows(*read)
+    on_shown = [(p, label) for p, label in proposed if (p, norm(label)) in shown]
+    return (
+        proposal_items(layouts, [p for p in proposed if p not in on_shown]),
+        proposal_items(layouts, on_shown, superseded=True),
+    )
+
+
+def _shown_rows(facts: list[VerifiedFact], clauses: list[ClauseFact]) -> set[tuple[int, str]]:
+    """(page, label) of every row whose printed value is shown verified or not covered
+    (both keys, no open condition): an unconfirmed model proposal there is superseded
+    (owner 2026-12-02, PROGRESS §4 #43)."""
+    out = {
+        (vf.fact.page, norm(vf.fact.label))
+        for vf in facts
+        if not vf.is_governing_text and vf.presentable_as_verified
+    }
+    for c in clauses:
+        if c.presentable_as_verified:
+            out |= {(c.page, norm(t)) for t in (c.evidence.anchor, c.evidence.label) if t}
     return out
 
 
