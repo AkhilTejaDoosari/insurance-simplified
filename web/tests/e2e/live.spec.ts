@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { mockCompare } from "./compare-mock";
 
 /** /: the V2 screens on the user's own uploaded documents. Upload and extract are mocked
  *  here (deterministic, no storage, no model); the real run with documents is a separate,
@@ -53,6 +54,7 @@ const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
 
 async function mock(page: Page, extract: { status: number; body: unknown }) {
   const bodies: unknown[] = [];
+  await mockCompare(page, DOCS); // the engine's comparison (POST /api/compare, D-070)
   await page.route("**/api/upload", (r) =>
     r.fulfill({
       status: 201,
@@ -140,6 +142,7 @@ test("a document's plan levels are plans of their own, each value under its leve
     r.fulfill({ status: 201, json: { sessionId: "s1", documents: [{ documentId: "d3", filename: LEVELS_DOC.filename, pageCount: 2 }] } }),
   );
   await page.route("**/api/extract", (r) => r.fulfill({ status: 200, json: { engine: { documents: [LEVELS_DOC] } } }));
+  await mockCompare(page, [LEVELS_DOC]);
   await page.goto("/");
   await page.getByRole("button", { name: "Compare my documents" }).click();
   await page.getByLabel("Choose plan PDFs").setInputFiles([{ name: LEVELS_DOC.filename, mimeType: "application/pdf", buffer: PDF }]);

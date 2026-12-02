@@ -16,10 +16,27 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import s from "../demo.module.css";
-import type { DemoTier } from "../lib/demo-adapter";
-import { GN, TIERS, money, type BreakdownMark, type ContactCard, type NeedState } from "../lib/demo-logic";
+import type { DemoCut } from "../lib/demo-adapter";
+import {
+  CONTACT_KIND,
+  GN,
+  GROUP_TIERS,
+  PURPOSE,
+  money,
+  type BreakdownMark,
+  type ContactCard,
+  type DemoModel,
+  type NeedState,
+} from "../lib/demo-logic";
 import { MAILTO_SAFE_LENGTH, buildDrafts } from "../lib/email-drafts";
-import { BenefitLabel, Cell, PdfButton, SourceButton, cx, useDemo } from "./shared";
+import { BenefitLabel, Cell, DemoContext, PdfButton, SourceButton, cx, useDemo, type DemoActions } from "./shared";
+
+/** The engine's comparison of the plans on screen (live results, 2+ plans; D-070). */
+export type CompareState =
+  | { status: "loading" }
+  | { status: "ready"; M: DemoModel }
+  /** The engine is not connected, refused, or its answer couldn't be proven. */
+  | { status: "unavailable" };
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -248,7 +265,7 @@ function ComparisonTable({
 
   const body = (
     <tbody>
-      {TIERS.map((g) => {
+      {GROUP_TIERS.map((g) => {
         const ks = keys.filter((k) => M.tier(k) == g);
         if (!ks.length) return null;
         return (
@@ -338,8 +355,18 @@ function DraftActions({ c }: { c: ContactCard }) {
     <>
       {!c.email && (
         <div className={cx(s.small, s.muted)} style={{ marginTop: "var(--s2)" }}>
-          We don&apos;t read contact details from your documents yet. The draft opens with an empty &ldquo;To&rdquo;:
-          add the insurer&apos;s email address from your document or their website.
+          {!c.contactsRead
+            ? "We don't read contact details from your documents yet."
+            : c.groups.length
+              ? "This document prints no email address we could confirm."
+              : "We found no contact details printed in this document."}{" "}
+          The draft opens with an empty &ldquo;To&rdquo;: add the insurer&apos;s email address from your document or
+          their website.
+        </div>
+      )}
+      {c.email && c.contactsRead && (
+        <div className={cx(s.small, s.muted)} style={{ marginTop: "var(--s2)" }}>
+          The drafts are addressed to {c.email}, as printed in this document.
         </div>
       )}
       <div className={s.mailRow}>
@@ -380,7 +407,7 @@ function DraftActions({ c }: { c: ContactCard }) {
 export interface ResultsMainProps {
   ids: string[];
   needs: NeedState[];
-  cut: DemoTier;
+  cut: DemoCut;
   swipe: boolean;
   animateGauges: boolean;
   filterRef: RefObject<HTMLDivElement | null>;
@@ -389,6 +416,67 @@ export interface ResultsMainProps {
   onOpenSidebar: (opener: HTMLElement) => void;
   /** Live results: email drafts even without an address in the document (DraftActions). */
   liveDrafts?: boolean;
+  /** Live results with 2+ plans: the engine's comparison. Absent: the demo's own data. */
+  compare?: CompareState;
+  /** Ask the engine again after it couldn't compare. */
+  onRetryCompare?: () => void;
+}
+
+/** The engine's contacts of one document, one line per value (D-070): kind, purposes,
+ *  the value as printed, the document's own sentence, and a link to every page. */
+function ContactGroups({ c }: { c: ContactCard }) {
+  return (
+    <>
+      {c.groups.map((g) => {
+        const said = g.purposes.find((p) => p.label)?.label;
+        return (
+          <div className={s.contactLine} key={g.kind + g.value}>
+            {CONTACT_KIND[g.kind]} · {g.purposes.map((p) => PURPOSE[p.purpose]).join(", ")}: <b>{g.value}</b>
+            {said && (
+              <div className={s.q}>
+                In the document: <mark>{said}</mark>
+              </div>
+            )}
+            <div className={s.pageLinks}>
+              {g.pages.map((p) => (
+                <PdfButton key={p} docId={c.docId} page={p} label={`Page ${p}`} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Each plan's own values, not grouped: what the screen can show when the comparison
+ *  couldn't be made (never a grouping of the web's own). */
+function OwnValues({ ids, cut }: { ids: string[]; cut: DemoCut }) {
+  const { M } = useDemo();
+  return (
+    <div className={s.onecards}>
+      {ids.map((i) => {
+        const ks = M.singlePlanKeys(i, cut);
+        return (
+          <div className={s.card} key={i}>
+            <h3>{M.nm(i)}</h3>
+            {ks.length ? (
+              ks.map((k) => (
+                <div className={s.item} key={k}>
+                  <BenefitLabel k={k} />
+                  <div>
+                    <Cell id={i} k={k} />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className={s.muted}>Nothing to show under this filter.</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function ResultsMain({
@@ -402,8 +490,11 @@ export function ResultsMain({
   onMove,
   onOpenSidebar,
   liveDrafts = false,
+  compare,
+  onRetryCompare,
 }: ResultsMainProps) {
-  const { M } = useDemo();
+  const actions = useDemo();
+  const { M } = actions;
 
   if (!ids.length)
     return (
@@ -421,25 +512,46 @@ export function ResultsMain({
       </div>
     );
 
-  const unscored = M.unscoredNeeds(ids, needs);
-  const fs = M.filterSummary(ids, cut);
   const one = ids.length == 1;
-  const sec = M.sections(ids, cut);
-  const contacts = M.contactCards(ids);
+  // 2+ uploaded plans: sections, groups, markers and cells are the engine's (D-070); the
+  // score always stays on the base model (verified facts only, D-065)
+  const CM = !one && compare?.status === "ready" ? compare.M : null;
+  const waiting = !one && compare !== undefined && !CM;
+  const TM = CM ?? M;
+  const cmpActions: DemoActions | null = CM
+    ? {
+        ...actions,
+        M: CM,
+        openSource: (planId, k, opener) => {
+          const c = CM.F(planId, k);
+          if (!c) return;
+          actions.openPdf(CM.docOf(planId).id, c.p, opener, {
+            title: `${CM.nm(planId)}: ${CM.CAT[k][1]}`,
+            look: c.look || c.w || null,
+          });
+        },
+      }
+    : null;
+  const unscored = M.unscoredNeeds(ids, needs);
+  const fs = TM.filterSummary(ids, cut);
+  const sec = TM.sections(ids, cut);
+  const contacts = TM.contactCards(ids);
 
   return (
     <>
-      <div className={s.counts}>
-        {ids.map((i) => {
-          const c = M.counts(i, ids);
-          return (
-            <span key={i}>
-              <b>{M.nm(i)}</b>: {c.n} benefits found
-              {ids.length > 1 ? `, ${c.a} in all plans, ${c.some} in some, ${c.o} only here` : ""}
-            </span>
-          );
-        })}
-      </div>
+      {!waiting && (
+        <div className={s.counts}>
+          {ids.map((i) => {
+            const c = TM.counts(i, ids);
+            return (
+              <span key={i}>
+                <b>{TM.nm(i)}</b>: {c.n} benefits found
+                {ids.length > 1 ? `, ${c.a} in all plans, ${c.some} in some, ${c.o} only here` : ""}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       <DocumentNotes ids={ids} />
 
@@ -474,7 +586,7 @@ export function ResultsMain({
           <div className={s.tw}>
             <table className={s.cmp}>
               <tbody>
-                {TIERS.map((g) => {
+                {GROUP_TIERS.map((g) => {
                   const gk = M.singlePlanKeys(ids[0], cut).filter((k) => M.tier(k) == g);
                   if (!gk.length) return null;
                   return (
@@ -500,8 +612,40 @@ export function ResultsMain({
             </table>
           </div>
         </>
+      ) : waiting ? (
+        compare?.status === "loading" ? (
+          <div className={cx(s.card, s.compareState)} role="status">
+            <div>Comparing your plans…</div>
+            {[0, 1, 2].map((i) => (
+              <div className={s.skelRow} key={i} aria-hidden>
+                <span className={s.skel} />
+                <span className={s.skel} />
+                <span className={s.skel} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className={s.checksNotice} role="status">
+              <CircleAlert size={18} aria-hidden className={s.icon} />
+              <div>
+                <b>We couldn&apos;t compare these plans right now.</b> They are not grouped into &ldquo;in all&rdquo;,
+                &ldquo;in some&rdquo; and &ldquo;only one&rdquo;. Each plan&apos;s own values are below, with their pages.
+                {onRetryCompare && (
+                  <>
+                    {" "}
+                    <button type="button" className={s.quiet} onClick={onRetryCompare}>
+                      Try again
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+            <OwnValues ids={ids} cut={cut} />
+          </>
+        )
       ) : (
-        <>
+        <DemoContext.Provider value={cmpActions ?? actions}>
           <div className={s.sechead}>
             <h2>In all your plans</h2>
             <span className={cx(s.muted, s.small)}>{sec.all.length} benefits every selected plan states</span>
@@ -532,7 +676,7 @@ export function ResultsMain({
               </div>
               <div className={s.onecards}>
                 {ids.map((i) => {
-                  const ks = sec.one.filter((k) => M.F(i, k));
+                  const ks = sec.one.filter((k) => TM.F(i, k));
                   if (!ks.length) return null;
                   return (
                     <div className={s.card} key={i}>
@@ -551,7 +695,7 @@ export function ResultsMain({
               </div>
             </>
           )}
-        </>
+        </DemoContext.Provider>
       )}
 
       <div className={s.sechead}>
@@ -592,6 +736,7 @@ export function ResultsMain({
         {contacts.map((c) => (
           <div className={s.card} key={c.docId}>
             <h3>{c.family}</h3>
+            <ContactGroups c={c} />
             {c.contacts.map((x) => (
               <div className={s.contactLine} key={x.kind + x.value}>
                 {x.label}: <b>{x.value}</b>

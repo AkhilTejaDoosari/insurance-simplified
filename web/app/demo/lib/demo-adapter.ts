@@ -8,12 +8,15 @@
  * is checked once at load, so a broken copy fails loudly instead of rendering
  * wrong values.
  */
-import type { DocumentKind, EngineValue, V2Document, V2Fact } from "@/app/lib/engine/client";
+import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
+import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
 
-/** 1 = Must know, 2 = Important, 3 = Good to know. */
-export type DemoTier = 1 | 2 | 3;
+/** 1 = Must know, 2 = Important, 3 = Good to know, 4 = Admin (engine comparison rows only). */
+export type DemoTier = 1 | 2 | 3 | 4;
+/** The Show filter: must know only, + important, everything (admin shows with everything). */
+export type DemoCut = 1 | 2 | 3;
 /** [tier, display name, general explanation] */
 export type DemoCategory = [tier: DemoTier, name: string, explain: string];
 /** v = Verified, x = Not covered, u = Couldn't confirm, k = Conflicting. */
@@ -60,6 +63,22 @@ export interface DemoFact {
 /** [kind, value, label, page] */
 export type DemoContact = [kind: string, value: string, label: string, page: number];
 
+/** One contact value of an uploaded document (D-070), with every purpose the document
+ *  prints it for and every page that prints it. */
+export interface LiveContact {
+  kind: V2Contact["kind"];
+  value: string;
+  purposes: { purpose: V2Contact["purpose"]; label: string | null }[];
+  pages: number[];
+}
+
+/** The engine's comparison of one row (D-070): never computed by the web. */
+export interface DemoRowInfo {
+  section: CompareSection;
+  markers: CompareMarker[];
+  group: ImportanceGroup;
+}
+
 export interface DemoDoc {
   id: string;
   file: string;
@@ -83,6 +102,9 @@ export interface DemoDoc {
   scanned?: boolean;
   /** Pages that are images and were not read. */
   scannedPages?: number[];
+  /** Uploaded documents: the contacts the engine proved (D-070), grouped by value; absent
+   *  when contacts were not read (results saved before P5). */
+  liveContacts?: LiveContact[];
 }
 
 /** The label shown for each document kind (D-063). */
@@ -103,6 +125,9 @@ export interface DemoBundle {
   DOCS: DemoDoc[];
   FACTS: Record<string, Partial<Record<string, DemoFact>>>;
   PLANS: Record<string, DemoPlanRef>;
+  /** Uploaded documents compared by the engine: each row's section, markers and group.
+   *  Absent for the demo's own data and for a single plan (the web's demo logic then). */
+  ROWS?: Record<string, DemoRowInfo>;
 }
 
 const STATES = new Set(["v", "x", "u", "k"]);
@@ -124,8 +149,8 @@ export function parseDemoBundle(input: unknown): DemoBundle {
 
   if (!isObj(CAT)) fail("CAT", "must be an object");
   for (const [k, c] of Object.entries(CAT)) {
-    if (!Array.isArray(c) || c.length !== 3 || ![1, 2, 3].includes(c[0] as number))
-      fail(`CAT.${k}`, "must be [tier 1-3, name, explanation]");
+    if (!Array.isArray(c) || c.length !== 3 || ![1, 2, 3, 4].includes(c[0] as number))
+      fail(`CAT.${k}`, "must be [tier 1-4, name, explanation]");
     str(c[1], `CAT.${k}[1]`);
     str(c[2], `CAT.${k}[2]`);
   }
@@ -190,6 +215,19 @@ export function parseDemoBundle(input: unknown): DemoBundle {
     }
   }
   for (const id of Object.keys(PLANS)) if (!(id in FACTS)) fail(`FACTS`, `has no entry for plan ${id}`);
+
+  const { ROWS } = input;
+  if (ROWS !== undefined) {
+    if (!isObj(ROWS)) fail("ROWS", "must be an object");
+    for (const k of Object.keys(CAT)) if (!isObj(ROWS[k])) fail(`ROWS.${k}`, "is missing");
+    for (const [k, r] of Object.entries(ROWS)) {
+      if (!(k in CAT) || !isObj(r)) fail(`ROWS.${k}`, "names an unknown row");
+      if (!["in_all", "in_some", "only_one"].includes(r.section as string)) fail(`ROWS.${k}.section`, "is unknown");
+      if (!["must_know", "important", "good_to_know", "admin"].includes(r.group as string)) fail(`ROWS.${k}.group`, "is unknown");
+      if (!Array.isArray(r.markers) || r.markers.some((m) => m !== "differs" && m !== "different_basis"))
+        fail(`ROWS.${k}.markers`, "must be differs / different_basis");
+    }
+  }
 
   return input as unknown as DemoBundle;
 }
@@ -339,11 +377,39 @@ function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" |
 }
 
 /** The plans of one uploaded document: one per printed plan level (in document order),
- *  else the document itself. */
+ *  else the document itself (the same ids the comparison request uses). */
 function plansOf(doc: V2Document): { id: string; level: string }[] {
-  const levels = doc.levels ?? [];
-  if (!levels.length) return [{ id: doc.documentId, level: ENGINE_LEVEL }];
-  return levels.map((level, i) => ({ id: `${doc.documentId}~${i + 1}`, level }));
+  return plansOfDocument(doc).map((p) => ({ id: p.id, level: p.level ?? ENGINE_LEVEL }));
+}
+
+const KEYPAD = "22233344455566677778889999";
+/** Comparison form of a contact value, to group one value printed in several places:
+ *  phone digits (keypad letters as digits, a leading country 1 dropped), anything else
+ *  letters and digits only. */
+function contactKey(c: V2Contact): string {
+  if (c.kind === "phone") {
+    const d = c.value
+      .toUpperCase()
+      .replace(/[A-Z]/g, (ch) => KEYPAD[ch.charCodeAt(0) - 65])
+      .replace(/\D/g, "");
+    return `phone:${d.length === 11 && d.startsWith("1") ? d.slice(1) : d}`;
+  }
+  const v = c.kind === "website" ? c.value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "") : c.value.toLowerCase();
+  return `${c.kind}:${v.replace(/[^a-z0-9@]/g, "")}`;
+}
+
+/** The engine's contacts grouped by value (D-070): one line per value, its purposes in the
+ *  document's order, and every page that prints it. */
+export function groupContacts(contacts: readonly V2Contact[] | undefined): LiveContact[] {
+  const out = new Map<string, LiveContact>();
+  for (const c of contacts ?? []) {
+    const key = contactKey(c);
+    const g = out.get(key) ?? { kind: c.kind, value: c.value, purposes: [], pages: [] };
+    if (!g.purposes.some((p) => p.purpose === c.purpose)) g.purposes.push({ purpose: c.purpose, label: c.purposeLabel });
+    g.pages = [...new Set([...g.pages, ...c.pages])].sort((a, b) => a - b);
+    out.set(key, g);
+  }
+  return [...out.values()];
 }
 
 /**
@@ -424,8 +490,45 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       plans: plansOf(d).map((p) => p.id),
       initial: true,
       contacts: [],
+      // contacts read (D-070): grouped by value; absent for results saved before P5
+      ...(d.contacts ? { liveContacts: groupContacts(d.contacts) } : {}),
     })),
     FACTS: facts,
     PLANS: plans,
   });
+}
+
+/** Importance group -> the screen's tier (D-070; admin shows with "Everything"). */
+const GROUP_TIER: Record<ImportanceGroup, DemoTier> = { must_know: 1, important: 2, good_to_know: 3, admin: 4 };
+
+/**
+ * The engine's comparison of the selected plans (POST /v1/compare via /api/compare) in the
+ * demo's shape: one row per engine row (its label, group and explanation), each plan's cell
+ * as the engine decided it - a confirmed fact, "couldn't confirm - check page N", or
+ * absent = "not mentioned in this document" (only where the engine said so) - and ROWS
+ * carrying each row's section and markers. Documents and plans are the session's own
+ * (`bundleFromEngine`), so names, headers and contacts are the same as the base screen.
+ */
+export function bundleFromComparison(docs: V2Document[], view: CompareView): DemoBundle {
+  const base = bundleFromEngine(docs);
+  const cat: Record<string, DemoCategory> = {};
+  const rows: Record<string, DemoRowInfo> = {};
+  const facts: Record<string, Partial<Record<string, DemoFact>>> = {};
+  for (const id of Object.keys(base.PLANS)) facts[id] = {};
+  for (const row of view.rows) {
+    cat[row.key] = [GROUP_TIER[row.group], row.label, row.explain];
+    rows[row.key] = { section: row.section, markers: row.markers, group: row.group };
+    for (const [planId, cell] of Object.entries(row.cells)) {
+      const mine = facts[planId];
+      if (!mine) fail(`comparison.${row.key}`, `names unknown plan ${planId}`);
+      if (cell.kind === "not_mentioned") continue;
+      const s = cell.kind === "fact" ? STATE[cell.fact.state] : undefined;
+      const page = cell.kind === "fact" ? cell.fact.page : cell.page;
+      mine[row.key] =
+        cell.kind === "fact" && s
+          ? factOf(cell.fact, s)
+          : { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
+    }
+  }
+  return parseDemoBundle({ CAT: cat, DOCS: base.DOCS, FACTS: facts, PLANS: base.PLANS, ROWS: rows });
 }

@@ -18,7 +18,14 @@ import {
   updateSessionContext,
 } from "@/app/lib/session";
 import { jobStore, jobView, jobsEnabled } from "@/app/lib/jobs/store";
-import { EngineError, ENGINE_LIMIT_S, isEngineConfigured, runEngine, type V2Document } from "@/app/lib/engine/client";
+import {
+  EngineError,
+  ENGINE_LIMIT_S,
+  isEngineConfigured,
+  runEngine,
+  type Extraction,
+  type V2Document,
+} from "@/app/lib/engine/client";
 import { evidenceIdFor } from "@/app/lib/evidence-ids";
 import { loadSession } from "@/app/lib/session-store";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
@@ -141,6 +148,7 @@ export async function POST(request: NextRequest) {
   }
 
   let engineDocuments: V2Document[] | null = null;
+  let engineExtractions: Record<string, Extraction> | null = null;
   try {
     const raw = useEngine
       ? await timeAsync("extract.extractViaEngine", async () => {
@@ -150,6 +158,7 @@ export async function POST(request: NextRequest) {
             { cloudConsent },
           );
           engineDocuments = registerEngineEvidence(session.sessionId, run.documents);
+          engineExtractions = run.extractions;
           return run.table;
         })
       : useLlm
@@ -236,7 +245,9 @@ export async function POST(request: NextRequest) {
             contacts,
             userContext: session.userContext,
             resultFingerprint,
-            ...(engineDocuments ? { engine: { documents: engineDocuments } } : {}),
+            ...(engineDocuments
+              ? { engine: { documents: engineDocuments, ...(engineExtractions ? { extractions: engineExtractions } : {}) } }
+              : {}),
           },
         })
       );

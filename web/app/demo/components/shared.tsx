@@ -12,8 +12,14 @@ export interface DemoActions {
   M: DemoModel;
   /** Open the PDF viewer at a fact's page. */
   openSource: (planId: string, key: string, opener: HTMLElement | null) => void;
-  /** Open the PDF viewer at a document page. */
-  openPdf: (docId: string, page: number, opener: HTMLElement | null) => void;
+  /** Open the PDF viewer at a document page; `about` names what the user opened and what
+   *  to look for there (a comparison cell). */
+  openPdf: (
+    docId: string,
+    page: number,
+    opener: HTMLElement | null,
+    about?: { title: string; look: string | null },
+  ) => void;
   /** URL of a document's PDF at a page (demo PDF, or the session's own document). */
   pdfUrl: (docId: string, page: number) => string;
   /** Said under the viewer title: what this PDF is. */

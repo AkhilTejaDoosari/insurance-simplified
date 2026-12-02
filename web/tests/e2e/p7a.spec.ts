@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { expect, test, type Page } from "@playwright/test";
+import { mockCompare } from "./compare-mock";
 
 /** P7a (PROGRESS.md): web screens that need nothing new from the engine, on "/" (the
  *  user's own documents). Upload and extract are mocked with invented plans; no real
@@ -63,6 +64,7 @@ async function mockRead(page: Page, docs: typeof DOCS5) {
     }),
   );
   await page.route("**/api/extract", (r) => r.fulfill({ status: 200, json: { engine: { documents: docs } } }));
+  await mockCompare(page, docs); // the engine's comparison (POST /api/compare, D-070)
 }
 
 async function toResults(page: Page, docs: typeof DOCS5) {

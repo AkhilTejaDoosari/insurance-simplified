@@ -7,7 +7,7 @@ import { cx, useDemo } from "./shared";
 
 export type ViewerTarget =
   | { kind: "src"; planId: string; key: string }
-  | { kind: "pdf"; docId: string; page: number };
+  | { kind: "pdf"; docId: string; page: number; title?: string; look?: string | null };
 
 export const demoPdfUrl = (docId: string, page: number) => `/demo/pdf/${encodeURIComponent(docId)}#page=${page}`;
 export const DEMO_PDF_NOTE = "A demo PDF made for this demo, not a real insurance document.";
@@ -35,8 +35,9 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
     const d = M.docById(target.docId);
     docId = d.id;
     page = target.page;
-    title = d.family;
+    title = target.title ?? d.family;
     meta = `${d.file}, page ${page} of ${d.pages}.`;
+    look = target.look ?? null;
   }
   const url = pdfUrl(docId, page);
 

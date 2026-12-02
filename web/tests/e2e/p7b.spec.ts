@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockCompare } from "./compare-mock";
 
 /** P7b (PROGRESS.md): engine-fed results on "/" — family name over its level columns,
  *  document kind and notices, the Show filter never changing the match score. Upload and
@@ -55,14 +56,15 @@ const DOCS = [
 
 const STUB_PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
 
-async function toResults(page: Page) {
+async function toResults(page: Page, docs: typeof DOCS = DOCS, compare: Parameters<typeof mockCompare>[2] = {}) {
   await page.route("**/api/upload", (r) =>
     r.fulfill({
       status: 201,
-      json: { sessionId: "s1", documents: DOCS.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pages })) },
+      json: { sessionId: "s1", documents: docs.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pages })) },
     }),
   );
-  await page.route("**/api/extract", (r) => r.fulfill({ status: 200, json: { engine: { documents: DOCS } } }));
+  await page.route("**/api/extract", (r) => r.fulfill({ status: 200, json: { engine: { documents: docs } } }));
+  await mockCompare(page, docs, compare); // the engine's comparison (POST /api/compare, D-070)
   await page.goto("/");
   await page.getByRole("button", { name: "Compare my documents" }).click();
   await page
@@ -70,6 +72,7 @@ async function toResults(page: Page) {
     .setInputFiles(DOCS.map((d) => ({ name: d.filename, mimeType: "application/pdf", buffer: STUB_PDF })));
   await page.getByRole("button", { name: "Read my documents" }).click();
   await page.getByRole("button", { name: "See results" }).click();
+  if (compare.status?.() === 503) return;
   await expect(page.getByRole("heading", { name: "In all your plans" })).toBeVisible();
 }
 
@@ -111,5 +114,103 @@ test.describe("P7b results at 1440", () => {
     }
     await show.selectOption("1");
     await expect(page.locator("#filterbar")).toContainText("Hidden: 0 important and 1 good to know");
+  });
+});
+
+/* ---------- P7b-2: the engine's comparison and contacts (D-070) ---------- */
+
+/** d2 prints the out-of-pocket wording on page 2 without a value the engine settled. */
+const SEARCHED = [DOCS[0], { ...DOCS[1], categorySearch: { oop: 2 } }] as typeof DOCS;
+const CONTACTS = [
+  { kind: "phone", value: "1-800-555-0199", purpose: "customer_service", purposeLabel: "Call Member Services at 1-800-555-0199.", pages: [3] },
+  { kind: "phone", value: "(800) 555-0199", purpose: "claims", purposeLabel: null, pages: [4] },
+  { kind: "email", value: "help@made-up-care.example", purpose: "customer_service", purposeLabel: null, pages: [3] },
+];
+const WITH_CONTACTS = [{ ...DOCS[0], contacts: CONTACTS }, { ...DOCS[1], contacts: [] }] as unknown as typeof DOCS;
+const ADMIN = {
+  tier: 4,
+  row: {
+    key: "row-claims",
+    label: "How to file a claim",
+    categoryKey: null,
+    explain: "",
+    cells: { "d1~1": { kind: "check" as const, page: 4 }, "d1~2": { kind: "check" as const, page: 4 }, d2: { kind: "check" as const, page: 2 } },
+  },
+};
+const rowOf = (page: Page, name: RegExp) =>
+  page.getByRole("row").filter({ has: page.getByRole("rowheader", { name }) }).first();
+
+test.describe("P7b-2 engine comparison at 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("sections, cells and markers are the engine's for exactly the plans on screen", async ({ page }) => {
+    const calls: { sessionId: string; planIds: string[] }[] = [];
+    await toResults(page, SEARCHED, { calls, markers: { "row-ded": ["differs", "different_basis"] } });
+    expect(calls[0]).toEqual({ sessionId: "s1", planIds: ["d1~1", "d1~2", "d2"] });
+    const ded = rowOf(page, /^Deductible/);
+    await expect(ded.getByText("Different basis")).toBeVisible();
+    await expect(ded.getByText("Differs")).toBeVisible();
+    // the engine marked nothing else: no marker of the web's own on the other rows
+    await expect(page.getByText("Differs")).toHaveCount(1);
+    // couldn't confirm always with its page; "not mentioned" never in its place
+    const oop = rowOf(page, /^Most you pay in a year/);
+    await expect(oop.getByText("Check page 2")).toBeVisible();
+    await expect(oop.getByText("Not mentioned")).toHaveCount(0);
+    const counts = page.locator("span", { hasText: /^Made-Up Student Care Gold:/ });
+    await expect(counts).toHaveText("Made-Up Student Care Gold: 3 benefits found, 2 in all plans, 1 in some, 0 only here");
+
+    // another selection is compared again by the engine
+    await page.getByRole("group", { name: "Made-Up Student Care levels" }).getByRole("checkbox", { name: "Silver" }).click();
+    await expect.poll(() => calls.at(-1)?.planIds).toEqual(["d1~1", "d2"]);
+    await expect(counts).toHaveText("Made-Up Student Care Gold: 3 benefits found, 2 in all plans, 0 in some, 1 only here");
+  });
+
+  test("when the engine can't compare: said plainly, never grouped by the web; the score still shows; try again", async ({ page }) => {
+    let ok = false;
+    await toResults(page, DOCS, { status: () => (ok ? 200 : 503) });
+    await expect(page.getByText("We couldn't compare these plans right now.")).toBeVisible();
+    for (const h of ["In all your plans", "In some of your plans", "Only in one plan"])
+      await expect(page.getByRole("heading", { name: h })).toHaveCount(0);
+    await expect(page.getByText("Differs")).toHaveCount(0);
+    await expect(page.getByText(/in all plans, \d+ in some/)).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /percent match/ }).first()).toBeVisible();
+    await expect(page.getByText("$500 per Policy Year").first()).toBeVisible(); // each plan's own values
+    ok = true;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "In all your plans" })).toBeVisible();
+  });
+
+  test("admin rows show only with Everything; the filter names them; the score never changes", async ({ page }) => {
+    await toResults(page, DOCS, { extra: [ADMIN] });
+    const before = await percents(page);
+    await expect(page.getByText("How to file a claim")).toHaveCount(0);
+    await expect(page.locator("#filterbar")).toContainText("Hidden: 1 good to know and 1 admin");
+    await page.getByLabel("Show").selectOption("3");
+    await expect(page.getByRole("rowheader", { name: "How to file a claim" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Admin" })).toBeVisible();
+    expect(await percents(page)).toEqual(before);
+  });
+
+  test("contacts card: one line per value, every page opens the PDF there, drafts addressed to the printed email", async ({ page }) => {
+    await toResults(page, WITH_CONTACTS);
+    const card = page.locator("h3", { hasText: "Made-Up Student Care" }).locator("..");
+    await expect(card.getByText("Phone · Customer service, Claims:")).toBeVisible();
+    await expect(card.getByText("1-800-555-0199", { exact: true })).toBeVisible();
+    await expect(card.getByText("Call Member Services at 1-800-555-0199.")).toBeVisible();
+    const ask = card.getByRole("link", { name: /Email my \d+ open question|Write to the insurer/ });
+    expect((await ask.getAttribute("href")) ?? "").toMatch(/^mailto:help@made-up-care\.example\?subject=/);
+    await card.getByRole("button", { name: "Page 4" }).click();
+    await expect(page.getByRole("dialog").locator("iframe")).toHaveAttribute("src", /\/api\/document\/s1\/d1\/[^#]+#page=4$/);
+    await page.keyboard.press("Escape");
+    const other = page.locator("h3", { hasText: "Plan in member-card.pdf" }).locator("..");
+    await expect(other.getByText("We found no contact details printed in this document.")).toBeVisible();
+  });
+
+  test("a comparison cell opens the original PDF at its page with the printed words to look for", async ({ page }) => {
+    await toResults(page);
+    await rowOf(page, /^Deductible/).getByRole("button", { name: "Page 2" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("iframe")).toHaveAttribute("src", /#page=2$/);
+    await expect(dialog.getByText("Look for")).toBeVisible();
   });
 });

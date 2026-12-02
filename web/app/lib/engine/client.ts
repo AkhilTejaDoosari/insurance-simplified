@@ -10,7 +10,8 @@ import type { Verdict } from "@/app/lib/verdicts";
 import type { components } from "@/app/lib/engine/contract.gen";
 import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/engine/http";
 
-type Extraction = components["schemas"]["Extraction"];
+export type Extraction = components["schemas"]["Extraction"];
+type EngineContact = components["schemas"]["Contact"];
 type EngineFact = components["schemas"]["Fact"];
 export type EngineValue = components["schemas"]["FactValue"];
 export type EngineCategory = components["schemas"]["CategoryInfo"];
@@ -175,6 +176,19 @@ export interface V2Fact {
   evidenceId?: string;
 }
 
+/** One insurer or plan contact the engine proved from the printed words (D-070): its
+ *  kind, the value as printed, its purpose, the printed sentence naming that purpose, and
+ *  every page that prints it. Grouped by value on the contacts card. */
+export interface V2Contact {
+  kind: EngineContact["kind"];
+  value: string;
+  purpose: EngineContact["purpose"];
+  /** The document's own sentence around the contact, or null. */
+  purposeLabel: string | null;
+  /** Every page that prints this contact, in document order (from its evidence). */
+  pages: number[];
+}
+
 export interface V2Document {
   documentId: string;
   filename: string;
@@ -207,6 +221,9 @@ export interface V2Document {
    *  "busy, try again later" state as the web's own daily cap, never a fact about the
    *  document. Absent = false. */
   checksBusy?: boolean;
+  /** The insurer's and plan's contacts the document prints (D-070); empty when it prints
+   *  none, absent in results saved before P5 (contacts were not read then). */
+  contacts?: V2Contact[];
 }
 
 /** Engine `checks_incomplete_reasons` that mean "no paid call allowed by the spend cap"
@@ -274,9 +291,23 @@ export function toV2Documents(
         checksIncomplete: ex.checks_incomplete === true || spendCapRefused(ex.checks_incomplete_reasons),
         ...(spendCapRefused(ex.checks_incomplete_reasons) ? { checksBusy: true } : {}),
         ...documentIdentity(ex),
+        ...contactsOf(ex),
       },
     ];
   });
+}
+
+/** The engine's contacts (D-070), each with the pages its evidence names. A contact with
+ *  no evidence page is never carried (the engine refuses one; fail closed here too). */
+function contactsOf(ex: Extraction): Pick<V2Document, "contacts"> {
+  const contacts: V2Contact[] = [];
+  for (const c of ex.contacts ?? []) {
+    const pages = [...new Set((c.evidence ?? []).map((e) => e.page).filter((p) => Number.isInteger(p) && p >= 1 && p <= ex.pages))];
+    if (!pages.length || !c.value) continue;
+    contacts.push({ kind: c.kind, value: c.value, purpose: c.purpose, purposeLabel: c.purpose_label ?? null, pages });
+  }
+  // an empty list still says the document was read for contacts (results before P5: absent)
+  return Array.isArray(ex.contacts) ? { contacts } : {};
 }
 
 /** The family name and document kind (D-063), only when the engine sent them: results
@@ -304,6 +335,9 @@ function documentIdentity(ex: Extraction): Pick<V2Document, "family" | "kind" | 
 export interface EngineRun {
   table: ComparisonTable;
   documents: V2Document[];
+  /** The engine's own extraction per document id: saved with the session so the
+   *  comparison (POST /v1/compare) can be asked again for any selection of plans. */
+  extractions: Record<string, Extraction>;
 }
 
 export async function runEngine(
@@ -324,6 +358,7 @@ export async function runEngine(
   return {
     table: toComparisonTable(documents, extractions),
     documents: toV2Documents(documents, extractions),
+    extractions: Object.fromEntries(extractions),
   };
 }
 

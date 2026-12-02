@@ -19,6 +19,7 @@ import {
   DOCUMENT_KINDS,
   FAMILY_NOT_FROM_DOCUMENT,
   verdictFor,
+  type V2Contact,
   type V2Document,
   type V2Fact,
 } from "@/app/lib/engine/client";
@@ -120,6 +121,45 @@ function confirmIdentity(d: V2Document, pages: string[]): Pick<V2Document, "fami
   return out;
 }
 
+const CONTACT_KINDS: ReadonlySet<string> = new Set(["phone", "email", "website", "mailing_address"]);
+const CONTACT_PURPOSES: ReadonlySet<string> = new Set([
+  "customer_service",
+  "claims",
+  "pre_approval",
+  "emergency_assistance",
+  "other",
+]);
+
+/**
+ * Saved contacts (D-070) are shown again only where their page still prints them: a page
+ * that doesn't print the value is dropped, and a contact left with no page is not shown.
+ * The printed sentence (purpose label) is kept only while one of those pages prints it;
+ * an unknown kind or purpose is never shown.
+ */
+function confirmContacts(saved: unknown, pages: string[]): Pick<V2Document, "contacts"> {
+  if (!Array.isArray(saved)) return {};
+  const out: V2Contact[] = [];
+  for (const raw of saved as Partial<V2Contact>[]) {
+    if (!raw || typeof raw.value !== "string" || !raw.value.trim()) continue;
+    if (!CONTACT_KINDS.has(String(raw.kind)) || !CONTACT_PURPOSES.has(String(raw.purpose))) continue;
+    const value = raw.value;
+    const kept = [
+      ...new Set(
+        (Array.isArray(raw.pages) ? raw.pages : []).filter(
+          (p) => Number.isInteger(p) && p >= 1 && p <= pages.length && printedOn(value, pages[p - 1]),
+        ),
+      ),
+    ];
+    if (!kept.length) continue;
+    const label =
+      typeof raw.purposeLabel === "string" && kept.some((p) => printedOn(raw.purposeLabel as string, pages[p - 1]))
+        ? raw.purposeLabel
+        : null;
+    out.push({ kind: raw.kind as V2Contact["kind"], value, purpose: raw.purpose as V2Contact["purpose"], purposeLabel: label, pages: kept });
+  }
+  return { contacts: out };
+}
+
 export function confirmSavedEngineDocuments(
   saved: V2Document[],
   session: { documentId: string; pages: string[] }[],
@@ -131,10 +171,11 @@ export function confirmSavedEngineDocuments(
       const pages = byId.get(d.documentId)!;
       // a saved level is kept only when the document prints its name
       const levels = (d.levels ?? []).filter((l) => pages.some((p) => printedOn(l, p)));
-      const { family: _family, kind: _kind, scanned: _scanned, scannedPages: _scannedPages, ...rest } = d;
+      const { family: _family, kind: _kind, scanned: _scanned, scannedPages: _scannedPages, contacts: _contacts, ...rest } = d;
       return {
         ...rest,
         ...confirmIdentity(d, pages),
+        ...confirmContacts(d.contacts, pages),
         ...(d.levels ? { levels } : {}),
         checksIncomplete: d.checksIncomplete === true,
         ...(d.checksBusy === true ? { checksBusy: true } : {}),

@@ -29,7 +29,7 @@ import type {
   TableCoverage,
 } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
-import type { V2Document } from "@/app/lib/engine/client";
+import type { Extraction, V2Document } from "@/app/lib/engine/client";
 import { contentDigest } from "@/app/lib/evidence/canonical";
 import { SESSION_LIFETIME_MS } from "@/app/lib/ops/session-lifetime";
 
@@ -55,8 +55,12 @@ export interface PersistedComparisonResultPayload {
    *  one. Additive JSON field — no schema migration. */
   coverage?: TableCoverage;
   /** The engine's own results (V2 screens), so a reload shows them again. Additive JSON
-   *  field - no schema migration; not part of the result fingerprint. */
-  engine?: { documents: V2Document[] };
+   *  field - no schema migration; not part of the result fingerprint. `extractions`: the
+   *  engine's own extraction per document id, sent back to the engine's stateless
+   *  POST /v1/compare for each selection of plans (D-070); absent in results saved before
+   *  P7b-2. What the comparison shows is joined back onto `documents` after the read-back
+   *  gate, so an edited extraction can never put words on screen the pages don't print. */
+  engine?: { documents: V2Document[]; extractions?: Record<string, Extraction> };
 }
 
 export interface ComparisonResultRecord {

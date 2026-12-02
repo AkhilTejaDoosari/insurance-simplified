@@ -1257,9 +1257,30 @@
 .contactLine {
   margin-top: var(--s3);
   font-size: 14px;
+  /* a long printed web address breaks instead of widening a phone screen */
+  overflow-wrap: anywhere;
 }
 .contactLine b {
   font-variant-numeric: tabular-nums;
+}
+/* a long file name ("Plan in <file>") breaks instead of widening a phone screen */
+.counts,
+.whatRow,
+.onecards h3 {
+  overflow-wrap: anywhere;
+}
+.pageLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+/* the engine is comparing the plans on screen (D-070) */
+.compareState {
+  display: grid;
+  gap: var(--s3);
+  margin: var(--s4) 0;
+  color: var(--ink2);
+  font-size: 14px;
 }
 .mailRow {
   margin-top: var(--s3);

@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, Menu, MessageCircle } from "lucide-react";
 import s from "../demo.module.css";
-import { bundleFromEngine, loadDemoBundle, type DemoBundle, type DemoTier } from "../lib/demo-adapter";
+import {
+  bundleFromComparison,
+  bundleFromEngine,
+  loadDemoBundle,
+  type DemoBundle,
+  type DemoCut,
+} from "../lib/demo-adapter";
+import type { CompareView } from "@/app/lib/engine/compare-view";
 import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
 import { askChat } from "@/app/lib/chat/client";
@@ -16,7 +23,7 @@ import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
 import { ChecksNotice, LiveReading, LiveUpload, type JobView, type ReadPhase } from "./LiveScreens";
 import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
-import { ResultsMain } from "./ResultsMain";
+import { ResultsMain, type CompareState } from "./ResultsMain";
 import { Sidebar } from "./Sidebar";
 import { ReadingScreen, UploadScreen } from "./StepScreens";
 import { DemoContext, cx, type DemoActions } from "./shared";
@@ -52,6 +59,12 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const live = source === "live";
   const demoM = useMemo(() => demoModel(loadDemoBundle()), []);
   const [bundle, setBundle] = useState<DemoBundle | null>(null);
+  // live: the session's confirmed engine documents, and the engine's comparison of the
+  // plans on screen (POST /api/compare), kept per selection
+  const [engineDocs, setEngineDocs] = useState<V2Document[] | null>(null);
+  const [compared, setCompared] = useState<{ key: string; state: CompareState } | null>(null);
+  const [compareTick, setCompareTick] = useState(0);
+  const compareCache = useRef(new Map<string, CompareState>());
   const [incomplete, setIncomplete] = useState(false);
   const [checksBusy, setChecksBusy] = useState(false);
   const [jobs, setJobs] = useState<JobView[]>([]);
@@ -66,7 +79,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [sb, setSb] = useState(true);
   const [ch, setCh] = useState(true);
   const [compact, setCompact] = useState(false);
-  const [cut, setCut] = useState<DemoTier>(2);
+  const [cut, setCut] = useState<DemoCut>(2);
   const [log, setLog] = useState<ChatEntry[]>([]);
   const [adding, setAdding] = useState(false);
   const [ctry, setCtry] = useState<Country>("US");
@@ -126,6 +139,9 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     setChecksBusy(docs.some((d) => d.checksBusy === true));
     const b = bundleFromEngine(docs);
     setBundle(b);
+    setEngineDocs(docs);
+    compareCache.current.clear();
+    setCompared(null);
     setLoaded(b.DOCS.map((d) => d.id));
     setSel(new Set(Object.keys(b.PLANS)));
     setOrder(Object.keys(b.PLANS));
@@ -273,9 +289,9 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         viewerOpener.current = opener;
         setViewerState({ t: { kind: "src", planId, key }, demo });
       },
-      openPdf: (docId, page, opener) => {
+      openPdf: (docId, page, opener, about) => {
         viewerOpener.current = opener;
-        setViewerState({ t: { kind: "pdf", docId, page }, demo });
+        setViewerState({ t: { kind: "pdf", docId, page, ...(about ?? {}) }, demo });
       },
       pdfUrl,
       pdfNote,
@@ -413,6 +429,51 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 
   const modeLabel = selected.length == 1 ? "Your plan" : "Comparing plans";
 
+  // Live, 2+ plans on screen: the engine compares exactly these plans (D-070). Until it
+  // answers the screen says it is comparing; if it can't, it says so (fail closed).
+  const idsKey = ids.join("|");
+  const comparing = live && screen == "results" && ids.length > 1 && engineDocs != null && sessionId != null;
+  useEffect(() => {
+    if (!comparing || !engineDocs || !sessionId) return;
+    const key = idsKey;
+    const cached = compareCache.current.get(key);
+    if (cached) {
+      setCompared({ key, state: cached });
+      return;
+    }
+    setCompared({ key, state: { status: "loading" } });
+    let gone = false;
+    const t = setTimeout(async () => {
+      let state: CompareState = { status: "unavailable" };
+      try {
+        const r = await fetch("/api/compare", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          credentials: "include",
+          cache: "no-store",
+          body: JSON.stringify({ sessionId, planIds: key.split("|") }),
+        });
+        const d = (await r.json().catch(() => null)) as { comparison?: CompareView } | null;
+        if (r.ok && d?.comparison) {
+          state = { status: "ready", M: demoModel(bundleFromComparison(engineDocs, d.comparison)) };
+          compareCache.current.set(key, state);
+        }
+      } catch {
+        /* network or a malformed answer: couldn't compare */
+      }
+      if (!gone) setCompared({ key, state });
+    }, 150);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [comparing, engineDocs, sessionId, idsKey, compareTick]);
+  const compare: CompareState | undefined = comparing
+    ? compared?.key == idsKey
+      ? compared.state
+      : { status: "loading" }
+    : undefined;
+
   const togglePlan = (p: string) =>
     setSel((prev) => {
       const n = new Set(prev);
@@ -435,7 +496,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       setAdding(false);
     }, 1500);
   };
-  const changeCut = (c: DemoTier) => {
+  const changeCut = (c: DemoCut) => {
     setCut(c);
     setFlashTick((t) => t + 1);
   };
@@ -587,7 +648,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   </button>
                   <label className={cx(s.quiet, s.small)}>
                     Show
-                    <select value={cut} onChange={(e) => changeCut(+e.target.value as DemoTier)}>
+                    <select value={cut} onChange={(e) => changeCut(+e.target.value as DemoCut)}>
                       {TIERS.map((g) => (
                         <option key={g} value={g}>
                           {CUTN[g]}
@@ -630,6 +691,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   onMove={(id, dir) => setOrder((o) => M.movePlan(o, selected, id, dir))}
                   onOpenSidebar={(opener) => openPanel("sb", opener)}
                   liveDrafts={live}
+                  compare={compare}
+                  onRetryCompare={() => setCompareTick((t) => t + 1)}
                 />
               </main>
             </div>

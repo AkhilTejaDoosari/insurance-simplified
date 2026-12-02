@@ -2,7 +2,7 @@
  * Pure logic of the /demo screens, ported 1:1 from the owner-approved demo
  * (docs/v2/demo/template.html). Nothing here touches the DOM, so it is unit-tested.
  */
-import type { DemoBasis, DemoBundle, DemoFact, DemoState, DemoTier } from "./demo-adapter";
+import type { DemoBasis, DemoBundle, DemoCut, DemoFact, DemoState, DemoTier, LiveContact } from "./demo-adapter";
 
 export const BL: Record<string, string> = {
   year: "per year",
@@ -21,13 +21,34 @@ export const LB: Record<DemoState, string> = {
   u: "Couldn't confirm",
   k: "Conflicting",
 };
-export const GN: Record<DemoTier, string> = { 1: "Must know", 2: "Important", 3: "Good to know" };
-export const CUTN: Record<DemoTier, string> = {
+export const GN: Record<DemoTier, string> = { 1: "Must know", 2: "Important", 3: "Good to know", 4: "Admin" };
+export const CUTN: Record<DemoCut, string> = {
   1: "Must know only",
   2: "Must know + important",
   3: "Everything",
 };
-export const TIERS: DemoTier[] = [1, 2, 3];
+/** The Show filter's choices. */
+export const TIERS: DemoCut[] = [1, 2, 3];
+/** Importance groups in screen order; admin (engine comparison rows only) comes last. */
+export const GROUP_TIERS: DemoTier[] = [1, 2, 3, 4];
+/** A group is shown under a Show choice: up to it, and admin only with "Everything". */
+export const inCut = (t: DemoTier, cut: DemoCut): boolean => cut >= 3 || t <= cut;
+/** The words for an engine contact purpose (D-070). */
+export const PURPOSE: Record<LiveContact["purposes"][number]["purpose"], string> = {
+  customer_service: "Customer service",
+  claims: "Claims",
+  pre_approval: "Pre-approval",
+  emergency_assistance: "Emergency help",
+  other: "Other",
+};
+export const CONTACT_KIND: Record<LiveContact["kind"], string> = {
+  phone: "Phone",
+  email: "Email",
+  website: "Website",
+  mailing_address: "Mailing address",
+};
+/** Which email address an email draft is addressed to: the plan's customer service first. */
+const EMAIL_ORDER = ["customer_service", "claims", "other", "pre_approval", "emergency_assistance"];
 export const MAX_DOCS = 5;
 
 export const money = (n: number): string => "$" + Math.round(n).toLocaleString("en-US");
@@ -98,6 +119,10 @@ export interface ContactCard {
   /** The selected levels of this document, in column order. */
   levels: string[];
   contacts: { label: string; value: string; kind: string; page: number }[];
+  /** Uploaded documents: the engine's contacts grouped by value (D-070). */
+  groups: LiveContact[];
+  /** Uploaded documents: false for results read before contacts were read (P5). */
+  contactsRead: boolean;
   questions: string[];
   email: string | null;
   questionsHref: string | null;
@@ -121,7 +146,7 @@ export interface ReadingStats {
 }
 
 export function demoModel(B: DemoBundle) {
-  const { CAT, DOCS, FACTS, PLANS } = B;
+  const { CAT, DOCS, FACTS, PLANS, ROWS } = B;
   const KEYS = Object.keys(CAT);
   const tier = (k: string): DemoTier => CAT[k][0];
   const docById = (id: string) => {
@@ -218,6 +243,12 @@ export function demoModel(B: DemoBundle) {
     NEED_DEFS.filter((nd, i) => needs[i].on && !mentioned(nd.k, ids).length).map((nd) => nd.l.toLowerCase());
 
   function rowMarks(k: string, ids: string[]) {
+    // engine comparison: the markers are the engine's, never computed here (D-070)
+    if (ROWS)
+      return {
+        differentBasis: ROWS[k].markers.includes("different_basis"),
+        differs: ROWS[k].markers.includes("differs"),
+      };
     const cs = ids.map((i) => F(i, k)).filter((c): c is DemoFact => Boolean(c));
     const bs = new Set(cs.filter((c) => c.b).map((c) => c.b));
     const dif = new Set(cs.map((c) => c.s + c.d)).size > 1 || cs.length < ids.length;
@@ -275,29 +306,44 @@ export function demoModel(B: DemoBundle) {
 
   function counts(i: string, ids: string[]) {
     const n = KEYS.filter((k) => F(i, k)).length;
+    if (ROWS) {
+      // the engine's sections (D-070)
+      const a = KEYS.filter((k) => F(i, k) && ROWS[k].section == "in_all").length;
+      const o = KEYS.filter((k) => F(i, k) && ROWS[k].section == "only_one").length;
+      return { n, a, some: n - a - o, o };
+    }
     const a = KEYS.filter((k) => F(i, k) && mentioned(k, ids).length == ids.length).length;
     const o = KEYS.filter((k) => F(i, k) && mentioned(k, ids).length == 1).length;
     return { n, a, some: n - a - o, o };
   }
 
-  function filterSummary(ids: string[], cut: DemoTier): FilterSummary {
+  function filterSummary(ids: string[], cut: DemoCut): FilterSummary {
     const allK = KEYS.filter((k) => mentioned(k, ids).length);
-    const shown = allK.filter((k) => tier(k) <= cut);
-    const hidK = allK.filter((k) => tier(k) > cut);
-    const hg = ([2, 3] as DemoTier[])
-      .filter((g) => g > cut)
-      .map((g) => `${allK.filter((k) => tier(k) == g).length} ${GN[g].toLowerCase()}`)
-      .join(" and ");
+    const shown = allK.filter((k) => inCut(tier(k), cut));
+    const hidK = allK.filter((k) => !inCut(tier(k), cut));
+    const parts = ([2, 3, 4] as DemoTier[])
+      .filter((g) => !inCut(g, cut))
+      // admin is named only when there is some (the engine's comparison rows)
+      .filter((g) => g < 4 || allK.some((k) => tier(k) == 4))
+      .map((g) => `${allK.filter((k) => tier(k) == g).length} ${GN[g].toLowerCase()}`);
+    const hg = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join("");
     return { cutLabel: CUTN[cut].toLowerCase(), shown: shown.length, total: allK.length, hidden: hidK.length ? hg : "" };
   }
 
-  function sections(ids: string[], cut: DemoTier): ComparisonSections {
+  function sections(ids: string[], cut: DemoCut): ComparisonSections {
     const all: string[] = [];
     const some: string[] = [];
     const one: string[] = [];
     KEYS.forEach((k) => {
+      if (ROWS) {
+        // the engine's section for these plans (D-070), never counted here
+        if (!inCut(tier(k), cut)) return;
+        const sec = ROWS[k].section;
+        (sec == "in_all" ? all : sec == "in_some" ? some : one).push(k);
+        return;
+      }
       const n = mentioned(k, ids).length;
-      if (!n || tier(k) > cut) return;
+      if (!n || !inCut(tier(k), cut)) return;
       if (n == ids.length) all.push(k);
       else if (n >= 2) some.push(k);
       else one.push(k);
@@ -305,7 +351,7 @@ export function demoModel(B: DemoBundle) {
     return { all, some, one };
   }
 
-  const singlePlanKeys = (id: string, cut: DemoTier) => KEYS.filter((k) => F(id, k) && tier(k) <= cut);
+  const singlePlanKeys = (id: string, cut: DemoCut) => KEYS.filter((k) => F(id, k) && inCut(tier(k), cut));
 
   function whatIf(ids: string[]): WhatIfRow[] {
     return ids.map((id) => {
@@ -344,7 +390,13 @@ export function demoModel(B: DemoBundle) {
             qs.push(`- ${CAT[k][1]}: the document gives two different values (${c.d}). Which is correct?`);
         }),
       );
-      const em = d.contacts.find((c) => c[0] == "Email");
+      const groups = d.liveContacts ?? [];
+      // uploaded documents: an email address the engine proved printed in this document
+      const live = groups
+        .filter((g) => g.kind == "email")
+        .map((g) => ({ g, rank: Math.min(...g.purposes.map((p) => EMAIL_ORDER.indexOf(p.purpose))) }))
+        .sort((a, b) => a.rank - b.rank)[0]?.g;
+      const em = live ? ["Email", live.value] : d.contacts.find((c) => c[0] == "Email");
       const body = `Hello,\n\nI have questions about ${d.family} (${mine.map(lv).join(", ")}). My member number: ____\n\n${qs.slice(0, 8).join("\n")}\n\nThank you.`;
       const req = `Hello,\n\nPlease send me the Summary of Benefits and Coverage (or the full written plan terms) for ${d.family}.\n\nThank you.`;
       return {
@@ -352,6 +404,8 @@ export function demoModel(B: DemoBundle) {
         family: d.family,
         levels: mine.map(lv),
         contacts: d.contacts.map((c) => ({ kind: c[0], value: c[1], label: c[2], page: c[3] })),
+        groups,
+        contactsRead: d.liveContacts !== undefined,
         questions: qs,
         email: em ? em[1] : null,
         questionsHref: em

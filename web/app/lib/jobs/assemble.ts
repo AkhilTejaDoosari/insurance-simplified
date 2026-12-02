@@ -44,7 +44,7 @@ export async function assembleAndSave(
         table,
         context: userContext,
       }),
-      engine: { documents: engineDocuments },
+      engine: { documents: engineDocuments, extractions: Object.fromEntries(extractions) },
     },
   });
   return engineDocuments;
