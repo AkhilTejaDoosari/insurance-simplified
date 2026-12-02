@@ -217,7 +217,8 @@ export interface V2Document {
    *  cap was reached): what wasn't checked shows as "couldn't confirm" with its page. */
   checksIncomplete: boolean;
   /** The checks didn't run because the engine has no usable spend cap (D-053) or its paid
-   *  budget is used up (`evaluation_budget_reservation`): the same
+   *  budget or token allowance is used up (`evaluation_budget_reservation`,
+   *  `evaluation_token_reservation`): the same
    *  "busy, try again later" state as the web's own daily cap, never a fact about the
    *  document. Absent = false. */
   checksBusy?: boolean;
@@ -234,10 +235,15 @@ export const SPEND_CAP_REASONS: ReadonlySet<string> = new Set([
   "spend_cap_zero_paid_call",
 ]);
 
-/** Engine `checks_incomplete_reasons` that mean its paid-call budget is used up for now
- *  (the spend ledger refused the reservation, engine `pipeline._reserve`): also "busy, try
- *  again later", never a document result. The per-document cost cap is not one of them. */
-export const ENGINE_BUDGET_SPENT_REASONS: ReadonlySet<string> = new Set(["evaluation_budget_reservation"]);
+/** Engine `checks_incomplete_reasons` that mean its paid-call budget is used up for now:
+ *  the spend ledger (`evaluation_budget_reservation`, engine `pipeline._reserve`) or the
+ *  token ledger (`evaluation_token_reservation`, `pipeline._reserve_tokens`; owner §4 #52)
+ *  refused the reservation. Also "busy, try again later", never a document result. The
+ *  per-document cost cap is not one of them. */
+export const ENGINE_BUDGET_SPENT_REASONS: ReadonlySet<string> = new Set([
+  "evaluation_budget_reservation",
+  "evaluation_token_reservation",
+]);
 
 /** True when any reason is a spend-cap refusal or a used-up engine budget. */
 export function spendCapRefused(reasons: readonly unknown[] | null | undefined): boolean {
