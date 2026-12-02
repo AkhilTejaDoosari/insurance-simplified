@@ -25,15 +25,17 @@ programs") was "not mentioned". Read only where the layout is unambiguous:
 What an item means is decided by the code reading (``form_item_check``), with the same
 fail-closed rules as the numbered exclusion lists (app.recovery.exclusions):
 
-* **Not covered** needs the heading as second evidence and fails the code reading when the
-  heading hedges ("Generally", "usually", "may" ...). The form's hedge says the plan has
-  exceptions, and the heading sends the reader to another document for them ("Check your
-  policy or plan document"): those exceptions cannot be read here, so the governing
-  context is incomplete (EC-5) - every item is couldn't confirm with its page, never a
-  plain "not covered" (D-046) and never "not mentioned". Without a hedge, an item is held
-  like a numbered list item: a condition in the heading or the item (D-046), an item that
-  states its own rule about coverage or names a plan level, an item running into the next
-  column or possibly onto the next page, or a footnote marker on the item.
+* **Not covered** needs the heading as second evidence. Owner 2026-12-02 (PROGRESS §4
+  #41): each bullet of the form's "Services Your Plan (Generally) Does NOT Cover" box is a
+  not-covered fact labelled with its printed words, with page provenance. The form's own
+  hedge ("Generally ... Check your policy or plan document") no longer holds the item: it
+  travels with it as a printed condition (the reader sees it), never dropped. Nothing is
+  inferred: a service is named only by the item's printed words. An item is still held
+  like a numbered list item where the layout or its words are not proven: a condition in
+  the item (D-046), an item that states its own rule about coverage or names a plan
+  level, an item running into the next column or possibly onto the next page, sub-bullets,
+  or a footnote marker on the item. (Before #41 the hedge made every item couldn't
+  confirm, D-067 §1.)
 * **Other covered services** are always couldn't confirm: the heading hedges ("Limitations
   may apply") and the engine never verifies a cover reading (D-061).
 """
@@ -284,6 +286,10 @@ def form_item_check(item: FormItem, levels: Sequence[str]) -> CodeCheck:
     """The code reading of a list item (key 2, layer 1): not covered by its heading, or the
     reasons it is couldn't confirm (module docstring)."""
     negated = item.kind == NOT_COVERED
+    # the form's not-covered heading hedges ("Generally"): that is the printed caveat of
+    # every item, kept as a condition (owner 2026-12-02, #41), no longer a hold. A D-046
+    # condition printed in the heading or the item still holds it.
+    hedged = bool(_HEDGE.search(item.heading))
     held = tuple(
         dict.fromkeys(
             sentence_of(t, m.start(), m.end())
@@ -291,7 +297,6 @@ def form_item_check(item: FormItem, levels: Sequence[str]) -> CodeCheck:
             for m in _CONDITION.finditer(t)
         )
     )
-    hedged = bool(_HEDGE.search(item.heading))
     reading = Interpretation(
         ValueKind.COVERED,
         None,
@@ -306,8 +311,8 @@ def form_item_check(item: FormItem, levels: Sequence[str]) -> CodeCheck:
         printed=item.label,
     )
     problems = []
-    if hedged:
-        problems.append("heading_hedged")  # exceptions printed in another document
+    if hedged and not negated:
+        problems.append("heading_hedged")  # "Limitations may apply": another document
     if not negated:
         problems.append("covered_list_item")  # D-061: a cover reading is never verified
     if held:

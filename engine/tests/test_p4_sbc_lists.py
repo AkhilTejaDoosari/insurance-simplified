@@ -6,13 +6,13 @@ service the SBC prints in them. Each bullet is now an item, read from the text l
 (bullet glyphs, column by column), and goes through the same fail-closed rules as the
 numbered exclusion lists:
 
-1. "Generally" (or another hedge) in the not-covered heading says exceptions exist, and the
-   heading sends the reader to another document for them ("Check your policy or plan
-   document"): the exceptions cannot be read here, so every item is couldn't confirm with
-   its page (EC-5, D-046) - never "not covered", never "not mentioned".
-2. Without a hedge, an item is not covered with the heading as second evidence, unless the
-   heading or the item prints a condition (D-046), the item states its own rule, runs into
-   the next column, or carries a footnote marker.
+1. Owner 2026-12-02 (PROGRESS §4 #41; was: every item couldn't confirm under the hedge):
+   each bullet of the not-covered box is a not-covered fact labelled with its printed
+   words, with page provenance; the form's hedge ("Generally ... Check your policy or plan
+   document") travels with it as a printed condition.
+2. With or without the hedge, an item is not covered with the heading as second evidence,
+   unless the heading or the item prints a condition (D-046), the item states its own rule,
+   runs into the next column, or carries a footnote marker.
 3. "Other Covered Services" items are couldn't confirm: the heading hedges ("Limitations may
    apply") and the engine never verifies a cover reading (D-061).
 4. Only on SBCs (the printed form title), only under the form's headings, only bullets.
@@ -126,13 +126,15 @@ def test_bullets_are_read_column_by_column_with_their_continuation_lines() -> No
     ]
 
 
-def test_a_hedged_heading_keeps_every_item_couldnt_confirm_with_its_page() -> None:
+def test_a_hedged_heading_item_is_not_covered_with_the_hedge_as_its_condition() -> None:
+    # owner 2026-12-02 (#41): the form's own box is read as not-covered facts
     facts, sent = _facts(_sbc_page())
     for label in ("Kite repairs", "Toy storage", "Bubble wrap", "Rocket fuel for adult Fixers"):
         f = facts[label]
-        assert f.state == "couldnt_confirm", label  # never not covered, never "not mentioned"
-        assert f.check_page == 1 and f.evidence and f.evidence[0].page == 1
-        assert label not in sent  # the judge cannot change it: never asked
+        assert f.state == "not_covered", label
+        assert f.evidence and f.evidence[0].page == 1 and len(f.evidence) == 2  # item, heading
+        assert f.semantics is not None and HEDGED in f.semantics.conditions  # printed caveat
+        assert label in sent  # the judge decides it (not-covered prompt)
 
 
 def test_without_a_hedge_a_plain_item_is_not_covered_with_the_heading_as_evidence() -> None:
@@ -175,9 +177,16 @@ def _not_covered_labels(x: Extraction) -> list[str]:
     return [f.benefit_label for f in x.facts if f.state == "not_covered"]
 
 
-def test_a_hedged_list_never_yields_not_covered_even_when_the_judge_confirms_all() -> None:
+def test_a_hedged_list_yields_not_covered_only_for_its_unheld_items() -> None:
+    # owner 2026-12-02 (#41): the hedge no longer holds the items; a D-046 condition in an
+    # item still does, and "Other Covered Services" never becomes not covered
     x, _ = _run(_sbc_page())
-    assert _not_covered_labels(x) == []
+    assert _not_covered_labels(x) == [
+        "Kite repairs",
+        "Toy storage",
+        "Bubble wrap",
+        "Rocket fuel for adult Fixers",
+    ]
 
 
 def test_other_covered_services_without_a_hedge_are_still_never_verified() -> None:

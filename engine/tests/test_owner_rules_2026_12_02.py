@@ -402,3 +402,78 @@ def test_exclusion_items_go_to_the_judge_under_the_not_covered_prompt_only() -> 
     assert kite.state == "not_covered"
     assert kite.provenance.judge_check is not None
     assert kite.provenance.judge_check.checker_version == "judge-2-not-covered"
+
+
+# ------------------ #41 the SBC "does NOT cover" box: not-covered facts by printed words
+
+
+def _form_box(not_cover: Sequence[str], other: Sequence[str]) -> bytes:
+    from tests.test_p4_sbc_lists import HEDGED, OTHER, _sbc_page  # noqa: PLC0415
+
+    return _sbc_page(
+        heading=HEDGED,
+        not_cover=[(w,) for w in not_cover],
+        starts=[(0,)] * len(not_cover),
+        other=[(w,) for w in other],
+        other_heading=OTHER,
+    )
+
+
+def _words_of(x: Any) -> list[str]:
+    out = []
+    for f in x.facts:
+        out += [
+            f.benefit_label,
+            f.category_key or "",
+            *(f.semantics.conditions if f.semantics else []),
+        ]
+    out += [p.text for p in x.printed.values()]
+    return out
+
+
+def test_winfertility_never_becomes_infertility_and_weight_loss_is_its_printed_words() -> None:
+    import re  # noqa: PLC0415
+
+    from tests.test_p4_judge_budget import _run  # noqa: PLC0415
+
+    x, _ = _run(
+        _form_box(
+            ("Weight loss programs", "Long-term care", "Cosmetic surgery"),
+            ("WINFertility: Lifetime Maximum", "Bariatric surgery", ""),
+        )
+    )
+    facts = {f.benefit_label: f for f in x.facts}
+    weight = facts["Weight loss programs"]  # labelled with its printed words only
+    assert weight.state == "not_covered" and weight.evidence[0].page == 1
+    assert facts["Long-term care"].state == "not_covered"
+    # the "Other Covered Services" item: printed words only, never a cover reading, and no
+    # word that is not printed - "infertility" is not inferred from "WINFertility"
+    win = next(f for label, f in facts.items() if label.startswith("WINFertility"))
+    assert win.state == "couldnt_confirm"
+    assert not [w for w in _words_of(x) if re.search(r"\binfertility\b", w, re.I)]
+    assert not [f for f in x.facts if f.state == "not_covered" and "ertility" in f.benefit_label]
+
+
+def test_a_printed_infertility_item_is_read_by_its_own_words() -> None:
+    # a different printed word: the box that prints "Infertility treatment" gives that fact
+    from tests.test_p4_judge_budget import _run  # noqa: PLC0415
+
+    x, _ = _run(_form_box(("Infertility treatment", "Long-term care", "Weight loss"), ()))
+    facts = {f.benefit_label: f for f in x.facts}
+    assert facts["Infertility treatment"].state == "not_covered"
+    assert "Weight loss programs" not in facts and facts["Weight loss"].state == "not_covered"
+
+
+def test_a_box_whose_layout_is_not_proven_gives_no_not_covered_fact() -> None:
+    from tests.test_p4_judge_budget import _run  # noqa: PLC0415
+    from tests.test_p4_sbc_lists import HEDGED, _sbc_page  # noqa: PLC0415
+
+    # no bullet glyphs: no list (never guessed from spacing)
+    x, _ = _run(_sbc_page(heading=HEDGED, bullets=False))
+    assert not [f for f in x.facts if f.state == "not_covered"]
+    # the list runs to the page end: each column's last item may go on - held
+    x, _ = _run(_sbc_page(heading=HEDGED, other=(), other_heading="", after=False))
+    held = {f.benefit_label: f.state for f in x.facts}
+    assert held["Bubble wrap"] == "couldnt_confirm"
+    assert held["Rocket fuel for adult Fixers"] == "couldnt_confirm"
+    assert held["Kite repairs"] == "not_covered"
