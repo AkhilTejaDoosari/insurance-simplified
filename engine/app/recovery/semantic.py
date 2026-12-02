@@ -53,8 +53,11 @@ _AND = r"\s*(?:/|&|\bor\b|\band/or\b|\band\b)\s*"
 # both words, either order (owner 2026-11-29): "per illness/injury", "per injury or illness"
 _ILLNESS_AND_INJURY = rf"illness{_AND}injury|injury{_AND}illness"
 _BOTH_WORDS = re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY})\b", re.I)
-# the words the owner ruled per incident (2026-11-29, PROGRESS §4 #17 and #34)
-_OWNER_INCIDENT = re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident)\b", re.I)
+# "per covered incident" (only "covered" between, whole words) is "per incident" (owner
+# 2026-12-02, PROGRESS §4 #65); "per covered accident" stays "per accident" (unclear)
+_INCIDENT = r"(?:covered\s+)?incidents?\b"
+# the words the owner ruled per incident (2026-11-29, PROGRESS §4 #17, #34 and #65)
+_OWNER_INCIDENT = re.compile(rf"{_PER}(?:(?:{_ILLNESS_AND_INJURY})\b|{_INCIDENT})", re.I)
 
 
 def prints_illness_and_injury(text: str) -> bool:
@@ -64,7 +67,8 @@ def prints_illness_and_injury(text: str) -> bool:
 
 def prints_owner_incident(text: str) -> bool:
     """The words print a per-incident wording the owner ruled: both words ("per
-    illness/injury", "per injury or illness") or "per incident" itself."""
+    illness/injury", "per injury or illness"), "per incident" itself or "per covered
+    incident" (owner 2026-12-02, #65)."""
     return bool(_OWNER_INCIDENT.search(text))
 
 
@@ -101,9 +105,10 @@ _BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
         # injury or illness"; "per Injury" or "per Illness" alone and "per Damage" /
         # "per occurrence" are bases the contract cannot hold (_UNREPRESENTED). Owner
         # 2026-11-29 (§4 #34): "per incident" is the contract's own meaning; "per accident"
-        # means injury only, which the contract cannot hold (_UNREPRESENTED)
+        # means injury only, which the contract cannot hold (_UNREPRESENTED). Owner
+        # 2026-12-02 (§4 #65): "per covered incident" is per incident too
         Basis.PER_INCIDENT,
-        re.compile(rf"{_PER}(?:{_ILLNESS_AND_INJURY}|incident)\b", re.I),
+        _OWNER_INCIDENT,
     ),
 )
 # A printed basis the contract has no value for: the amount's basis is unclear, never
@@ -119,9 +124,9 @@ _UNREPRESENTED = re.compile(
     # an injury only, §4 #34)
     rf"|{_PER_ONE}(?:occurrence|damage|sickness)\b|{_PER}accidents?\b"
     # the same wording with "covered" between: "per covered accident" is "per accident"
-    # (D-060, lead 2026-12-02); "per covered incident" is held the same way (fail closed:
-    # the owner ruled "per incident" itself, not this wording). Closed list, whole words.
-    rf"|{_PER_ONE}covered\s+(?:accident|incident)s?\b"
+    # (D-060, lead 2026-12-02). Closed list, whole words. ("per covered incident" is per
+    # incident: owner 2026-12-02, §4 #65.)
+    rf"|{_PER_ONE}covered\s+accidents?\b"
     rf"|{_PER_ONE}illness\b(?!{_AND}injury)|{_PER_ONE}injury\b(?!{_AND}illness)",
     re.I,
 )

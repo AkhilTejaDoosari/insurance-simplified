@@ -276,8 +276,10 @@ def test_per_covered_accident_is_unclear_in_the_label_or_the_value() -> None:
     from app.recovery.semantic import printed_basis  # noqa: PLC0415
     from app.schemas.facts import Basis  # noqa: PLC0415
 
-    for words in ("per covered accident", "$300 each Covered Accident", "per covered incidents"):
+    for words in ("per covered accident", "$300 each Covered Accident", "per covered accidents"):
         assert printed_basis(words) is Basis.UNCLEAR, words
+    # owner 2026-12-02 (PROGRESS §4 #65): "per covered incident" is per incident
+    assert printed_basis("per covered incidents") is Basis.PER_INCIDENT
     assert printed_basis("per covered person") is None  # not an accident or incident
     # a closed list: only "covered" between the per-word and accident/incident
     assert printed_basis("per insured accident") is None
@@ -287,12 +289,13 @@ def test_per_covered_accident_is_unclear_in_the_label_or_the_value() -> None:
         ("Maximum limit:", "$400 per covered incident"),
         ("Maximum limit per covered person:", "$500"),
     )
-    for label in (
-        "Zephyr Mishap Benefit — Maximum limit per covered accident:",  # in the label
-        "Gizmo Mishap Benefit — Maximum limit:",  # in the value line
-    ):
-        assert facts[label].state == "couldnt_confirm" and facts[label].value is None, label
-        assert facts[label].check_page == 1 or {e.page for e in facts[label].evidence} == {1}
+    label = "Zephyr Mishap Benefit — Maximum limit per covered accident:"  # in the label
+    assert facts[label].state == "couldnt_confirm" and facts[label].value is None, label
+    assert facts[label].check_page == 1 or {e.page for e in facts[label].evidence} == {1}
+    # owner 2026-12-02 (#65): "per covered incident" in the value line reads per incident
+    gizmo = facts["Gizmo Mishap Benefit — Maximum limit:"]
+    assert gizmo.state == "verified" and gizmo.value is not None
+    assert (gizmo.value.number, str(gizmo.value.basis)) == (400, "per_incident")
     person = facts["Widget Mishap Benefit — Maximum limit per covered person:"]
     assert person.state == "verified" and person.value is not None
     assert person.value.number == 500
