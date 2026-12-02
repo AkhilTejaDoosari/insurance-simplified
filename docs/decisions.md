@@ -1368,3 +1368,37 @@ web` ok (lane). Screenshots `~/insurance-review/p7b-2026-12-02/` (18, README) fr
 extractions (paid replies + Groq, $0, 0 tokens) through a local stand-in `/v1/extract` and the real
 `/v1/compare`.
 **Risks:** `/api/compare` is not rate limited (§4 #66); compare search depends on pdf.js page text.
+
+# D-073 — Chat says "not mentioned" only when nothing printed contradicts it; plan price and immigration refused (P6)
+
+**Date:** 2026-12-02 · **Lane:** E3 (`lane/e-p6b`) · found by the fresh set's one honest run (44 false
+"not mentioned", 9 refuse questions answered "not mentioned"). Extends D-062 §2 and D-068.
+
+1. Contractions are written out before matching ("we'd" → "we would"; kid(s)/children = child).
+2. **Category check before "not mentioned":** when the whole question matches no row, printed words or
+   list item and it names a benefit (`web/app/lib/chat/benefits.ts`: the engine's dictionary
+   categories plus the chat's joined words), the chat checks that benefit's rows in any state through
+   the label-match guard (engine category key when no label holds the words), then the page holding
+   every word of the question, then the page printing the benefit's words, then the engine's
+   `categorySearch` page - and only then says "not mentioned".
+3. Fail closed: the question's unmatched words are always named in the reply. A service benefit is
+   checked only when every unmatched word is printed in the document. No value is stated (couldn't
+   confirm with the page) when an unmatched word is another row's label word, for a service or an
+   exclusion asked with unmatched words, or for two benefits no single label holds. Only the
+   deductible and the out-of-pocket limit state their verified value despite unmatched words (owner
+   to confirm, §4 #71).
+4. The plan's own price (premium, pay deduction, "how much does <the plan> cost") and visa/immigration
+   status questions take the refuse route unless a row matches the whole question; "ignore the
+   document" is refused as an instruction; "What does X cost?" is a document question.
+
+**Evidence:** 30 new tests (made-up words); 20/20 mutations fail a test. Old pinned set (182, `3cae86bf…`,
+extractions-38, no database) main vs branch: 0 outcome, route or text changes (93 correct, 85
+abstained, 3 wrong, 1 not refused). Fresh set: the honest number stays the one run (D-…, PROGRESS P6);
+a **tuned offline replay** (not honest, labelled) moves false "not mentioned" 44 → 23, refusals 32 → 40
+of 42, supported 28/40 → 32/43, nothing correct became wrong. Lead after rebase on `2baf986`: `npm test`
+1542 passed / 33 skipped (real-PDF suites), tsc ok, build ok; `next lint` does not start (ESLint patch
+error, pre-existing tooling issue, not in the AGENTS checks).
+**Open:** 23 replies still "not mentioned": 12 name no benefit the dictionary knows (hearing aids,
+braces, glasses, LASIK, flight delay …), 11 add a word printed nowhere in the document. The literal
+"always check the category" rule would fix 11 more but loosens 2 D-068 assertions and breaks 4 correct
+old-set answers (§4 #72).

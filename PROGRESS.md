@@ -332,6 +332,9 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
       document prints it and the engine verified it. Also 9 refuse questions (premium, visa) answered "not
       mentioned" instead of refused. Lane E3 fixes, measured on the old pinned set and new made-up-word tests;
       the fresh set is used up (its suite refuses a second run) - its number above stays the honest one.
+- [~] **Lane E3 merged (D-073):** contractions, category check before "not mentioned", price/visa refused.
+      Old pinned set 0 changes; tuned offline replay of the fresh records (NOT honest): false "not
+      mentioned" 44 → 23, refusals 32 → 40/42, supported 32/43. 23 still "not mentioned" (§4 #72).
 
 **Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
 set; every answer cites a page; no contract change made by this lane.
@@ -498,6 +501,11 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 68 | 10 MB request-body limit on `/api/upload`: f649df (11.4 MB, a public brochure) can't be uploaded. Raise the limit? | P9 |
 | 69 | Confirm: raw engine extractions stored in `comparison_results` JSON for the session's 24 h (D-072 §4) | P7b |
 | 70 | P7b-2 copy: "We couldn't compare these plans right now…", "Comparing your plans…", contacts card wording, "Admin" group label — approve with the screenshots | P7b |
+| 71 | Chat (D-073): state the verified deductible / out-of-pocket limit when the question has extra words, naming them ("deductible while snorkelling")? Another row's label word (e.g. "ER") still holds it | P6 |
+| 72 | Chat: the literal "always check the category" rule fixes 11 more fresh questions but loosens 2 D-068 test assertions ("glimmer surgery", "zibble therapy in the emergency room") and turns 4 correct old-set LASIK answers into wrong pointers. Keep the conservative rule (as built)? | P6 |
+| 73 | Premium rows (e4a351 prints premiums; the engine extracts none): make premiums an engine item, or keep price questions refused? | P6 |
+| 74 | Plan names: ignore a "TM"-style suffix when matching ("MultiTrip" vs printed "MultiTripTM", f162)? | P6 |
+| 75 | Mock fixtures read "Alpha student plan Plan" (family name + level "Plan") in P7a shots — fix the doubled word? | P7a |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 
 ## 5. Numbers now (2026-12-02)
