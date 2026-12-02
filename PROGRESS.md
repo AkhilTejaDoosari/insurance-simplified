@@ -17,7 +17,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070 merged: contacts 0 errors on final lines; grouping 10 on final lines = 7 frozen-scorer artifacts + 3 real; owner §4 #58-#61) |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — fresh set run once 2026-12-02 (pre-grade: supported 28/40 answered of 151, refusals 32/42, citations 36/40; **44 false "not mentioned"** → lane E3); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Partial** 2026-11-30 (D-065: headers, kind, filter, gauge 34/34 keyed; contacts + engine groups wait for P5; owner screenshots) |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
@@ -320,6 +320,18 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
       run-once suite (`P6_FRESH`); review pack `make_review.py` (wrong/uncertain + seeded 20% sample).
       Refactored grader = old grader on the 182 pinned questions (0 differences). **Run once** when the
       engine work of this run is merged (honest number)
+- [x] **Fresh set run once** 2026-12-02 on `341cd83` (P4 rounds 6-7 and P5 merged), extractions replayed
+      from saved replies only (0 model calls, $0; brochures from `p4b/run-groq` = paid reads + Groq),
+      no database. **Pre-grade (owner verdicts decide):** supported **28 correct / 40 answered / 151**
+      (wrong 9, uncertain 3, abstained 111; answer rate 26%) · refusals **32/42** (10 not refused, 0 stated
+      a value) · citations 36/40 · per route: document_fact 15/18 answered, comparison 1/1, calculation 0/1,
+      general_term 6/10, exclusion 6/10, not_mentioned 22/23, refuse 10/19. Review pack
+      `~/insurance-review/p6-fresh-grading.md` (9 wrong, 55 uncertain, 26 sampled of 129; seed 20261130).
+      **Defect: 44 false "not mentioned"** (27 document_fact, 8 calculation, 5 comparison, 4 exclusion; 24
+      sessions) - e.g. "Is there a deductible…?" answered "not mentioned (every page was searched)" while the
+      document prints it and the engine verified it. Also 9 refuse questions (premium, visa) answered "not
+      mentioned" instead of refused. Lane E3 fixes, measured on the old pinned set and new made-up-word tests;
+      the fresh set is used up (its suite refuses a second run) - its number above stays the honest one.
 
 **Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
 set; every answer cites a page; no contract change made by this lane.
