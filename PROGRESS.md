@@ -337,18 +337,18 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
 set; every answer cites a page; no contract change made by this lane.
 
 ### P7a — Web, independent screens
-**Lane:** B · **Depends:** P0 · **Status:** Partial — merged to `main` `09d4dca` 2026-11-29;
-waits for the owner's screenshot review and the session-lifetime decision (§4 #7)
+**Lane:** B · **Depends:** P0 · **Status:** Code done — merged to `main` `09d4dca` 2026-11-29;
+24 h notice done by P8 (`7e77fc6`); waits for the owner's screenshot review (§4 #8)
 
 - [x] Find-my-documents guide + prompt generator (template only; e2e: no `/api` request)
 - [x] Contact-the-insurer email drafts (`mailto:`, empty To until P5 contacts; copy fallback)
 - [x] Fonts (Bricolage Grotesque, Atkinson Hyperlegible) on every page from `@fontsource`
       (D-050); explained/compact toggle covered by e2e
-- [~] Upload checks done (type, size, duplicates, count, pages, password, text PDF; one
-      limits module for browser and server; 422 reasons per file). **"Deleted after 24 hours"
-      notice not shown:** nothing deletes sessions after 24 h (cookie and results 30 days,
-      uploads no expiry; `operations.md` says 7 days). Existing 24 h claims removed from the
-      live landing and upload screens (`/demo` copy kept, D-040)
+- [x] Upload checks done (type, size, duplicates, count, pages, password, text PDF; one
+      limits module for browser and server; 422 reasons per file). "Deleted after 24 hours" is
+      now true and shown: P8 built the 24 h lifetime (cookies, results, uploads, job rows; hourly
+      sweep) and restored the notice on the upload screen and live landing (`7e77fc6`, §4 #7, #20;
+      e2e `p7a.spec.ts`)
 - [x] Phone layout: sidebar and chat full-screen 390 px panels, 2 plans + swipe (e2e)
 - [x] 5 plans readable at 1366 px (`tests/e2e/p7a.spec.ts`)
 
