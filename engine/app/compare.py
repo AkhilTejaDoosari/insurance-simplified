@@ -16,6 +16,13 @@ states the benefit.
   several of the plan's names share, ``group_headings``) is not part of the benefit: the
   row name after it matches another document's whole name (``_Row.holds``), and under
   the reader's heading the row name decides the category.
+* **A benefit's own sub-labels** (D-071): a label "Heading — Sub-label" whose sub-label
+  names no benefit (``labelled.generic_label``: "Maximum limit:", "Limit per day:") is the
+  heading's benefit, the heading proven from the page layout. Inside one plan it is the
+  same benefit as a row name printed under the reader's proven group heading on the same
+  page ("Terrorism — Maximum limit:" and "Other Services / Terrorism"); the sub-labels
+  of one benefit ("— Maximum Limit per adult:", "— per Child:") stay separate facts of
+  that row.
 * **Cells.** A plan that states the benefit shows its first fact in document order
   (verified first, then not covered, conflicting, couldn't confirm) and lists every fact
   under ``details``. A plan that does not is searched first (search before "not
@@ -42,6 +49,7 @@ from datetime import UTC, datetime
 
 from app.categories.dictionary import BY_KEY, CATEGORIES, comparison_form, match_synonym
 from app.reconcile.layout import norm
+from app.recovery.labelled import generic_label
 from app.schemas.comparison import (
     CompareDocument,
     ComparePlan,
@@ -55,7 +63,15 @@ from app.schemas.comparison import (
 from app.schemas.extraction import Extraction
 from app.schemas.facts import Basis, Fact, FactState, NetworkTier, Provenance
 
-__all__ = ["after_heading", "benefit_name", "category_of", "compare", "name_tokens", "same_label"]
+__all__ = [
+    "after_heading",
+    "benefit_name",
+    "category_of",
+    "compare",
+    "name_tokens",
+    "proven_heading",
+    "same_label",
+]
 
 SUB_LABEL = " — "  # "Row — Sub-label:" (the engine's brochure sub-label join)
 GROUPS = {
@@ -90,6 +106,20 @@ def benefit_name(label: str) -> str:
         head, tail = label.split(SUB_LABEL, 1)
         label = tail if COLUMN_HEADS.match(head.strip()) else head
     return label.strip().rstrip(":").strip()
+
+
+def proven_heading(label: str) -> str:
+    """The benefit heading of a "Heading — Sub-label" label whose sub-label names no
+    benefit (``labelled.generic_label``: limit words, an age band, a person level): the
+    clause reader joins a heading to such a label only when the page layout proves it
+    (D-071). "" for any other label - a column heading ("Coinsurance — Surgery"), a
+    sub-label that names something ("— Deductible per occurrence:"), no sub-label."""
+    if SUB_LABEL not in label:
+        return ""
+    head, tail = label.split(SUB_LABEL, 1)
+    if COLUMN_HEADS.match(head.strip()) or not generic_label(tail):
+        return ""
+    return head.strip()
 
 
 _EXAMPLE = re.compile(r"\((?:e\.\s?g\.|such as|for example|i\.\s?e\.)[^)]*\)", re.I)
@@ -165,6 +195,29 @@ def same_label(a: tuple[str, ...], b: tuple[str, ...], *, across: bool = True) -
     return pl[: len(ps)] == ps
 
 
+_Spot = tuple[str, int | None, tuple[str, ...]]  # (plan, page, printed name)
+
+
+@dataclass(frozen=True)
+class _Place:
+    """Where a fact's benefit name is printed, for matching inside its own plan: its
+    proven sub-label heading (``proven_heading``), or its row name under the reader's
+    proven group heading (``after_heading``), each with the plan and the page."""
+
+    headed: _Spot | None
+    under: _Spot | None
+
+
+def _place(plan_id: str, fact: Fact, name: str) -> _Place:
+    page = fact.evidence[0].page if fact.evidence else fact.check_page
+    head = name_tokens(proven_heading(fact.benefit_label))
+    row = name_tokens(after_heading(name, fact.group_heading))
+    return _Place(
+        (plan_id, page, head) if head else None,
+        (plan_id, page, row) if row else None,
+    )
+
+
 @dataclass
 class _Row:
     """A benefit being collected: its category, the printed names it holds and the facts
@@ -175,20 +228,32 @@ class _Row:
     tokens: list[tuple[str, ...]] = field(default_factory=list)
     rows_only: list[tuple[str, ...]] = field(default_factory=list)
     facts: dict[str, list[Fact]] = field(default_factory=dict)
+    # where the row's names are printed (``_Place``), for matching inside one plan
+    headed: set[_Spot] = field(default_factory=set)
+    under: set[_Spot] = field(default_factory=set)
 
     def holds(
-        self, forms: list[tuple[str, ...]], row_only: tuple[str, ...] | None, plan_id: str
+        self,
+        forms: list[tuple[str, ...]],
+        row_only: tuple[str, ...] | None,
+        plan_id: str,
+        place: _Place | None = None,
     ) -> bool:
         """The printed names match (``same_label``). A row name without its group heading
         ("Intensive Care" under "Inpatient or Outpatient Services") matches only another
         document's whole name, equal or as its first words ("Intensive Care Unit"); two
         such row names never match each other ("Facility fee" under outpatient surgery is
-        not "Facility fee" under hospital stay)."""
+        not "Facility fee" under hospital stay). Inside one plan, a sub-label's proven
+        benefit heading and a row name under the reader's proven heading, equal and on the
+        same page, are one benefit (module docstring)."""
         across = plan_id not in self.facts
         if any(same_label(t, n, across=across) for t in self.tokens for n in forms):
             return True
         if not across:
-            return False
+            return place is not None and (
+                (place.headed is not None and place.headed in self.under)
+                or (place.under is not None and place.under in self.headed)
+            )
         pairs = [(row_only, t) for t in self.tokens] if row_only else []
         pairs += [(r, f) for r in self.rows_only for f in forms]
         return any(
@@ -203,8 +268,14 @@ class _Row:
         name: str,
         forms: list[tuple[str, ...]],
         row_only: tuple[str, ...] | None,
+        *,
+        place: _Place | None = None,
     ) -> None:
         self.facts.setdefault(plan_id, []).append(fact)
+        if place is not None and place.headed is not None:
+            self.headed.add(place.headed)
+        if place is not None and place.under is not None:
+            self.under.add(place.under)
         if name not in self.names:
             self.names.append(name)
             self.tokens += [f for f in forms if f not in self.tokens]
@@ -276,13 +347,14 @@ def _assign(rows: list[_Row], plan_id: str, fact: Fact, headings: dict[str, str]
         or (fact.category_key if name == fact.benefit_label else None)
         or (category_of(row_name) if row_name else None)
     )
-    row = next((r for r in rows if r.holds(forms, row_only, plan_id)), None)
+    place = _place(plan_id, fact, name)
+    row = next((r for r in rows if r.holds(forms, row_only, plan_id, place)), None)
     if row is None and category:
         row = next((r for r in rows if r.category == category and plan_id not in r.facts), None)
     if row is None:
         row = _Row(category)
         rows.append(row)
-    row.add(plan_id, fact, name, forms, row_only)
+    row.add(plan_id, fact, name, forms, row_only, place=place)
 
 
 def _ident(*parts: str) -> str:
