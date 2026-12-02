@@ -16,7 +16,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
-| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070 merged: contacts 0 errors on final lines; grouping 10 on final lines = 7 frozen-scorer artifacts + 3 real; owner §4 #58-#61) |
+| P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070, D-074: contacts 0 errors on final lines; grouping 12 on final lines with the newest replies = 7 frozen-scorer artifacts + #162, #188, #202, #226, #228; owner §4 #58-#61, #76-#78) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — fresh set run once 2026-12-02 (pre-grade: supported 28/40 answered of 151, refusals 32/42, citations 36/40; **44 false "not mentioned"** → lane E3); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `~/insurance-review/p7b-2026-12-02/` |
@@ -297,6 +297,13 @@ Evidence (lead after rebase on `53e6dbe`): replay 0 model calls - SBC 399/454, b
 52/532 and 65/460, mentions 0/0, all unchanged; 21/21 mutations fail a test; pytest 613 passed /
 1 skipped; web `npm test` 1486 passed / 33 skipped, tsc, build ok; `docker build engine` ok (lane).
 Contract: `Extraction.contacts`, `ComparisonRow.details`, `Fact.group_heading`, Compare* types.
+Re-measured 2026-12-02 on the newest saved replies (paid reads + D-071 labels): grouping on final lines
+13 (3 new false "unique" on the travel pair: #162, #188, #194). D-074 (lane A5) joins a proven
+"heading — sub-label" fact to its table row in one plan: #194 fixed, nothing else changed → **12**
+(false unique 3: #162 Personal Liability per-injury deductible sub-lines without their heading, ada8c8
+prints none - likely a scorer "ends with" artifact; #188 f649df dismemberment items vs ada8c8's AD&D,
+which the engine does not extract at all; #228 known split). Draft lines unchanged (#163, #176, #185
+need owner synonyms).
 
 **Done when:** contact errors 0 and grouping errors 0 on validation keys.
 
@@ -506,6 +513,9 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 73 | Premium rows (e4a351 prints premiums; the engine extracts none): make premiums an engine item, or keep price questions refused? | P6 |
 | 74 | Plan names: ignore a "TM"-style suffix when matching ("MultiTrip" vs printed "MultiTripTM", f162)? | P6 |
 | 75 | Mock fixtures read "Alpha student plan Plan" (family name + level "Plan") in P7a shots — fix the doubled word? | P7a |
+| 76 | #162 (grouping key "Deductible", travel pair): f649df's Personal Liability "Per Injury Deductible" sub-lines are tied to it by the frozen scorer's "ends with" rule; ada8c8 prints no per-injury deductible. Key or engine right? (D-074) | P5 |
+| 77 | #188: try new layout proofs (heading across a table's column-header row; skip an interleaved left column) so f649df's dismemberment items carry "Accidental Death & Dismemberment"? Risk to the brochure numbers; ada8c8's AD&D is not extracted at all | P5 |
+| 78 | Synonyms for draft grouping lines: "Period of Coverage Limit" → plan maximum (#163), "exam" ↔ "examination" (#176), "Trip Interruption" ↔ "Return Travel" (#185) | P5 |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 
 ## 5. Numbers now (2026-12-02)

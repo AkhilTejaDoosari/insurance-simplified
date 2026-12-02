@@ -1402,3 +1402,30 @@ error, pre-existing tooling issue, not in the AGENTS checks).
 braces, glasses, LASIK, flight delay …), 11 add a word printed nowhere in the document. The literal
 "always check the category" rule would fix 11 more but loosens 2 D-068 assertions and breaks 4 correct
 old-set answers (§4 #72).
+
+# D-074 — A benefit's proven sub-label heading is the same benefit as its table row inside one plan (P5)
+
+**Date:** 2026-12-02 · **Lane:** A5 (`lane/a-p5b`) · no contract change. Found by the lead's P9
+measurement after D-071 (travel pair ada8c863 + f649df96: 3 false "unique" on final lines).
+
+Inside one plan, a fact labelled "‹heading› — ‹sub-label›" whose sub-label names no benefit
+(`labelled.generic_label`; heading proven from the layout, D-071) and a fact whose row name is printed
+under the reader's proven group heading (`Fact.group_heading`) are one benefit when the heading equals
+the row name (`name_tokens`) and both are on the same page. A heading only inferred from shared name
+prefixes, a sub-label that names something, or a different page never joins. Several sub-labels of one
+benefit (per adult / per child / per family) stay separate facts of its row. The D-070 search is not
+widened to the row name under its heading (measured: #208 became a wrong section).
+**Evidence:** 7 tests (made-up labels); 7/7 mutations fail a test. Replay, 0 model calls: grouping on
+final lines 13 → 12 - #194 Terrorism false unique → correct, no other line changed (lead re-ran the
+scorer: same); brochures, SBC, basis, mentions, contacts identical to the measurement before. Lead
+after rebase on `a62c7d3`: pytest 630 passed / 1 skipped (pymupdf group); ruff, mypy, licenses ok;
+`docker build engine` ok (lane).
+**Open (not fixed, §4 #76-#78):** #162 — f649df Personal Liability sub-lines "Per Injury Deductible:" /
+"Per damage Deductible:" (couldn't confirm, no proven heading) meet the "Deductible" key line through
+the frozen scorer's "ends with" rule; ada8c8 really prints no per-injury deductible and the plan
+Deductible row is correctly in all plans. #188 — f649df dismemberment items ("Sight of one eye" …,
+couldn't confirm, no heading) show as only one plan; ada8c8's AD&D benefit is not extracted at all
+(a silent benefit loss on ada8c8). Both would need new layout proofs (interleaved columns; across a
+table's header row) with risk to the brochure numbers.
+**Risks:** a one-word benefit name printed twice on one page under different blocks would merge (not
+seen in the 22 documents).
