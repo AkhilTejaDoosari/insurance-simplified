@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-11-30 (evening) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-02 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (D-067: SBC lists read, judge budget; recall 65/460, 0 false verified; ceiling ~81/460 on saved replies; #33 at 02:00) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (round 6, D-069 paid reads: recall 67/532 · 82/460, 0 false verified, 0 wrong basis; lane A4 heading labels) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Running** (keys: corpus `a95d8ca` contact_cells 494 + grouping_pairs 298, draft lines wait §4 #58; engine lane A3) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — merged `2057428` (D-057); owner grading + fresh pinned set before P9 |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -249,6 +249,24 @@ couldn't confirm by D-046 because the lead-in says "Except as expressly provided
 labels, continued-table headers (34 of 34 added facts hand-checked right). **SBC 399/454**, 0 false
 verified, basis 95 correct / 176 not stated / 0 wrong · brochures unchanged 37/532 · false not
 mentioned 0 and false unique 0 on 5 brochures and 17 SBCs · pytest 444 passed / 1 skipped.
+Round 6 (2026-12-02, D-069, code `7eda70a`, keys `a95d8ca`; KodeKey reset 2026-12-01): paid Claude
+(Opus 5.5 via KodeKey) read only the 5 page batches no saved reply covered (e4a351 3, f649df 2; the
+other 3 keyed brochures were fully covered) - **52,256 of 400,000 tokens, $0.42 of $10** at list
+price (e4a351 40,002 tokens $0.32; f649df 12,254 tokens $0.10; ada8c8, 4f437c, 9f0351 0); Groq 5
+calls (2 `output_off_schema`). Same code on the replies before → after: **core recall old 52/532 →
+67/532 (12.6%), owner 65/460 → 82/460 (17.8%)** (student 37/226, travel 45/234) · verified 72 → 91
++ 1 not covered · **0 false verified, 0 wrong basis** · false not mentioned 0, false unique 0.
+Hand-check of the 7 unkeyed verified values (f649df p7-9): 7/7 printed on the cited page; **3 new
+ones lack their benefit heading** ("Maximum Limit per Family: $250,000" under Common Carrier
+Accidental Death, "Maximum limit per covered accident: $300" under Supplemental Accident Benefit,
+"Combined Maximum Limit: $25,000" under Personal Liability) - shown alone they read as plan-wide
+limits; no code proves a heading today (older labels had it only because the model wrote it).
+Lane A4 makes the heading a layout-proven rule (fail closed otherwise); these 3 are not shown in
+the preview until it merges. **Ceiling now:** every routed page has a reply; 83 missed lines sit
+on 8 pages the pipeline never routes (80 are e4a351 p14-18 numbered exclusion items, held by D-046
+whoever reads them; ada8c8 p1, p6, f649df p11: 4 lines) - not bought. The rest are on read pages:
+evidence rules, judge, label/value form, discovery (D-067 table). ≥ 90% stays unreachable with these
+keys and rules (old-def. maximum 416/532 by design).
 
 **Done when:** on validation (SBC + student + travel): 0 false verified · 0 wrong basis ·
 false "not mentioned" 0 · false "unique" 0 on document pairs · core recall measured per
@@ -402,7 +420,7 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 19 | ~~Vercel plan~~ stay on Hobby; hourly sweep from a GitHub Actions schedule calling the internal route (2026-11-29) | — |
 | 20 | ~~Landing notice~~ restore it (2026-11-29) | — |
 | 21 | Align the 0008 `extraction_jobs.expires_at` default (30 days) to 24 h, and index `sessions.created_at`, in a future migration | later |
-| 22 | ~~P4 reads~~ (2026-11-29): free Gemini reader first (D-045, public validation, quiet hour, cached); paid Claude up to $6 total with ledger only after the KodeKey allowance resets, only for pages Gemini couldn't do; no new billing | — |
+| 22 | ~~P4 reads~~ (2026-11-29; 2026-12-01: paid KodeKey Claude/GPT ≤ 400,000 tokens and $10 this run, only pages no saved reply covers - used 52,256 tokens, $0.42, D-069): free Gemini reader first (D-045, public validation, quiet hour, cached); paid Claude up to $6 total with ledger only after the KodeKey allowance resets, only for pages Gemini couldn't do; no new billing | — |
 | 23 | ~~D-048 rules 2 and 4~~ (2026-11-29): heading period word → deductibles and OOP max only; heading naming limits → limits; "unless stated as Maximum Limit" lines → not_stated; bare % under "Coinsurance" → coinsurance, value as printed, never who pays unless printed | — |
 | 24 | ~~Label rule 2~~ keep; hand-check every unkeyed verified value (2026-11-29) | — |
 | 25 | ~~P6 router~~ accepted in the web app for V2-preview (2026-11-29); before merge: V1→V2 trust-test map, label-match guard | — |
@@ -414,10 +432,10 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 32 | ~~Dead-module pass~~ done: 10 unreachable modules removed, 69 tests mapped, 1 live test added (`CHAT-V1-TEST-MAP.md`) | — |
 | 38 | ~~TB-2/TB-4~~ option (a) done 2026-11-30 (D-061): V2 TB-2/TB-4 on the engine not-covered fact, chat and saved fields; read-back guard added; 5 modules and 35 tests removed (`CHAT-V1-TEST-MAP.md`); risks 1–3 fixed and 4 measured 2026-11-30 (D-062; open: #39–#43) | — |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
-| 33 | One document at a time, Gemini + Groq, cap 0 (`~/insurance-eval-out/p4d/overnight2.sh`; `run-now.sh` skips the 02:00 wait). **2026-11-30 11:44: Gemini overloaded on its first call, stopped cleanly**, replies kept in `p4d/run-d1`; e4a351 partly judged, f649df/4f437c/9f0351 not started. Retry tonight on AC power (owner), then re-score and hand-check | P4 |
+| 33 | ~~Done 2026-12-02 by paid reads (D-069); retry script stopped (Gemini 503)~~ One document at a time, Gemini + Groq, cap 0 (`~/insurance-eval-out/p4d/overnight2.sh`; `run-now.sh` skips the 02:00 wait). **2026-11-30 11:44: Gemini overloaded on its first call, stopped cleanly**, replies kept in `p4d/run-d1`; e4a351 partly judged, f649df/4f437c/9f0351 not started. Retry tonight on AC power (owner), then re-score and hand-check | P4 |
 | 34 | ~~per accident / per incident~~ done (D-060) | — |
 | 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
-| 36 | KodeKey reset date: the owner checks the dashboard; no paid Claude call until the owner gives the date | P4 |
+| 36 | ~~KodeKey reset date~~ reset 2026-12-01, 1,250,000 tokens, next reset in 30 days (owner 2026-12-01) | — |
 | 28 | ~~Key line 234~~ basis stays blank (owner 2026-11-29) | — |
 | 39 | Plain line wording (D-062): now one neutral template from the verified value ("For Deductible, the document states $250 per year."). `scope.md` §explanations names per-basis sentences ("You pay the first $250 of covered care each year …"); those say who pays, so they need a per-category template. Which wording? | P7b |
 | 40 | Read-back gate on SBCs (#38-4): 16 of 113 verified facts shown as couldn't confirm, all correct: 13 "No charge" = $0 (accept 0 when the quote prints "no charge"?), 2 "Covered as In- Network" (compare cover words ignoring spaces inside words?), 1 split word "ded uctible" (compare letters only?) | P4 |
@@ -440,9 +458,9 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 57 | Frozen brochure scorer: a fact label "Row — Sub-label:" matches a key whose value starts with that sub-label? +4 lines (changes the frozen matching rules) | P4 |
 | 58 | P5 key questions in `insurance-corpus-private/answer-keys/README.md`: C1 insurer contacts inside required notices = boilerplate (48 lines); C2 NYSHIP sponsor not boilerplate; C3 glossary-sentence insurer phone not boilerplate (14); C4 vendors/broker not boilerplate — filter the broker? (22); C5 UHC "claims status + benefit questions" = customer service or claims? (4); C6 b6f371 p6 phone misprint?; C7 add a fax contact kind?; G1 15 unsure benefit matches; G2 e4a351 exclusions naming a type of care count as benefits? (27); G3 "different basis" only for the same kind of amount? (11) | P5 |
 
-## 5. Numbers now (2026-11-30)
+## 5. Numbers now (2026-12-02)
 
 | Set | Verified | False verified | Wrong basis |
 | --- | --- | --- | --- |
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
-| Brochures (5 docs, 543 final key lines; scorer) | 72 + 1 not covered; core recall 52/532 (10%) · owner def. 65/460 (14%) (round 5, 2026-11-30) | 0 | 0 |
+| Brochures (5 docs, 543 final key lines; scorer) | 91 + 1 not covered; core recall 67/532 (12.6%) · owner def. 82/460 (17.8%) (round 6, 2026-12-02; 3 verified labels lack their heading, lane A4) | 0 | 0 |
