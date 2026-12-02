@@ -7,6 +7,8 @@ its protection turned off (mutation checks, scratch worktree)."""
 from collections.abc import Sequence
 from typing import Any
 
+import pytest
+
 from app.recovery.semantic import interpret, printed_basis, prints_owner_incident
 from app.schemas.facts import Basis
 from tests.test_owner_rules_2026_11_29 import _free, _lines, _page
@@ -169,3 +171,62 @@ def test_the_engine_spend_ledger_is_daily_and_evaluation_ledgers_stay_cumulative
     # no cap: still no model call at all (fail closed, unchanged)
     monkeypatch.delenv("ENGINE_SPEND_CAP_USD")
     assert spend_ledger() == (None, "spend_cap_not_set")
+
+
+# ------------------------------------- #55 numbered lead-ins tell amounts apart (D-048 r4)
+
+TIERS = "Tier 1: $10 Copayment Tier 2: $20 Copayment Tier 3: $30 Copayment"
+
+
+def test_distinct_numbered_lead_ins_tell_amounts_apart() -> None:
+    x = interpret(TIERS, label="Prescription Drug Coverage")
+    assert x.passed, x.problems
+    got = [(r.number, [c for c in r.conditions if c.startswith("Tier")]) for r in x.interpretations]
+    assert got == [(10, ["Tier 1"]), (20, ["Tier 2"]), (30, ["Tier 3"])]
+    # the same amount under two tiers stays two readings, each with its own lead-in
+    same = interpret("Tier 1: $0 Copayment Tier 2: $0 Copayment", label="Drugs")
+    assert same.passed and [r.conditions[0] for r in same.interpretations] == ["Tier 1", "Tier 2"]
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "Tier 1: $10 Copayment Tier 1: $20 Copayment",  # the same lead-in twice
+        "Tier 1: $10 Copayment Grade 2: $20 Copayment",  # not one series
+        "$10 Copayment Tier 2: $20 Copayment",  # the first amount has no lead-in
+        "Plan 1: $10 Copayment Plan 2: $20 Copayment",  # a plan: proven columns only (WP6)
+        "Level 1: $10 Copayment Level 2: $20 Copayment",
+        "Illness: $500 Injury: $1,000",  # not numbered
+    ],
+)
+def test_lead_ins_that_are_not_one_distinct_series_still_hold(cell: str) -> None:
+    x = interpret(cell, label="Prescription Drug Coverage")
+    assert not x.passed and "several_amounts_unassigned" in x.problems
+
+
+def test_a_tier_fact_needs_the_judge() -> None:
+    # the code reading passes; without a judge the facts stay couldn't confirm
+    from app.recovery.semantic import confirmed  # noqa: PLC0415
+
+    x = interpret(TIERS, label="Prescription Drug Coverage")
+    assert confirmed(x, None, {"primary"}) == (False, ("judge_not_run",))
+
+
+TIER_PAGE = [
+    *HEAD,
+    (57, 140, "Prescription Drug Coverage"),
+    (300, 140, TIERS),
+]
+
+
+def test_tier_amounts_verify_as_separate_facts_with_their_lead_in() -> None:
+    from tests.test_wp6_plan_levels import _extract  # noqa: PLC0415
+
+    x = _extract(_page(TIER_PAGE), _lines(("Prescription Drug Coverage", TIERS, TIERS)))
+    facts = [f for f in x.facts if f.benefit_label == "Prescription Drug Coverage"]
+    got = sorted(
+        (f.value.number, [c for c in f.semantics.conditions if c.startswith("Tier")])
+        for f in facts
+        if f.state == "verified" and f.value is not None and f.semantics is not None
+    )
+    assert got == [(10, ["Tier 1"]), (20, ["Tier 2"]), (30, ["Tier 3"])]

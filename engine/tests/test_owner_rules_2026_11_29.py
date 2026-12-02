@@ -217,9 +217,15 @@ def test_amounts_told_apart_by_their_own_words_still_read() -> None:
 
 def test_a_sub_label_never_names_the_previous_amount() -> None:
     # 9f0351: "Tier 1: $0 Copayment Tier 2: $0 Copayment Tier 3: $0 Copayment"
+    # owner 2026-12-02 (PROGRESS §4 #55, amends D-048 rule 4): distinct printed lead-ins
+    # tell the amounts apart; each lead-in names only the amount after it
     x = interpret("Grade 1: $5 Fee Grade 2: $5 Fee Grade 3: $5 Fee", label="Medicines")
-    assert not x.passed and "several_amounts_unassigned" in x.problems
-    assert all("Grade" not in c for r in x.interpretations for c in r.conditions)
+    assert x.passed and "several_amounts_unassigned" not in x.problems
+    assert [[c for c in r.conditions if "Grade" in c] for r in x.interpretations] == [
+        ["Grade 1"],
+        ["Grade 2"],
+        ["Grade 3"],
+    ]
 
 
 @pytest.mark.parametrize(("label", "header"), [("Scans", ""), ("Scans", "Coinsurance")])

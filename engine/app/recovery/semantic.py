@@ -24,6 +24,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
+from collections.abc import Sequence
 from itertools import pairwise
 from typing import Any
 
@@ -157,6 +158,14 @@ SBC_TITLE = re.compile(r"summary\s+of\s+benefits\s+and\s+coverage", re.I)
 _SENTENCE_END = re.compile(r"[.;](?=\s|$)|\s(?=[A-Z][\w/-]*(?:\s\d+)?:\s)")
 # a lead-in that names the next amount ("Tier 2:", "Illness:"): never the previous one's
 _LEAD_IN = re.compile(r"\s[A-Z][\w/-]*(?:\s\d+)?:(?=\s|$)")
+# a numbered lead-in printed right before an amount ("Tier 2: $20 Copayment"): one word
+# and its number, ending with a colon, at the start of the cell or after a space
+_NUMBERED_LEAD_IN = re.compile(r"(?:^|\s)([A-Z][a-z]+)\s(\d{1,2}):\s*$")
+# words whose numbered lead-in names a plan, a level, a network or a person: the contract
+# carries those only from proven columns (WP6) - never told apart by a lead-in
+_NOT_A_SERIES = re.compile(
+    r"^(?:plan|option|level|network|tier\s?network|member|person|dependent|child|spouse)$", re.I
+)
 # an amount printed as a condition of the value, not the value ("after $400 deductible")
 _CONDITION_BEFORE = re.compile(
     r"\b(?:after|until|once|following|exceed(?:s|ing)?|above|beyond|over)\s+"
@@ -426,6 +435,28 @@ def _without_amount(
     return Interpretation(ValueKind.TEXT, None, None, Basis.NOT_APPLICABLE, "none", None, **common)
 
 
+def numbered_lead_ins(value: str, found: Sequence[re.Match[str]]) -> list[str]:
+    """Each amount's own numbered lead-in ("Tier 1:", "Tier 2:" ...), printed right before
+    it, when every amount has one and together they are one printed series: the same word,
+    a different number each (owner 2026-12-02, PROGRESS §4 #55; amends D-048 rule 4). A
+    lead-in only ever names the amount after it, never the one before. [] otherwise: a
+    missing or repeated lead-in, two different words, or a word that names a plan, level,
+    network or person (carried only from proven columns, WP6)."""
+    floors = [0, *(m.end() for m in found[:-1])]
+    leads = [_NUMBERED_LEAD_IN.search(value[a : m.start()]) for a, m in zip(floors, found)]
+    if len(found) < 2 or any(m is None for m in leads):  # noqa: PLR2004 - a series
+        return []
+    words = {m.group(1).lower() for m in leads if m}
+    numbers = [m.group(2) for m in leads if m]
+    if (
+        len(words) != 1
+        or len(set(numbers)) != len(numbers)
+        or _NOT_A_SERIES.match(next(iter(words)))
+    ):
+        return []
+    return [f"{m.group(1)} {m.group(2)}" for m in leads if m]
+
+
 def _cell_problems(
     value: str,
     names: tuple[str, str],  # label, column header
@@ -441,11 +472,13 @@ def _cell_problems(
     problems = []
     if len(found) > 1:
         # several amounts are readable only when each is told apart by printed words:
-        # its own person level, or its own qualifier ("office visit", "1-30 day supply")
+        # its own person level, its own qualifier ("office visit", "1-30 day supply") or
+        # its own numbered lead-in in one series ("Tier 1:", "Tier 2:"; owner 2026-12-02)
         by_level = PersonLevel.UNSPECIFIED not in levels and len(set(levels)) == len(levels)
         by_qualifier = all(qualifiers) and len({q.lower() for q in qualifiers}) == len(qualifiers)
+        by_lead_in = bool(numbered_lead_ins(value, found))
         copay_plus_pct = len(money) == 1 and len(pct) == 1
-        if not (by_level or by_qualifier or copay_plus_pct):
+        if not (by_level or by_qualifier or by_lead_in or copay_plus_pct):
             problems.append("several_amounts_unassigned")
     starts = [0, *(m.end() for m in found[:-1])]
     if any(
@@ -525,10 +558,11 @@ def interpret(
     found = sorted([*money, *pct], key=lambda m: m.start())
     segments = _segments(value, [m.start() for m in found])
     several = len(found) > 1
+    series = numbered_lead_ins(value, found)  # each amount's own "Tier N" (#55)
     levels: list[PersonLevel] = []
     qualifiers: list[str] = []
     floors = [0, *(m.end() for m in found[:-1])]
-    for m, segment, floor in zip(found, segments, floors, strict=True):
+    for k, (m, segment, floor) in enumerate(zip(found, segments, floors, strict=True)):
         is_money = m.re is _MONEY
         # the qualifier stops at a lead-in naming the next amount ("Tier 2:")
         lead = _LEAD_IN.search(segment, len(m.group(0)))
@@ -565,7 +599,10 @@ def interpret(
             if seg_basis is Basis.PER_YEAR
             else None
         )
-        conds = conditions + ((qualifier,) if several and qualifier else ())
+        # the amount's own lead-in ("Tier 2") travels with it, never with the one before
+        conds = conditions + tuple(
+            w for w in ((series[k] if series else ""), qualifier if several else "") if w
+        )
         if is_money:
             number = Decimal(m.group(1).replace(",", "") + (f".{m.group(2)}" if m.group(2) else ""))
             kind, currency = ValueKind.AMOUNT, "USD"
