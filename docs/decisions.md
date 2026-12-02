@@ -1333,3 +1333,38 @@ basis 95/176/0, unchanged. Lead re-scored independently: same numbers. pytest 62
 (pymupdf parser-eval group); ruff, mypy, licenses ok; `docker build engine` ok (lane).
 **Risks:** two independent benefit lists on one page could give a headless limit line the wrong
 "beside" heading (§4 #64; not in the 5 brochures).
+
+# D-072 — Results screen on the engine comparison and contacts (P7b-2)
+
+**Date:** 2026-12-02 · **Lane:** B (`lane/b-p7b2`) · uses D-070; keeps D-065's score.
+
+1. **`POST /api/compare`** (session capability → scope → the saved result for this document
+   fingerprint → read-back gate `confirmSavedEngineDocuments` → engine `POST /v1/compare` with the
+   service token, sending the saved extractions and the session's own pdf.js page text). Every cell
+   is joined to a read-back-confirmed fact by id: that fact, "Couldn't confirm – check page N", or
+   "Not mentioned" only where the engine said `not_mentioned`. A fact the read-back gate lowered
+   stays lowered; saved fact vs engine → the weaker reading; a row with a lowered cell loses its
+   markers. The web never groups, never makes a marker.
+2. **Screen:** sections, per-plan counts and importance groups (`admin` only under "Everything")
+   from the engine rows; "Differs" / "Different basis" only from `RowMarker`. Score unchanged
+   (D-065, verified only; the Show filter never changes it; keyed cases 34/34). Fail closed: while
+   working "Comparing your plans…" (no counts, no sections); engine not configured / refusal / 5xx /
+   unprovable answer → "We couldn't compare these plans right now", each plan's own values with their
+   pages, "Try again"; gauges stay.
+3. **Contacts card** from `Extraction.contacts`: one line per value with kind, purposes, printed
+   sentence and a button per page opening the original PDF there; on reload a contact is kept only
+   on pages that still print it. Email drafts are addressed to a printed email (customer service
+   first). Results read before P5 keep the old "We don't read contact details…" text.
+4. **State:** `/api/extract` and job assembly save each document's raw engine extraction as
+   `payload.engine.extractions` inside the existing `comparison_results` JSON (additive, no
+   migration). Same owner, same 24 h lifetime, removed by session deletion (D-054) and the expiry
+   sweep; results saved before this change answer 409 → "couldn't compare". Owner to confirm (§4 #69).
+
+**Evidence:** 26 unit + 5 e2e tests; 15/15 mutations fail a test (1 added after a survivor: the route
+skipping the read-back gate). Existing e2e specs got a `mockCompare` input (no assertion changed).
+Lead after rebase on `d87f3a3`: `npm test` 1512 passed / 33 skipped (real-PDF suites, `REAL_PDFS_DIR`
+unset), tsc ok, build ok, e2e (local stack) 36 passed / 9 skipped (screenshot-only); `docker build
+web` ok (lane). Screenshots `~/insurance-review/p7b-2026-12-02/` (18, README) from replayed real
+extractions (paid replies + Groq, $0, 0 tokens) through a local stand-in `/v1/extract` and the real
+`/v1/compare`.
+**Risks:** `/api/compare` is not rate limited (§4 #66); compare search depends on pdf.js page text.

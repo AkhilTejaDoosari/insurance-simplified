@@ -19,7 +19,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070 merged: contacts 0 errors on final lines; grouping 10 on final lines = 7 frozen-scorer artifacts + 3 real; owner §4 #58-#61) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — fresh set run once 2026-12-02 (pre-grade: supported 28/40 answered of 151, refusals 32/42, citations 36/40; **44 false "not mentioned"** → lane E3); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
-| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Partial** 2026-11-30 (D-065: headers, kind, filter, gauge 34/34 keyed; contacts + engine groups wait for P5; owner screenshots) |
+| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `~/insurance-review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
@@ -367,8 +367,8 @@ Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
 - [x] Importance filter (Show: must know / + important / everything); filter never changes the score
 - [x] Match gauge from verified facts only, breakdown, editable needs — keyed cases 34/34
 - [x] Document kind label and certificate / scanned notices (D-063 fields)
-- [ ] Contacts card and in-all / in-some / only-one from the engine (P5)
-- [ ] Owner screenshot approval (`~/insurance-review/p7b-2026-11-30/`; retake with verified data after P4)
+- [x] Contacts card and in-all / in-some / only-one from the engine (P5) — D-072, `POST /api/compare` → engine `/v1/compare`, fail closed
+- [ ] Owner screenshot approval — retaken with real verified data 2026-12-02: `~/insurance-review/p7b-2026-12-02/` (18 shots, README; sets A e4a351 + SUNY Inbound, B Atlas MultiTrip + SUNY Study Abroad)
 
 **Done when:** match-score correctness 100% on keyed cases; screenshots approved.
 
@@ -493,6 +493,11 @@ Later. Gates in `docs/v2/scope.md` (V2.0 gates) and a user test with 3 people.
 | 63 | A sibling "Subject to deductible and coinsurance" line in a limit's block (f649df Dental Treatment — Limit: $300; Emergency Eye Examination — Limit: $150): attach it to the limit as a condition? (D-071) | P4 |
 | 64 | D-071 "beside" heading risk: two independent benefit lists on one page could give a headless limit line the wrong heading (not seen in the 5 brochures). Accept for the preview? | P4 |
 | 65 | "per covered incident": unclear (as built) or per_incident like "per incident" (#17)? | P4 |
+| 66 | Rate-limit `POST /api/compare` (calls the engine, no model; session capability checked)? Needs a `compare` bucket and the middleware matcher (lane D files; the matcher test pins the exact list) | P9 |
+| 67 | Printed family name lost on reload (e4a351 "ISI Advantage" → "Plan in <file>"): D-065 read-back doesn't find it in pdf.js page text; first view and reload disagree (pre-existing) | P7b |
+| 68 | 10 MB request-body limit on `/api/upload`: f649df (11.4 MB, a public brochure) can't be uploaded. Raise the limit? | P9 |
+| 69 | Confirm: raw engine extractions stored in `comparison_results` JSON for the session's 24 h (D-072 §4) | P7b |
+| 70 | P7b-2 copy: "We couldn't compare these plans right now…", "Comparing your plans…", contacts card wording, "Admin" group label — approve with the screenshots | P7b |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 
 ## 5. Numbers now (2026-12-02)
