@@ -4,7 +4,9 @@ import { Check, X } from "lucide-react";
 import s from "../demo.module.css";
 import { SourceButton, cx } from "./shared";
 
-/** ``live``: the app on the user's own documents. Its "You upload" step says "Deleted after 24
+/** The example notes use the V2-preview's one neutral plain-line template ("For <label>, the
+ *  document states <value>."): no sentence says who pays (owner §4 #39, docs/v2/scope.md).
+ *  ``live``: the app on the user's own documents. Its "You upload" step says "Deleted after 24
  *  hours." in the upload screen's words (owner, 2026-11-29): reads refuse a session at 24 hours
  *  and the hourly sweep deletes it (app/lib/ops/session-lifetime.ts, docs/operations.md §2).
  *  /demo keeps the approved copy. */
@@ -53,13 +55,13 @@ export function Landing({ go, live = false }: { go: (p: "upload" | "find") => vo
           <div className={s.margin}>
             <div className={cx(s.note, s.n1)}>
               <b>In plain words</b>
-              You pay $250 for each new illness or injury. A second, separate illness means another $250.
+              For Deductible, the document states $250 per Injury or Sickness.
               <br />
               <SourceButton id="c1" k="ded" label="See it on page 2" />
             </div>
             <div className={cx(s.note, s.n2)}>
               <b>In plain words</b>
-              Health problems you already had aren&apos;t covered during your first 12 months.
+              For Pre-existing conditions, the document states &quot;excluded for the first 12 months&quot;.
               <br />
               <SourceButton id="c1" k="pre" label="See it on page 9" />
             </div>
