@@ -1429,3 +1429,31 @@ couldn't confirm, no heading) show as only one plan; ada8c8's AD&D benefit is no
 table's header row) with risk to the brochure numbers.
 **Risks:** a one-word benefit name printed twice on one page under different blocks would merge (not
 seen in the 22 documents).
+
+# D-075 — Chat states a value only by quoting one checked results-screen row (P6)
+
+**Date:** 2026-12-02 · **Lane:** E4 (`lane/e4-p6`) · no contract change. Owner order 2026-12-02 after
+the fresh honest run (28 correct of 40 answered, refusals 32/42): "Until fixed, chat states a value only
+by quoting a verified fact row (same value, label, plan and page as the results screen); everything else
+is 'Couldn't confirm - check page X' or a refusal. No free-form values." Supersedes D-073's
+"not mentioned" route while the order stands.
+
+A reply line that states a document value is built from one checked row of the session's results
+screen (`web/app/lib/chat/screen-rows.ts` reads the screen's own builders): plan name, row label, value,
+printed words and page, word for word. The runtime guard `enforceQuotedRows` runs last on every reply:
+a quoted line must match a checked screen row again (plan, document, fact, page, quote); any other line
+that states a value becomes "Couldn't confirm - check page N" (once per plan and page) or is dropped;
+an empty reply refuses. No computed totals, no rankings, no "same value"/"differ"; no "not mentioned"
+from the chat's own search — with no page to cite the reply refuses ("I can't confirm that from your
+documents … does not mean it is excluded"). The calculation and not_mentioned routes are not emitted.
+Glossary, refusals and "which plan?" unchanged.
+**Evidence:** guard test re-runs every chat test file's replies, a question bank over made-up plans and
+forged replies; old pinned set replay (tuned, not honest): 182 replies, 0 violations; supported 50/3 →
+52/1 correct/wrong; refusals graded 43/44 → 22/44 because the frozen grader requires route not_mentioned
+(21 of those are route refuse with no value stated). 9/9 mutations fail tests. Lead after rebase on
+`aa64a77`: `npm test` 1671 passed / 34 skipped, tsc, build ok. Changed assertions (each contradicted by
+the order) listed in commit `ab8cafa`.
+**Open (owner):** code arithmetic or rankings on verified rows later, and labelling; not-covered rows
+quoted like verified rows or Couldn't confirm; grader for expected-not_mentioned questions answered by a
+refusal with no value; printed labels with digits ("Tier 1") on non-value lines; compare mode relabels
+rows from the engine compare view, which the chat does not follow yet.
