@@ -1393,7 +1393,7 @@ extractions (paid replies + Groq, $0, 0 tokens) through a local stand-in `/v1/ex
 
 **Evidence:** 30 new tests (made-up words); 20/20 mutations fail a test. Old pinned set (182, `3cae86bf…`,
 extractions-38, no database) main vs branch: 0 outcome, route or text changes (93 correct, 85
-abstained, 3 wrong, 1 not refused). Fresh set: the honest number stays the one run (D-…, PROGRESS P6);
+abstained, 3 wrong, 1 not refused). Fresh set: the honest number stays the one run of 2026-12-02 (PROGRESS P6);
 a **tuned offline replay** (not honest, labelled) moves false "not mentioned" 44 → 23, refusals 32 → 40
 of 42, supported 28/40 → 32/43, nothing correct became wrong. Lead after rebase on `2baf986`: `npm test`
 1542 passed / 33 skipped (real-PDF suites), tsc ok, build ok; `next lint` does not start (ESLint patch
