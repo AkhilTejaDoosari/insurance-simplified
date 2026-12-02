@@ -5,6 +5,7 @@ positive test, a negative test (a different word or number still fails) and fail
 its protection turned off (mutation checks, scratch worktree)."""
 
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -182,7 +183,7 @@ def test_distinct_numbered_lead_ins_tell_amounts_apart() -> None:
     x = interpret(TIERS, label="Prescription Drug Coverage")
     assert x.passed, x.problems
     got = [(r.number, [c for c in r.conditions if c.startswith("Tier")]) for r in x.interpretations]
-    assert got == [(10, ["Tier 1"]), (20, ["Tier 2"]), (30, ["Tier 3"])]
+    assert got == [(Decimal(10), ["Tier 1"]), (Decimal(20), ["Tier 2"]), (Decimal(30), ["Tier 3"])]
     # the same amount under two tiers stays two readings, each with its own lead-in
     same = interpret("Tier 1: $0 Copayment Tier 2: $0 Copayment", label="Drugs")
     assert same.passed and [r.conditions[0] for r in same.interpretations] == ["Tier 1", "Tier 2"]
@@ -225,7 +226,7 @@ def test_tier_amounts_verify_as_separate_facts_with_their_lead_in() -> None:
     x = _extract(_page(TIER_PAGE), _lines(("Prescription Drug Coverage", TIERS, TIERS)))
     facts = [f for f in x.facts if f.benefit_label == "Prescription Drug Coverage"]
     got = sorted(
-        (f.value.number, [c for c in f.semantics.conditions if c.startswith("Tier")])
+        (int(f.value.number or 0), [c for c in f.semantics.conditions if c.startswith("Tier")])
         for f in facts
         if f.state == "verified" and f.value is not None and f.semantics is not None
     )

@@ -22,9 +22,9 @@ a different family. Anything else leaves the fact "couldn't confirm" for the use
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from collections.abc import Sequence
 from itertools import pairwise
 from typing import Any
 
@@ -443,8 +443,10 @@ def numbered_lead_ins(value: str, found: Sequence[re.Match[str]]) -> list[str]:
     missing or repeated lead-in, two different words, or a word that names a plan, level,
     network or person (carried only from proven columns, WP6)."""
     floors = [0, *(m.end() for m in found[:-1])]
-    leads = [_NUMBERED_LEAD_IN.search(value[a : m.start()]) for a, m in zip(floors, found)]
-    if len(found) < 2 or any(m is None for m in leads):  # noqa: PLR2004 - a series
+    leads = [
+        _NUMBERED_LEAD_IN.search(value[a : m.start()]) for a, m in zip(floors, found, strict=True)
+    ]
+    if len(found) < 2 or any(m is None for m in leads):
         return []
     words = {m.group(1).lower() for m in leads if m}
     numbers = [m.group(2) for m in leads if m]
