@@ -27,6 +27,7 @@ import {
   type V2Document,
 } from "@/app/lib/engine/client";
 import { evidenceIdFor } from "@/app/lib/evidence-ids";
+import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
 import { loadSession } from "@/app/lib/session-store";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
 import type { ComparisonTable } from "@/app/lib/extraction/types";
@@ -256,7 +257,10 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({
       ...verified,
-      ...(engineDocuments ? { engine: { documents: engineDocuments } } : {}),
+      // the first view goes through the same read-back gate as a reload (GET /api/results,
+      // /api/jobs): a family name, level or value the session's own page text can't prove is
+      // shown the same way on both (owner §4 #67)
+      ...(engineDocuments ? { engine: { documents: confirmSavedEngineDocuments(engineDocuments, session.documents) } } : {}),
       resultFingerprint,
       ...(verified.plans ? { plans: verified.plans.map((plan) => ({ ...plan, sources: plan.sources.map(withEvidenceId) })) } : {}),
       presentationGroups,

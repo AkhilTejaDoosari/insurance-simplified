@@ -168,7 +168,8 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
 }
 
 /**
- * A saved family name is shown as the document's own only while its page still prints it
+ * A saved family name is shown as the document's own only while its page still prints it,
+ * word for word or with spaces inside words ignored (owner §4 #40; "V I S I T O R S")
  * (an edited name, or one moved to another page, falls back to "not from the document":
  * the screen then names the plan after its file). A saved kind is kept only when it is one
  * the engine names; scanned pages only as real page numbers. Results saved before D-063
@@ -180,7 +181,7 @@ function confirmIdentity(d: V2Document, pages: string[]): Pick<V2Document, "fami
   if (fam) {
     const page = typeof fam.page === "number" && Number.isInteger(fam.page) ? pages[fam.page - 1] : undefined;
     out.family =
-      fam.fromDocument === true && typeof fam.name === "string" && page !== undefined && printedOn(fam.name, page)
+      fam.fromDocument === true && typeof fam.name === "string" && page !== undefined && printedLoosely(fam.name, page)
         ? { name: fam.name, fromDocument: true, page: fam.page as number }
         : { name: FAMILY_NOT_FROM_DOCUMENT, fromDocument: false, page: null };
   }
