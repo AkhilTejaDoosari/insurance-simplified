@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-02 (evening) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-02 (night) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -25,6 +25,11 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
+- **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
+  value only by quoting a verified fact row; else "Couldn't confirm - check page X" or a refusal; then the
+  lead re-runs the fresh set once and reports it next to the first run), lane A6 `lane/a6-p4` (#41-#43,
+  #46, #54-#56, #63-#65), lane C `lane/c-p5b` (#58 keys). Next when a slot frees: lane B (#40, #52, #67,
+  #68 web), lane D (#44 configs, #45, #53, #66, #68 limits), lane A7 (#57/#60 v2 scorers, #58 engine, #59).
 - **Now (2026-11-30, evening — owner standing orders: finish P1, P4, P5, P6, P7a, P7b, P8; prepare P9, P10):**
   lane A `lane/a-p1` (P1 family names + document classification), lane D `lane/d-p8` (VPS engine compose +
   deploy script, Vercel Hobby, Supabase keep-alive, daily test upload, budget alerts, bot protection behind
@@ -483,36 +488,36 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
 | 36 | ~~KodeKey reset date~~ reset 2026-12-01, 1,250,000 tokens, next reset in 30 days (owner 2026-12-01) | — |
 | 28 | ~~Key line 234~~ basis stays blank (owner 2026-11-29) | — |
-| 39 | Plain line wording (D-062): now one neutral template from the verified value ("For Deductible, the document states $250 per year."). `scope.md` §explanations names per-basis sentences ("You pay the first $250 of covered care each year …"); those say who pays, so they need a per-category template. Which wording? | P7b |
-| 40 | Read-back gate on SBCs (#38-4): 16 of 113 verified facts shown as couldn't confirm, all correct: 13 "No charge" = $0 (accept 0 when the quote prints "no charge"?), 2 "Covered as In- Network" (compare cover words ignoring spaces inside words?), 1 split word "ded uctible" (compare letters only?) | P4 |
-| 41 | SBC "Services your plan does NOT cover" bullets are not facts: "Is weight loss programs covered?" (85c5ad, b2ee39 print "Weight loss") and "Is infertility treatment covered?" (89c615 prints "WINFertility") answer "not mentioned". Make the engine read these lists as not-covered facts (P4)? | P4 |
-| 42 | Groq judges numbered exclusion items read as "covered + negation" and rejects every one (9 of 10 judgments on 2026-11-30), spending its daily cap on facts D-046 holds anyway. Skip judging held exclusion items, or present them to the judge as "not covered"? | P4 |
-| 43 | Unconfirmed proposal on a row already verified (D-062 #3): a wrong model value for a label whose printed value verified still adds "Couldn't confirm" on that line (0 times today). Keep (literal "never dropped") or suppress? | P4 |
-| 44 | KodeKey for user uploads in production: KodeKloud says KodeKey is "built for learning and short experiments, not production-grade"; its terms allow internal, non-commercial or educational use only. Keep for the preview, or direct provider accounts (scope.md: "live app on direct provider accounts")? | P9 |
-| 45 | Vercel Hobby is non-commercial and lets Vercel train AI on content unless you opt out (account settings). Opt out; stay on Hobby for the preview? | P9 |
-| 46 | Engine spend ledger (`ENGINE_SPEND_CAP_USD`) is cumulative, not per day: on the VPS it is the total paid budget until reset. Make it per day (lane A)? | P9 |
-| 47 | VPS provider name and a contact address for the privacy notice | P9 |
-| 48 | Review `docs/privacy-notice-draft.md` (10 items marked "to confirm"; Supabase free plan: no automatic backups, no point-in-time recovery) | P9 |
-| 49 | Caddy (`caddy:2.10.2-alpine`, Apache-2.0) in the VPS compose's opt-in `tls` profile only: approve as a runtime component, or keep the engine without a public port (worker pulls jobs) | P9 |
-| 50 | Match gauge (D-065): a verified pre-existing-condition value (e.g. a 180-day waiting period) now counts as "unknown", not "met". Confirm? | P7b |
-| 51 | P7b copy: "Benefits summary (SBC)" label; "Name not printed in the document"; "no basis to compare, not scored"; stricter "same for all N levels" (same printed words and page). Approve with the screenshots | P7b |
-| 52 | Engine token ledger used up (`evaluation_token_reservation`): show as "busy" like the budget ledger (D-066)? | P9 |
-| 53 | Migration 0011 (§4 #37 rest): drop `match_chunks`, `fts_search_chunks`, `chunks.embedding`, `chunks.fts` — or the whole `chunks` table? SQL drafted (D-066 report); no app code reads them now | P9 |
-| 54 | Judge sees a not-covered reading as "not covered", basis and network marked not applicable (judge prompt version bump)? Up to 9 e4a351 lines (D-067) | P4 |
-| 55 | Distinct printed lead-ins ("Tier 1:", "Tier 2:") tell amounts apart (changes D-048 rule 4 and its test)? 9 lines, all need a judge | P4 |
-| 56 | D-042: a sub-line counts as single-column when the only other text on its line is the benefit's coverage-% column? 7 f649df facts the judge already confirmed | P4 |
-| 57 | Frozen brochure scorer: a fact label "Row — Sub-label:" matches a key whose value starts with that sub-label? +4 lines (changes the frozen matching rules) | P4 |
-| 58 | P5 key questions in `insurance-corpus-private/answer-keys/README.md`: C1 insurer contacts inside required notices = boilerplate (48 lines); C2 NYSHIP sponsor not boilerplate; C3 glossary-sentence insurer phone not boilerplate (14); C4 vendors/broker not boilerplate — filter the broker? (22); C5 UHC "claims status + benefit questions" = customer service or claims? (4); C6 b6f371 p6 phone misprint?; C7 add a fax contact kind?; G1 15 unsure benefit matches; G2 e4a351 exclusions naming a type of care count as benefits? (27); G3 "different basis" only for the same kind of amount? (11) | P5 |
+| 39 | ~~Plain line wording~~ (owner 2026-12-02): keep the neutral template ("the document states …"); no "you pay" sentences in the preview; `scope.md` amended | — |
+| 40 | ~~SBC read-back normalisations~~ (owner 2026-12-02): yes to all three — "no charge" = $0 only when printed; ignore spaces inside words; letters-only compare for split words; each with a test that a different number still fails → lane B (read-back is `web/app/lib/engine/read-back.ts`) | P4 |
+| 41 | ~~SBC not-covered box~~ (owner 2026-12-02): yes, read "Services your plan does NOT cover" as not-covered facts by printed words only (never "infertility" from "WINFertility") → lane A6 | P4 |
+| 42 | ~~Judge on held exclusions~~ (owner 2026-12-02, with #54): show not-covered readings to the judge as not covered (prompt version bump); no judge calls on items code holds → lane A6 | P4 |
+| 43 | ~~Unconfirmed proposal on a verified row~~ (owner 2026-12-02): don't display it; keep it in open_items (logged, not silent) → lane A6 | P4 |
+| 44 | KodeKey (owner 2026-12-02): evaluation only. Owner decides direct provider accounts for the preview's user uploads; both configs prepared → lane D | P9 |
+| 45 | ~~Vercel Hobby~~ (owner 2026-12-02): yes, Hobby with the AI-training opt-out; the setting's location goes in the deploy runbook → lane D | P9 |
+| 46 | ~~Spend ledger~~ (owner 2026-12-02): per day → lane A6 | — |
+| 47 | VPS provider name and contact address: owner answers; the exact list of what is needed is in the lead's report (2026-12-02) | P9 |
+| 48 | Privacy notice review: owner answers (see #47 list) | P9 |
+| 49 | ~~Caddy~~ (owner 2026-12-02): approved with TLS and the service token, because a web route calls the engine synchronously: `POST /api/compare` → engine `/v1/compare` (and `/api/extract` → `/v1/extract` when `ENGINE_JOBS` is unset) | — |
+| 50 | ~~Match gauge pre-existing condition~~ yes (owner 2026-12-02) | — |
+| 51 | ~~P7b copy~~ approved (owner 2026-12-02); screenshots still to come from the owner | P7b |
+| 52 | ~~Token ledger used up~~ yes, show as "busy" (owner 2026-12-02) → lane B | — |
+| 53 | ~~Migration 0011~~ (owner 2026-12-02): drop the whole `chunks` table once no session older than 24 h can still reference it, with a down migration → lane D | P9 |
+| 54 | ~~Judge sees not covered~~ yes (owner 2026-12-02), see #42 → lane A6 | — |
+| 55 | ~~Tier lead-ins~~ yes, judge required, 0 false-verified gate (owner 2026-12-02) → lane A6 | — |
+| 56 | ~~D-042 coverage-% column~~ yes, only when the layout proves the % is that row's coverage column (owner 2026-12-02) → lane A6 | — |
+| 57 | ~~Frozen brochure scorer~~ (owner 2026-12-02, with #60): don't replace frozen scorers; add v2 scorers frozen now; report v1 and v2 side by side → lane A7 | — |
+| 58 | ~~P5 key questions~~ (owner 2026-12-02): C1 yes; C2 keep, purpose "plan sponsor"; C3 keep; C4 keep administrators/assistance vendors with purpose, filter pure sales brokers; C5 customer service; C6 as printed, never corrected; C7 yes, add fax; G1 keep separate with "possibly the same as"; G2 yes, as not-covered rows; G3 yes → lane C (keys), then lane A7 | P5 |
 
-| 59 | P5 dictionary (D-070): new tier-3 categories `ambulance` ("A ride to a hospital by ambulance.") and `luggage` ("Money toward checked bags that are lost on your trip."), "urgent care clinic" under urgent care; also add "local ambulance" (printed in ada8c8)? | P5 |
-| 60 | Frozen grouping scorer v2: compare whole words in its "ends with" label rule (removes the 7 artifacts; changes a frozen rule) | P5 |
-| 62 | "Overnight limit: $250" (f649df Hospital Indemnity) shows basis not stated; is "overnight" a period word (per night)? (D-071) | P4 |
-| 63 | A sibling "Subject to deductible and coinsurance" line in a limit's block (f649df Dental Treatment — Limit: $300; Emergency Eye Examination — Limit: $150): attach it to the limit as a condition? (D-071) | P4 |
-| 64 | D-071 "beside" heading risk: two independent benefit lists on one page could give a headless limit line the wrong heading (not seen in the 5 brochures). Accept for the preview? | P4 |
-| 65 | "per covered incident": unclear (as built) or per_incident like "per incident" (#17)? | P4 |
-| 66 | Rate-limit `POST /api/compare` (calls the engine, no model; session capability checked)? Needs a `compare` bucket and the middleware matcher (lane D files; the matcher test pins the exact list) | P9 |
-| 67 | Printed family name lost on reload (e4a351 "ISI Advantage" → "Plan in <file>"): D-065 read-back doesn't find it in pdf.js page text; first view and reload disagree (pre-existing) | P7b |
-| 68 | 10 MB request-body limit on `/api/upload`: f649df (11.4 MB, a public brochure) can't be uploaded. Raise the limit? | P9 |
+| 59 | ~~P5 dictionary~~ yes, incl. "local ambulance" (owner 2026-12-02) → lane A7 | — |
+| 60 | ~~Grouping scorer v2~~ see #57 → lane A7 | — |
+| 62 | ~~Overnight~~ keep as built: "overnight" is not per night (owner 2026-12-02) | — |
+| 63 | ~~Sibling "Subject to …" line~~ yes when the layout proves the same block (owner 2026-12-02) → lane A6 | — |
+| 64 | ~~"Beside" heading risk~~ (owner 2026-12-02): add a guard — more than one benefit list on a page → Couldn't confirm → lane A6 | — |
+| 65 | ~~"per covered incident"~~ per_incident (owner 2026-12-02) → lane A6 | — |
+| 66 | ~~Rate-limit `/api/compare`~~ yes (owner 2026-12-02) → lane D | — |
+| 67 | ~~Family name lost on reload~~ fix (owner 2026-12-02): first view and reload must agree; if reload can't re-prove the name, show "Plan in <file>" on both → lane B | P7b |
+| 68 | Upload body limit (owner 2026-12-02): Vercel function body cap is 4.5 MB — opt into `VERCEL_SUPPORT_LARGE_REQUEST_BODY` (20 MiB beta, Node runtime, middleware gets no body) or upload straight to Supabase Storage with a signed URL; pick one, check response sizes (4.5 MB cap), test f649df (11.4 MB) → lanes B + D | P9 |
 | 69 | Confirm: raw engine extractions stored in `comparison_results` JSON for the session's 24 h (D-072 §4) | P7b |
 | 70 | P7b-2 copy: "We couldn't compare these plans right now…", "Comparing your plans…", contacts card wording, "Admin" group label — approve with the screenshots | P7b |
 | 71 | Chat (D-073): state the verified deductible / out-of-pocket limit when the question has extra words, naming them ("deductible while snorkelling")? Another row's label word (e.g. "ER") still holds it | P6 |
