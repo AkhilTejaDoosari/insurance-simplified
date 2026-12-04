@@ -1603,3 +1603,32 @@ licenses ok; lane: `docker build engine` ok.
 **Consequence (owner):** the SBC numbers measured so far (e.g. the scorecard draft's 399/454) include Docling
 as a second reader that the product never runs. Before the scorecard is published, the SBC row must be
 re-measured in the product configuration (light mode), or labelled as the evaluation configuration.
+
+# D-081 — Demo banner on every page; "Try a sample comparison" from a seeded template (demo-first)
+
+**Date:** 2026-12-04 · **Lane:** B6 (`lane/b6-demo`) · no schema, migration, contract, package or session-auth
+change; 0 engine or model calls at request time.
+- **Banner** (root layout, every page incl. `/demo`, `/view/...`, error and not-found pages): "Demo - use sample
+  or public plan documents, not personal medical information. Deleted after 24 hours." In the page flow, not
+  dismissible, `role="note"` "Demo notice", 14:1 contrast. One assertion changed by owner order (listed in
+  the commit): `p7a.spec.ts` counted every "24 hours" on the page; it now excludes the banner and a new line
+  checks the banner's own.
+- **Sample template** in the app bucket under `samples/v1/` (outside `sessions/`): `documents/<sha256>.pdf` and
+  `template.json` (visible file name, sha256, page texts as the upload code reads them, the saved engine
+  extraction; read strictly — anything unexpected = no sample). `POST /api/sample` creates a brand-new normal
+  session (normal cookie, 24 h lifetime): `documents` rows before objects, PDFs copied in Storage into
+  `sessions/<id>/`, pages in one insert, results through the jobs path's `saveEngineResults`. Delete and the
+  sweep work from the session's own rows and `sessions/<id>/`, so they never reach `samples/`; a failed copy
+  deletes the new session in the documented order. Not seeded → a plain message (404/503, never 500); the
+  landing makes no request before the click.
+- **Seed script** `web/scripts/seed-demo/seed.ts` (owner runs it at deploy; env `SUPABASE_URL`,
+  `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_KEY`, `SUPABASE_STORAGE_BUCKET`): runs the upload checks, checks
+  each extraction's sha and page count, writes, removes stale sample objects, reads back, prints counts only;
+  idempotent. Set: public validation student plans e4a351 + 4f437c, extractions replayed on `main` engine code
+  from saved replies (0 model calls) in `.local/eval-out/b6-demo/`.
+**Evidence:** lane: unit + DB tests (template copy, two visitors isolated, delete leaves template, missing
+template refused), seed script end to end on the local stack (re-run kept both PDFs), e2e 45 passed / 10
+skipped, `docker build web` ok, 7 mutations caught. Lead after rebase on `cb450ed`: `npm test` 1770 passed /
+44 skipped, tsc, build, licenses, private-data ok. Screenshots `.local/review/demo-2026-12-04/`.
+**Needs (lead/lane D):** bucket `allowed_mime_types` must include `application/json` for `template.json` (the
+finish step still checks every uploaded file's bytes are a PDF); `/api/sample` rate limit like upload.
