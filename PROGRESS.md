@@ -19,7 +19,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070, D-074: contacts 0 errors on final lines; grouping 12 on final lines with the newest replies = 7 frozen-scorer artifacts + #162, #188, #202, #226, #228; owner §4 #58-#61, #76-#78) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — D-075 merged (quotes checked results-screen rows only); fresh set run 2 on `9edbeec`: supported 31/42 answered of 151, refusals 18/42 (23 = refusal where the frozen grader wants not_mentioned), citations 38/42; 1 wrong-row quote (f091) → fixed by D-077 (lane E5); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
-| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `~/insurance-review/p7b-2026-12-02/` |
+| P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `.local/review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
@@ -30,7 +30,8 @@ This file is the only plan and status board. Every coding agent reads it first a
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
   #64 reading and the e4a351 key 210 judge re-run open). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
   f043, f138). **Lane D merged** (D-079: #44, #45, #66, D-076 follow-ups; #53 stopped, `chunks` still used by code
-  and CI tests → owner). No lane running; folder cleanup (owner 2026-12-04) next. Next when a slot frees: lane D (#44, #45, #53,
+  and CI tests → owner). Folder cleanup done (owner 2026-12-04): private data under the git-ignored `.local/`
+  (`.local/README.md`); old-path symlinks stay until 2026-12-11. Next when a slot frees: lane D (#44, #45, #53,
   #66, D-076 Open follow-ups), lane A7 (#57-#60). Push to GitHub waits for the owner (app and corpus).
 - **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
   value only by quoting a verified fact row; else "Couldn't confirm - check page X" or a refusal; then the
@@ -53,7 +54,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 - **Earlier (2026-11-30 morning):** #38 option (a) done (D-061). The 02:00 run of #33 did not start
   (battery sleep).
 - **Before (2026-11-29 night):** D-060 (#34, #35) and the dead-module pass merged.
-  The lead was to run #33 at 02:00 (`~/insurance-eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
+  The lead was to run #33 at 02:00 (`.local/eval-out/p4d/overnight.sh`: e4a351 then f649df, Gemini +
   Groq, cap 0, stops on a daily cap or overload; `overnight2.sh` adds 4f437c and 9f0351 for the 3 D-060
   facts), then re-scores and hand-checks. Merged this round: C's per_incident key split (corpus `cb468d4`),
   D's cleanup schedule, landing notice and V1 chat-retrieval removal (`7e77fc6`).
@@ -88,7 +89,7 @@ flowchart LR
 1. **One lead session.** Only the lead merges into `main` and pushes. Lanes are subagents
    the lead starts; a lane commits on its own branch and never pushes, merges, rebases
    `main` or deletes branches.
-2. **One folder per lane.** Each subagent works in its own `git worktree` on one
+2. **One folder per lane.** Each subagent works in its own `git worktree` under `.local/worktrees/` on one
    short-lived branch `lane/<letter>-<phase>` made from `origin/main`. Never two agents in
    one folder. **At most 3 subagents run at once.** Lane C works in its own worktree of
    the corpus repo. `backup/*` branches and the recovery tags are frozen and never touched.
@@ -115,7 +116,7 @@ flowchart LR
 | --- | --- | --- |
 | A Engine | subagent worktree, `lane/a-<phase>` | `engine/app/**` (except `engine/app/chat/**`), `engine/evaluation/**`, `engine/tests/**` |
 | B Web | subagent worktree, `lane/b-<phase>` | `web/app/**` (except `web/app/api/chat/**`, `web/app/lib/chat/**`, ops files), `web/tests/**` for those |
-| C Keys | worktree of `~/Repositories/insurance-corpus-private`, `lane/c-<phase>` | that repo only; never opens engine output |
+| C Keys | worktree of `.local/corpus`, `lane/c-<phase>` | that repo only; never opens engine output |
 | D Ops | subagent worktree, `lane/d-<phase>` | `infra/**`, `.github/workflows/**`, `web/middleware.ts`, `web/app/lib/ops/**`, `docs/operations.md`, ops tests (`web/tests/ops/**`, `engine/tests/ops/**`) |
 | E Chat | subagent worktree, `lane/e-<phase>` | `web/app/api/chat/**`, `web/app/lib/chat/**`, `engine/app/chat/**`, their tests |
 
@@ -278,7 +279,7 @@ on 8 pages the pipeline never routes (80 are e4a351 p14-18 numbered exclusion it
 whoever reads them; ada8c8 p1, p6, f649df p11: 4 lines) - not bought. The rest are on read pages:
 evidence rules, judge, label/value form, discovery (D-067 table). ≥ 90% stays unreachable with these
 keys and rules (old-def. maximum 416/532 by design).
-Round 7 (2026-12-02, D-071, lane A4; saved replies `~/insurance-eval-out/p4b/run-groq` = paid replies +
+Round 7 (2026-12-02, D-071, lane A4; saved replies `.local/eval-out/p4b/run-groq` = paid replies +
 2 free Groq batch calls on f649df): a limit-only label gets its benefit heading only when the layout
 proves it, else couldn't confirm; "per covered accident" = "per accident" (unclear). **Core recall old
 78/532 (14.7%), owner 93/460 (20.2%)** (student 33/298 · 37/226, travel 45/234 · 56/234) · verified
@@ -322,7 +323,7 @@ need owner synonyms).
 ### P6 — Chat on V2 data (WP10)
 **Lane:** E · **Depends:** P0, P1 · **Status:** Partial — merged to `main` `2057428` (D-057: router in
 the web app, label-match guard, V1→V2 trust-test map `web/tests/CHAT-V1-TEST-MAP.md`, 19/19
-protections fail when off). Waits for the owner's grading (`~/insurance-review/p6-grading.md`, 40
+protections fail when off). Waits for the owner's grading (`.local/review/p6-grading.md`, 40
 items, seed 20261129) and a fresh pinned set by a new subagent (q159 fixed) before P9. Fixed set (181 questions, sha256 `3cae86bf…`, pinned in `fabfff7`):
 run 1 48/62 stated answers correct; run 3 (tuned on the same set) 49/49 on hand review, 46/49
 pre-grade; refusals 43/44 (q159 is a question-set error); 27/27 stated values cite a page;
@@ -334,7 +335,7 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
 - [ ] Six routes: comparison, document fact, calculation, general term, not mentioned, refuse
 - [ ] Answers name the plan/level; ambiguous plan → asks which; route tag shown
 - [x] Fixed question set per validation document, written before the run — fresh set (owner order
-      2026-11-30) by a writer that never saw the old set: `~/insurance-eval-out/p6-fresh/questions.tsv`,
+      2026-11-30) by a writer that never saw the old set: `.local/eval-out/p6-fresh/questions.tsv`,
       sha256 `e9f7c049…1ecfe`, 193 questions (17 SBC × 8, 5 brochures × 9, 6 pair sessions), pinned as a
       run-once suite (`P6_FRESH`); review pack `make_review.py` (wrong/uncertain + seeded 20% sample).
       Refactored grader = old grader on the 182 pinned questions (0 differences). **Run once** when the
@@ -345,7 +346,7 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
       (wrong 9, uncertain 3, abstained 111; answer rate 26%) · refusals **32/42** (10 not refused, 0 stated
       a value) · citations 36/40 · per route: document_fact 15/18 answered, comparison 1/1, calculation 0/1,
       general_term 6/10, exclusion 6/10, not_mentioned 22/23, refuse 10/19. Review pack
-      `~/insurance-review/p6-fresh-grading.md` (9 wrong, 55 uncertain, 26 sampled of 129; seed 20261130).
+      `.local/review/p6-fresh-grading.md` (9 wrong, 55 uncertain, 26 sampled of 129; seed 20261130).
       **Defect: 44 false "not mentioned"** (27 document_fact, 8 calculation, 5 comparison, 4 exclusion; 24
       sessions) - e.g. "Is there a deductible…?" answered "not mentioned (every page was searched)" while the
       document prints it and the engine verified it. Also 9 refuse questions (premium, visa) answered "not
@@ -364,7 +365,7 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
       1 refuse question not refused) · citations 36/40 → **38/42**. Of the 8 pre-graded wrong: 4 exclusion
       questions refused (no value; D-075 open item), 2 out-of-network questions sent to the glossary (no
       value), 1 glossary pre-grade likely too strict (f030), **1 wrong-row quote: f091 asks in-network and
-      the reply quotes the out-of-network row** → lane E5. Review pack `~/insurance-review/p6-fresh-2-grading.md`
+      the reply quotes the out-of-network row** → lane E5. Review pack `.local/review/p6-fresh-2-grading.md`
       (8 wrong, 30 uncertain, 31 sampled).
 
 **Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
@@ -389,7 +390,7 @@ set; every answer cites a page; no contract change made by this lane.
 Evidence (lead, after rebase on `cca167d`): `npm test` 1453 passed / 23 skipped (real-PDF,
 `REAL_PDFS_DIR` unset) · tsc ok · build ok · licenses ok · DB integration 8 passed / 2
 skipped · `npm run test:e2e` with local Supabase 27 passed / 9 skipped (screenshot-only).
-Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
+Screenshots: `.local/review/p7a-2026-11-29/` (1366, 1440, 390 px).
 
 **Done when:** e2e journeys green; desktop + phone screenshots approved by the owner;
 5 plans readable at 1366 px (Playwright check).
@@ -402,7 +403,7 @@ Screenshots: `~/insurance-review/p7a-2026-11-29/` (1366, 1440, 390 px).
 - [x] Match gauge from verified facts only, breakdown, editable needs — keyed cases 34/34
 - [x] Document kind label and certificate / scanned notices (D-063 fields)
 - [x] Contacts card and in-all / in-some / only-one from the engine (P5) — D-072, `POST /api/compare` → engine `/v1/compare`, fail closed
-- [ ] Owner screenshot approval — retaken with real verified data 2026-12-02: `~/insurance-review/p7b-2026-12-02/` (18 shots, README; sets A e4a351 + SUNY Inbound, B Atlas MultiTrip + SUNY Study Abroad)
+- [ ] Owner screenshot approval — retaken with real verified data 2026-12-02: `.local/review/p7b-2026-12-02/` (18 shots, README; sets A e4a351 + SUNY Inbound, B Atlas MultiTrip + SUNY Study Abroad)
 
 **Done when:** match-score correctness 100% on keyed cases; screenshots approved.
 
@@ -440,7 +441,7 @@ decisions §4 #3, #4, #9–#15 · 🔒 owner picks host, provider, billing
 
 Evidence (lead, after rebase of P8b): `npm test` 1523 passed / 30 skipped · tsc ok · build ok ·
 licenses ok · local stack with 0009: DB integration 8 passed / 2 skipped, ops DB suites 7 passed ·
-e2e 27 passed / 9 skipped. Screenshots: `~/insurance-review/p8b-2026-11-29/`.
+e2e 27 passed / 9 skipped. Screenshots: `.local/review/p8b-2026-11-29/`.
 
 **Done when:** deletion test green; spend-cap test green; staging link works end to end;
 nothing deployed to production without the owner's yes.
@@ -450,8 +451,8 @@ nothing deployed to production without the owner's yes.
 
 - [ ] Live link · scorecard published (counts per type, whatever the numbers) — **prepared**: scorecard
       and V2.0 gate table from `evaluation/gates.py` (`bffe815`); draft on `04c9f89`, 0 model calls:
-      `~/insurance-review/scorecard-DRAFT-2026-12-02.md` (measures `~/insurance-eval-out/p9/m2/`, script
-      `~/insurance-eval-out/p9/measure-all.sh`). 🔒 owner: go live + publish (hard stop 1)
+      `.local/review/scorecard-DRAFT-2026-12-02.md` (measures `.local/eval-out/p9/m2/`, script
+      `.local/eval-out/p9/measure-all.sh`). 🔒 owner: go live + publish (hard stop 1)
 - [ ] Daily test upload passes (workflow ready, D-064; needs the deploy)
 
 **Done when:** 0 wrong Verified on validation, scorecard public, link live.
@@ -476,7 +477,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 5 | ~~"Not covered" colour #B42536~~ yes (2026-11-29) | — |
 | 6 | ~~"Worth asking the insurer" box~~ dropped (2026-11-29) | — |
 | 7 | ~~Session lifetime~~ 24 h for results, uploads and cookies; internal route + Vercel Cron, not deployed (2026-11-29) | — |
-| 8 | P7a screenshots (`~/insurance-review/p7a-2026-11-29/`) | P7a |
+| 8 | P7a screenshots (`.local/review/p7a-2026-11-29/`) | P7a |
 | 9 | ~~Counter store~~ migration 0009 approved (2026-11-29) | — |
 | 10 | Staging cap $2/day (2026-11-29); production cap and per-call estimates later | P9 |
 | 11 | ~~Deletion route fix~~ ordered first (2026-11-29), lane D | — |
@@ -494,7 +495,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 23 | ~~D-048 rules 2 and 4~~ (2026-11-29): heading period word → deductibles and OOP max only; heading naming limits → limits; "unless stated as Maximum Limit" lines → not_stated; bare % under "Coinsurance" → coinsurance, value as printed, never who pays unless printed | — |
 | 24 | ~~Label rule 2~~ keep; hand-check every unkeyed verified value (2026-11-29) | — |
 | 25 | ~~P6 router~~ accepted in the web app for V2-preview (2026-11-29); before merge: V1→V2 trust-test map, label-match guard | — |
-| 26 | P6 grading sheet `~/insurance-review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
+| 26 | P6 grading sheet `.local/review/p6-grading.md` (owner grades); fresh pinned set by a new subagent before P9 | P6, P9 |
 | 27 | ~~Exclusion opening~~ allowed as a condition on each item unless a benefit-summary fact in the same document covers the same benefit (then couldn't confirm) (2026-11-29) | — |
 | 29 | Set repo secret `CRON_SECRET` and variable `APP_BASE_URL`: later, with the deploy (owner 2026-11-29) | P9 |
 | 30 | ~~Embeddings on upload~~ dropped with chunk rows and its config; legacy object key retired (D-059, `de81f46`) | — |
@@ -502,7 +503,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 32 | ~~Dead-module pass~~ done: 10 unreachable modules removed, 69 tests mapped, 1 live test added (`CHAT-V1-TEST-MAP.md`) | — |
 | 38 | ~~TB-2/TB-4~~ option (a) done 2026-11-30 (D-061): V2 TB-2/TB-4 on the engine not-covered fact, chat and saved fields; read-back guard added; 5 modules and 35 tests removed (`CHAT-V1-TEST-MAP.md`); risks 1–3 fixed and 4 measured 2026-11-30 (D-062; open: #39–#43) | — |
 | 37 | Later migration: drop `chunks.embedding`, `match_chunks`, `fts_search_chunks`, HNSW index (maybe `chunks`); remove `CLOUDFLARE_API_KEY` from `.env.example` if unused | P9 |
-| 33 | ~~Done 2026-12-02 by paid reads (D-069); retry script stopped (Gemini 503)~~ One document at a time, Gemini + Groq, cap 0 (`~/insurance-eval-out/p4d/overnight2.sh`; `run-now.sh` skips the 02:00 wait). **2026-11-30 11:44: Gemini overloaded on its first call, stopped cleanly**, replies kept in `p4d/run-d1`; e4a351 partly judged, f649df/4f437c/9f0351 not started. Retry tonight on AC power (owner), then re-score and hand-check | P4 |
+| 33 | ~~Done 2026-12-02 by paid reads (D-069); retry script stopped (Gemini 503)~~ One document at a time, Gemini + Groq, cap 0 (`.local/eval-out/p4d/overnight2.sh`; `run-now.sh` skips the 02:00 wait). **2026-11-30 11:44: Gemini overloaded on its first call, stopped cleanly**, replies kept in `p4d/run-d1`; e4a351 partly judged, f649df/4f437c/9f0351 not started. Retry tonight on AC power (owner), then re-score and hand-check | P4 |
 | 34 | ~~per accident / per incident~~ done (D-060) | — |
 | 35 | ~~Heading person level~~ done (D-060); +3 lines once Groq judges the 3 new facts | — |
 | 36 | ~~KodeKey reset date~~ reset 2026-12-01, 1,250,000 tokens, next reset in 30 days (owner 2026-12-01) | — |
@@ -556,7 +557,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | SBCs (17 docs, 454 keys, final) | 399 (88%) | 0 | 0 |
 | Brochures (5 docs, 543 final key lines; scorer) | 103 + 1 not covered; core recall 78/532 (14.7%) · owner def. 93/460 (20.2%) (round 7, 2026-12-02) | 0 | 0 |
 
-Also on `04c9f89` (0 model calls; `~/insurance-eval-out/p9/m2/`): false "not mentioned" 0 and false
+Also on `04c9f89` (0 model calls; `.local/eval-out/p9/m2/`): false "not mentioned" 0 and false
 "unique" 0 in the mentions scorer (SBC + brochures) · contacts 0 errors on final key lines (SBC, student,
 travel; 7 on draft lines) · grouping errors on final lines SBC 5 / student 3 / travel 4 (false unique
 0 / 1 / 2; 7 of the 12 are frozen-scorer artifacts) · chat (fresh set, one honest run on `341cd83`,

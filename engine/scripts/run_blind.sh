@@ -2,8 +2,8 @@
 # P10 (WP14): run ONE sealed blind batch once, score it, print the V2.0 gates.
 #
 #   OWNER_UNSEAL="unseal blind-a at <12-char code sha>" \
-#   BLIND_CORPUS=~/insurance-corpus/corpus-v2/blind-a \
-#   BLIND_KEYS_SBC=... BLIND_KEYS_BROCHURES=... BLIND_OUT=~/insurance-eval-out/blind-a \
+#   BLIND_CORPUS=~/Repositories/insurance-simplified/.local/corpus-pdfs/corpus-v2/blind-a \
+#   BLIND_KEYS_SBC=... BLIND_KEYS_BROCHURES=... BLIND_OUT=~/Repositories/insurance-simplified/.local/eval-out/blind-a \
 #   ENGINE_SPEND_CAP_USD=<owner's cap> \
 #   bash engine/scripts/run_blind.sh blind-a
 #

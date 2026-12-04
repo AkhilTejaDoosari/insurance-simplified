@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-shot AI-assisted recovery measurement on the validation SBCs (owner's machine).
 #
-#   CORPUS_DIR=~/insurance-corpus-private OUT_DIR=~/insurance-eval-out \
+#   CORPUS_DIR=~/Repositories/insurance-simplified/.local/corpus OUT_DIR=~/Repositories/insurance-simplified/.local/eval-out \
 #     bash scripts/run_recovery_eval.sh
 #
 # Needs: Java 17+, the hybrid group (Docling models download on first start), and for

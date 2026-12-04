@@ -12,7 +12,7 @@ text, answer keys, URLs and insurer names stay outside git
 
 ```sh
 cd engine
-REAL_PDFS_DIR=~/insurance-corpus REAL_FIXTURES_DIR=~/insurance-fixtures \
+REAL_PDFS_DIR=~/Repositories/insurance-simplified/.local/corpus-pdfs REAL_FIXTURES_DIR=~/Repositories/insurance-simplified/.local/fixtures \
   uv run python -m evaluation.corpus fetch --candidates ~/corpus-v2-candidates.csv
 ```
 

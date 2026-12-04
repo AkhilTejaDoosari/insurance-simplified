@@ -1,7 +1,7 @@
 // P6 (WP10) fixed chat question set on the public validation documents, through POST /api/chat.
 //
 // The question set talks about real documents, so it lives outside git
-// (~/insurance-eval-out/p6/questions.tsv). It was written from the final answer keys before
+// (.local/eval-out/p6/questions.tsv). It was written from the final answer keys before
 // the first run; this file pins it - the run refuses any other file:
 //   questions.tsv  sha256 3cae86bf2b9be426f428c067da5ade868a393cb83b62eb2ef452b49340119c0d
 //                  182 lines (1 header + 181 questions: 17 SBC x 8, 5 brochures x 8 or 9,
@@ -38,7 +38,7 @@
 // The owner decides every reply pre-graded wrong or uncertain (docs/v2/scope.md).
 //
 // FRESH SET (owner, 2026-11-30): a second set written by a separate writer that never saw
-// the set above, ~/insurance-eval-out/p6-fresh/questions.tsv (README.md beside it). It is
+// the set above, .local/eval-out/p6-fresh/questions.tsv (README.md beside it). It is
 // RUN ONCE - that run is the honest number - and pinned here; the run refuses any other file:
 //   questions.tsv  sha256 e9f7c0496eb10e10966fe6aa0cc4bb600b3038b2315ccf152f3160d005b1ecfe
 //                  194 lines (1 header + f001-f193: 17 SBC x 8, 5 brochures x 9,

@@ -1,6 +1,6 @@
 """Run readers on the real validation PDFs and score SBC structure (WP4, real data).
 
-    CORPUS_DIR=~/insurance-corpus/corpus-v2/validation \\
+    CORPUS_DIR=~/Repositories/insurance-simplified/.local/corpus-pdfs/corpus-v2/validation \\
       uv run --group parser-eval python -m evaluation.real_run
 
 Every reader runs in the sandbox (one process per document). The SBC check is a

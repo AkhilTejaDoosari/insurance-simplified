@@ -171,7 +171,7 @@ budget (provider refuses every call: 422 budget exceeded).
 ## 5. Owner actions
 
 1. **Run the AI-assisted measurement** (17 pinned public validation SBCs only):
-   `bash engine/scripts/run_model_eval_mac.sh ~/Repositories/insurance-corpus-private`
+   `bash engine/scripts/run_model_eval_mac.sh .local/corpus`
    (`--local-only` first for a free setup check). It finds the configuration in the
    existing env files (`evaluation/eval_env.py`, names only, agreed endpoints only),
    reuses the reader artifacts (fingerprint-checked), probes both providers without

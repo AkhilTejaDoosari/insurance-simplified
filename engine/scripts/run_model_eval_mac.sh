@@ -23,7 +23,7 @@
 # fact, or a budget or token allowance that cannot cover the next stage.
 #
 # Works with macOS's bash 3.2. Needs: uv, git, python3; Java 17+ only when the reader
-# cache must be rebuilt. Writes aggregates to OUT_DIR (default ~/insurance-eval-out);
+# cache must be rebuilt. Writes aggregates to OUT_DIR (default <repo>/.local/eval-out, git-ignored);
 # the reader cache and model cache there hold derived document data - keep it out of git.
 set -euo pipefail
 
@@ -33,13 +33,13 @@ LOCAL_ONLY=0
 if [ "${1:-}" = "--local-only" ]; then LOCAL_ONLY=1; shift; fi
 CORPUS_DIR="${1:-${CORPUS_DIR:-}}"
 if [ -z "$CORPUS_DIR" ]; then
-  for c in "$REPO/../insurance-corpus-private" "$HOME/Repositories/insurance-corpus-private"; do
+  for c in "$REPO/.local/corpus"; do
     if [ -f "$c/answer-keys/sbc_cells.tsv" ]; then CORPUS_DIR="$(cd "$c" && pwd)"; break; fi
   done
 fi
 [ -n "$CORPUS_DIR" ] && [ -f "$CORPUS_DIR/answer-keys/sbc_cells.tsv" ] || {
-  echo "CORPUS_DIR not found: pass the insurance-corpus-private checkout as the first argument"; exit 2; }
-OUT_DIR="${OUT_DIR:-$HOME/insurance-eval-out}"
+  echo "CORPUS_DIR not found: pass the private corpus checkout (<repo>/.local/corpus) as the first argument"; exit 2; }
+OUT_DIR="${OUT_DIR:-$REPO/.local/eval-out}"
 READERS_DIR="${READERS_DIR:-$OUT_DIR/readers}"
 KEYS="$CORPUS_DIR/answer-keys/sbc_cells.tsv"
 mkdir -p "$OUT_DIR"
