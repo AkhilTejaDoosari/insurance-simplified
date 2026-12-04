@@ -42,6 +42,12 @@ This file is the only plan and status board. Every coding agent reads it first a
   (`.local/eval-out/p4-a9/`). Free Groq judging of the samples: both replies off-schema; the checks notice
   stays unless the owner approves ~5 KodeKey calls. Waiting for the owner: subdomain, Caddy diff OK, notice,
   e4a351 name. Then `DEPLOY.md` step by step; smoke test.
+  **Deploy (owner order 2026-12-04, token rotation deferred §4 #79):** engine `04816c1` live on Starkwolf behind the
+  host's Caddy (`https://starkwolf-insurance.duckdns.org/health` ok, Let's Encrypt; /docs 404, /v1 without token 401;
+  light mode; 1 GiB API / 1.5 GiB worker, no swap; paid-model block empty = local readers only, #44). Supabase free
+  project `insurance-simplified-demo` (us-east-1): migrations 0001–0010, private bucket 20 MiB pdf+json, sample
+  seeded (2 documents, 20 pages, 219 facts); the app needs the legacy `service_role` key (it sends the key as Bearer;
+  the new `sb_secret_` key is refused by Storage). Next: Vercel (owner login), env, opt-out, GitHub secrets, smoke.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
@@ -566,6 +572,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 77 | #188: try new layout proofs (heading across a table's column-header row; skip an interleaved left column) so f649df's dismemberment items carry "Accidental Death & Dismemberment"? Risk to the brochure numbers; ada8c8's AD&D is not extracted at all | P5 |
 | 78 | Synonyms for draft grouping lines: "Period of Coverage Limit" → plan maximum (#163), "exam" ↔ "examination" (#176), "Trip Interruption" ↔ "Return Travel" (#185) | P5 |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
+| 79 | DuckDNS token rotation deferred by owner (exposed in a screenshot on 2026-12-04) | — |
 
 ## 5. Numbers now (2026-12-02)
 
