@@ -262,11 +262,11 @@ describe("P7b keyed match cases (hand-computed before running)", () => {
 
   it("names the needs no selected document mentions", () => {
     expect(M.unscoredNeeds(["c"], needs())).toEqual([
-      "er with no per-visit cap",
-      "condition i had before covered",
+      "ER with no per-visit cap",
+      "condition I had before covered",
       "evacuation at least",
     ]);
-    expect(M.unscoredNeeds(["b~1", "b~2"], needs())).toEqual(["condition i had before covered"]);
+    expect(M.unscoredNeeds(["b~1", "b~2"], needs())).toEqual(["condition I had before covered"]);
     expect(M.unscoredNeeds(S1, needs())).toEqual([]);
   });
 

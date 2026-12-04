@@ -89,6 +89,14 @@ export const initialNeeds = (): NeedState[] => [
   { on: true, must: false, th: 500 },
   { on: true, must: false, th: 100000 },
 ];
+/** The needs editor's starting state: the presets above, none chosen yet. Presets the user
+ *  never chose are not their needs, so nothing is scored until they turn one on
+ *  (owner 2026-12-04). */
+export const unsetNeeds = (): NeedState[] => initialNeeds().map((n) => ({ ...n, on: false }));
+/** "Needs set": the user has turned at least one need on in the needs editor. */
+export const needsSet = (needs: NeedState[]) => needs.some((n) => n.on);
+/** A need's label inside a sentence: "condition I had before covered", "ER with …". */
+const inSentence = (l: string) => (/^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l);
 
 /* ---------- the model ---------- */
 
@@ -240,7 +248,7 @@ export function demoModel(B: DemoBundle) {
 
   /** Needs that no selected document mentions: shown as "Not scored". */
   const unscoredNeeds = (ids: string[], needs: NeedState[]) =>
-    NEED_DEFS.filter((nd, i) => needs[i].on && !mentioned(nd.k, ids).length).map((nd) => nd.l.toLowerCase());
+    NEED_DEFS.filter((nd, i) => needs[i].on && !mentioned(nd.k, ids).length).map((nd) => inSentence(nd.l));
 
   function rowMarks(k: string, ids: string[]) {
     // engine comparison: the markers are the engine's, never computed here (D-070)

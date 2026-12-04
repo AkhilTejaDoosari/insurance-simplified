@@ -23,6 +23,7 @@ import {
   GROUP_TIERS,
   PURPOSE,
   money,
+  needsSet,
   type BreakdownMark,
   type ContactCard,
   type DemoModel,
@@ -532,6 +533,7 @@ export function ResultsMain({
         },
       }
     : null;
+  const scored = needsSet(needs);
   const unscored = M.unscoredNeeds(ids, needs);
   const fs = TM.filterSummary(ids, cut);
   const sec = TM.sections(ids, cut);
@@ -555,19 +557,33 @@ export function ResultsMain({
 
       <DocumentNotes ids={ids} />
 
-      <div className={cx(s.gauges, swipe && s.gaugesSwipe)} style={vars({ "--n": ids.length })}>
-        {ids.map((i) => (
-          <Gauge key={i} id={i} ids={ids} needs={needs} animate={animateGauges} />
-        ))}
-      </div>
-      {unscored.length > 0 && (
-        <div className={cx(s.small, s.muted)}>Not scored: {unscored.join(", ")} — no selected document mentions it.</div>
+      {scored ? (
+        <>
+          <div className={cx(s.gauges, swipe && s.gaugesSwipe)} style={vars({ "--n": ids.length })}>
+            {ids.map((i) => (
+              <Gauge key={i} id={i} ids={ids} needs={needs} animate={animateGauges} />
+            ))}
+          </div>
+          {unscored.length > 0 && (
+            <div className={cx(s.small, s.muted)}>
+              Not scored: {unscored.join(", ")} — no selected document mentions it.
+            </div>
+          )}
+        </>
+      ) : (
+        // no match score until the user sets needs (owner 2026-12-04)
+        <div className={s.small} style={{ margin: "var(--s3) 0" }}>
+          Set what matters to you to see a match score.{" "}
+          <button type="button" className={s.quiet} onClick={(e) => onOpenSidebar(e.currentTarget)}>
+            Your needs
+          </button>
+        </div>
       )}
 
       <div className={s.filterbar} ref={filterRef} id="filterbar" role="status">
         <span>
           Showing <b>{fs.cutLabel}</b>: {fs.shown} of {fs.total} benefits
-          {fs.hidden ? `. Hidden: ${fs.hidden}` : ""}. The match score above always uses everything.
+          {fs.hidden ? `. Hidden: ${fs.hidden}` : ""}.{scored ? " The match score above always uses everything." : ""}
         </span>
         {cut < 3 && (
           <button type="button" className={s.quiet} onClick={onShowEverything}>

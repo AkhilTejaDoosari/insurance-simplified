@@ -15,7 +15,7 @@ import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
 import { askChat } from "@/app/lib/chat/client";
 import { readingEndedMessage } from "@/app/lib/jobs/busy";
-import { CUTN, TIERS, demoModel, initialNeeds, type NeedState } from "../lib/demo-logic";
+import { CUTN, TIERS, demoModel, unsetNeeds, type NeedState } from "../lib/demo-logic";
 import type { Country } from "../lib/demo-prompt";
 import { ChatPanel } from "./ChatPanel";
 import { FindDocuments } from "./FindDocuments";
@@ -84,7 +84,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [log, setLog] = useState<ChatEntry[]>([]);
   const [adding, setAdding] = useState(false);
   const [ctry, setCtry] = useState<Country>("US");
-  const [needs, setNeeds] = useState<NeedState[]>(initialNeeds);
+  const [needs, setNeeds] = useState<NeedState[]>(unsetNeeds);
   const [viewer, setViewerState] = useState<{ t: ViewerTarget; demo: boolean } | null>(null);
   // live: the files picked, the session read from them, and the reading state
   const [files, setFiles] = useState<File[]>([]);

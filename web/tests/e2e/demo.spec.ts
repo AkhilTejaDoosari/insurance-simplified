@@ -11,12 +11,26 @@ async function toResults(page: Page) {
   await expect(page.getByRole("heading", { name: "In all your plans" })).toBeVisible();
 }
 
+/** The needs editor starts with nothing chosen (owner 2026-12-04): turn every need on. */
+async function setAllNeeds(page: Page) {
+  const sidebar = page.getByRole("complementary", { name: "Documents and needs" });
+  for (const n of ["Yearly max at most", "ER with no per-visit cap", "Condition I had before covered", "Deductible per year at most", "Evacuation at least"])
+    await sidebar.getByRole("checkbox", { name: n }).check();
+}
+
 test.describe("desktop 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test("results: counts, gauges, filter bar, same-for-all-levels, contacts", async ({ page }) => {
     await toResults(page);
     await expect(page.getByText("Showing 3 of 4 — close the sidebar or chat to see all")).toBeVisible();
+    // no match score until the user sets needs (owner 2026-12-04)
+    await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(0);
+    await expect(page.getByText("Set what matters to you to see a match score.")).toBeVisible();
+    await expect(page.getByText("match to your needs")).toHaveCount(0);
+    await expect(page.getByText(/^Not scored:/)).toHaveCount(0);
+    await setAllNeeds(page);
+    await expect(page.getByText("Set what matters to you to see a match score.")).toHaveCount(0);
     await expect(page.getByRole("img", { name: "100 percent match" })).toHaveCount(2);
     await expect(page.locator("#filterbar")).toContainText(
       "Showing must know + important: 10 of 13 benefits. Hidden: 3 good to know.",

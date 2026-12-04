@@ -76,6 +76,13 @@ async function toResults(page: Page, docs: typeof DOCS = DOCS, compare: Paramete
   await expect(page.getByRole("heading", { name: "In all your plans" })).toBeVisible();
 }
 
+/** The needs editor starts with nothing chosen (owner 2026-12-04): turn every need on. */
+async function setAllNeeds(page: Page) {
+  const sidebar = page.getByRole("complementary", { name: "Documents and needs" });
+  for (const n of ["Yearly max at most", "ER with no per-visit cap", "Condition I had before covered", "Deductible per year at most", "Evacuation at least"])
+    await sidebar.getByRole("checkbox", { name: n }).check();
+}
+
 const percents = (page: Page) =>
   page.getByRole("img", { name: /percent match/ }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
 
@@ -105,6 +112,11 @@ test.describe("P7b results at 1440", () => {
 
   test("the Show filter changes the list, never the match score", async ({ page }) => {
     await toResults(page);
+    // no match score until the user sets needs (owner 2026-12-04)
+    await expect(page.getByText("Set what matters to you to see a match score.")).toBeVisible();
+    await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(0);
+    await setAllNeeds(page);
+    await expect(page.getByRole("img", { name: /percent match/ }).first()).toBeVisible();
     const before = await percents(page);
     const show = page.getByLabel("Show");
     for (const v of ["1", "3", "2"]) {
@@ -173,6 +185,7 @@ test.describe("P7b-2 engine comparison at 1440", () => {
       await expect(page.getByRole("heading", { name: h })).toHaveCount(0);
     await expect(page.getByText("Differs")).toHaveCount(0);
     await expect(page.getByText(/in all plans, \d+ in some/)).toHaveCount(0);
+    await setAllNeeds(page);
     await expect(page.getByRole("img", { name: /percent match/ }).first()).toBeVisible();
     await expect(page.getByText("$500 per Policy Year").first()).toBeVisible(); // each plan's own values
     ok = true;
@@ -182,6 +195,8 @@ test.describe("P7b-2 engine comparison at 1440", () => {
 
   test("admin rows show only with Everything; the filter names them; the score never changes", async ({ page }) => {
     await toResults(page, DOCS, { extra: [ADMIN] });
+    await setAllNeeds(page);
+    await expect(page.getByRole("img", { name: /percent match/ }).first()).toBeVisible();
     const before = await percents(page);
     await expect(page.getByText("How to file a claim")).toHaveCount(0);
     await expect(page.locator("#filterbar")).toContainText("Hidden: 1 good to know and 1 admin");
