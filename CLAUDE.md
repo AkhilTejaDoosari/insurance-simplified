@@ -9,8 +9,9 @@
   is unset, report those suites as SKIPPED.
 - Private local data lives under the git-ignored `.local/` (refused by
   `scripts/check-private-data.sh`): `corpus/` (the private corpus repo, its own remote),
-  `corpus-pdfs/`, `fixtures/`, `pdfs/`, `eval-out/`, `review/`, `worktrees/` (every lane
-  worktree; create new ones here), `archive/`. Never commit anything from it.
+  `corpus-pdfs/`, `fixtures/`, `pdfs/`, `SBCs/`, `nonstandard/`, `real-fixtures/` (`REAL_FIXTURES_DIR`),
+  `data/object-store` (local `OBJECT_STORE_DIR`), `local-checks/`, `eval-out/`, `review/`, `worktrees/`
+  (every lane worktree; create new ones here), `archive/`. Root `.env.local` `REAL_PDFS_DIR` = `.local/`. Never commit anything from it.
 - Recovery refs that must never be deleted or rewritten: `backup/*` branches,
   `refs/wip/*`, tags `recovery-pre-ui-2026-09-21`, `baseline/pre-v2-2026-11-26` and
   `checkpoint/pre-demo-2026-12-02` (the rollback point, `0682ef8`; never move or delete it).

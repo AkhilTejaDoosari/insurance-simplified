@@ -1,6 +1,6 @@
 // Loader for the real-document evaluation labels. The labels quote licensed
 // brochure text and name the real PDFs, so they live outside git in
-// REAL_FIXTURES_DIR/p2-experiment/<name>.ts (gitignored `real-fixtures/` by
+// REAL_FIXTURES_DIR/p2-experiment/<name>.ts (gitignored `.local/real-fixtures/` by
 // convention). Without them a script prints SKIP and exits 0 — never a score.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";

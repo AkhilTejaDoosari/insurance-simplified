@@ -1,6 +1,6 @@
 // Real-document test data lives OUTSIDE git: licensed brochure text, labels
 // adjudicated against it, and the real PDF filenames. Point REAL_FIXTURES_DIR
-// at the owner's local copy (gitignored `real-fixtures/` by convention).
+// at the owner's local copy (gitignored `.local/real-fixtures/` by convention).
 // Without it every real-document suite reports SKIPPED — never a pass.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";

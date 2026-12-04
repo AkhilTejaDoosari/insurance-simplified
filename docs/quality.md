@@ -48,7 +48,7 @@ Real insurance PDFs are licensed material and live only outside the repository
 (the local corpus folders and `data/` are git-ignored; the preserved corpus is
 a local directory passed via `REAL_PDFS_DIR`). Real-document test data —
 quotes, adjudicated labels, real file names — lives in the git-ignored
-`real-fixtures/` folder passed via `REAL_FIXTURES_DIR`; suites that need it
+`.local/real-fixtures/` folder passed via `REAL_FIXTURES_DIR`; suites that need it
 report SKIPPED without it. Never commit PDFs, page text or
 document-derived JSON from real documents.
 
