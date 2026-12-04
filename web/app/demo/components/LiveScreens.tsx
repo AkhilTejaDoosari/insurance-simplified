@@ -19,6 +19,9 @@ export function LiveUpload(p: {
   /** Files being opened for the checks (pages, password, text layer). */
   checking: boolean;
   consent: boolean;
+  /** A consented upload can be read by a cloud model here (GET /api/upload-options). False:
+   *  no checkbox at all, and no consent is sent (owner 2026-12-04, live demo). */
+  cloudUploads: boolean;
   onAdd: (added: File[]) => void;
   onRemove: (i: number) => void;
   onConsent: (v: boolean) => void;
@@ -107,24 +110,26 @@ export function LiveUpload(p: {
             </div>
           </div>
         ))}
-        <label className={s.consent}>
-          <input type="checkbox" checked={p.consent} onChange={(e) => p.onConsent(e.target.checked)} />
-          <span>
-            <b>
-              <Sparkles size={14} aria-hidden className={s.icon} /> Let Claude read the pages our own readers can&apos;t settle,
-              and let AI double-check the values
-            </b>
-            <br />
-            <span className={cx(s.muted, s.small)}>
-              Those pages are sent to Anthropic&apos;s Claude through our AI gateway (KodeKloud). Every value found is
-              checked word for word against your PDF, then confirmed by a second AI from another company: Claude checks
-              what our readers found, and OpenAI&apos;s GPT checks what Claude found, so we only send it the printed lines
-              and nearby text. Claude also writes one plain-English line from the printed words. Anything that
-              can&apos;t be confirmed is shown as &ldquo;check page N&rdquo;. Without this, only our own readers run and
-              nothing is marked verified.
+        {p.cloudUploads && (
+          <label className={s.consent}>
+            <input type="checkbox" checked={p.consent} onChange={(e) => p.onConsent(e.target.checked)} />
+            <span>
+              <b>
+                <Sparkles size={14} aria-hidden className={s.icon} /> Let Claude read the pages our own readers can&apos;t settle,
+                and let AI double-check the values
+              </b>
+              <br />
+              <span className={cx(s.muted, s.small)}>
+                Those pages are sent to Anthropic&apos;s Claude through our AI gateway (KodeKloud). Every value found is
+                checked word for word against your PDF, then confirmed by a second AI from another company: Claude checks
+                what our readers found, and OpenAI&apos;s GPT checks what Claude found, so we only send it the printed lines
+                and nearby text. Claude also writes one plain-English line from the printed words. Anything that
+                can&apos;t be confirmed is shown as &ldquo;check page N&rdquo;. Without this, only our own readers run and
+                nothing is marked verified.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        )}
         <div className={cx(s.muted, s.small)} style={{ marginTop: "var(--s3)", display: "flex", gap: "var(--s2)" }}>
           <Lock size={16} aria-hidden className={s.icon} style={{ marginTop: 3 }} />
           {/* 24 h is enforced in code: reads refuse an older session and the expiry sweep

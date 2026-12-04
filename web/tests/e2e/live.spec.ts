@@ -52,8 +52,10 @@ const DOCS = [
 ];
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
 
-async function mock(page: Page, extract: { status: number; body: unknown }) {
+async function mock(page: Page, extract: { status: number; body: unknown }, cloudUploads = true) {
   const bodies: unknown[] = [];
+  // the deployment offers AI checks for uploads (GET /api/upload-options; owner 2026-12-04)
+  await page.route("**/api/upload-options", (r) => r.fulfill({ status: 200, json: { cloudUploads } }));
   await mockCompare(page, DOCS); // the engine's comparison (POST /api/compare, D-070)
   await page.route("**/api/upload", (r) =>
     r.fulfill({
@@ -168,6 +170,73 @@ test("consent is sent only when the user ticks it", async ({ page }) => {
   await upload(page, false);
   await expect(page.getByRole("button", { name: "See results" })).toBeVisible();
   expect(bodies).toEqual([{ sessionId: "s1", cloudConsent: false }]);
+});
+
+// Owner order 2026-12-04 (live demo): with no AI provider configured for uploads the
+// consent checkbox is not shown, and a hidden checkbox never sends consent.
+const CONSENT = /Let Claude read the pages/;
+async function pickFiles(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Compare my documents" }).click();
+  await page.getByLabel("Choose plan PDFs").setInputFiles([
+    { name: "alpha-student-plan.pdf", mimeType: "application/pdf", buffer: PDF },
+    { name: "beta-travel-plan.pdf", mimeType: "application/pdf", buffer: PDF },
+  ]);
+  await expect(page.getByText("alpha-student-plan.pdf")).toBeVisible();
+}
+async function shoot(page: Page, name: string) {
+  const dir = process.env.B8_SHOTS;
+  if (!dir) return;
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.screenshot({ path: `${dir}/${name}-desktop-1366.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `${dir}/${name}-phone-390.png`, fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+test("no AI provider for uploads: no consent checkbox, and no consent is sent", async ({ page }) => {
+  const bodies = await mock(page, { status: 200, body: { engine: { documents: DOCS } } }, false);
+  const options = page.waitForResponse("**/api/upload-options");
+  await pickFiles(page);
+  await options;
+  await expect(page.getByLabel(CONSENT)).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await shoot(page, "upload-no-ai-provider");
+  await page.getByRole("button", { name: "Read my documents" }).click();
+  await expect(page.getByRole("button", { name: "See results" })).toBeVisible();
+  expect(bodies).toEqual([{ sessionId: "s1", cloudConsent: false }]);
+});
+
+test("an AI provider for uploads: the consent checkbox is shown with its words unchanged", async ({ page }) => {
+  await mock(page, { status: 200, body: { engine: { documents: DOCS } } }, true);
+  await pickFiles(page);
+  const box = page.getByLabel(CONSENT);
+  await expect(box).toBeVisible();
+  await expect(box).not.toBeChecked();
+  await expect(page.locator("label").filter({ has: box })).toContainText(
+    "Let Claude read the pages our own readers can't settle, and let AI double-check the values",
+  );
+  await shoot(page, "upload-ai-provider");
+});
+
+test("the upload options can't be fetched: the checkbox stays hidden (fail closed)", async ({ page }) => {
+  const bodies = await mock(page, { status: 200, body: { engine: { documents: DOCS } } });
+  await page.unroute("**/api/upload-options");
+  await page.route("**/api/upload-options", (r) => r.fulfill({ status: 500, json: { cloudUploads: true } }));
+  const options = page.waitForResponse("**/api/upload-options");
+  await pickFiles(page);
+  await options;
+  await expect(page.getByLabel(CONSENT)).toHaveCount(0);
+  await page.getByRole("button", { name: "Read my documents" }).click();
+  await expect(page.getByRole("button", { name: "See results" })).toBeVisible();
+  expect(bodies).toEqual([{ sessionId: "s1", cloudConsent: false }]);
+});
+
+test("this server has no engine configured: its own answer hides the checkbox", async ({ page }) => {
+  const options = page.waitForResponse("**/api/upload-options");
+  await pickFiles(page);
+  expect(await (await options).json()).toEqual({ cloudUploads: false });
+  await expect(page.getByLabel(CONSENT)).toHaveCount(0);
 });
 
 test("a failed read shows a designed error with retry", async ({ page }) => {

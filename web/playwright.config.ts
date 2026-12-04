@@ -34,6 +34,11 @@ export default defineConfig({
       LLM_BASE_URL: "",
       LLM_API_KEY: "",
       LLM_MODEL: "",
+      // no engine either: every e2e read is mocked in the browser, and the upload screen's
+      // consent checkbox (GET /api/upload-options) is decided per test, never by an engine
+      // a developer's .env.local happens to name (owner 2026-12-04)
+      ENGINE_URL: "",
+      ENGINE_SERVICE_TOKEN: "",
       SUPABASE_URL: localSupabase("SUPABASE_URL"),
       SUPABASE_SECRET_KEY: localSupabase("SUPABASE_SECRET_KEY"),
       SUPABASE_SERVICE_KEY: "",

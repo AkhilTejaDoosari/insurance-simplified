@@ -22,6 +22,7 @@ import { FindDocuments } from "./FindDocuments";
 import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
 import { uploadFiles } from "../lib/upload-files";
+import { consentToSend, fetchCloudUploads } from "../lib/upload-options";
 import { ChecksNotice, LiveReading, LiveUpload, type JobView, type ReadPhase } from "./LiveScreens";
 import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
 import { ResultsMain, type CompareState } from "./ResultsMain";
@@ -93,6 +94,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const filesRef = useRef<File[]>([]);
   filesRef.current = files;
   const [consent, setConsent] = useState(false);
+  // live: whether the consent checkbox is offered (owner 2026-12-04). Hidden until the
+  // server says a consented upload can reach a cloud model; asked when the upload screen
+  // opens (the landing makes no request); any doubt keeps it hidden and consent unsent.
+  const [cloudUploads, setCloudUploads] = useState(false);
   const [phase, setPhase] = useState<ReadPhase>("uploading");
   const [readError, setReadError] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -210,7 +215,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ sessionId: ud.sessionId, cloudConsent: consent }),
+        body: JSON.stringify({ sessionId: ud.sessionId, cloudConsent: consentToSend(cloudUploads, consent) }),
       });
       const ed = (await ex.json().catch(() => null)) as {
         engine?: { documents?: V2Document[] };
@@ -234,7 +239,20 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       setReadError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
       setPhase("error");
     }
-  }, [files, consent, go, show, follow]);
+  }, [files, consent, cloudUploads, go, show, follow]);
+
+  useEffect(() => {
+    if (!live || screen !== "upload") return;
+    let on = true;
+    void fetchCloudUploads().then((yes) => {
+      if (!on) return;
+      setCloudUploads(yes);
+      if (!yes) setConsent(false);
+    });
+    return () => {
+      on = false;
+    };
+  }, [live, screen]);
 
   /* ---------- live: "Try a sample comparison" (owner order 2026-12-04, demo-first) ---------- */
   // POST /api/sample makes a brand-new normal session for this visitor (its own capability
@@ -578,6 +596,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               rejected={rejected}
               checking={checking > 0}
               consent={consent}
+              cloudUploads={cloudUploads}
               onAdd={async (added) => {
                 setChecking((n) => n + 1);
                 try {
