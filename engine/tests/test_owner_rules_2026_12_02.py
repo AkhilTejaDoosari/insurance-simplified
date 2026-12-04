@@ -579,3 +579,80 @@ def test_anything_but_one_coverage_percent_beside_the_line_still_holds() -> None
     facts = _facts(words, ("Maximum limit:", "$1,000,000"), ("Maximum limit:", "$2,000"))
     assert facts["Gizmo Evacuation — Maximum limit:"].state == "couldnt_confirm"
     assert facts["Zephyr Evacuation — Maximum limit:"].state == "couldnt_confirm"
+
+
+# ------------- #63 a sibling "Subject to ..." line in the proven block is a condition
+
+SUBJECT = "Subject to deductible and coinsurance"
+
+
+def _block(*lines: tuple[float, float, str]) -> list[tuple[float, float, str]]:
+    # f649df p8 geometry: the benefit name at x=59, its lines at x=67, "100%" at x=401
+    return [*HEAD, (59, 439, "Gizmo Treatment"), *lines]
+
+
+def _limit(words: Sequence[tuple[float, float, str]], label: str = "Limit:") -> Any:
+    return _facts(words, (label, "$300"))[f"Gizmo Treatment — {label}"]
+
+
+def test_a_sibling_subject_to_line_in_the_limits_block_is_its_condition() -> None:
+    above = _block(
+        (67, 450, SUBJECT),
+        (401, 455.4, "100%"),
+        (67, 461, "Limit: $300"),
+        (67, 472, "(Unexpected pain due to a mishap)"),
+    )
+    # another sub-line between them, and the line printed below the limit (still siblings)
+    between = _block(
+        (67, 450, "Subject to Coinsurance"),
+        (67, 461, "Deductible per mishap: $50"),
+        (67, 472, "Limit: $300"),
+    )
+    below = _block((67, 450, "Limit: $300"), (67, 461, SUBJECT))
+    for words, printed in ((above, SUBJECT), (between, "Subject to Coinsurance"), (below, SUBJECT)):
+        fact = _limit(words)
+        assert fact.state == "verified" and fact.value is not None, fact.state
+        assert fact.value.number == 300
+        assert fact.semantics.conditions == [printed]
+
+
+def test_a_subject_to_line_outside_the_proven_block_is_not_attached() -> None:
+    for words in (
+        # under the next benefit name, printed right after the block
+        _block((67, 450, "Limit: $300"), (59, 461, "Zephyr Return"), (67, 472, SUBJECT)),
+        # after a gap: a new block
+        _block((67, 450, "Limit: $300"), (67, 480, SUBJECT)),
+        # printed at the benefit name's indentation: not a sibling line
+        _block((67, 450, "Limit: $300"), (59, 461, SUBJECT)),
+        # a line of another column, far right of the block
+        _block((67, 450, "Limit: $300"), (300, 461, SUBJECT)),
+    ):
+        fact = _limit(words)
+        assert fact.state == "verified", fact.state  # today's behaviour, unchanged
+        assert fact.semantics.conditions == []
+    # no less-indented benefit name above: no block is proven, even for a label that
+    # names its benefit and a "Subject to" line printed right under it
+    flush = [*HEAD, (59, 450, "Widget limit: $300"), (59, 461, SUBJECT)]
+    fact = _facts(flush, ("Widget limit:", "$300"))["Widget limit:"]
+    assert fact.state == "verified", fact.state
+    assert fact.semantics.conditions == []
+
+
+def test_a_subject_to_line_whose_extent_is_unproven_is_couldnt_confirm() -> None:
+    for words in (
+        # the next sibling line may continue it (a wrapped line): never shortened
+        _block(
+            (67, 450, "Subject to deductible and"),
+            (67, 461, "coinsurance as shown"),
+            (67, 472, "Limit: $300"),
+        ),
+        # it prints an amount of its own
+        _block((67, 450, "Subject to a $50 deductible"), (67, 461, "Limit: $300")),
+        # a line indented under it may continue it
+        _block((67, 450, "Limit: $300"), (67, 461, SUBJECT), (75, 472, "of the plan")),
+        # its line prints another column's words
+        _block((67, 450, SUBJECT), (300, 450, "See schedule"), (67, 461, "Limit: $300")),
+    ):
+        fact = _limit(words)
+        assert fact.state == "couldnt_confirm" and fact.value is None, fact.state
+        assert fact.check_page == 1 or {e.page for e in fact.evidence} == {1}

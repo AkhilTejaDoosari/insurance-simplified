@@ -159,6 +159,9 @@ class ClauseFact:
     binding: Binding = field(default_factory=Binding)
     # an exclusion list item: its code reading from the list (app.recovery.exclusions)
     list_reading: Any = None
+    # "Subject to ..." lines printed in its proven benefit block: its conditions, as
+    # printed (labelled.block_conditions; owner 2026-12-02, PROGRESS §4 #63)
+    block_conditions: list[str] = field(default_factory=list)
 
     @property
     def page(self) -> int:
@@ -757,21 +760,35 @@ def clause_facts(
     return out, verdicts
 
 
+def _qualify_labelled(f: ClauseFact, layout: PageLayout) -> None:
+    """A brochure line's checks on its own page: its section's limits, its block's
+    printed conditions."""
+    from app.recovery.labelled import (  # noqa: PLC0415 - avoids a cycle
+        block_conditions,
+        limit_contradicted,
+    )
+
+    if limit_contradicted(layout, f.evidence.anchor_box):
+        f._open("contradicted_in_section")  # two different limits in one section (P4)
+    printed = block_conditions(layout, f.evidence.anchor_box)
+    if printed is None:
+        f._open("block_condition_unproven")  # a printed condition is never shortened
+    else:
+        f.block_conditions = list(printed)  # #63: the block's "Subject to ..." lines
+
+
 def _qualify(f: ClauseFact, by_page: dict[int, PageLayout]) -> None:
     e = f.evidence
     f.restrictions = list(e.governing)
     if not e.column and not e.single_column:
         f._open("column_unproven")
-    from app.recovery.labelled import (  # noqa: PLC0415 - avoids a cycle
-        generic_label,
-        limit_contradicted,
-    )
+    from app.recovery.labelled import generic_label  # noqa: PLC0415 - avoids a cycle
 
     if generic_label(e.anchor) and not e.heading:
         f._open("heading_unproven")  # the label alone doesn't name the benefit
     layout = by_page.get(e.pages[0])
-    if e.labelled and layout is not None and limit_contradicted(layout, e.anchor_box):
-        f._open("contradicted_in_section")  # two different limits in one section (P4)
+    if e.labelled and layout is not None:
+        _qualify_labelled(f, layout)
     if any(CROSS_REFERENCE.search(t) for t in (e.text, *e.governing)):
         f._open("cross_reference_unresolved")
     for marker in _markers(e.text, e.anchor):

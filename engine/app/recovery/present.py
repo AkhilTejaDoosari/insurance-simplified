@@ -245,6 +245,7 @@ def to_contract(
     else:
         page, label, box = fact.page, fact.evidence.label, fact.evidence.text_boxes[0]
         heading = None
+        label_lines = list(fact.block_conditions)  # its block's "Subject to ..." lines
     layout = layouts[page]
     span = span_of(layout, box)
     now = datetime.now(UTC)

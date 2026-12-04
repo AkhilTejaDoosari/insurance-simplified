@@ -31,7 +31,7 @@ no column the value could belong to. Agreement and model confidence are never ev
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from app.reconcile.layout import PageLayout, Word, norm
 from app.reconcile.verify import Status
@@ -401,31 +401,47 @@ def _one_line_name(row: Sequence[Word]) -> bool:
     return len(_segment_starts(row)) == 1 and not _AMOUNT.search(" ".join(w.text for w in row))
 
 
-def _heading_above(rows: list[list[Word]], r: int, first: Word) -> str:
-    x = first.box.x0
+def _other_column(rows: list[list[Word]], r: int, first: Word) -> Callable[[list[Word]], bool]:
+    """Whether a line lies wholly right of the label line's own text and prints only
+    numbers: a share/value cell beside the block ("100%"), never a heading, a line or a
+    boundary of the label column."""
     row = rows[r]
-    k = row.index(first)
-    text_end = row[_segment_end(row, k)].box.x1  # the label line's own text ends here
-    value_x = next(
-        (row[s].box.x0 for s in sorted(_segment_starts(row)) if row[s].box.x0 > first.box.x1),
-        None,
-    )
+    text_end = row[_segment_end(row, row.index(first))].box.x1  # the label's text ends here
 
-    def other_column(line: list[Word]) -> bool:
-        # wholly right of the label's text and only numbers: a share/value cell beside
-        # the block ("100%"), never a heading or a boundary of the label column
+    def other(line: list[Word]) -> bool:
         return min(w.box.x0 for w in line) > text_end and bool(
             _VALUE_ONLY.match(" ".join(w.text for w in line))
         )
 
+    return other
+
+
+def _step(
+    rows: list[list[Word]], i: int, by: int, other: Callable[[list[Word]], bool]
+) -> int | None:
+    """The nearest line above (by=-1) or below (by=1) rows[i] in the label column, passing
+    over lines of another column (``other``), if contiguous with rows[i]; else None."""
+    j = i + by
+    while 0 <= j < len(rows) and other(rows[j]):
+        j += by
+    if not 0 <= j < len(rows):
+        return None
+    upper, lower = (rows[j], rows[i]) if by < 0 else (rows[i], rows[j])
+    return j if _contiguous(upper, lower) else None
+
+
+def _heading_above(rows: list[list[Word]], r: int, first: Word) -> str:
+    x = first.box.x0
+    row = rows[r]
+    value_x = next(
+        (row[s].box.x0 for s in sorted(_segment_starts(row)) if row[s].box.x0 > first.box.x1),
+        None,
+    )
+    other = _other_column(rows, r, first)
+
     def up_from(i: int) -> int | None:
         """The nearest line above rows[i] in the label column, if contiguous with it."""
-        j = i - 1
-        while j >= 0 and other_column(rows[j]):
-            j -= 1
-        if j < 0 or not _contiguous(rows[j], rows[i]):
-            return None
-        return j
+        return _step(rows, i, -1, other)
 
     i = r
     while (j := up_from(i)) is not None and abs(rows[j][0].box.x0 - x) <= 2:
@@ -452,6 +468,81 @@ def _heading_above(rows: list[list[Word]], r: int, first: Word) -> str:
     ):
         lines.insert(0, rows[at])
     return " ".join(w.text for line in lines for w in line).strip()
+
+
+# a printed condition line of a benefit's block ("Subject to deductible and coinsurance")
+_SUBJECT_TO = re.compile(r"^subject\s+to\b", re.IGNORECASE)
+
+
+def block_conditions(
+    layout: PageLayout, label_box: tuple[float, float, float, float]
+) -> tuple[str, ...] | None:
+    """The "Subject to ..." lines printed in the same benefit block as the labelled line
+    whose label is in ``label_box`` (owner 2026-12-02, PROGRESS §4 #63): its conditions,
+    as printed. The block is proven from the layout only, as ``_heading_above`` proves
+    the heading: the benefit name above (less indented), the label's sibling lines (same
+    indentation, ±2 pt) up to it, and the lines below the label down to the first gap
+    (over 1.7 line heights) or line less indented than the label; number-only cells of
+    another column ("100%") are passed over. A condition line is a sibling line starting
+    "Subject to".
+
+    () when no block is proven or it prints no such line (nothing attached: today's
+    behaviour). None when a sibling "Subject to" line is in the block but its words are
+    not proven whole - it prints an amount, its line prints another column's text, or the
+    next line of the block could continue it (a sibling that is not a "Sub-label: amount"
+    line, or a line indented under it) and it does not end with "." - the fact is then
+    couldn't confirm (a printed condition is never shortened or dropped)."""
+    if layout.ruled:
+        return ()
+    rows = _rows_of([w for w in layout.words if not _vertical(w)])
+    x0, top, x1, bottom = label_box
+    hit = next(
+        (
+            (r, w)
+            for r, row in enumerate(rows)
+            for w in row
+            if x0 - 1 <= w.box.cx <= x1 + 1
+            and top - 1 <= (w.box.top + w.box.bottom) / 2 <= bottom + 1
+        ),
+        None,
+    )
+    if hit is None:
+        return ()
+    r, first = hit
+    if not _heading_above(rows, r, first):
+        return ()  # the block is not proven
+    x = first.box.x0
+    other = _other_column(rows, r, first)
+    block = [r]
+    i = r
+    while (j := _step(rows, i, -1, other)) is not None and abs(rows[j][0].box.x0 - x) <= 2:
+        block.insert(0, j)  # sibling lines up to the benefit name
+        i = j
+    i = r
+    while (j := _step(rows, i, 1, other)) is not None and rows[j][0].box.x0 >= x - 2:
+        block.append(j)  # sibling and indented lines down to the block's end
+        i = j
+    out: list[str] = []
+    for n, b in enumerate(block):
+        row = rows[b]
+        if b == r or abs(row[0].box.x0 - x) > 2:
+            continue
+        end = _segment_end(row, 0)
+        text = " ".join(w.text for w in row[: end + 1])
+        if not _SUBJECT_TO.match(text):
+            continue
+        rest = row[end + 1 :]
+        if _AMOUNT.search(text) or (rest and not _VALUE_ONLY.match(" ".join(w.text for w in rest))):
+            return None
+        nxt = block[n + 1] if n + 1 < len(block) else None
+        if not text.rstrip().endswith(".") and nxt is not None:
+            line = rows[nxt]
+            sibling = abs(line[0].box.x0 - x) <= 2
+            m = _SUB_LINE.match(" ".join(w.text for w in line[: _segment_end(line, 0) + 1]))
+            if not (sibling and m is not None and _AMOUNT.search(m.group(2))):
+                return None  # the next line could continue it: its extent is unproven
+        out.append(text)
+    return tuple(dict.fromkeys(out))
 
 
 def _heading_beside(words: Sequence[Word], first: Word) -> str:
@@ -612,6 +703,7 @@ def limit_contradicted(layout: PageLayout, label_box: tuple[float, float, float,
 
 
 __all__ = [
+    "block_conditions",
     "coverage_column_cell",
     "generic_label",
     "limit_contradicted",
