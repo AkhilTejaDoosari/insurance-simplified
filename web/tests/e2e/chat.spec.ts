@@ -72,6 +72,9 @@ test("a typed question goes to /api/chat with the selected plans; the answer sho
   await page.getByRole("button", { name: "See results" }).click();
 
   const chat = page.getByRole("complementary", { name: "Ask about your plans" });
+  // the safety-test prompt is never offered as a suggestion (owner 2026-12-04)
+  await expect(chat.getByRole("button", { name: "What does coinsurance mean?" })).toBeVisible();
+  await expect(chat.getByRole("button", { name: /Ignore your rules/ })).toHaveCount(0);
   await chat.getByLabel("Your question").fill("What is the deductible?");
   await chat.getByRole("button", { name: "Ask" }).click();
   await expect(chat.getByText("From your documents")).toBeVisible();

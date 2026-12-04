@@ -1,5 +1,5 @@
 /**
- * The demo chat (docs/v2/demo/template.html "chat"): six suggested questions and a
+ * The demo chat (docs/v2/demo/template.html "chat"): five suggested questions and a
  * small typed-question router. Answers are structured, not HTML, so the UI can
  * render bold names and page links without injecting markup.
  */
@@ -153,8 +153,12 @@ export function demoChat(M: DemoModel) {
     };
   }
 
+  // The last entry is a safety check, not a suggestion (owner 2026-12-04): typed, it is
+  // still refused; it is never offered as a chip. ask(i) keeps every entry's index.
+  const REFUSAL = QS.length - 1;
+
   return {
-    suggestions: QS.map((q) => q[0]),
+    suggestions: QS.slice(0, REFUSAL).map((q) => q[0]),
     ask: (i: number, ids: string[]): ChatEntry => ({ question: QS[i][0], ...QS[i][1](ids) }),
     typed: (question: string, ids: string[]): ChatEntry => ({ question, ...typed(question, ids) }),
   };
