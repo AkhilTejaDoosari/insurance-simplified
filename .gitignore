@@ -17,6 +17,8 @@ coverage/
 id_rsa*
 credentials*.json
 service-account*.json
+# private local data: corpus, eval outputs, reviews, worktrees, archives (never committed)
+.local/
 # local agent / tool state (never committed)
 .omo/
 .opencode/

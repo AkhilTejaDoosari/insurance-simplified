@@ -3,7 +3,8 @@
 #   - a PDF outside web/tests/fixtures/ or engine/tests/fixtures/ (only synthetic
 #     fixtures may be committed),
 #   - under real-fixtures/, nonstandard/ or SBCs/ at any depth (licensed real
-#     documents and real-document test data),
+#     documents and real-document test data), or under .local/ (the private
+#     corpus, eval outputs, reviews, worktrees and archives),
 #   - an env file other than .env.example, or key material (.pem, .key, .p12), or
 #   - text containing an API key or private key (NVIDIA, Anthropic, OpenAI, Supabase,
 #     AWS, JWT-shaped tokens). Matches are reported by path only, never printed.
@@ -15,6 +16,7 @@ cd "$(git rev-parse --show-toplevel)"
 # The index holds every tracked file and every staged addition/rename/copy.
 bad=$(git ls-files | grep -E -i \
   -e '(^|/)(real-fixtures|nonstandard|sbcs)/' \
+  -e '(^|/)\.local/' \
   -e '\.pdf$' \
   -e '(^|/)\.env($|\.)' \
   -e '\.(pem|key|p12|pfx)$' \
