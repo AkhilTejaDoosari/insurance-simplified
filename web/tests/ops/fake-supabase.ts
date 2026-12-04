@@ -64,9 +64,34 @@ export function fakePostgrest(tables: Tables, log: string[] = [], failures: Set<
   };
 }
 
+/** In-memory object store with the prefix operations of app/lib/ops/session-objects.ts
+ *  (`PrefixObjects`: folders, keys, remove), like Supabase Storage's list + bulk delete.
+ *  `failRemoves` makes that many `remove` calls throw. */
 export class MemoryObjects implements ObjectStore {
   readonly objects = new Map<string, Uint8Array>();
   failDeletes = 0;
+  failRemoves = 0;
+  async folders(prefix: string, limit: number): Promise<string[]> {
+    const names = new Set<string>();
+    for (const k of this.objects.keys()) {
+      if (!k.startsWith(`${prefix}/`)) continue;
+      const rest = k.slice(prefix.length + 1).split("/");
+      if (rest.length > 1) names.add(rest[0]);
+    }
+    return [...names].sort().slice(0, limit);
+  }
+  async keys(prefix: string): Promise<string[]> {
+    return [...this.objects.keys()].filter((k) => k.startsWith(`${prefix}/`));
+  }
+  async remove(keys: string[]): Promise<number> {
+    if (this.failRemoves > 0) {
+      this.failRemoves--;
+      throw new Error("storage unavailable (test)");
+    }
+    let n = 0;
+    for (const k of keys) if (this.objects.delete(k)) n++;
+    return n;
+  }
   async put(key: string, bytes: Uint8Array) {
     this.objects.set(key, bytes);
   }

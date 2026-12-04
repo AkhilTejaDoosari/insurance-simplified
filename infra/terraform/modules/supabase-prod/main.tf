@@ -2,7 +2,9 @@
 #
 # After creation (operator steps, not Terraform; see infra/README.md):
 #   1. enable the "vector" extension, apply db/migrations/ in order (db/README.md);
-#   2. create the private storage bucket named by SUPABASE_STORAGE_BUCKET;
+#   2. create the private storage bucket named by SUPABASE_STORAGE_BUCKET, file size limit
+#      20 MiB, allowed MIME types application/pdf only (D-076; this provider manages no
+#      bucket: infra/README.md "Owner runs these" §1);
 #   3. put SUPABASE_URL and the server secret key into the web service's environment
 #      (never into git, never NEXT_PUBLIC_*).
 # Plan: FREE tier (owner default 2026-11-30): no instance_size is set (the free tier's

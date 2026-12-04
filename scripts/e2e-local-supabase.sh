@@ -48,14 +48,28 @@ for f in $(ls "$ROOT"/db/migrations/*.sql | grep -v '\.down\.sql$' | sort); do
 done
 docker exec -i "$DB_CONTAINER" psql -q -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema';"
 
-# Private bucket (idempotent: 409/400 "already exists" is fine).
+# Private bucket that holds PDFs only, each at most 20 MiB (= MAX_FILE_BYTES in
+# web/app/lib/ingestion/limits.ts; D-076: a browser PUT to a signed upload URL is refused
+# by Storage itself, before the finish step downloads it). Same settings as the hosted
+# bucket (infra/README.md "Owner runs these" §1). Create (409/400 "already exists" is
+# fine), then always update, so an existing bucket gets the same limits.
+BUCKET_FILE_SIZE_LIMIT=20971520
+BUCKET_SETTINGS="\"public\":false,\"file_size_limit\":$BUCKET_FILE_SIZE_LIMIT,\"allowed_mime_types\":[\"application/pdf\"]"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$API_URL/storage/v1/bucket" \
   -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" \
   -H "content-type: application/json" \
-  -d "{\"id\":\"$BUCKET\",\"name\":\"$BUCKET\",\"public\":false}")
+  -d "{\"id\":\"$BUCKET\",\"name\":\"$BUCKET\",$BUCKET_SETTINGS}")
 case "$code" in
-  200|201|400|409) echo "storage bucket ready ($code)";;
+  200|201|400|409) ;;
   *) echo "e2e-local-supabase: bucket create failed (HTTP $code)" >&2; exit 1;;
+esac
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT "$API_URL/storage/v1/bucket/$BUCKET" \
+  -H "apikey: $SERVICE_KEY" -H "Authorization: Bearer $SERVICE_KEY" \
+  -H "content-type: application/json" \
+  -d "{\"id\":\"$BUCKET\",\"name\":\"$BUCKET\",$BUCKET_SETTINGS}")
+case "$code" in
+  200) echo "storage bucket ready (private, application/pdf, $BUCKET_FILE_SIZE_LIMIT bytes)";;
+  *) echo "e2e-local-supabase: bucket settings failed (HTTP $code)" >&2; exit 1;;
 esac
 
 if [ -n "${GITHUB_ENV:-}" ]; then

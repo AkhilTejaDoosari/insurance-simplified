@@ -71,7 +71,9 @@ order above from durable state alone: `sessions.status = DELETING` → chunks (w
 their vectors; upload writes neither since 2026-11-29, older sessions may still hold
 them), pages, `extraction_jobs` (engine facts and printed words),
 `comparison_results` (row and local cache file) → the PDF objects, keys read from the
-`documents` rows → the `documents` rows and the session's `context_json` → `DELETED`
+`documents` rows, then **every other object under `sessions/<id>/`** (D-076: a
+direct-upload PUT no row names; `web/app/lib/ops/session-objects.ts`, Storage list + bulk
+delete) → the `documents` rows and the session's `context_json` → `DELETED`
 with `deleted_at`. Each step is idempotent; a failure returns `{ ok: false, step,
 retryable: true }` and leaves DELETING; calling it again finishes. Evidence:
 `web/tests/ops/session-deletion.test.ts` (order, every failure step, retry, other
@@ -108,7 +110,17 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   DELETED, and sessions owning `documents` rows uploaded 24 hours ago or more (catches
   rows left by an upload whose cleanup only marked the session). At most 25 sessions
   per run; idempotent, so overlapping or repeated runs are harmless; a failure stays
-  DELETING for the next run and makes the run answer 503. Auth: `Authorization:
+  DELETING for the next run and makes the run answer 503. **Orphan objects (D-076):**
+  each run then lists the session folders under `sessions/` in the bucket, looks their
+  sessions up and empties the folder of every session that is DELETED or has no row (at
+  most 25 folders per run; a live session, DRAFT included, is never touched). A browser
+  PUT to a one-time upload URL (valid 2 hours) that lands after its session was refused or
+  closed is therefore removed by the next hourly run; the session row is written before
+  any URL is signed, so a folder never precedes its row. A failure there counts as one
+  failed deletion (503) and the next run retries; the log carries counts only
+  (`session.orphan_objects`). Evidence: `web/tests/ops/session-objects.test.ts` (fakes)
+  and `session-objects.db.test.ts` (local stack: a PUT through a signed URL after the
+  deletion, then the sweep; an unnamed object under a deleted session's prefix). Auth: `Authorization:
   Bearer <CRON_SECRET>`, compared in constant time; `CRON_SECRET` unset → 503, never
   open. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
   `session-expiry.db.test.ts` (local stack, CI e2e job).
@@ -288,6 +300,19 @@ Cloud Run text above describes the V1 single-service deployment.
   since D-066 no app code reads them (`/api/ready` no longer probes pgvector); only
   `tests/integration/postgres-vector.test.ts`, `rls-isolation.test.ts` and DB-test setup rows
   do (map in `web/tests/CHAT-V1-TEST-MAP.md`).
+- **Direct upload, ops side (D-076).** The bucket holds PDFs only, each at most
+  20 MiB (`file_size_limit` 20971520 = `MAX_FILE_BYTES`, `allowed_mime_types`
+  `application/pdf`), so Storage itself refuses a larger or non-PDF PUT before "finish"
+  downloads it. Set on the local stack by `scripts/e2e-local-supabase.sh` (create, then
+  update an existing bucket) and on the hosted project by the owner (`infra/README.md`
+  "Owner runs these" §1; the Supabase Terraform provider manages no bucket). Evidence:
+  `web/tests/ops/session-objects.db.test.ts` (a text file and a 20 MiB + 1 byte file
+  refused through a one-time upload URL, a PDF accepted; failed with the limits removed).
+  Rate limit: a direct upload counts as one upload (§4 "Abuse and spend controls").
+  **CSP:** no Content-Security-Policy is set today. A future CSP must list the Supabase
+  project origin (`SUPABASE_URL`) in `connect-src`, or the browser's PUT to the signed
+  upload URL is blocked and every set over 4 MB fails. Not proven until the deploy:
+  hosted Storage CORS for that PUT.
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
 - **Privacy notice:** `docs/privacy-notice-draft.md` (DRAFT, not published).
 

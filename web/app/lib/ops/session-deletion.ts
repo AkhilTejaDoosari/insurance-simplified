@@ -3,7 +3,9 @@
 //   1. mark DELETING                       sessions.status
 //   2. derived rows and vectors            chunks (embeddings), pages, comparison_results,
 //                                          extraction_jobs (engine facts, printed words)
-//   3. storage objects                     the original PDF bytes
+//   3. storage objects                     the original PDF bytes (keys from the rows),
+//                                          then anything else under sessions/<id>/ (D-076:
+//                                          a direct-upload PUT no row names; session-objects.ts)
 //   4. remaining metadata                  documents rows; the session's context_json
 //   5. mark DELETED                        sessions.status + deleted_at
 //
@@ -22,6 +24,7 @@ import { requireScopeId } from "@/app/lib/rag/ownership";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import { deleteDocumentObjects, getDefaultObjectStore, type ObjectStore } from "@/app/lib/storage/objects";
 import { deleteComparisonResult } from "@/app/lib/comparison-result-db";
+import { deleteSessionPrefix, prefixObjectsFor } from "@/app/lib/ops/session-objects";
 
 export const DELETION_STEPS = ["mark_deleting", "derived", "objects", "metadata", "mark_deleted"] as const;
 export type DeletionStep = (typeof DELETION_STEPS)[number];
@@ -41,6 +44,9 @@ export interface SessionDeletionPorts {
   listDocuments(scope: string): Promise<SessionDocumentRef[]>;
   deleteDerived(scope: string, documentIds: string[]): Promise<void>;
   deleteObjects(scope: string, objectKeys: string[]): Promise<number>;
+  /** Every other object under `sessions/<scope>/` (optional: stores without prefix
+   *  operations delete by key only). */
+  deleteObjectPrefix?(scope: string): Promise<number>;
   deleteMetadata(scope: string): Promise<void>;
 }
 
@@ -69,7 +75,8 @@ export async function deleteSessionData(
 
     step = "objects";
     const keys = documents.map((d) => d.objectKey).filter((k): k is string => typeof k === "string" && k !== "");
-    const objects = await ports.deleteObjects(scope, keys);
+    let objects = await ports.deleteObjects(scope, keys);
+    if (ports.deleteObjectPrefix) objects += await ports.deleteObjectPrefix(scope);
 
     step = "metadata";
     await ports.deleteMetadata(scope);
@@ -160,6 +167,9 @@ export function postgrestDeletionPorts(
     async deleteObjects(scope, objectKeys) {
       const { deleted } = await deleteDocumentObjects(scope, objectKeys, options.store ?? getDefaultObjectStore());
       return deleted;
+    },
+    async deleteObjectPrefix(scope) {
+      return deleteSessionPrefix(scope, prefixObjectsFor(options.store ?? getDefaultObjectStore(), { fetchImpl: options.fetchImpl }));
     },
     async deleteMetadata(scope) {
       await rest("DELETE", "documents", `owner_session=${eq(scope)}`);

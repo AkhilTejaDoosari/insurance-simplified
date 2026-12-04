@@ -7,6 +7,9 @@
 //      - sessions owning document rows uploaded more than 24 hours ago (whatever the
 //        session's status: e.g. an upload whose cleanup only marked the session),
 //   2. runs deleteSessionData on each (the verified order; idempotent),
+//   3. empties the `sessions/<id>/` folder of every DELETED or unknown session
+//      (sweepOrphanObjects, session-objects.ts: a direct-upload PUT that landed after its
+//      session was deleted, D-076); a failure there counts as one failed deletion,
 // at most `limit` sessions per run, so one run stays short. Every step of
 // deleteSessionData is idempotent, so a repeated or overlapping run is harmless: two
 // deletions of one session both end DELETED (one may briefly re-mark DELETING while the
@@ -20,6 +23,7 @@ import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgr
 import { isOpaqueScopeId } from "@/app/lib/rag/ownership";
 import { deleteSessionData, type DeletionResult } from "@/app/lib/ops/session-deletion";
 import { expiryCutoff } from "@/app/lib/ops/session-lifetime";
+import { sweepOrphanObjects, type OrphanSweep } from "@/app/lib/ops/session-objects";
 
 /** Sessions deleted per run at most (each is a handful of small requests). */
 export const EXPIRY_BATCH_SIZE = 25;
@@ -100,6 +104,7 @@ function log(event: string, fields: Record<string, unknown>): void {
 export interface ExpiryDeps {
   ports?: ExpiryPorts;
   deleteSession?: (sessionId: string) => Promise<DeletionResult>;
+  sweepOrphans?: () => Promise<OrphanSweep>;
   nowMs?: number;
   limit?: number;
 }
@@ -122,6 +127,14 @@ export async function expireSessions(deps: ExpiryDeps = {}): Promise<ExpiryRun> 
     }
     if (result.ok) deleted++;
     else failed++;
+  }
+  try {
+    const orphans = await (deps.sweepOrphans ?? (() => sweepOrphanObjects()))();
+    if (orphans.folders > 0) log("session.orphan_objects", { ...orphans });
+  } catch {
+    // stays for the next run; the run answers failed so the scheduler shows it
+    log("session.orphan_objects_failed", {});
+    failed++;
   }
   const run: ExpiryRun = { found: ids.length, deleted, failed, more };
   log("session.expiry_run", { ...run });
