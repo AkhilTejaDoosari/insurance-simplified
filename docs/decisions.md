@@ -1457,3 +1457,33 @@ the order) listed in commit `ab8cafa`.
 quoted like verified rows or Couldn't confirm; grader for expected-not_mentioned questions answered by a
 refusal with no value; printed labels with digits ("Tier 1") on non-value lines; compare mode relabels
 rows from the engine compare view, which the chat does not follow yet.
+
+# D-076 — A PDF set over 4 MB goes straight to Storage with one-time upload URLs (#68)
+
+**Date:** 2026-12-04 · **Lane:** B (`lane/b-p9`) · no contract or schema change. Owner #68 (2026-12-02):
+a Vercel function takes a request body of at most 4.5 MB; pick the 20 MiB opt-in or a signed Storage
+upload. The opt-in needs function memory "Performance (4 GB)", Pro and Enterprise only
+(https://vercel.com/docs/functions/limitations#request-body-size), so on Hobby (#45) the lane picked the
+signed upload. **Owner to confirm the choice.**
+
+A set up to 4 MB still posts as a form. A larger set: `POST /api/upload` "start" checks what it can without
+the bytes, writes the session and one `documents` row per file naming its object key before the object
+exists (operations.md §2), and returns one single-object upload URL per file; the browser PUTs each file;
+"finish" (session capability first) claims the session once (DRAFT → PROCESSING; a second finish gets 409
+and deletes nothing), reads every object back, checks its sha256 and runs every server check on the stored
+bytes, then writes all pages in one insert. A session is rebuilt only from documents with pages, so nothing
+of an unfinished or refused upload is served; a refusal deletes the session in the documented order. Plan
+PDFs are streamed from Storage (`/api/document`, the engine worker's job document), never one buffer over
+4.5 MB. No URL or filename is logged.
+**Evidence:** lane B: f649df (11.4 MB) end to end on the local Supabase stack, server suite and Playwright
+(one PUT, no form POST, finish 201); 3 gaps found and fixed test-first (partial session visible, retried
+finish deleting a good upload, unstreamed worker document); response sizes on 5 plans ≤ 329 KB per engine
+finish request, ≤ 177 KB results/jobs. Lead after rebase on `0d8696d`: `npm test` 1697 passed / 39 skipped,
+tsc, build, licenses, private-data ok; e2e 38 passed / 9 skipped (lane, before the rebase; the rebase added
+only chat files checked on `main`).
+**Open:** hosted Storage CORS for the browser PUT and streamed responses on Vercel are unproven until the
+deploy. Lane D: bucket `file_size_limit` 20 MiB and `allowed_mime_types` application/pdf (finish downloads
+the object before its size check); the sweep or `deleteSessionData` also deletes the `sessions/<id>/`
+prefix (a PUT that lands after a refused set was deleted leaves an object no row names; signed upload URLs
+last 2 h); a direct upload is 2 requests to `/api/upload`, so its rate limit allows about half as many;
+a future CSP needs the Supabase origin in `connect-src`.
