@@ -11,6 +11,8 @@ import {
   opaqueKey,
   presentedCapability,
   rateRulesFromEnv,
+  requestUnits,
+  UPLOAD_UNITS_PER_SET,
 } from "@/app/lib/ops/rate-limit";
 import { RATE_LIMITED_MESSAGE, opsGuard, type GuardDeps } from "@/app/lib/ops/guard";
 import { BUSY_MESSAGE, spendKey } from "@/app/lib/ops/spend-cap";
@@ -19,8 +21,9 @@ import { MemoryCounterStore } from "./memory-counter-store";
 
 const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
 
-function req(path: string, init: { method?: string; ip?: string; cookie?: string; bearer?: string } = {}) {
+function req(path: string, init: { method?: string; ip?: string; cookie?: string; bearer?: string; contentType?: string } = {}) {
   const headers = new Headers();
+  if (init.contentType) headers.set("content-type", init.contentType);
   if (init.ip) headers.set("x-forwarded-for", `${init.ip}, 10.0.0.1`);
   if (init.cookie) headers.set("cookie", `${SESSION_CAPABILITY_COOKIE}=${init.cookie}`);
   if (init.bearer) headers.set("authorization", `Bearer ${init.bearer}`);
@@ -196,6 +199,53 @@ describe("the middleware guard", () => {
     expect((await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env })))?.status).toBe(503);
     // uploads still go through (an upload makes no paid call)
     expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store, { env }))).toBeNull();
+  });
+
+  describe("a direct upload (D-076: start + finish) counts as one upload", () => {
+    // upload rule in deps(): 3 per IP, 2 per session
+    const form = (ip: string, cookie?: string) => req("/api/upload", { ip, cookie, contentType: "multipart/form-data; boundary=x" });
+    const step = (ip: string, cookie?: string) => req("/api/upload", { ip, cookie, contentType: "application/json" });
+
+    it("three direct uploads (six JSON steps) pass where three form uploads pass; the next step is refused", async () => {
+      const store = new MemoryCounterStore(() => NOW);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      for (let i = 0; i < 6; i++) expect(await opsGuard(step("203.0.113.7"), deps(store)), `step ${i + 1}`).toBeNull();
+      const res = await opsGuard(step("203.0.113.7"), deps(store));
+      expect(res?.status).toBe(429);
+      expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+      // and form uploads still allow exactly three
+      const other = new MemoryCounterStore(() => NOW);
+      for (let i = 0; i < 3; i++) expect(await opsGuard(form("203.0.113.8"), deps(other))).toBeNull();
+      expect((await opsGuard(form("203.0.113.8"), deps(other)))?.status).toBe(429);
+    });
+
+    it("mixes: one form upload and two direct uploads use the allowance; a fourth upload of either kind is refused", async () => {
+      const store = new MemoryCounterStore(() => NOW);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(await opsGuard(form("203.0.113.7"), deps(store))).toBeNull();
+      for (let i = 0; i < 4; i++) expect(await opsGuard(step("203.0.113.7"), deps(store))).toBeNull();
+      expect((await opsGuard(form("203.0.113.7"), deps(store)))?.status).toBe(429);
+      expect((await opsGuard(step("203.0.113.7"), deps(store)))?.status).toBe(429);
+    });
+
+    it("per session: two direct finishes with one capability pass where two form uploads would; the third is refused", async () => {
+      const store = new MemoryCounterStore(() => NOW);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      for (const n of [1, 2, 3, 4]) expect(await opsGuard(step(`203.0.113.${n}`, "cap-7"), deps(store))).toBeNull();
+      expect((await opsGuard(step("203.0.113.5", "cap-7"), deps(store)))?.status).toBe(429);
+      const other = new MemoryCounterStore(() => NOW);
+      for (const n of [1, 2]) expect(await opsGuard(form(`203.0.113.${n}`, "cap-8"), deps(other))).toBeNull();
+      expect((await opsGuard(form("203.0.113.3", "cap-8"), deps(other)))?.status).toBe(429);
+    });
+
+    it("only the upload route's JSON steps count half; any other upload request counts as a whole upload", () => {
+      expect(requestUnits("upload", "application/json")).toBe(1);
+      expect(requestUnits("upload", "application/json; charset=utf-8")).toBe(1);
+      expect(requestUnits("upload", "multipart/form-data; boundary=x")).toBe(UPLOAD_UNITS_PER_SET);
+      expect(requestUnits("upload", null)).toBe(UPLOAD_UNITS_PER_SET);
+      expect(requestUnits("upload", "Application/JSON")).toBe(UPLOAD_UNITS_PER_SET); // the route treats it as a form
+      for (const b of ["extract", "chat", "compare"] as const) expect(requestUnits(b, "application/json")).toBe(1);
+    });
   });
 
   it("limits POST /api/compare like the other heavy routes: 429 with Retry-After, per IP and per session", async () => {

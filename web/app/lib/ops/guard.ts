@@ -17,6 +17,7 @@ import {
   clientIp,
   presentedCapability,
   rateRulesFromEnv,
+  requestUnits,
   type RateBucket,
   type RateRule,
 } from "@/app/lib/ops/rate-limit";
@@ -86,6 +87,7 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
         ip: clientIp(request.headers),
         capability: presentedCapability(request.headers, request.cookies.get(CAPABILITY_COOKIE)?.value),
         nowMs,
+        units: requestUnits(bucket, request.headers.get("content-type")),
       },
       { store: deps.store, rules: deps.rules, salt: deps.salt },
     );

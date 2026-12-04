@@ -300,7 +300,16 @@ are counted per client IP and per session in fixed windows (defaults per 10 minu
 upload 10/IP, 5/session; extraction 20/10; chat 60/30; compare 60/30, enough for every
 selection of 2 or more of 5 plans; `OPS_RATE_*` change them, an invalid value keeps the
 default). Production without the counter store answers every one of them 503 (fail
-closed). The comparison is model-free, so it is never refused for spend. The session key is a hash of the
+closed). The comparison is model-free, so it is never refused for spend. **A direct
+upload counts as one upload** (D-076): a set over 4 MB is two JSON POSTs to `/api/upload`
+("start", "finish") instead of one form POST. The middleware gets no body, so it tells
+them apart by content type, as the route does: a JSON step counts one unit, any other
+upload request two, against twice the configured limit (`UPLOAD_UNITS_PER_SET`,
+`rate-limit.ts`). The user-facing allowance is the same on both paths (default 10
+uploads per IP, 5 per session, per 10 minutes); a caller sending only "start" steps gets
+at most 20 starts (each writes rows and signs URLs, carries no PDF bytes). Evidence:
+`web/tests/ops/rate-limit.test.ts` (three direct uploads pass where three form uploads
+pass, a mix, per session, the content-type test). The session key is a hash of the
 presented capability, never the caller-named session id; IPs and capabilities are
 hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
 limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`

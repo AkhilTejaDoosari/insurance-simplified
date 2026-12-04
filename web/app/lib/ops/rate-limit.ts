@@ -76,6 +76,27 @@ export function bucketFor(method: string, pathname: string): RateBucket | null {
   return null;
 }
 
+/** How many counter units one whole upload is. A set up to 4 MB is one form POST to
+ *  /api/upload (UPLOAD_UNITS_PER_SET units); a larger set is a direct upload (D-076): two
+ *  JSON POSTs, "start" and "finish", one unit each. The middleware gets no request body,
+ *  so it tells the two apart by content type only, the same test the route uses. Limits
+ *  are multiplied by this, so OPS_RATE_UPLOAD_* still mean "uploads per window" on both
+ *  paths. A caller sending only "start" steps gets at most twice as many starts as form
+ *  uploads; a start writes rows and signs URLs but carries no PDF bytes. */
+export const UPLOAD_UNITS_PER_SET = 2;
+
+/** Counter units of one request: half an upload for a JSON step, else a whole request. */
+export function requestUnits(bucket: RateBucket, contentType: string | null): number {
+  if (bucket !== "upload") return 1;
+  // mirrors app/api/upload/route.ts: JSON = a direct-upload step, anything else = a form
+  return (contentType ?? "").startsWith("application/json") ? 1 : UPLOAD_UNITS_PER_SET;
+}
+
+/** Units per allowed request of a bucket (the multiplier applied to its limits). */
+function unitsPerRequest(bucket: RateBucket): number {
+  return bucket === "upload" ? UPLOAD_UNITS_PER_SET : 1;
+}
+
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
 
 /** The client IP as set by the hosting proxy. On Vercel `x-real-ip` / the first
@@ -120,6 +141,8 @@ export interface RateCheckInput {
   ip: string | null;
   capability: string | null;
   nowMs: number;
+  /** Counter units of this request (requestUnits); default: one whole request. */
+  units?: number;
 }
 
 export interface RateCheckDeps {
@@ -135,14 +158,16 @@ export async function checkRateLimit(input: RateCheckInput, deps: RateCheckDeps)
   const windowIndex = Math.floor(input.nowMs / 1000 / rule.windowSeconds);
   const retryAfterSeconds = Math.max(1, Math.ceil((windowIndex + 1) * rule.windowSeconds - input.nowMs / 1000));
   const ttl = rule.windowSeconds * 2;
+  const scale = unitsPerRequest(input.bucket);
+  const units = input.units ?? scale;
 
   const ipPart = await opaqueKey(`ip:${input.ip ?? "unknown"}`, deps.salt);
-  const ipHit = await deps.store.hit(`rl:${input.bucket}:ip:${ipPart}:${windowIndex}`, 1, rule.perIp, ttl);
+  const ipHit = await deps.store.hit(`rl:${input.bucket}:ip:${ipPart}:${windowIndex}`, units, rule.perIp * scale, ttl);
   if (!ipHit.allowed) return { ok: false, scope: "ip", retryAfterSeconds };
 
   if (input.capability) {
     const sessPart = await opaqueKey(`cap:${input.capability}`, deps.salt);
-    const sessHit = await deps.store.hit(`rl:${input.bucket}:sess:${sessPart}:${windowIndex}`, 1, rule.perSession, ttl);
+    const sessHit = await deps.store.hit(`rl:${input.bucket}:sess:${sessPart}:${windowIndex}`, units, rule.perSession * scale, ttl);
     if (!sessHit.allowed) return { ok: false, scope: "session", retryAfterSeconds };
   }
   return { ok: true };
