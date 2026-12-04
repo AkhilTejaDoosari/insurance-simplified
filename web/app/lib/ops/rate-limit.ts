@@ -1,5 +1,5 @@
-// Rate limits for the public API routes that cost work: uploads, extraction, chat
-// (P8, docs/operations.md §4 "Abuse and spend controls").
+// Rate limits for the public API routes that cost work: uploads, extraction, chat and the
+// engine comparison (P8, owner #66; docs/operations.md §4 "Abuse and spend controls").
 //
 // Fixed windows, counted twice per request: per client IP and per session. The session
 // key is the hash of the presented capability (cookie / Bearer / x-session-capability),
@@ -12,7 +12,7 @@
 
 import type { CounterStore } from "@/app/lib/ops/counter-store";
 
-export type RateBucket = "upload" | "extract" | "chat";
+export type RateBucket = "upload" | "extract" | "chat" | "compare";
 
 export interface RateRule {
   /** Requests allowed per client IP per window. */
@@ -27,6 +27,9 @@ export const DEFAULT_RATE_RULES: Readonly<Record<RateBucket, RateRule>> = Object
   upload: { perIp: 10, perSession: 5, windowSeconds: 600 },
   extract: { perIp: 20, perSession: 10, windowSeconds: 600 },
   chat: { perIp: 60, perSession: 30, windowSeconds: 600 },
+  // one engine call per plan selection (the screen keeps each answer); 5 plans have 26
+  // selections of 2 or more, so 30 per session covers every one of them
+  compare: { perIp: 60, perSession: 30, windowSeconds: 600 },
 });
 
 /** Must equal SESSION_CAPABILITY_COOKIE (app/lib/session-capability.ts imports node:crypto,
@@ -68,6 +71,8 @@ export function bucketFor(method: string, pathname: string): RateBucket | null {
   // a retry re-runs the session's reads: same cost as an extraction
   if (/^\/api\/jobs\/[^/]+\/retry$/.test(path)) return "extract";
   if (path === "/api/chat") return "chat";
+  // a synchronous engine call (POST /v1/compare) per request (owner #66)
+  if (path === "/api/compare") return "compare";
   return null;
 }
 

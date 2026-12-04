@@ -98,9 +98,10 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
     return busyResponse();
   }
 
-  // Uploads are not refused for spend here: an upload makes no paid call (no model call,
-  // and no embedding call since 2026-11-29).
-  if (bucket !== "upload" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
+  // Uploads and comparisons are not refused for spend here: an upload makes no paid call
+  // (no model call, and no embedding call since 2026-11-29), and the engine comparison is
+  // model-free (engine/app/api/compare.py).
+  if (bucket !== "upload" && bucket !== "compare" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
     log("ops.spend_busy", { bucket });
     return busyResponse(secondsUntilUtcMidnight(nowMs));
   }

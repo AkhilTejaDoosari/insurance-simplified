@@ -160,8 +160,8 @@ browser truly needs may be `NEXT_PUBLIC_*`. Migration credentials are
 operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
 `OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
 `OPS_COST_ENGINE_DOCUMENT_USD`,
-`OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_IP`,
-`OPS_RATE_<UPLOAD|EXTRACT|CHAT>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
+`OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_IP`,
+`OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
 unset = the sweep refuses to run). Background reads: `ENGINE_JOBS=1` (production; the VPS
 worker pulls jobs). Production list: `infra/web-vercel/production.env.example` (no
 `NEXT_PUBLIC_*`; `LLM_*` left unset). Engine host: `infra/engine-vps/.env.example`.
@@ -294,10 +294,13 @@ Cloud Run text above describes the V1 single-service deployment.
 ### Abuse and spend controls (P8, 2026-11-29)
 
 **Rate limits** (`web/middleware.ts` → `web/app/lib/ops/guard.ts`, `rate-limit.ts`).
-POST `/api/upload`, `/api/extract`, `/api/jobs/[id]/retry` (counts as extraction) and
-`/api/chat` are counted per client IP and per session in fixed windows (defaults per
-10 minutes: upload 10/IP, 5/session; extraction 20/10; chat 60/30; `OPS_RATE_*`
-change them, an invalid value keeps the default). The session key is a hash of the
+POST `/api/upload`, `/api/extract`, `/api/jobs/[id]/retry` (counts as extraction),
+`/api/chat` and `/api/compare` (owner #66: one synchronous engine `/v1/compare` call each)
+are counted per client IP and per session in fixed windows (defaults per 10 minutes:
+upload 10/IP, 5/session; extraction 20/10; chat 60/30; compare 60/30, enough for every
+selection of 2 or more of 5 plans; `OPS_RATE_*` change them, an invalid value keeps the
+default). Production without the counter store answers every one of them 503 (fail
+closed). The comparison is model-free, so it is never refused for spend. The session key is a hash of the
 presented capability, never the caller-named session id; IPs and capabilities are
 hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
 limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`

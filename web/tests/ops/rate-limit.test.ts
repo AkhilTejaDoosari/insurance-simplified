@@ -35,6 +35,7 @@ function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): 
       upload: { perIp: 3, perSession: 2, windowSeconds: 600 },
       extract: { perIp: 3, perSession: 2, windowSeconds: 600 },
       chat: { perIp: 4, perSession: 2, windowSeconds: 600 },
+      compare: { perIp: 3, perSession: 2, windowSeconds: 600 },
     },
     env: {},
     nowMs: () => NOW,
@@ -57,7 +58,17 @@ describe("which requests are limited", () => {
   });
 
   it("the middleware matcher covers exactly the limited routes", () => {
-    expect(middlewareConfig.matcher).toEqual(["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry"]);
+    // owner §4 #66 (2026-12-02): /api/compare joined the limited routes
+    expect(middlewareConfig.matcher).toEqual(["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry", "/api/compare"]);
+  });
+
+  it("counts POST /api/compare in its own bucket (owner #66); other methods are not limited", () => {
+    expect(bucketFor("POST", "/api/compare")).toBe("compare");
+    expect(bucketFor("POST", "/api/compare/")).toBe("compare");
+    expect(bucketFor("GET", "/api/compare")).toBeNull();
+    expect(DEFAULT_RATE_RULES.compare).toEqual({ perIp: 60, perSession: 30, windowSeconds: 600 });
+    const rules = rateRulesFromEnv({ OPS_RATE_COMPARE_PER_IP: "7", OPS_RATE_COMPARE_PER_SESSION: "x" });
+    expect(rules.compare).toEqual({ perIp: 7, perSession: DEFAULT_RATE_RULES.compare.perSession, windowSeconds: 600 });
   });
 
   it("reads the capability from the same cookie name as the session code", () => {
@@ -185,6 +196,39 @@ describe("the middleware guard", () => {
     expect((await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env })))?.status).toBe(503);
     // uploads still go through (an upload makes no paid call)
     expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store, { env }))).toBeNull();
+  });
+
+  it("limits POST /api/compare like the other heavy routes: 429 with Retry-After, per IP and per session", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 3; i++) expect(await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(store))).toBeNull();
+    const res = await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(store));
+    expect(res?.status).toBe(429);
+    expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await res!.json()).error).toMatchObject({ code: "RATE_LIMITED", retryable: true });
+    expect(warn.mock.calls.map((c) => String(c[0])).join("\n")).toContain('"bucket":"compare"');
+    // its own allowance: chat from the same IP is not used up by comparisons
+    expect(await opsGuard(req("/api/chat", { ip: "203.0.113.7" }), deps(store))).toBeNull();
+    // per session across IPs
+    expect(await opsGuard(req("/api/compare", { ip: "203.0.113.1", cookie: "cap-9" }), deps(store))).toBeNull();
+    expect(await opsGuard(req("/api/compare", { ip: "203.0.113.2", cookie: "cap-9" }), deps(store))).toBeNull();
+    expect((await opsGuard(req("/api/compare", { ip: "203.0.113.3", cookie: "cap-9" }), deps(store)))?.status).toBe(429);
+  });
+
+  it("fails closed for /api/compare in production: no counter store, or a failing one, is 503 busy", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const none = await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(null));
+    expect(none?.status).toBe(503);
+    expect((await none!.json()).error).toMatchObject({ code: "DEPENDENCY_UNAVAILABLE", message: BUSY_MESSAGE, retryable: true });
+    const failing = new MemoryCounterStore(() => NOW);
+    failing.failNext = 1;
+    expect((await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(failing)))?.status).toBe(503);
+  });
+
+  it("does not answer busy for /api/compare when the spend cap is used up (the engine comparison is model-free)", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    await store.hit(spendKey(NOW), 2_000_000, 2_000_000, 172_800);
+    expect(await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(store, { env: { OPS_DAILY_SPEND_CAP_USD: "2" } }))).toBeNull();
   });
 
   it("does not answer busy while budget remains", async () => {

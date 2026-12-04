@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_RATE_RULES } from "@/app/lib/ops/rate-limit";
 
 const REPO = path.resolve(__dirname, "../../..");
 const text = readFileSync(path.join(REPO, "infra/web-vercel/production.env.example"), "utf8");
@@ -33,7 +34,9 @@ describe("Vercel production env names", () => {
 
   it("every listed name is read by the web code", () => {
     for (const n of names) {
-      const dynamic = /^OPS_RATE_(UPLOAD|EXTRACT|CHAT)_PER_(IP|SESSION)$/.test(n); // env[`OPS_RATE_${p}_PER_IP`]
+      // env[`OPS_RATE_${p}_PER_IP`] for every bucket rateRulesFromEnv reads (compare: owner #66)
+      const buckets = Object.keys(DEFAULT_RATE_RULES).map((b) => b.toUpperCase()).join("|");
+      const dynamic = new RegExp(`^OPS_RATE_(${buckets})_PER_(IP|SESSION)$`).test(n);
       expect(dynamic || read.has(n), n).toBe(true);
     }
   });
