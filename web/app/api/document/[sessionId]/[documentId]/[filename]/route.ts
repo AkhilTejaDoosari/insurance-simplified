@@ -16,7 +16,7 @@ import { loadSession } from "@/app/lib/session-store";
 import { NextRequest, NextResponse } from "next/server";
 import { readDocumentFile } from "@/app/lib/session";
 import { requireScopeId } from "@/app/lib/rag/ownership";
-import { getDefaultObjectStore } from "@/app/lib/storage/objects";
+import { bytesStream, getDocumentStream } from "@/app/lib/storage/objects";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { errorResponse, newRequestId } from "@/app/lib/api-errors";
 
@@ -51,20 +51,26 @@ export async function GET(
   }
   // P3-A: durable object store first (survives restarts), legacy
   // session-temp fallback second. Either leg returns the ORIGINAL bytes —
-  // the viewer/PDF.js path stays byte-identical.
-  let bytes: Uint8Array | Buffer | undefined;
+  // the viewer/PDF.js path stays byte-identical. Streamed (owner §4 #68): a function
+  // response holds at most 4.5 MB unless it is streamed
+  // (https://vercel.com/docs/functions/limitations#request-body-size), and a plan PDF can
+  // be 20 MB; the Storage stream is passed on without holding the whole file.
+  let body: ReadableStream<Uint8Array> | undefined;
   if (doc.objectKey) {
     try {
-      bytes = await getDefaultObjectStore().get(doc.objectKey);
+      body = await getDocumentStream(sessionId, doc.objectKey);
     } catch {
-      bytes = undefined;
+      body = undefined;
     }
   }
-  bytes ??= readDocumentFile(sessionId, documentId);
-  if (!bytes) {
+  if (!body) {
+    const local = readDocumentFile(sessionId, documentId);
+    if (local) body = bytesStream(new Uint8Array(local));
+  }
+  if (!body) {
     return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown document" });
   }
-  return new NextResponse(new Uint8Array(bytes), {
+  return new NextResponse(body, {
     headers: {
       "content-type": "application/pdf",
       "content-disposition": `inline; filename="${doc.filename.replace(/["\\\r\n]/g, "_")}"`,
