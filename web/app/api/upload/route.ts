@@ -3,10 +3,7 @@
 // stated reason. Creates a durable session in the database with a high-entropy
 // capability cookie (see app/lib/session-db.ts, app/lib/session-auth.ts).
 
-import type { LayoutTable } from "@/app/lib/pdf/layout-tables";
-import type { PageReadability } from "@/app/lib/pdf/page-readability";
 import { NextRequest, NextResponse } from "next/server";
-import { extractPages } from "@/app/lib/pdf/extract-pages";
 import {
   attachDocumentObjectMetadata,
   createSession,
@@ -18,19 +15,17 @@ import {
   deleteDocumentObjects,
   getDefaultObjectStore,
 } from "@/app/lib/storage/objects";
+import { readUploadedPdf, type ReadUpload } from "@/app/lib/ingestion/read-upload";
 import {
-  checkExtraction,
-  classifyExtractorError,
-  userVisibleMessage,
-} from "@/app/lib/ingestion/quality-gate";
-import { transition, type IngestionState } from "@/app/lib/ingestion/lifecycle";
-import {
-  createSessionDb,
-  SESSION_CAPABILITY_COOKIE,
-} from "@/app/lib/session-db";
+  finishDirectUpload,
+  isDirectUploadBody,
+  setCapabilityCookie,
+  startDirectUpload,
+  UPLOAD_CONTEXT_FIELDS,
+} from "@/app/lib/ingestion/direct-upload";
+import { createSessionDb } from "@/app/lib/session-db";
 import { errorResponse, newRequestId } from "@/app/lib/api-errors";
-import { timeAsync, timeSync } from "@/app/lib/observability/timing";
-import { SESSION_LIFETIME_SECONDS } from "@/app/lib/ops/session-lifetime";
+import { timeAsync } from "@/app/lib/observability/timing";
 import { deleteSessionData } from "@/app/lib/ops/session-deletion";
 
 const MIN_FILES = 1;
@@ -56,16 +51,23 @@ async function cleanUpFailedUpload(sessionId: string, requestId: string): Promis
   console.error("[UPLOAD] failed-upload cleanup did not finish; the sweep retries it", { requestId, step });
 }
 
-const CONTEXT_FIELDS = [
-  "age",
-  "countryOrResidency",
-  "visaOrStatus",
-  "location",
-  "coverageDates",
-] as const;
 
 export async function POST(request: NextRequest) {
   const requestId = newRequestId();
+  // Owner §4 #68: a PDF larger than a function request body (Vercel: 4.5 MB) goes straight
+  // to Storage. The browser asks here first ("start": the same count, size, type and
+  // duplicate checks, a session, a durable row per file, then a one-time upload URL per
+  // file), sends each file to its URL, then asks here again ("finish": every server check
+  // on the stored bytes). A small set still comes as one form below.
+  if ((request.headers.get("content-type") ?? "").startsWith("application/json")) {
+    const body = (await request.json().catch(() => null)) as unknown;
+    if (!isDirectUploadBody(body)) {
+      return errorResponse("VALIDATION_ERROR", 400, { requestId, message: "Unknown upload request." });
+    }
+    return body.step === "start"
+      ? startDirectUpload(body, requestId, cleanUpFailedUpload)
+      : finishDirectUpload(request, body, requestId, cleanUpFailedUpload);
+  }
   const form = await request.formData();
   const files = form.getAll("documents").filter(
     (f): f is File => f instanceof File
@@ -79,7 +81,7 @@ export async function POST(request: NextRequest) {
   }
 
   const userContext: Record<string, string> = {};
-  for (const field of CONTEXT_FIELDS) {
+  for (const field of UPLOAD_CONTEXT_FIELDS) {
     const value = form.get(field);
     if (typeof value === "string" && value.trim()) {
       userContext[field] = value.trim();
@@ -112,63 +114,22 @@ export async function POST(request: NextRequest) {
     return errorResponse("INTERNAL_ERROR", 503, { requestId, retryable: true });
   }
 
-  // 2. Process files and extract pages
-  const documents: {
-    documentId: string;
-    filename: string;
-    pageCount: number;
-    pages: string[];
-    /** Layout tables from the same text items as `pages` (instance cache;
-     *  recomputed from the stored bytes on durable rehydration). */
-    tables: LayoutTable[];
-    /** Per-page readability from the same extraction (EC-10). */
-    readability?: PageReadability[];
-  }[] = [];
+  // 2. Process files and extract pages (the shared server checks, ingestion/read-upload.ts)
+  const documents: ReadUpload[] = [];
   const rawFiles = new Map<string, Uint8Array>();
   const failures: { filename: string; reason: string }[] = [];
 
   await Promise.all(
     files.map(async (file, i) => {
       const documentId = `doc-${i + 1}`;
-      let state: IngestionState = "UPLOADING";
-      try {
-        state = transition(state, "PROCESSING");
-        const buffer = await file.arrayBuffer();
-        const { pageCount, pages, tables, readability } = await timeAsync("upload.extractPages", () =>
-          extractPages(buffer, file.name),
-          { documentId, byteCount: buffer.byteLength }
-        );
-        const gate = timeSync("upload.checkExtraction", () => checkExtraction(pages));
-        if (!gate.ok) {
-          state = transition(state, "FAILED");
-          failures.push({ filename: file.name, reason: userVisibleMessage(gate.reason) });
-          return;
-        }
-        state = transition(state, "READY");
-        documents.push({
-          documentId,
-          filename: file.name,
-          pageCount,
-          pages,
-          tables,
-          ...(Array.isArray(readability) ? { readability } : {}),
-        });
-        rawFiles.set(documentId, new Uint8Array(buffer));
-      } catch (err) {
-        try {
-          state = transition(state, "FAILED");
-        } catch {
-          // Already terminal
-        }
-        void state;
-        const classified = classifyExtractorError(err);
-        console.error("[UPLOAD] file processing failed", {
-          requestId,
-          documentId,
-          reason: classified.reason,
-        });
-        failures.push({ filename: file.name, reason: userVisibleMessage(classified.reason) });
+      const buffer = await file.arrayBuffer();
+      const read = await readUploadedPdf(buffer, file.name, documentId, requestId);
+      if (!read.ok) {
+        failures.push({ filename: read.filename, reason: read.reason });
+        return;
       }
+      documents.push(read.document);
+      rawFiles.set(documentId, new Uint8Array(buffer));
     })
   );
 
@@ -247,13 +208,7 @@ export async function POST(request: NextRequest) {
     { status: 201 },
   );
 
-  response.cookies.set(SESSION_CAPABILITY_COOKIE, capability, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_LIFETIME_SECONDS, // 24 h, like everything else of the session
-  });
+  setCapabilityCookie(response, capability);
 
   return response;
 }
