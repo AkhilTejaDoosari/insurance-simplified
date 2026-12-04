@@ -8,6 +8,7 @@ import "@fontsource/atkinson-hyperlegible/400-italic.css";
 import "@fontsource/atkinson-hyperlegible/700.css";
 import "./globals.css";
 import SiteHeader from "@/app/components/SiteHeader";
+import DemoBanner from "@/app/components/DemoBanner";
 
 export const metadata: Metadata = {
   title: "Insurance Simplified",
@@ -25,6 +26,7 @@ export default function RootLayout({
     <html lang="en">
       <head></head>
       <body>
+        <DemoBanner />
         <SiteHeader />
         {children}
       </body>

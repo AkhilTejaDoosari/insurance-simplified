@@ -119,11 +119,15 @@ test.describe("desktop 1440", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Your insurance fine print, in plain words." })).toBeVisible();
     await expect(page.getByText(/^One to five plan PDFs\. Deleted after 24 hours\.$/)).toBeVisible();
-    await expect(page.getByText(/24 hours/)).toHaveCount(1);
+    // Owner 2026-12-04 (demo-first): the demo notice on every page also says "Deleted after 24
+    // hours."; the page itself still says it once, outside that notice.
+    const outsideNotice = page.locator("body > :not(.demo-banner)");
+    await expect(page.getByRole("note", { name: "Demo notice" }).getByText(/24 hours/)).toHaveCount(1);
+    await expect(outsideNotice.getByText(/24 hours/)).toHaveCount(1);
     await page.getByRole("button", { name: "Compare my documents" }).click();
     await expect(page.getByRole("heading", { name: "Compare or understand your plans" })).toBeVisible();
     await expect(page.getByText(/^Deleted after 24 hours\./)).toBeVisible();
-    await expect(page.getByText(/24 hours/)).toHaveCount(1);
+    await expect(outsideNotice.getByText(/24 hours/)).toHaveCount(1);
   });
 
   test("upload checks: type, size, pages and text layer, before anything is sent", async ({ page }) => {
