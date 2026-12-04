@@ -1,0 +1,17 @@
+# Put the engine API on an existing reverse proxy's Docker network (owner 2026-12-04:
+# Starkwolf's own Caddy with DuckDNS DNS-01 TLS, instead of the "tls" profile, because that
+# host's ports 80/443 already belong to it). deploy.sh adds this file to every compose call
+# when .env names ENGINE_CADDY_NETWORK. Only the engine API joins (the worker only calls
+# out); nothing publishes a port; the proxy reaches the API as insurance-engine:8000, and
+# the engine still requires ENGINE_SERVICE_TOKEN on every /v1 route.
+services:
+  engine:
+    networks:
+      default: {}
+      proxy:
+        aliases: [insurance-engine]
+
+networks:
+  proxy:
+    external: true
+    name: ${ENGINE_CADDY_NETWORK:?set ENGINE_CADDY_NETWORK in .env}

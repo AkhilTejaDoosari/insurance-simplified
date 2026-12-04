@@ -8,7 +8,8 @@
 # 2. fetches origin (DEPLOY_SKIP_FETCH=1 skips it) and resolves <git-sha> to a commit;
 # 3. builds insurance-engine:<sha12> from that commit's engine/ (git archive: no checkout,
 #    no untracked file in the build context) unless the image already exists;
-# 4. docker compose up -d with ENGINE_IMAGE set to it;
+# 4. docker compose up -d with ENGINE_IMAGE set to it (plus existing-caddy.yml when .env
+#    names ENGINE_CADDY_NETWORK, the existing proxy's Docker network);
 # 5. waits until the engine answers /health inside its container and the worker is running
 #    (DEPLOY_HEALTH_TIMEOUT seconds, default 120);
 # 6. on failure brings the previous image back (.deployed-image) and exits 1.
@@ -72,7 +73,15 @@ else
     docker build --quiet --label "org.opencontainers.image.revision=$sha" -t "$image" - >/dev/null
 fi
 
-compose() { ENGINE_IMAGE="$1" docker compose --project-directory "$HERE" -f "$HERE/docker-compose.yml" "${@:2}"; }
+# Owner 2026-12-04: on a host whose own reverse proxy owns 80/443, .env names that proxy's
+# Docker network and existing-caddy.yml puts the engine API on it (no published port).
+files=(-f "$HERE/docker-compose.yml")
+if [ -n "$(env_value ENGINE_CADDY_NETWORK)" ]; then
+  [ -f "$HERE/existing-caddy.yml" ] || die "ENGINE_CADDY_NETWORK is set but existing-caddy.yml is missing"
+  files+=(-f "$HERE/existing-caddy.yml")
+  log "engine API joins the proxy network named by ENGINE_CADDY_NETWORK"
+fi
+compose() { ENGINE_IMAGE="$1" docker compose --project-directory "$HERE" "${files[@]}" "${@:2}"; }
 
 healthy() {
   local deadline=$((SECONDS + TIMEOUT)) engine_id worker_id state

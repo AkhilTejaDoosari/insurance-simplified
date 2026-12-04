@@ -64,6 +64,26 @@ describe("engine-vps compose (static)", () => {
     expect(service("worker")).toMatch(/app\.jobs\.worker/);
   });
 
+  it("a hard memory limit: neither engine container may use swap beyond its limit (owner 2026-12-04)", () => {
+    expect(service("engine")).toMatch(/mem_limit: \$\{ENGINE_MEM_LIMIT:-[^}]+\}/);
+    expect(service("engine")).toMatch(/memswap_limit: \$\{ENGINE_MEM_LIMIT:-[^}]+\}/);
+    expect(service("worker")).toMatch(/memswap_limit: \$\{WORKER_MEM_LIMIT:-[^}]+\}/);
+  });
+
+  it("existing-caddy.yml puts only the engine API on the owner's proxy network, publishing nothing (owner 2026-12-04)", () => {
+    const extra = readFileSync(path.join(DIR, "existing-caddy.yml"), "utf8")
+      .split("\n")
+      .map((l) => l.replace(/(^|\s)#.*$/, ""))
+      .join("\n");
+    expect(extra).not.toMatch(/ports:/);
+    expect(extra).not.toMatch(/\n {2}worker:/);
+    expect(extra).toMatch(/\n {2}engine:\n {4}networks:/);
+    expect(extra).toMatch(/aliases: \[insurance-engine\]/);
+    expect(extra).toMatch(/external: true/);
+    expect(extra).toMatch(/name: \$\{ENGINE_CADDY_NETWORK:\?/);
+    expect(example).toMatch(/^ENGINE_CADDY_NETWORK=$/m);
+  });
+
   it("keeps the spend ledgers on the persistent state volume, never in /tmp", () => {
     expect(code).toMatch(/ENGINE_SPEND_LEDGER: \/engine\/state\//);
     expect(code).toMatch(/ENGINE_CLAUDE_TOKEN_LEDGER: \/engine\/state\//);
@@ -114,6 +134,7 @@ writeFileSync(path.join(work, "engine/Dockerfile"), "FROM scratch\n");
 mkdirSync(path.join(work, "infra/engine-vps"), { recursive: true });
 copyFileSync(path.join(DIR, "deploy.sh"), path.join(work, "infra/engine-vps/deploy.sh"));
 copyFileSync(path.join(DIR, "docker-compose.yml"), path.join(work, "infra/engine-vps/docker-compose.yml"));
+copyFileSync(path.join(DIR, "existing-caddy.yml"), path.join(work, "infra/engine-vps/existing-caddy.yml"));
 git("add", "-A");
 git("commit", "-qm", "one");
 const SHA1 = git("rev-parse", "HEAD");
@@ -222,6 +243,20 @@ describe("deploy.sh (fake docker)", () => {
     expect(r.calls).toContain(`ENGINE_IMAGE=${img(SHA1)} compose`);
     expect(r.calls).toMatch(/exec -T engine python -c .*\/health/);
     expect(readFileSync(stateFile, "utf8").split("\n")[0]).toBe(img(SHA1));
+  });
+
+  it("adds existing-caddy.yml to every compose call only when .env names ENGINE_CADDY_NETWORK", () => {
+    rmSync(stateFile, { force: true });
+    const plain = deploy(SHA1, [img(SHA1)]);
+    expect(plain.status).toBe(0);
+    expect(plain.calls).not.toContain("existing-caddy.yml");
+    rmSync(stateFile, { force: true });
+    const viaCaddy = deploy(SHA1, [img(SHA1)], "ENGINE_SERVICE_TOKEN=zz-fake\nENGINE_CADDY_NETWORK=proxy-net\n");
+    expect(viaCaddy.status).toBe(0);
+    const composeCalls = viaCaddy.calls.split("\n").filter((l) => / compose /.test(l));
+    expect(composeCalls.length).toBeGreaterThan(0);
+    for (const l of composeCalls) expect(l).toContain("existing-caddy.yml");
+    expect(viaCaddy.out).not.toContain("proxy-net"); // names only, never a value
   });
 
   it("rolls back to the previous image when the new one never answers /health", () => {

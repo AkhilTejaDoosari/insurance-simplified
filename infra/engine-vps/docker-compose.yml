@@ -98,6 +98,7 @@ services:
       state-init:
         condition: service_completed_successfully
     mem_limit: ${ENGINE_MEM_LIMIT:-2g}
+    memswap_limit: ${ENGINE_MEM_LIMIT:-2g} # = mem_limit: no swap, a hard limit (owner 2026-12-04)
     cpus: ${ENGINE_CPUS:-1.5}
     healthcheck:
       test:
@@ -119,6 +120,7 @@ services:
       engine:
         condition: service_healthy
     mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    memswap_limit: ${WORKER_MEM_LIMIT:-2g}
     cpus: ${WORKER_CPUS:-1.5}
     healthcheck:
       disable: true # no HTTP port; deploy.sh checks that it keeps running
