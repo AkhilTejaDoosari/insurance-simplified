@@ -28,6 +28,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from app.core.config import LIGHT_MODE_VAR, light_mode
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.nvidia import NvidiaClient, NvidiaConfig
@@ -268,6 +269,12 @@ def score(results: dict[str, RecoveryResult], keys: list[Key]) -> dict[str, obje
 
 def main(argv: list[str]) -> int:
     if "--start-hybrid" in argv:
+        if light_mode():  # never start (or import) a Docling backend in light mode
+            print(
+                f"recovery_eval: --start-hybrid needs Docling; {LIGHT_MODE_VAR} is on",
+                file=sys.stderr,
+            )
+            return 2
         from opendataloader_pdf.hybrid_launcher import HybridServer  # noqa: PLC0415
 
         # Same Docling settings as the measured run: TableFormer accurate, no OCR

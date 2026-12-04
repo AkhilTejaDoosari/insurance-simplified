@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from app.core.config import light_mode
 from app.parsing.base import sha256
 from app.providers.http import OVERLOADED, ProviderError
 from app.reconcile.engine import Fact, Reconciled, reconcile
@@ -1315,6 +1316,19 @@ class RecoveryPipeline:
             )
         return out
 
+    @staticmethod
+    def _light_skip(stage: str, reader: PageReader, pages: list[int], ledger: Ledger) -> bool:
+        """Light mode (ENGINE_LIGHT_MODE, read now): Docling never runs; its pages go on to
+        the readers that remain and then to open items, as if no Docling were configured."""
+        if stage != "docling" or not light_mode():
+            return False
+        ledger.add(
+            LedgerEntry(
+                stage, reader.name, reader.version, tuple(pages), 0.0, "skipped", "light_mode"
+            )
+        )
+        return True
+
     def _exhausted(self, ledger: Ledger) -> bool:
         if self.limits.max_cost_usd is not None:
             spent = ledger.cost_usd()
@@ -1360,7 +1374,7 @@ class RecoveryPipeline:
             ("pdfplumber", self.engines.pdfplumber),
         ):
             pages = routable(self.limits.max_docling_pages)
-            if reader is None or not pages:
+            if reader is None or not pages or self._light_skip(stage, reader, pages, ledger):
                 continue
             if self._exhausted(ledger):
                 ledger.add(

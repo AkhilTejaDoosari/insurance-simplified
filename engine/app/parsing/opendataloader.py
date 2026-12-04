@@ -20,6 +20,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from app.core.config import LIGHT_MODE_VAR, light_mode
 from app.parsing.base import sha256
 from app.parsing.grid import TableAssembler
 from app.schemas.common import Market
@@ -127,7 +128,10 @@ def run_opendataloader(
     With ``hybrid_url`` every requested page goes to the Docling backend at that URL
     (``hybrid_mode="full"``; triage is ours, made from verification gaps). Java fallback
     is off on purpose: a Docling failure must surface as a failure, not as a silent
-    second native read."""
+    second native read. In light mode (``ENGINE_LIGHT_MODE``) a Docling backend is refused
+    before OpenDataLoader starts."""
+    if hybrid_url and light_mode():
+        raise RuntimeError(f"light mode ({LIGHT_MODE_VAR}): Docling is off")
     import opendataloader_pdf  # noqa: PLC0415 - optional, heavy (JVM launcher)
 
     kwargs: dict[str, Any] = {"format": "json", "quiet": True, "image_output": "off"}

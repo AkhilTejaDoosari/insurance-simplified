@@ -23,6 +23,9 @@ x-engine-env: &engine-env
   ENGINE_SERVICE_TOKEN: ${ENGINE_SERVICE_TOKEN:?set ENGINE_SERVICE_TOKEN in .env}
   ENGINE_WEB_URL: ${ENGINE_WEB_URL:-}
   ENGINE_JOB_POLL_SECONDS: ${ENGINE_JOB_POLL_SECONDS:-3}
+  # Light mode (owner 2026-12-04): OpenDataLoader + pdfplumber only, Docling never loaded.
+  # On by default on this host; ENGINE_LIGHT_MODE=0 in .env turns it off.
+  ENGINE_LIGHT_MODE: ${ENGINE_LIGHT_MODE:-1}
   # Paid models for user uploads: Claude and GPT through the KodeKey gateway (approved,
   # paid). Without a key the read is local-readers only.
   ENGINE_ANTHROPIC_API_KEY: ${ENGINE_ANTHROPIC_API_KEY:-}
