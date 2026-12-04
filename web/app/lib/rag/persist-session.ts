@@ -123,40 +123,20 @@ export async function persistSessionUpload(
   }
   const out: PersistedDocumentMeta[] = [];
   for (const doc of docs) {
-    const durableId = durableDocumentId(scope, doc.documentId);
     try {
-      const sha256 = sha256Hex(doc.bytes);
-      const objectKey = sessionObjectKeyFor(scope, doc.documentId, sha256);
       // 1. the durable record of the object key, before the object exists
-      await restPostgrest("/rest/v1/documents", {
-        method: "POST",
-        body: JSON.stringify([
-          {
-            id: durableId,
-            owner_session: scope,
-            filename: doc.filename,
-            sha256,
-            object_key: objectKey,
-            status: "active",
-          },
-        ]),
+      const { sha256, objectKey } = await recordDocumentRow(scope, {
+        documentId: doc.documentId,
+        filename: doc.filename,
+        sha256: sha256Hex(doc.bytes),
       });
       // 2. the object itself, under the key the row already names
       const stored = await putDocumentBytes(doc.bytes, scope, doc.documentId, getDefaultObjectStore());
       if (stored.objectKey !== objectKey || stored.sha256 !== sha256) {
         throw new PersistenceError("objects", "stored object key differs from the documents row", doc.documentId);
       }
-      await restPostgrest("/rest/v1/pages", {
-        method: "POST",
-        body: JSON.stringify(
-          doc.pages.map((text, i) => ({
-            document_id: durableId,
-            page_number: i + 1,
-            text,
-            text_hash: pageTextHash(text),
-          })),
-        ),
-      });
+      // 3. its pages
+      await writeDocumentPages(scope, doc.documentId, doc.pages);
       out.push({
         documentId: doc.documentId,
         sha256: stored.sha256,
@@ -173,4 +153,61 @@ export async function persistSessionUpload(
     }
   }
   return out;
+}
+
+/**
+ * Step 1 of a document's durable state: its `documents` row, naming the object key
+ * (derived from the session, the document id and the bytes' sha256) BEFORE any object
+ * exists under it. The direct upload (owner §4 #68) writes this row before it signs the
+ * one-time upload URL for that key, so every object the browser can write is named by a
+ * durable row first (deletion and the 24-hour sweep find it from the row).
+ */
+export async function recordDocumentRow(
+  sessionId: string,
+  doc: { documentId: string; filename: string; sha256: string },
+): Promise<PersistedDocumentMeta> {
+  const scope = requireScopeId(sessionId, "recordDocumentRow");
+  const durableId = durableDocumentId(scope, doc.documentId);
+  const objectKey = sessionObjectKeyFor(scope, doc.documentId, doc.sha256);
+  await restPostgrest("/rest/v1/documents", {
+    method: "POST",
+    body: JSON.stringify([
+      {
+        id: durableId,
+        owner_session: scope,
+        filename: doc.filename,
+        sha256: doc.sha256,
+        object_key: objectKey,
+        status: "active",
+      },
+    ]),
+  });
+  return { documentId: doc.documentId, sha256: doc.sha256, objectKey };
+}
+
+/**
+ * Step 3: the documents' page texts, every document of the upload in ONE request (one
+ * INSERT: all rows or none). A session is rebuilt on another instance only from documents
+ * that have pages (session-db `loadSessionDocumentsDb`), so a document is never served
+ * before this write, and the direct upload (owner §4 #68), whose capability cookie exists
+ * before its pages do, never shows some of its documents while the rest are still being
+ * written. Pages are written only after every upload check passed.
+ */
+export async function writeSessionPages(sessionId: string, docs: { documentId: string; pages: string[] }[]): Promise<void> {
+  const scope = requireScopeId(sessionId, "writeSessionPages");
+  const rows = docs.flatMap(({ documentId, pages }) => {
+    const durableId = durableDocumentId(scope, documentId);
+    return pages.map((text, i) => ({
+      document_id: durableId,
+      page_number: i + 1,
+      text,
+      text_hash: pageTextHash(text),
+    }));
+  });
+  await restPostgrest("/rest/v1/pages", { method: "POST", body: JSON.stringify(rows) });
+}
+
+/** One document's pages (the form upload writes them document by document). */
+export async function writeDocumentPages(sessionId: string, documentId: string, pages: string[]): Promise<void> {
+  await writeSessionPages(sessionId, [{ documentId, pages }]);
 }

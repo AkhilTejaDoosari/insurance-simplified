@@ -230,8 +230,10 @@ async function isMissingObject(res: Response): Promise<boolean> {
 
 /**
  * Supabase Storage adapter over plain fetch (no SDK). Bucket MUST stay
- * private — this adapter never creates public URLs or signed-URL redirects;
+ * private — this adapter never creates public URLs or signed download URLs;
  * bytes are served to authorized callers only via the app document route.
+ * The one signed URL it makes is a write-once UPLOAD URL for a key the
+ * session's `documents` row already names (owner §4 #68, `signUpload`).
  * Importing this module never throws when unconfigured; methods throw
  * SupabaseStorageUnconfiguredError (callers treat that as local-fallback).
  */
@@ -295,6 +297,46 @@ export class SupabaseStorageAdapter implements ObjectStore {
 
   async exists(key: string): Promise<boolean> {
     return (await this.get(key)) !== undefined;
+  }
+
+  /**
+   * A one-time upload URL for exactly this key (Supabase `createSignedUploadUrl`, REST
+   * `POST /storage/v1/object/upload/sign/{bucket}/{path}`): valid 2 hours, write-once
+   * (no upsert: an existing object is never overwritten), bound to this path. Owner §4 #68:
+   * the browser sends the PDF straight to Storage, never through a function body. The URL
+   * holds a token: it is returned to the uploader only, never logged.
+   */
+  async signUpload(key: string): Promise<string> {
+    const valid = requireObjectKey(key, "SupabaseStorageAdapter.signUpload");
+    const config = this.config();
+    const path = `/storage/v1/object/upload/sign/${encodeURIComponent(config.bucket)}/${valid
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/")}`;
+    const res = await this.fetchImpl(`${config.url}${path}`, {
+      method: "POST",
+      headers: { ...storageHeaders(config), "content-type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) throw new Error(`SupabaseStorageAdapter.signUpload failed with status ${res.status}`);
+    const url = ((await res.json()) as { url?: unknown }).url;
+    if (typeof url !== "string" || !url.startsWith("/object/upload/sign/")) {
+      throw new Error("SupabaseStorageAdapter.signUpload: unexpected answer");
+    }
+    return `${config.url}/storage/v1${url}`;
+  }
+
+  /** The object's bytes as a stream (undefined when missing): the document route passes it
+   *  on without holding the whole PDF (owner §4 #68, response size). */
+  async stream(key: string): Promise<ReadableStream<Uint8Array> | undefined> {
+    const { config, path } = this.objectPath(key);
+    const res = await this.fetchImpl(`${config.url}${path}`, { headers: storageHeaders(config) });
+    if (res.status === 404) return undefined;
+    if (res.status === 400 && (await isMissingObject(res))) return undefined;
+    if (!res.ok || !res.body) {
+      throw new Error(`SupabaseStorageAdapter.stream ${key} failed with status ${res.status}`);
+    }
+    return res.body;
   }
 
   async delete(key: string): Promise<boolean> {
@@ -388,6 +430,54 @@ export async function getDocumentBytes(
 ): Promise<Uint8Array | undefined> {
   const scope = requireScopeId(scopeId, "getDocumentBytes");
   return store.get(requireSessionOwnedKey(scope, objectKey, "getDocumentBytes"));
+}
+
+/**
+ * A one-time upload URL for a key of this session (owner §4 #68). Scope is validated
+ * BEFORE signing; only the Supabase store can sign (the local store has no URL to give).
+ */
+export async function signDocumentUpload(
+  scopeId: unknown,
+  objectKey: string,
+  store: ObjectStore = getDefaultObjectStore(),
+): Promise<string> {
+  const scope = requireScopeId(scopeId, "signDocumentUpload");
+  const key = requireSessionOwnedKey(scope, objectKey, "signDocumentUpload");
+  if (!key.startsWith(`sessions/${scope}/`)) throw new Error("signDocumentUpload: key is not this session's");
+  if (!(store instanceof SupabaseStorageAdapter)) throw new SupabaseStorageUnconfiguredError();
+  return store.signUpload(key);
+}
+
+/** A chunk size for streaming bytes already in memory (local store, legacy cache). */
+const STREAM_CHUNK = 256 * 1024;
+
+/** ORIGINAL bytes as a stream, for responses that may pass the 4.5 MB function response
+ *  cap (owner §4 #68). Scope is validated BEFORE any fetch, like getDocumentBytes. */
+export async function getDocumentStream(
+  scopeId: unknown,
+  objectKey: string,
+  store: ObjectStore = getDefaultObjectStore(),
+): Promise<ReadableStream<Uint8Array> | undefined> {
+  const scope = requireScopeId(scopeId, "getDocumentStream");
+  const key = requireSessionOwnedKey(scope, objectKey, "getDocumentStream");
+  if (store instanceof SupabaseStorageAdapter) return store.stream(key);
+  const bytes = await store.get(key);
+  return bytes === undefined ? undefined : bytesStream(bytes);
+}
+
+/** Bytes in memory as a chunked stream. */
+export function bytesStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(bytes.slice(offset, offset + STREAM_CHUNK));
+      offset += STREAM_CHUNK;
+    },
+  });
 }
 
 /**

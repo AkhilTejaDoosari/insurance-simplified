@@ -185,6 +185,57 @@ export async function loadSessionDocumentsDb(sessionId: string): Promise<Durable
   return out;
 }
 
+/** Every active `documents` row of this session, with or without pages (a direct upload
+ *  not finished yet has rows and no pages; owner §4 #68). Scoped by owner_session; a row
+ *  whose id is outside the session's scope is never returned. */
+export async function listSessionDocumentRowsDb(
+  sessionId: string,
+): Promise<{ durableId: string; filename: string; sha256: string; objectKey: string | null; hasPages: boolean }[]> {
+  const config = resolveSessionDbConfig();
+  if (!config) throw new SessionDbUnconfiguredError();
+  const scope = requireScopeId(sessionId, "SessionDb.listSessionDocumentRowsDb");
+  const docsRes = await restRequest(
+    config,
+    `/rest/v1/documents?owner_session=eq.${encodeURIComponent(scope)}&status=eq.active&select=id,filename,sha256,object_key&order=id`,
+  );
+  const docs = (await docsRes.json()) as { id: string; filename: string; sha256: string; object_key: string | null }[];
+  const out = [];
+  for (const doc of docs) {
+    if (!doc.id.startsWith(`${scope}--`)) continue;
+    const pagesRes = await restRequest(
+      config,
+      `/rest/v1/pages?document_id=eq.${encodeURIComponent(doc.id)}&select=page_number&limit=1`,
+    );
+    const hasPages = ((await pagesRes.json()) as unknown[]).length > 0;
+    out.push({ durableId: doc.id, filename: doc.filename, sha256: doc.sha256, objectKey: doc.object_key, hasPages });
+  }
+  return out;
+}
+
+/** Move the session from one status to another only if it is still in `from` (one
+ *  conditional UPDATE). True when this call made the move: two requests racing for the
+ *  same step get exactly one true (the direct upload's finish, owner §4 #68). */
+export async function claimSessionStatusDb(
+  sessionId: string,
+  from: SessionRow["status"],
+  to: SessionRow["status"],
+): Promise<boolean> {
+  const config = resolveSessionDbConfig();
+  if (!config) throw new SessionDbUnconfiguredError();
+  requireScopeId(sessionId, "SessionDb.claimSessionStatusDb");
+  const res = await restRequest(
+    config,
+    `/rest/v1/sessions?id=eq.${encodeURIComponent(sessionId)}&status=eq.${encodeURIComponent(from)}`,
+    {
+      method: "PATCH",
+      headers: { prefer: "return=representation" },
+      body: JSON.stringify({ status: to, updated_at: new Date().toISOString() }),
+    },
+  );
+  const rows = (await res.json()) as unknown[];
+  return Array.isArray(rows) && rows.length === 1;
+}
+
 /** Update session context (merges with existing context_json). */
 export async function updateSessionContextDb(
   sessionId: string,
