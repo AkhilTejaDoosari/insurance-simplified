@@ -1079,13 +1079,21 @@ export function answerChat(input: ChatInput): ChatReply {
     const away = all.filter((f) => setApart(asked, rowQualifiers(f)));
     const own = away.length ? all.filter((f) => !away.includes(f)) : all;
     const pages = input.pages[plan.documentId];
-    const facts = match(topic, own, idx).map((f) => guarded(topic, idx.get(f)!));
-    const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, own, idx);
-    const narrowed = !facts.length && !printed.length && !listed.length ? byCategory(question, topic, doc, own, idx, pages) : null;
-    const awayHit = away.length && !(narrowed?.facts ?? facts).length && !printed.length && !listed.length
-      ? (match(topic, away, idx)[0] ?? namesPrinted(topic, away, idx).printed[0])
-      : undefined;
-    return { plan, idx, facts: narrowed?.facts ?? facts, printed, listed, pages, narrowed, rows: facts.length, apart: awayHit?.page ?? null };
+    const find = (rows: V2Fact[]) => {
+      const facts = match(topic, rows, idx).map((f) => guarded(topic, idx.get(f)!));
+      const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, rows, idx);
+      const narrowed = !facts.length && !printed.length && !listed.length ? byCategory(question, topic, doc, rows, idx, pages) : null;
+      return { facts, printed, listed, narrowed, shown: narrowed?.facts ?? facts };
+    };
+    const { facts, printed, listed, narrowed, shown } = find(own);
+    // nothing found: the row set apart that the same search over every row would have used
+    let apart: number | null = null;
+    if (away.length && !shown.length && !printed.length && !listed.length) {
+      const ids = new Set(away.map((f) => f.id));
+      const was = find(all);
+      apart = [...was.shown, ...was.printed, ...was.listed].find((f) => ids.has(f.id))?.page ?? null;
+    }
+    return { plan, idx, facts: shown, printed, listed, pages, narrowed, rows: facts.length, apart };
   });
 
   // the plan's own price, never "not mentioned" (OUT OF SCOPE above)

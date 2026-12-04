@@ -121,6 +121,35 @@ describe("network / provider tier named by the question (f091)", () => {
     expect(text(non)).not.toContain("$30");
   });
 
+  it("non-ZPP asked: a ZPP row is never quoted; its page is given with why", () => {
+    const ONLY_ZPP: V2Document = {
+      ...ALPHA,
+      documentId: "d-onlyzpp",
+      facts: [fact({ id: "z1", label: "Deductible", column: ZORVAN_COL, quote: "$0", page: 1, categoryKey: "ded", value: amount(0, "per_year") })],
+    };
+    const r = answerChat({ question: "What is the non-ZPP deductible?", documents: [ONLY_ZPP], pages: { "d-onlyzpp": ["Deductible Zorvan Partner Provider $0"] } });
+    expect(r.factIds).toEqual([]);
+    expect(text(r)).not.toContain("$0");
+    expect(text(r)).toContain(
+      "Couldn't confirm - the line on page 1 is for a different network, provider tier or person than the one you asked. Check page 1",
+    );
+    // a ZPP question does not set the ZPP row apart
+    const zpp = answerChat({ question: "What is the ZPP deductible?", documents: [ONLY_ZPP], pages: { "d-onlyzpp": ["Deductible Zorvan Partner Provider $0"] } });
+    expect(text(zpp)).not.toContain("different network");
+  });
+
+  it("a printed 'Network Provider' column is in network: never quoted for an out-of-network question", () => {
+    const NET_ONLY: V2Document = {
+      ...ALPHA,
+      documentId: "d-netonly",
+      facts: [fact({ id: "w1", label: "Specialist visit", column: "Network Provider (You will pay the least)", quote: "$15 copay/visit", page: 1, value: amount(15, "per_visit") })],
+    };
+    const ask = (question: string) => answerChat({ question, documents: [NET_ONLY], pages: { "d-netonly": ["Specialist visit $15 copay/visit"] } });
+    expect(ask("Specialist visit out of network?").factIds).toEqual([]);
+    expect(text(ask("Specialist visit out of network?"))).not.toContain("$15");
+    expect(ask("Specialist visit in network?").factIds).toEqual(["w1"]);
+  });
+
   it("a question that names no network keeps today's behaviour: every column is shown", () => {
     const r = trio("What does a quorbal visit cost?");
     expect(r.factIds.sort()).toEqual(["t5", "t6"]);
@@ -155,6 +184,12 @@ describe("person named by the question", () => {
 
   it("no person named: both columns, as today", () => {
     expect(ask("What is the deductible?").factIds.sort()).toEqual(["s1", "s2"]);
+  });
+
+  it("a person word of the plan's own name names no person", () => {
+    const NAMED: V2Document = { ...PERSONS, documentId: "d-kappa", filename: "kappa-family-plan.pdf" };
+    const r = answerChat({ question: "What is the deductible on the Kappa family plan?", documents: [NAMED], pages: { "d-kappa": ["Deductible Student $350 per year Spouse $700 per year"] } });
+    expect(r.factIds.sort()).toEqual(["s1", "s2"]);
   });
 });
 
