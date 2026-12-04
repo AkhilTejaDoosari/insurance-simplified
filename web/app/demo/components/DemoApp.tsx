@@ -21,6 +21,7 @@ import { ChatPanel } from "./ChatPanel";
 import { FindDocuments } from "./FindDocuments";
 import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
+import { uploadFiles } from "../lib/upload-files";
 import { ChecksNotice, LiveReading, LiveUpload, type JobView, type ReadPhase } from "./LiveScreens";
 import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
 import { ResultsMain, type CompareState } from "./ResultsMain";
@@ -190,10 +191,9 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     setPhase("uploading");
     go("reading");
     try {
-      const form = new FormData();
-      for (const f of files) form.append("documents", f);
-      const up = await fetch("/api/upload", { method: "POST", body: form, credentials: "include" });
-      const ud = (await up.json().catch(() => null)) as { sessionId?: string } | null;
+      // one form for a small set; straight to Storage for a larger one (owner §4 #68)
+      const up = await uploadFiles(files);
+      const ud = up.body as { sessionId?: string } | null;
       if (seq !== readSeq.current) return;
       const refused = up.status === 422 ? uploadFailures(ud) : [];
       if (refused.length) {
