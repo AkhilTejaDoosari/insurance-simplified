@@ -54,6 +54,13 @@ This file is the only plan and status board. Every coding agent reads it first a
   "Couldn't confirm"); f649df upload 10.9 MB direct read in <1 min, 23 benefits, 23 couldn't confirm (no AI checks on
   this deploy), plan name proven on p1; worker peak 184 MB. Open: `/api/ready` 503 by design (LLM unset); the upload
   consent text names KodeKey although this deploy has none; "Some checks couldn't run" on the sample.
+  **Update 2026-12-04 (owner orders):** sample re-seeded with 2 KodeKey Claude calls ($0.0441; 2 more refused by the
+  $0.10 cap before sending) → 36 plain lines on e4a351, verified 50 / couldn't confirm 159 / not covered 10, notice
+  "Some checks couldn't run" (reason `not_in_saved_replies`, never "busy"). Lane B8 merged (`9a8103a`): `/v1/meta`
+  `cloud_uploads`, consent checkbox only when true (demo: false, hidden). Lane B9 + D-082 (`e758ced`): system font,
+  full width, sample opens with 3 needs on and its score (0% on all plans: no verified value for any preset need).
+  Engine on `9a8103a`, Vercel on `e758ced`; no firewall / bot challenge / login. Demo script
+  `.local/review/live-2026-12-04/demo-script.md`; screenshots `ui-v2/`.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
