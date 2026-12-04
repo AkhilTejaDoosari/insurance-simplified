@@ -1487,3 +1487,29 @@ the object before its size check); the sweep or `deleteSessionData` also deletes
 prefix (a PUT that lands after a refused set was deleted leaves an object no row names; signed upload URLs
 last 2 h); a direct upload is 2 requests to `/api/upload`, so its rate limit allows about half as many;
 a future CSP needs the Supabase origin in `connect-src`.
+
+# D-077 — A quoted row answers the network, tier and person the question names (P6, f091)
+
+**Date:** 2026-12-04 · **Lane:** E5 (`lane/e5-p6`) · no contract change. Fresh set run 2, f091: an in-network
+question was answered by quoting the checked out-of-network row. Under D-075 a quoted row must answer the
+question asked.
+
+Before matching, `web/app/lib/chat/qualifiers.ts` sets a row apart when its own label, printed column or
+person column clearly names something different from the question: in-network vs out-of-network ("Network
+Provider" alone = in-network), "non-X" vs "X" (non-IHCP / IHCP, non-preferred / preferred), "Tier N" vs
+another tier, a different person (child, adult, spouse, student, family, individual; a word of the plan's
+own name does not count). A row set apart is never quoted nor used as a value's source; with nothing else
+the reply is "Couldn't confirm - the line on page N is for a different network, provider tier or person …
+Check page N" (only when the same search would have used that row). A row or question naming none of these
+is unchanged; printed value words are not read. "What do I/we pay …" and "… if I/we …" are document
+questions, not the glossary (f043, f138).
+**Evidence:** 20 unit tests with made-up plans; an independent `qualifierViolations` check runs on every
+chat-test reply, the question bank and the old pinned-set replay (on the base code it flags exactly f091);
+12/12 mutations fail tests. Offline replay (tuned, NOT honest): old pinned set 0/182 replies changed, 0
+violations; run-2 records 4/193 changed (f091 → Couldn't confirm page 2; f138 → quotes the checked
+out-of-network ER row, matching the key; f043 → Couldn't confirm page 2; f107 hidden-line count 4 → 2). Lead
+after rebase on `06a774f`: `npm test` 1732 passed / 39 skipped, tsc, build, licenses, private-data ok.
+**Open:** f091 still does not quote the in-network rows (the "non-IHCP" word is only in the column; counting
+column words as matched would loosen matching); network words inside a printed value and person words in
+labels ("Children's …") are not checked; the older match filter still reads "non-preferred" as
+out-of-network.

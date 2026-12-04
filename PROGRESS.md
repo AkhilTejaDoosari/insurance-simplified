@@ -17,7 +17,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070, D-074: contacts 0 errors on final lines; grouping 12 on final lines with the newest replies = 7 frozen-scorer artifacts + #162, #188, #202, #226, #228; owner §4 #58-#61, #76-#78) |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — D-075 merged (quotes checked results-screen rows only); fresh set run 2 on `9edbeec`: supported 31/42 answered of 151, refusals 18/42 (23 = refusal where the frozen grader wants not_mentioned), citations 38/42; 1 wrong-row quote (f091) → lane E5; owner grading |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — D-075 merged (quotes checked results-screen rows only); fresh set run 2 on `9edbeec`: supported 31/42 answered of 151, refusals 18/42 (23 = refusal where the frozen grader wants not_mentioned), citations 38/42; 1 wrong-row quote (f091) → fixed by D-077 (lane E5); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `~/insurance-review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
@@ -28,7 +28,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). Running: lane A6 `lane/a6-p4` finishes #63, #64 (9 commits done: #41-#43, #46, #54-#56, #62,
-  #65); lane E5 `lane/e5-p6` fixes the f091 wrong-row quote. Next when a slot frees: lane D (#44, #45, #53,
+  #65). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
+  f043, f138). Lane D `lane/d-p9` running (#44, #45, #53, #66, D-076 follow-ups; holds the `db/migrations` lock). Next when a slot frees: lane D (#44, #45, #53,
   #66, D-076 Open follow-ups), lane A7 (#57-#60). Push to GitHub waits for the owner (app and corpus).
 - **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
   value only by quoting a verified fact row; else "Couldn't confirm - check page X" or a refusal; then the
@@ -120,7 +121,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** none (returned to the lead 2026-12-02 when lane A3 merged).
+**Lock holder:** lane D holds `db/migrations/**` (2026-12-04, migration 0011, owner #53).
 
 ---
 
