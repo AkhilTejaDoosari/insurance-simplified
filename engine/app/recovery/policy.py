@@ -92,3 +92,10 @@ class CloudPolicy:
             (customer and not self.customer_documents_approved, "customer_documents_not_approved"),
         )
         return next((reason for broken, reason in rules if broken), None)
+
+    def customer_documents_allowed(self, provider: str) -> bool:
+        """Whether this deployment lets ``provider`` see a document a user uploaded, given
+        the user's consent naming it: the same rules as ``refusal``, for any document."""
+        sha = "0" * 64
+        auth = CloudAuthorization(sha, DocumentClass.CUSTOMER, frozenset({provider}), "probe")
+        return self.refusal(provider, sha, auth) is None

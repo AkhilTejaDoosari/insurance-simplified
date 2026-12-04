@@ -49,7 +49,14 @@ from app.providers.openai import FAMILY as GPT_FAMILY
 from app.providers.openai import PROVIDER as GPT_PROVIDER
 from app.providers.openai import OpenAIClient, OpenAIConfig
 from app.reconcile.layout import PageLayout, read_layouts
-from app.recovery.budget import Ledger, RunLimits, SpendLedger, spend_cap
+from app.recovery.budget import (
+    Ledger,
+    RunLimits,
+    SpendLedger,
+    is_free,
+    price_from_env,
+    spend_cap,
+)
 from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
 from app.recovery.contacts import contacts as read_contacts
@@ -201,6 +208,38 @@ def spend_ledger() -> tuple[SpendLedger | None, str]:
     if not path:
         return None, "spend_ledger_not_configured"
     return SpendLedger(path, cap, daily=True), ""
+
+
+def cloud_uploads_available(policy: CloudPolicy | None = None) -> bool:
+    """Whether a consented upload can reach a cloud model on this deployment at all
+    (GET /v1/meta ``cloud_uploads``; the web shows the upload consent checkbox only then,
+    owner 2026-12-04). Claude is the uploads' reader: without it no model runs
+    (``extract_pdf``) and GPT only judges what Claude proposed, so this is "Claude may read
+    a customer document": the cloud policy allows it (enabled, retention reviewed, customer
+    documents approved, not development-only; Groq, Gemini and NVIDIA never), Claude is
+    configured, and the engine's spend configuration lets a paid Claude call run. Static
+    configuration only: a spend cap used up today is "busy", not "off". Any doubt: False."""
+    try:
+        policy = policy or CloudPolicy.from_env()
+        if not policy.customer_documents_allowed("anthropic"):
+            return False
+        if AnthropicConfig.from_env() is None:
+            return False
+        _, token_refusal = claude_token_ledger()
+        _, spend_refusal = spend_ledger()
+        cap, _ = spend_cap()
+        price = price_from_env("anthropic")
+        return (
+            not token_refusal
+            and not spend_refusal
+            and cap is not None
+            # a capped read never calls a provider without a price; cap 0: free ones only
+            and price is not None
+            and (cap > 0 or is_free(price))
+            and document_cost_cap() > 0
+        )
+    except (ValueError, OSError):  # an unreadable setting or ledger: no model would run
+        return False
 
 
 def model_usage(ledger: Ledger) -> list[ModelUsage]:

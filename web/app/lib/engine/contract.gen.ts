@@ -1033,6 +1033,11 @@ export interface components {
         };
         /** Meta */
         Meta: {
+            /**
+             * Cloud Uploads
+             * @description Whether a user's upload, with the user's consent, can be read by a cloud model on this deployment (the cloud policy approves customer documents for Claude, Claude is configured, and the spend settings let it run). False: only the engine's own readers run, so the web does not ask for consent.
+             */
+            cloud_uploads: boolean;
             /** Contract Version */
             contract_version: string;
             /** Document Model Version */

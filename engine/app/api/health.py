@@ -3,8 +3,10 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends
+from pydantic import Field
 
 from app import __version__
+from app.api.extract import cloud_uploads_available
 from app.core.auth import require_service_token
 from app.schemas import CONTRACT_VERSION
 from app.schemas.common import ContractModel
@@ -21,6 +23,12 @@ class Meta(ContractModel):
     engine_version: str
     contract_version: str
     document_model_version: str
+    cloud_uploads: bool = Field(
+        description="Whether a user's upload, with the user's consent, can be read by a "
+        "cloud model on this deployment (the cloud policy approves customer documents for "
+        "Claude, Claude is configured, and the spend settings let it run). False: only the "
+        "engine's own readers run, so the web does not ask for consent."
+    )
 
 
 @router.get("/health", response_model=Health, tags=["health"])
@@ -45,4 +53,5 @@ def meta() -> Meta:
         engine_version=__version__,
         contract_version=CONTRACT_VERSION,
         document_model_version=DOCUMENT_MODEL_VERSION,
+        cloud_uploads=cloud_uploads_available(),
     )

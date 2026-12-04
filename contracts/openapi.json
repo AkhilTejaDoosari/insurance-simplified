@@ -2141,6 +2141,11 @@
       "Meta": {
         "additionalProperties": false,
         "properties": {
+          "cloud_uploads": {
+            "description": "Whether a user's upload, with the user's consent, can be read by a cloud model on this deployment (the cloud policy approves customer documents for Claude, Claude is configured, and the spend settings let it run). False: only the engine's own readers run, so the web does not ask for consent.",
+            "title": "Cloud Uploads",
+            "type": "boolean"
+          },
           "contract_version": {
             "title": "Contract Version",
             "type": "string"
@@ -2157,7 +2162,8 @@
         "required": [
           "engine_version",
           "contract_version",
-          "document_model_version"
+          "document_model_version",
+          "cloud_uploads"
         ],
         "title": "Meta",
         "type": "object"
