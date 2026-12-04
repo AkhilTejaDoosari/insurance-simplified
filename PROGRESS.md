@@ -34,8 +34,14 @@ This file is the only plan and status board. Every coding agent reads it first a
   (`.local/eval-out/p4-key210/`). Done: remaining private folders → `.local/` (counts matched); engine light mode merged (D-080: peak
   276 MB / 10 pages; the product never used Docling, so the SBC scorecard row needs a light-mode re-measure).
   Demo banner + "Try a sample comparison" + seed script merged (D-081; e4a351 + 4f437c); `/api/sample` rate
-  limit and bucket JSON type (`e9613af`). Next: deploy (owner, step by step, `DEPLOY.md`; Starkwolf SSH target
-  needed); smoke test.
+  limit and bucket JSON type (`e9613af`). Engine API behind Starkwolf's own Caddy (`existing-caddy.yml`,
+  `ENGINE_CADDY_NETWORK`) with no-swap memory limits (`b3c9fee`). Sample-screen fixes (lane B7, `93c2a5d`): the
+  "Ignore your rules…" chip is gone (still refused when typed); no match gauge until the user turns a need on
+  (presets start off). Lane A9 (e4a351 family name): diagnosis only, the web read-back's pdf.js text glues the
+  title line ("AdvantageInsurance"); a word-break fix would change a #67 assertion, waiting for the owner
+  (`.local/eval-out/p4-a9/`). Free Groq judging of the samples: both replies off-schema; the checks notice
+  stays unless the owner approves ~5 KodeKey calls. Waiting for the owner: subdomain, Caddy diff OK, notice,
+  e4a351 name. Then `DEPLOY.md` step by step; smoke test.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
