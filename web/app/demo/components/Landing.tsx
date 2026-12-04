@@ -10,7 +10,23 @@ import { SourceButton, cx } from "./shared";
  *  hours." in the upload screen's words (owner, 2026-11-29): reads refuse a session at 24 hours
  *  and the hourly sweep deletes it (app/lib/ops/session-lifetime.ts, docs/operations.md §2).
  *  /demo keeps the approved copy. */
-export function Landing({ go, live = false }: { go: (p: "upload" | "find") => void; live?: boolean }) {
+/** The live landing's "Try a sample comparison" (owner order 2026-12-04, demo-first). When no
+ *  sample is seeded (or anything fails) the click says so in plain words: fail closed. */
+export interface SampleOffer {
+  busy: boolean;
+  error: string;
+  onTry: () => void;
+}
+
+export function Landing({
+  go,
+  live = false,
+  sample,
+}: {
+  go: (p: "upload" | "find") => void;
+  live?: boolean;
+  sample?: SampleOffer;
+}) {
   return (
     <div className={s.page}>
       <section className={s.hero}>
@@ -27,7 +43,17 @@ export function Landing({ go, live = false }: { go: (p: "upload" | "find") => vo
             <button type="button" className={cx(s.btn, s.sec)} onClick={() => go("find")}>
               I don&apos;t have my documents
             </button>
+            {live && sample && (
+              <button type="button" className={cx(s.btn, s.sec)} onClick={sample.onTry} disabled={sample.busy} aria-busy={sample.busy}>
+                {sample.busy ? "Opening the sample…" : "Try a sample comparison"}
+              </button>
+            )}
           </div>
+          {live && sample?.error && (
+            <p className={s.assurance} role="status">
+              {sample.error}
+            </p>
+          )}
           <p className={s.assurance}>
             If something can&apos;t be confirmed from your document, we say so and show you where to look.
           </p>

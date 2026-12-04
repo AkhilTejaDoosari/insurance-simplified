@@ -20,6 +20,18 @@ export async function assembleAndSave(
 ): Promise<V2Document[]> {
   const extractions = new Map<string, Extraction>();
   for (const j of jobs) if (j.status === "completed" && j.result) extractions.set(j.documentId, j.result);
+  return saveEngineResults(sessionId, documents, userContext, extractions);
+}
+
+/** The engine's extractions per document id become the session's saved result (the one
+ *  shape /api/results, /api/compare, chat and export read). Also used by POST /api/sample,
+ *  whose extractions come from the sample template instead of jobs. */
+export async function saveEngineResults(
+  sessionId: string,
+  documents: SessionDocument[],
+  userContext: Record<string, string>,
+  extractions: Map<string, Extraction>,
+): Promise<V2Document[]> {
   const done = documents.filter((d) => extractions.has(d.documentId));
   const engineDocuments = toV2Documents(done, extractions).map((d) => ({
     ...d,

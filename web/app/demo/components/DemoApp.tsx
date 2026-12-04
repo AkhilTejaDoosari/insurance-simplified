@@ -236,6 +236,35 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     }
   }, [files, consent, go, show, follow]);
 
+  /* ---------- live: "Try a sample comparison" (owner order 2026-12-04, demo-first) ---------- */
+  // POST /api/sample makes a brand-new normal session for this visitor (its own capability
+  // cookie, 24 hours, closed like any upload) and answers its saved results through the
+  // read-back gate, so the results screen opens at once. Nothing is asked of the server
+  // before the click (the landing makes no request); with no sample seeded the click gets a
+  // plain message (fail closed).
+  const [sample, setSample] = useState({ busy: false, error: "" });
+  const trySample = useCallback(async () => {
+    const seq = ++readSeq.current;
+    setSample((x) => ({ ...x, busy: true, error: "" }));
+    try {
+      const r = await fetch("/api/sample", { method: "POST", credentials: "include", cache: "no-store" });
+      const d = (await r.json().catch(() => null)) as { sessionId?: string; engine?: { documents?: V2Document[] } } | null;
+      if (seq !== readSeq.current) return;
+      const docs = d?.engine?.documents;
+      if (!r.ok || !d?.sessionId || !docs?.length) throw new Error("unavailable");
+      setSessionId(d.sessionId);
+      setJobs([]);
+      show(docs);
+      setPhase("done");
+      remember(d.sessionId);
+      setSample((x) => ({ ...x, busy: false }));
+      go("results");
+    } catch {
+      if (seq !== readSeq.current) return;
+      setSample((x) => ({ ...x, busy: false, error: "The sample comparison isn't available right now. Please try again later." }));
+    }
+  }, [show, go]);
+
   // A reload shows the saved results again: the session id is kept in this tab only
   // (sessionStorage; it is not authorization - the HttpOnly capability cookie is), and the
   // results come back from the server, saved with the session by /api/extract.
@@ -539,7 +568,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 
         {screen == "home" && (
           <DemoContext.Provider value={demoActions}>
-            <Landing go={go} live={live} />
+            <Landing go={go} live={live} sample={live ? { ...sample, onTry: trySample } : undefined} />
           </DemoContext.Provider>
         )}
         {screen == "upload" &&
