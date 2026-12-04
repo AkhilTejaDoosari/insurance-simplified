@@ -73,6 +73,47 @@ export function lineStatesValue(line: ChatPiece[], planNames: string[]): boolean
   return /[\d$%]/.test(rest);
 }
 
+/**
+ * D-075, lane E5 (fresh set run 2, f091): a quoted row answers the question asked - never a row
+ * whose own label, printed column or person column names another network, provider tier or
+ * person than the question. Read plainly from the question and the quoted facts (never their
+ * printed values: "Covered as In-Network" is a value), written apart from app/lib/chat.
+ * [] when the reply keeps it.
+ */
+export function qualifierViolations(question: string, reply: CheckedReply, documents: V2Document[]): string[] {
+  const OUT_RX = /\bout[\s-]*(?:of[\s-]*)?network\b|\bnon[\s-]*(?:network|participating|contracted)\b/g;
+  const PERSON_RX = /\b(child|children|kids?|adult|spouse|husband|wife|student|family|individual)s?\b/g;
+  const group = (w: string) => (/^(child|children|kids?)$/.test(w) ? "child" : /^(husband|wife)$/.test(w) ? "spouse" : w);
+  const nonX = (t: string) => [...t.matchAll(/\bnon[\s-]+([a-z0-9]+)/g)].map((m) => m[1]).filter((x) => !/^(network|participating|contracted)$/.test(x));
+  const plainly = (t: string, x: string) => new RegExp(`\\b${x}\\b`).test(t.replace(new RegExp(`\\bnon[\\s-]+${x}\\b`, "g"), " "));
+  let q = ` ${question.toLowerCase()} `;
+  // a plan's own name ("Student Health Plan") names no person
+  for (const p of chatPlans(documents)) q = q.split(p.name.toLowerCase()).join(" ");
+  for (const d of documents) q = q.split(d.filename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").toLowerCase()).join(" ");
+  const qOut = new RegExp(OUT_RX.source).test(q);
+  const qIn = /\bin[\s-]*network\b/.test(q);
+  const qTiers = [...q.matchAll(/\btier\s*(\d+)\b/g)].map((m) => m[1]);
+  const qPersons = [...q.matchAll(PERSON_RX)].map((m) => group(m[1]));
+  const facts = new Map(documents.flatMap((d) => d.facts.map((f) => [f.id, f] as const)));
+  const out: string[] = [];
+  for (const id of reply.factIds) {
+    const f = facts.get(id);
+    if (!f) continue;
+    const own = `${f.label} ${f.column}`.toLowerCase();
+    const rOut = new RegExp(OUT_RX.source).test(own);
+    const rIn = /\bin[\s-]*network\b/.test(own) || /\bnetwork\b/.test(f.column.toLowerCase().replace(OUT_RX, " "));
+    if (qIn && !qOut && rOut && !rIn) out.push(`in network asked, fact ${id} is an out-of-network row`);
+    if (qOut && !qIn && rIn && !rOut) out.push(`out of network asked, fact ${id} is an in-network row`);
+    for (const x of nonX(q)) if (plainly(own, x)) out.push(`"non-${x}" asked, fact ${id} is a "${x}" row`);
+    for (const x of nonX(own)) if (plainly(q, x)) out.push(`"${x}" asked, fact ${id} is a "non-${x}" row`);
+    const rTiers = [...own.matchAll(/\btier\s*(\d+)\b/g)].map((m) => m[1]);
+    if (qTiers.length && rTiers.length && !qTiers.some((t) => rTiers.includes(t))) out.push(`tier ${qTiers.join("/")} asked, fact ${id} is a tier ${rTiers.join("/")} row`);
+    const rPersons = [...`${f.column} ${f.person ?? ""}`.toLowerCase().matchAll(PERSON_RX)].map((m) => group(m[1]));
+    if (qPersons.length && rPersons.length && !qPersons.some((p) => rPersons.includes(p))) out.push(`${qPersons.join("/")} asked, fact ${id} is a ${rPersons.join("/")} row`);
+  }
+  return out;
+}
+
 /** Every way the reply breaks the owner order; [] when it keeps it. */
 export function quotedRowViolations(reply: CheckedReply, documents: V2Document[]): string[] {
   if (reply.route === "general_term") return []; // a glossary text states no document value

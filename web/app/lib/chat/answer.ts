@@ -34,6 +34,7 @@ import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import type { EngineChatRoute } from "@/app/lib/engine/contract";
 import { NOT_BENEFIT, namedBenefits } from "./benefits";
 import { findTerm } from "./glossary";
+import { askedQualifiers, rowQualifiers, setApart } from "./qualifiers";
 import { familyFromFilename } from "@/app/lib/engine/plan-family";
 import { chatPlans, factsOf, familyName, namedPlans, planNameWords, type ChatPlan } from "./plans";
 import { rowPieces, screenRows, QUOTABLE, type ScreenRow, type ScreenRows } from "./screen-rows";
@@ -807,6 +808,16 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
     }
     return "page";
   }
+  // a row for another network, tier or person: its page only, never its value
+  if (t.apart != null) {
+    const p = t.apart;
+    r.add([
+      name,
+      { text: `Couldn't confirm - the line on page ${p} is for a different network, provider tier or person than the one you asked. Check page ${p} ` },
+      r.cite(plan.documentId, p, ""),
+    ]);
+    return "page";
+  }
   const page = pageMentioning(topic, pages);
   if (page != null) {
     r.add([
@@ -987,6 +998,9 @@ interface Target {
   narrowed: Narrowed | null;
   /** How many rows the whole question matched (before the category check). */
   rows: number;
+  /** QUALIFIERS (qualifiers.ts): nothing else found, and a row set apart for naming another
+   *  network, tier or person answers the benefit asked - its page (never its value). */
+  apart: number | null;
 }
 
 export function answerChat(input: ChatInput): ChatReply {
@@ -1050,15 +1064,27 @@ export function answerChat(input: ChatInput): ChatReply {
   const topic = topicOf(question, nameWords);
   const byDoc = new Map(input.documents.map((d) => [d.documentId, d] as const));
   const indexes = new Map(input.documents.map((d) => [d.documentId, index(d)] as const));
+  // QUALIFIERS (qualifiers.ts): a row naming another network, tier or person than the
+  // question is set apart before any matching - never quoted, never a value's source
+  const ownNames = new Set([
+    ...nameWords,
+    ...input.documents.flatMap((d) => [...words(familyName(d)), ...words(familyFromFilename(d.filename)), ...(d.levels ?? []).flatMap((l) => words(l))]),
+  ]);
+  const asked = askedQualifiers(question, ownNames);
   const targets: Target[] = targetPlans.map((plan) => {
     const doc = byDoc.get(plan.documentId)!;
     const idx = indexes.get(plan.documentId)!;
-    const own = factsOf(plan, doc);
+    const all = factsOf(plan, doc);
+    const away = all.filter((f) => setApart(asked, rowQualifiers(f)));
+    const own = away.length ? all.filter((f) => !away.includes(f)) : all;
     const pages = input.pages[plan.documentId];
     const facts = match(topic, own, idx).map((f) => guarded(topic, idx.get(f)!));
     const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, own, idx);
     const narrowed = !facts.length && !printed.length && !listed.length ? byCategory(question, topic, doc, own, idx, pages) : null;
-    return { plan, idx, facts: narrowed?.facts ?? facts, printed, listed, pages, narrowed, rows: facts.length };
+    const awayHit = away.length && !(narrowed?.facts ?? facts).length && !printed.length && !listed.length
+      ? (match(topic, away, idx)[0] ?? namesPrinted(topic, away, idx).printed[0])
+      : undefined;
+    return { plan, idx, facts: narrowed?.facts ?? facts, printed, listed, pages, narrowed, rows: facts.length, apart: awayHit?.page ?? null };
   });
 
   // the plan's own price, never "not mentioned" (OUT OF SCOPE above)

@@ -18,7 +18,7 @@ import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
 import type { SessionDocument } from "@/app/lib/session";
 import { loadQuestions, pinProblem } from "./chat-fixed-set-grade";
-import { quotedRowViolations } from "../unit/chat-quoted-rows-check";
+import { qualifierViolations, quotedRowViolations } from "../unit/chat-quoted-rows-check";
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
 const QUESTIONS = env("P6_QUESTIONS");
@@ -65,6 +65,8 @@ const ready = Boolean(QUESTIONS && EXTRACTIONS && CORPUS && existsSync(QUESTIONS
       stated += r.factIds.length;
       // question ids only: never document words in the test log
       for (const v of quotedRowViolations(r, s.documents)) bad.push(`${q.id}: ${v.split(":")[0]}`);
+      // lane E5 (f091): a quoted row answers the network, tier and person the question names
+      for (const v of qualifierViolations(q.question, r, s.documents)) bad.push(`${q.id}: ${v}`);
       expect(r.route, q.id).not.toBe("calculation");
       expect(r.route, q.id).not.toBe("not_mentioned");
     }

@@ -9,13 +9,15 @@
 // 3. The quoted rows are the results screen's own cells: rendered with the screen's Cell.
 // 4. The runtime guard (enforceQuotedRows) turns a forged free-form value into "Couldn't
 //    confirm - check page N" and drops an uncited one.
+// 5. (lane E5, f091) A quoted row answers the network, provider tier and person the question
+//    names: checked on every reply of 1. and 2. (qualifierViolations).
 // Every plan, value and page here is made up.
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatInput, ChatReply } from "@/app/lib/chat/answer";
 import type { V2Document } from "@/app/lib/engine/client";
-import { quotedRowViolations } from "./chat-quoted-rows-check";
+import { qualifierViolations, quotedRowViolations } from "./chat-quoted-rows-check";
 
 // the results screen's components are compiled with the classic JSX runtime
 (globalThis as { React?: typeof React }).React ??= React;
@@ -49,11 +51,15 @@ await import("./chat-v2-category-check.test");
 await import("./chat-v2-list-items.test");
 await import("./chat-plan-family.test");
 await import("./prompt-injection.test");
+await import("./chat-v2-qualifiers.test");
+const { TRIO, TRIO_PAGES } = await import("./chat-v2-qualifiers.test");
 
 describe("quoted rows only: every reply of the existing chat tests", () => {
   it("states no value except one checked results-screen row, word for word, with its page", () => {
     expect(seen.length).toBeGreaterThan(100);
-    const bad = seen.flatMap((s) => quotedRowViolations(s.reply, s.documents).map((v) => `${s.question} -> ${v}`));
+    const bad = seen.flatMap((s) =>
+      [...quotedRowViolations(s.reply, s.documents), ...qualifierViolations(s.question, s.reply, s.documents)].map((v) => `${s.question} -> ${v}`),
+    );
     expect(bad).toEqual([]);
   });
 });
@@ -87,8 +93,8 @@ const DELTA_PAGES = [
   "Specialist visit $35 copay per visit; Spouse $45 copay per visit. Emergency Room $250 or $300.",
   "Hearing aids Not covered. Tier 1 drugs $10 copay. Acupuncture is reviewed by the plan.",
 ];
-const DOCS = [...ALL_DOCS, DELTA];
-const PAGES = { ...ALL_PAGES, [DELTA.documentId]: DELTA_PAGES };
+const DOCS = [...ALL_DOCS, DELTA, TRIO];
+const PAGES = { ...ALL_PAGES, [DELTA.documentId]: DELTA_PAGES, [TRIO.documentId]: TRIO_PAGES };
 
 const BANK = [
   "What is the deductible?",
@@ -125,6 +131,16 @@ const BANK = [
   "What is the premium?",
   "Does this plan satisfy my J1 visa requirement?",
   "What did other users ask?",
+  // lane E5: the shape of fresh run 2's f091 (a network named in the question, three printed
+  // network columns), and the network / tier / person named the other ways
+  "If I see my in-network (non-ZPP) plimsor doctor 3 times this year, what do I pay in copays?",
+  "What do I pay for a quorbal visit out of network?",
+  "What is the in-network quorbal visit copay?",
+  "What do I pay at a ZPP plimsor doctor visit?",
+  "How much is a specialist visit in network?",
+  "What do I pay at an out-of-network emergency room?",
+  "What is the Tier 2 deductible?",
+  "What is the specialist copay for my child?",
   "",
 ];
 
@@ -138,7 +154,7 @@ describe("quoted rows only: a question bank over made-up plans, every selection"
       for (const question of BANK) {
         const r = answerChat({ question, documents: DOCS, pages: PAGES, planIds });
         stated += r.factIds.length;
-        for (const v of quotedRowViolations(r, DOCS)) bad.push(`[${planIds.join(",")}] ${question} -> ${v}`);
+        for (const v of [...quotedRowViolations(r, DOCS), ...qualifierViolations(question, r, DOCS)]) bad.push(`[${planIds.join(",")}] ${question} -> ${v}`);
         // no total, no ranking, no "not mentioned" from the chat's own search
         expect(replyText(r), question).not.toMatch(/ = \$|paid once per|^(Lowest|Highest):|Same value in every|The values differ|not mentioned in this document/m);
         expect(r.route, question).not.toBe("calculation");
@@ -146,6 +162,28 @@ describe("quoted rows only: a question bank over made-up plans, every selection"
       }
     expect(stated).toBeGreaterThan(20); // the bank does quote values
     expect(bad).toEqual([]);
+  });
+
+  it("the check itself catches f091's reply: the out-of-network row quoted for an in-network question", () => {
+    const docs = [TRIO];
+    const row = screenRows(docs).rowOf("d-trio", "d-trio", "t4")!;
+    expect(row.state).toBe("x");
+    const f091: ChatReply = {
+      route: "document_fact",
+      tag: "From your documents",
+      lines: [rowPieces(row, 0)],
+      planIds: ["d-trio"],
+      factIds: ["t4"],
+      citations: [{ documentId: "d-trio", page: 2, quote: row.quote }],
+      assumptions: [],
+    };
+    const question = "If I see my in-network (non-ZPP) plimsor doctor 3 times this year, what do I pay in copays?";
+    // a real checked row, word for word: the quoted-rows check alone passes it ...
+    expect(quotedRowViolations(f091, docs)).toEqual([]);
+    // ... but it answers another network than the one asked
+    expect(qualifierViolations(question, f091, docs)).toEqual(["in network asked, fact t4 is an out-of-network row"]);
+    // and the router no longer gives it
+    expect(answerChat({ question, documents: docs, pages: { "d-trio": TRIO_PAGES } }).factIds).toEqual([]);
   });
 
   it("a fact that is not checked never has its printed amount stated", () => {
