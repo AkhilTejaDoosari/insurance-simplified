@@ -579,6 +579,9 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 78 | Synonyms for draft grouping lines: "Period of Coverage Limit" → plan maximum (#163), "exam" ↔ "examination" (#176), "Trip Interruption" ↔ "Return Travel" (#185) | P5 |
 | 61 | #228: group "Physician/Specialist Visit" with "Office Visit" (dictionary synonym)? Left split | P5 |
 | 79 | DuckDNS token rotation deferred by owner (exposed in a screenshot on 2026-12-04) | — |
+| 82 | ~~`/api/ready` answers 503 on the demo (its check requires an LLM; the deploy leaves LLM_* unset)~~ accepted demo risk, no change (owner 2026-12-04) | — |
+| 83 | ~~One legacy `service_role` key shared by Vercel and the GitHub keep-alive (the app sends the key as Bearer; `sb_secret_` keys are refused), so they cannot be revoked separately~~ accepted demo risk, no change (owner 2026-12-04) | — |
+| 84 | ~~Starkwolf DuckDNS updater failing (`KO`) since 2026-06-22; static IP, so nothing breaks~~ accepted demo risk, fix later (owner 2026-12-04) | — |
 
 ## 5. Numbers now (2026-12-02)
 
