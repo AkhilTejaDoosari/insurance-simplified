@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-02 (night) · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-04 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -17,7 +17,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
 | P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070, D-074: contacts 0 errors on final lines; grouping 12 on final lines with the newest replies = 7 frozen-scorer artifacts + #162, #188, #202, #226, #228; owner §4 #58-#61, #76-#78) |
-| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — fresh set run once 2026-12-02 (pre-grade: supported 28/40 answered of 151, refusals 32/42, citations 36/40; **44 false "not mentioned"** → lane E3); owner grading |
+| P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — D-075 merged (quotes checked results-screen rows only); fresh set run 2 on `9edbeec`: supported 31/42 answered of 151, refusals 18/42 (23 = refusal where the frozen grader wants not_mentioned), citations 38/42; 1 wrong-row quote (f091) → lane E5; owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `~/insurance-review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
@@ -347,6 +347,18 @@ licenses · DB suites 8 + 10 passed · e2e 28 passed / 9 skipped.
 - [~] **Lane E3 merged (D-073):** contractions, category check before "not mentioned", price/visa refused.
       Old pinned set 0 changes; tuned offline replay of the fresh records (NOT honest): false "not
       mentioned" 44 → 23, refusals 32 → 40/42, supported 32/43. 23 still "not mentioned" (§4 #72).
+- [x] **Lane E4 merged (D-075, `ab8cafa`..`0af9d0c`):** chat states a value only by quoting one checked
+      results-screen row; else "Couldn't confirm - check page N" or a refusal. Lead checks on `9edbeec`
+      (2026-12-04): `npm test` 1671 passed / 34 skipped (real-PDF suites SKIPPED), tsc, build ok.
+- [x] **Fresh set run 2** 2026-12-02 on `9edbeec` (owner order; 0 model calls). **Not blind:** lanes E3/E4
+      saw run 1's records. Pre-grade, run 1 → run 2: supported correct/answered 28/40 → **31/42** (wrong
+      9 → 8, abstained 111 → 109) · refusals 32/42 → **18/42** (23 of the 24 misses are not_mentioned
+      questions answered by a refusal with no value: D-075 removed that route, the frozen grader wants it;
+      1 refuse question not refused) · citations 36/40 → **38/42**. Of the 8 pre-graded wrong: 4 exclusion
+      questions refused (no value; D-075 open item), 2 out-of-network questions sent to the glossary (no
+      value), 1 glossary pre-grade likely too strict (f030), **1 wrong-row quote: f091 asks in-network and
+      the reply quotes the out-of-network row** → lane E5. Review pack `~/insurance-review/p6-fresh-2-grading.md`
+      (8 wrong, 30 uncertain, 31 sampled).
 
 **Done when:** supported-answer correctness 100% and unsupported refusal 100% on the fixed
 set; every answer cites a page; no contract change made by this lane.
