@@ -1544,3 +1544,37 @@ saved verdict was under the old prompt; one new judge call restores it). #63/#64
 1 skipped; licenses, private-data ok. `REAL_PDFS_DIR` suites SKIPPED.
 **Open:** e4a351 key 210 judge re-run under the new prompt (free Groq, public document); owner confirms the
 #64 reading.
+
+# D-079 — Ops orders of 2026-12-02: compare rate limit, direct-upload follow-ups, provider configs (#44, #45, #66, D-076)
+
+**Date:** 2026-12-04 · **Lane:** D (`lane/d-p9`, 4 commits) · no contract or schema change.
+- #66 `POST /api/compare` has its own rate bucket (60 per IP, 30 per session per 10 min; `OPS_RATE_COMPARE_*`):
+  429 + Retry-After; production without the counter store answers 503. Never refused for spend (model-free).
+  Two assertions extended for the new route (matcher list; `OPS_RATE_*` names now derived from
+  `DEFAULT_RATE_RULES`), listed in the commit.
+- D-076 (c) a direct upload counts as one upload: the middleware has no body, so a JSON step counts 1 unit and
+  a form upload 2, against twice the limit. Cost: "start" steps alone (no PDF bytes) get twice as many.
+- D-076 (a) bucket `file_size_limit` 20 MiB and `allowed_mime_types` application/pdf: set by
+  `scripts/e2e-local-supabase.sh` (also on an existing bucket; outside lane D's list, named by the order),
+  runbook `infra/README.md` §1.3; the Terraform provider cannot manage buckets (comment only).
+- D-076 (b) `deleteSessionData` also deletes every object under `sessions/<id>/`; the hourly sweep empties the
+  folders of DELETED or row-less sessions (≤ 25 per run, never a live session; a failure is 503 and retried)
+  — `web/app/lib/ops/session-objects.ts`.
+- D-076 (d) operations.md §4: a future CSP needs the Supabase origin in `connect-src`.
+- #44 names-only configs `infra/engine-vps/providers/{direct,kodekey-evaluation}.env.example`, switch in
+  README §2a; `deploy.sh` also refuses a KodeKey base URL while user documents are approved for the cloud
+  (a guard the lane added unasked; fail closed — **owner to confirm**).
+- #45 Vercel AI-training opt-out: Team Settings › Data Preferences › Opt-Out, from
+  https://vercel.com/changelog/updates-to-terms-of-service-march-2026 and https://vercel.com/legal/terms §3;
+  the dashboard itself was not seen (runbook says so).
+- #53 **not done**: code still uses `chunks` (`web/app/lib/ops/session-deletion.ts`, the CI integration tests
+  `postgres-vector` and `rls-isolation`, ops DB test seeds). Removing those chunk assertions needs the owner.
+  Apply order when approved: deploy web without the chunks step → check no live session is under 24 h old
+  from before that deploy (or wait 24 h) → 0011.
+**Evidence:** DB tests prove a text file and a 20 MiB + 1 byte file are refused through a signed upload URL,
+and a PUT after deletion is removed by the sweep; lane: e2e 37 passed / 10 skipped, CI DB groups pass,
+`docker build web`, actionlint, shellcheck, terraform fmt/validate ok. Lead after rebase on `778d425`:
+`npm test` 1753 passed / 42 skipped, tsc, build, licenses, private-data ok.
+**Open:** #53; hosted Storage CORS unproven; privacy notice must name the chosen providers (#48);
+`extraction-jobs.test.ts` can fail when every DB suite runs in one invocation (`claim()` takes any queued job)
+— passes as CI groups it.

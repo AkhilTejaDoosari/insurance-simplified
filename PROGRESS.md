@@ -29,7 +29,8 @@ This file is the only plan and status board. Every coding agent reads it first a
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
   #64 reading and the e4a351 key 210 judge re-run open). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
-  f043, f138). Lane D `lane/d-p9` running (#44, #45, #53, #66, D-076 follow-ups; holds the `db/migrations` lock). Next when a slot frees: lane D (#44, #45, #53,
+  f043, f138). **Lane D merged** (D-079: #44, #45, #66, D-076 follow-ups; #53 stopped, `chunks` still used by code
+  and CI tests → owner). No lane running; folder cleanup (owner 2026-12-04) next. Next when a slot frees: lane D (#44, #45, #53,
   #66, D-076 Open follow-ups), lane A7 (#57-#60). Push to GitHub waits for the owner (app and corpus).
 - **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
   value only by quoting a verified fact row; else "Couldn't confirm - check page X" or a refusal; then the
@@ -121,7 +122,7 @@ flowchart LR
 **Shared, lock needed:** `engine/app/schemas/**`, `contracts/**`,
 `web/app/lib/engine/contract.gen.ts`, `db/migrations/**`, `docs/v2/scope.md`,
 `AGENTS.md`, `CLAUDE.md`, `package.json`, `pyproject.toml`, `PROGRESS.md`.
-**Lock holder:** lane D holds `db/migrations/**` (2026-12-04, migration 0011, owner #53).
+**Lock holder:** none (returned 2026-12-04 when lane D merged; #53 not written).
 
 ---
 
