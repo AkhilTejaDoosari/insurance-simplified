@@ -225,6 +225,9 @@ Cloud Run text above describes the V1 single-service deployment.
 | `engine/` | **Docker on the owner's VPS ("Starkwolf")**: engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
+- **Engine light mode (D-080).** `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
+  Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
+  The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
 - **Engine on the VPS.** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
   the web's internal job API over HTTPS (`ENGINE_WEB_URL`, `ENGINE_SERVICE_TOKEN`), so the
   engine publishes **no port**. Containers: read-only root, `/tmp` tmpfs (request scratch

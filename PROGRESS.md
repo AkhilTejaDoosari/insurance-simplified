@@ -31,8 +31,10 @@ This file is the only plan and status board. Every coding agent reads it first a
   2 calls: 1 verdict, 1 failed; 0 paid): key 210 restored and 9 more not-covered lines; brochures verified 105
   + 10 not covered, correct 96 → 99, unkeyed 9 → 16, core 81/532 · 96/460, **0 false verified, 0 wrong
   basis**; all 10 hand-checked against the page text; new verdicts added to the saved replies
-  (`.local/eval-out/p4-key210/`). Order: remaining private folders → `.local/`; demo banner; seed script;
-  engine light mode; deploy (owner, step by step, `DEPLOY.md`); smoke test.
+  (`.local/eval-out/p4-key210/`). Done: remaining private folders → `.local/` (counts matched); engine light mode merged (D-080: peak
+  276 MB / 10 pages; the product never used Docling, so the SBC scorecard row needs a light-mode re-measure).
+  Running: lane B6 (banner, sample comparison + seed script). Next: deploy (owner, step by step,
+  `DEPLOY.md`; Starkwolf SSH target needed); smoke test.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;

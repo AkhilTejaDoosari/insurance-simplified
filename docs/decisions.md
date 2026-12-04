@@ -1578,3 +1578,28 @@ and a PUT after deletion is removed by the sweep; lane: e2e 37 passed / 10 skipp
 **Open:** #53; hosted Storage CORS unproven; privacy notice must name the chosen providers (#48);
 `extraction-jobs.test.ts` can fail when every DB suite runs in one invocation (`claim()` takes any queued job)
 — passes as CI groups it.
+
+# D-080 — Engine light mode for the demo VPS; the product path never used Docling
+
+**Date:** 2026-12-04 · **Lane:** A8 (`lane/a8-light`) · no contract change. Owner (demo-first): OpenDataLoader +
+pdfplumber only, Docling off by a flag, under 2 GB on a small VPS.
+
+`ENGINE_LIGHT_MODE` (read per call; unset/0/false/no/off = today; anything else = on; VPS compose default 1):
+the pipeline skips the Docling step (`skipped/light_mode`), those pages fall to pdfplumber and then to the
+usual "check page N" open items; `run_opendataloader` refuses a Docling backend; `recovery_eval
+--start-hybrid` refuses. **Finding:** `/v1/extract` and the worker never built a Docling reader, and the image
+(`uv sync --no-dev`) never installed Docling, torch or PyMuPDF — Docling was used only by the evaluation
+scripts (`recovery_eval`, `score_basis`, from saved Docling output). The flag guarantees that for the future.
+**Evidence:** 18 tests incl. a full OpenDataLoader + pdfplumber read with an import blocker in the engine and
+each reader child (fails if docling, torch, onnxruntime or pymupdf is attempted); 4/4 guard mutations fail.
+Engine image, `--memory=2g`, 0 model calls, 10-page SBC: idle 49 → 50 MB (worker 45 MB), peak of one extract
+279 → 276 MB, wall 4.8–7.5 → 4.7–6.0 s, outputs identical; 43 pages 607 MB, the 11 MB brochure 330 MB. Image
+643 MB either way. Replay, default vs light, 0 model calls: brochures and mentions identical (105 verified,
+99 correct, 0 false verified, 0 wrong basis); **SBC correct keys 353 → 349** (6 table lines on one document
+and 3 deductible clauses only Docling proposed → open items; 2 lines Docling had made conflicting now verify;
+conflicts 25 → 5; 5 unkeyed verified lines hand-checked right); basis 95 → 96 correct, 0 wrong; 0 false
+verified in both. Lead after merge on `ebeb323`: ruff format, ruff, mypy ok; pytest 686 passed / 1 skipped;
+licenses ok; lane: `docker build engine` ok.
+**Consequence (owner):** the SBC numbers measured so far (e.g. the scorecard draft's 399/454) include Docling
+as a second reader that the product never runs. Before the scorecard is published, the SBC row must be
+re-measured in the product configuration (light mode), or labelled as the evaluation configuration.
