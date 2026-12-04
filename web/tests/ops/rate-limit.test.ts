@@ -39,6 +39,7 @@ function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): 
       extract: { perIp: 3, perSession: 2, windowSeconds: 600 },
       chat: { perIp: 4, perSession: 2, windowSeconds: 600 },
       compare: { perIp: 3, perSession: 2, windowSeconds: 600 },
+      sample: { perIp: 3, perSession: 2, windowSeconds: 600 },
     },
     env: {},
     nowMs: () => NOW,
@@ -62,7 +63,24 @@ describe("which requests are limited", () => {
 
   it("the middleware matcher covers exactly the limited routes", () => {
     // owner §4 #66 (2026-12-02): /api/compare joined the limited routes
-    expect(middlewareConfig.matcher).toEqual(["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry", "/api/compare"]);
+    // owner 2026-12-04 (demo-first, D-081): /api/sample makes a whole session like an upload
+    expect(middlewareConfig.matcher).toEqual([
+      "/api/upload",
+      "/api/extract",
+      "/api/chat",
+      "/api/jobs/:sessionId/retry",
+      "/api/compare",
+      "/api/sample",
+    ]);
+  });
+
+  it("counts POST /api/sample in its own bucket with upload's allowance (D-081); other methods are not limited", () => {
+    expect(bucketFor("POST", "/api/sample")).toBe("sample");
+    expect(bucketFor("POST", "/api/sample/")).toBe("sample");
+    expect(bucketFor("GET", "/api/sample")).toBeNull();
+    expect(DEFAULT_RATE_RULES.sample).toEqual(DEFAULT_RATE_RULES.upload);
+    const rules = rateRulesFromEnv({ OPS_RATE_SAMPLE_PER_IP: "4" });
+    expect(rules.sample).toEqual({ perIp: 4, perSession: DEFAULT_RATE_RULES.sample.perSession, windowSeconds: 600 });
   });
 
   it("counts POST /api/compare in its own bucket (owner #66); other methods are not limited", () => {
@@ -265,6 +283,19 @@ describe("the middleware guard", () => {
     expect((await opsGuard(req("/api/compare", { ip: "203.0.113.3", cookie: "cap-9" }), deps(store)))?.status).toBe(429);
   });
 
+  it("limits POST /api/sample per IP (429 with Retry-After) and fails closed in production without a store", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 3; i++) expect(await opsGuard(req("/api/sample", { ip: "203.0.113.8" }), deps(store))).toBeNull();
+    const res = await opsGuard(req("/api/sample", { ip: "203.0.113.8" }), deps(store));
+    expect(res?.status).toBe(429);
+    expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+    // its own allowance: uploads from the same IP are not used up by samples
+    expect(await opsGuard(req("/api/upload", { ip: "203.0.113.8" }), deps(store))).toBeNull();
+    const none = await opsGuard(req("/api/sample", { ip: "203.0.113.8" }), deps(null));
+    expect(none?.status).toBe(503);
+  });
+
   it("fails closed for /api/compare in production: no counter store, or a failing one, is 503 busy", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const none = await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(null));
@@ -279,6 +310,12 @@ describe("the middleware guard", () => {
     const store = new MemoryCounterStore(() => NOW);
     await store.hit(spendKey(NOW), 2_000_000, 2_000_000, 172_800);
     expect(await opsGuard(req("/api/compare", { ip: "203.0.113.7" }), deps(store, { env: { OPS_DAILY_SPEND_CAP_USD: "2" } }))).toBeNull();
+  });
+
+  it("does not answer busy for /api/sample when the spend cap is used up (a sample session makes no paid call, D-081)", async () => {
+    const store = new MemoryCounterStore(() => NOW);
+    await store.hit(spendKey(NOW), 2_000_000, 2_000_000, 172_800);
+    expect(await opsGuard(req("/api/sample", { ip: "203.0.113.7" }), deps(store, { env: { OPS_DAILY_SPEND_CAP_USD: "2" } }))).toBeNull();
   });
 
   it("does not answer busy while budget remains", async () => {

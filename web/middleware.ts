@@ -10,5 +10,5 @@ export async function middleware(request: NextRequest) {
 
 // Only these paths run the middleware; the guard itself counts POST requests only.
 export const config = {
-  matcher: ["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry", "/api/compare"],
+  matcher: ["/api/upload", "/api/extract", "/api/chat", "/api/jobs/:sessionId/retry", "/api/compare", "/api/sample"],
 };

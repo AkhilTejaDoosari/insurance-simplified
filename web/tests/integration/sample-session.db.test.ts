@@ -20,11 +20,13 @@ import { fixturePdf, madeUpExtraction, sha } from "../unit/helpers/sample-fixtur
 
 const url = (process.env.SUPABASE_URL ?? "").replace(/\/$/, "");
 const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY ?? "";
-const PDF_ONLY_BUCKET = process.env.SUPABASE_STORAGE_BUCKET ?? "";
+const STACK_BUCKET = process.env.SUPABASE_STORAGE_BUCKET ?? "";
 const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url);
-const configured = LOCAL && Boolean(key && PDF_ONLY_BUCKET);
+const configured = LOCAL && Boolean(key && STACK_BUCKET);
 const auth = { apikey: key, authorization: `Bearer ${key}` };
 const BUCKET = `e2e-samples-${randomUUID().slice(0, 8)}`;
+// its own PDF-only bucket: the stack's bucket also accepts the template JSON since D-081
+const PDF_ONLY_BUCKET = `e2e-pdfonly-${randomUUID().slice(0, 8)}`;
 
 const A = fixturePdf("plan-a.pdf");
 const B = fixturePdf("plan-b.pdf");
@@ -92,6 +94,12 @@ describe.skipIf(!configured)("sample comparison on a local Supabase stack", () =
       body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false, file_size_limit: 20971520, allowed_mime_types: ["application/pdf", "application/json"] }),
     });
     expect(res.ok).toBe(true);
+    const pdfOnly = await fetch(`${url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ id: PDF_ONLY_BUCKET, name: PDF_ONLY_BUCKET, public: false, file_size_limit: 20971520, allowed_mime_types: ["application/pdf"] }),
+    });
+    expect(pdfOnly.ok).toBe(true);
     vi.stubEnv("SUPABASE_STORAGE_BUCKET", BUCKET);
     vi.stubEnv("CRON_SECRET", `cron-${randomUUID()}`);
     (await import("@/app/lib/storage/objects")).resetDefaultObjectStore();
@@ -107,6 +115,7 @@ describe.skipIf(!configured)("sample comparison on a local Supabase stack", () =
     if (keys.length)
       await fetch(`${url}/storage/v1/object/${BUCKET}`, { method: "DELETE", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ prefixes: keys }) });
     await fetch(`${url}/storage/v1/bucket/${BUCKET}`, { method: "DELETE", headers: auth });
+    await fetch(`${url}/storage/v1/bucket/${PDF_ONLY_BUCKET}`, { method: "DELETE", headers: auth });
     vi.unstubAllEnvs();
     (await import("@/app/lib/storage/objects")).resetDefaultObjectStore();
     rmSync(dir, { recursive: true, force: true });

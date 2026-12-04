@@ -75,10 +75,11 @@ openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Verc
    psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations ORDER BY 1;"   # ten rows, 0001 … 0010
    ```
 3. Storage: a **private** bucket named as `SUPABASE_STORAGE_BUCKET` with **file size limit
-   20 MiB (20971520 bytes)** and **allowed MIME types `application/pdf`** only (D-076: the
-   browser PUTs sets over 4 MB straight to this bucket); leave object versioning **off** (a
+   20 MiB (20971520 bytes)** and **allowed MIME types `application/pdf` and `application/json`** only (D-076: the
+   browser PUTs sets over 4 MB straight to this bucket; D-081: the sample template's `samples/v1/template.json`;
+   the upload finish step still checks that every uploaded file's bytes are a PDF); leave object versioning **off** (a
    deleted object must stay deleted). Dashboard: Storage > New bucket (Public off, "Restrict
-   file upload size" 20 MB, "Allowed MIME types" `application/pdf`); for an existing bucket,
+   file upload size" 20 MB, "Allowed MIME types" `application/pdf`, `application/json`); for an existing bucket,
    Storage > the bucket > Edit bucket. Or the Storage API (operator shell, the server secret
    key typed, not echoed):
    ```bash
@@ -86,7 +87,7 @@ openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Verc
    curl -sS -X PUT "$SUPABASE_URL/storage/v1/bucket/$SUPABASE_STORAGE_BUCKET" \
      -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
      -H "content-type: application/json" \
-     -d "{\"id\":\"$SUPABASE_STORAGE_BUCKET\",\"name\":\"$SUPABASE_STORAGE_BUCKET\",\"public\":false,\"file_size_limit\":20971520,\"allowed_mime_types\":[\"application/pdf\"]}"
+     -d "{\"id\":\"$SUPABASE_STORAGE_BUCKET\",\"name\":\"$SUPABASE_STORAGE_BUCKET\",\"public\":false,\"file_size_limit\":20971520,\"allowed_mime_types\":[\"application/pdf\",\"application/json\"]}"
    ```
    The project's global upload limit (Storage settings) must be at least 20 MiB (the free
    plan allows 50 MB).

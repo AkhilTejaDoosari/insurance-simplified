@@ -12,7 +12,7 @@
 
 import type { CounterStore } from "@/app/lib/ops/counter-store";
 
-export type RateBucket = "upload" | "extract" | "chat" | "compare";
+export type RateBucket = "upload" | "extract" | "chat" | "compare" | "sample";
 
 export interface RateRule {
   /** Requests allowed per client IP per window. */
@@ -30,6 +30,8 @@ export const DEFAULT_RATE_RULES: Readonly<Record<RateBucket, RateRule>> = Object
   // one engine call per plan selection (the screen keeps each answer); 5 plans have 26
   // selections of 2 or more, so 30 per session covers every one of them
   compare: { perIp: 60, perSession: 30, windowSeconds: 600 },
+  // a whole new session copied from the seeded template (D-081): the same allowance as an upload
+  sample: { perIp: 10, perSession: 5, windowSeconds: 600 },
 });
 
 /** Must equal SESSION_CAPABILITY_COOKIE (app/lib/session-capability.ts imports node:crypto,
@@ -73,6 +75,8 @@ export function bucketFor(method: string, pathname: string): RateBucket | null {
   if (path === "/api/chat") return "chat";
   // a synchronous engine call (POST /v1/compare) per request (owner #66)
   if (path === "/api/compare") return "compare";
+  // makes a whole session from the sample template (D-081)
+  if (path === "/api/sample") return "sample";
   return null;
 }
 

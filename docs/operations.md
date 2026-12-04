@@ -313,10 +313,12 @@ Cloud Run text above describes the V1 single-service deployment.
   since D-066 no app code reads them (`/api/ready` no longer probes pgvector); only
   `tests/integration/postgres-vector.test.ts`, `rls-isolation.test.ts` and DB-test setup rows
   do (map in `web/tests/CHAT-V1-TEST-MAP.md`).
-- **Direct upload, ops side (D-076).** The bucket holds PDFs only, each at most
-  20 MiB (`file_size_limit` 20971520 = `MAX_FILE_BYTES`, `allowed_mime_types`
-  `application/pdf`), so Storage itself refuses a larger or non-PDF PUT before "finish"
-  downloads it. Set on the local stack by `scripts/e2e-local-supabase.sh` (create, then
+- **Direct upload, ops side (D-076).** The bucket holds files of at most 20 MiB
+  (`file_size_limit` 20971520 = `MAX_FILE_BYTES`) declared `application/pdf`, plus the sample
+  template's `application/json` (D-081), so Storage itself refuses a larger or other-type PUT
+  before "finish" downloads it; "finish" still checks every uploaded file's bytes are a PDF.
+  `POST /api/sample` has its own rate bucket (upload's allowance, `OPS_RATE_SAMPLE_*`) and is
+  never refused for spend (no paid call). Set on the local stack by `scripts/e2e-local-supabase.sh` (create, then
   update an existing bucket) and on the hosted project by the owner (`infra/README.md`
   "Owner runs these" §1; the Supabase Terraform provider manages no bucket). Evidence:
   `web/tests/ops/session-objects.db.test.ts` (a text file and a 20 MiB + 1 byte file

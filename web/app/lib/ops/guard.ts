@@ -102,8 +102,9 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
 
   // Uploads and comparisons are not refused for spend here: an upload makes no paid call
   // (no model call, and no embedding call since 2026-11-29), and the engine comparison is
-  // model-free (engine/app/api/compare.py).
-  if (bucket !== "upload" && bucket !== "compare" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
+  // model-free (engine/app/api/compare.py). A sample session (D-081) copies a seeded template:
+  // no engine or model call.
+  if (bucket !== "upload" && bucket !== "compare" && bucket !== "sample" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
     log("ops.spend_busy", { bucket });
     return busyResponse(secondsUntilUtcMidnight(nowMs));
   }
