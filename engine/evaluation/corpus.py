@@ -2,7 +2,8 @@
 
 Run on the owner's machine (documents never enter git):
 
-    REAL_PDFS_DIR=~/Repositories/insurance-simplified/.local/corpus-pdfs REAL_FIXTURES_DIR=~/Repositories/insurance-simplified/.local/fixtures \\
+    L=~/Repositories/insurance-simplified/.local
+    REAL_PDFS_DIR=$L/corpus-pdfs REAL_FIXTURES_DIR=$L/fixtures \\
       uv run python -m evaluation.corpus fetch --candidates ~/corpus-v2-candidates.csv
 
 Rules (docs/v2/scope.md, Evaluation):
