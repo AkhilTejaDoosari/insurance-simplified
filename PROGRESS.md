@@ -15,7 +15,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
 | P3 | Brochure scorer (score engine vs brochure keys) | A Engine | P1, P2 | **Done** 2026-11-29 (0 false verified, D-051) |
-| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 78/532 · 93/460, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
+| P4 | Coverage push: discovery, matching, search before "not mentioned" (WP7 + rest of WP8) | A Engine | P3 | **Running** (rounds 6-7, D-069 paid reads + D-071 headings: recall 81/532 · 96/460 after the 2026-12-04 judge re-run, 0 false verified, 0 wrong basis; ≥ 90% unreachable) |
 | P5 | Contacts as facts, comparison facts (engine part of WP9) | A Engine | P4 | **Partial** 2026-12-02 (D-070, D-074: contacts 0 errors on final lines; grouping 12 on final lines with the newest replies = 7 frozen-scorer artifacts + #162, #188, #202, #226, #228; owner §4 #58-#61, #76-#78) |
 | P6 | Chat on V2 data, six routes (WP10) | E Chat | P0, P1 | **Partial** — D-075 merged (quotes checked results-screen rows only); fresh set run 2 on `9edbeec`: supported 31/42 answered of 151, refusals 18/42 (23 = refusal where the frozen grader wants not_mentioned), citations 38/42; 1 wrong-row quote (f091) → fixed by D-077 (lane E5); owner grading |
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
@@ -25,10 +25,18 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
+- **Now (2026-12-04, DEMO-FIRST MODE, owner):** goal = a live, unlisted demo link for interviews; accuracy
+  work pauses until it is live. Owner answers: #64 stricter reading confirmed; f091 keeps strict matching
+  (no column-header words) for now; #53 skipped until after the demo. e4a351 judge re-run done (free Groq,
+  2 calls: 1 verdict, 1 failed; 0 paid): key 210 restored and 9 more not-covered lines; brochures verified 105
+  + 10 not covered, correct 96 → 99, unkeyed 9 → 16, core 81/532 · 96/460, **0 false verified, 0 wrong
+  basis**; all 10 hand-checked against the page text; new verdicts added to the saved replies
+  (`.local/eval-out/p4-key210/`). Order: remaining private folders → `.local/`; demo banner; seed script;
+  engine light mode; deploy (owner, step by step, `DEPLOY.md`); smoke test.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
-  #64 reading and the e4a351 key 210 judge re-run open). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
+  #64 stricter reading confirmed by the owner 2026-12-04; e4a351 key 210 restored, see below). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
   f043, f138). **Lane D merged** (D-079: #44, #45, #66, D-076 follow-ups; #53 stopped, `chunks` still used by code
   and CI tests → owner). Folder cleanup done (owner 2026-12-04): private data under the git-ignored `.local/`
   (`.local/README.md`); old-path symlinks stay until 2026-12-11. Next when a slot frees: lane D (#44, #45, #53,
@@ -522,7 +530,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 50 | ~~Match gauge pre-existing condition~~ yes (owner 2026-12-02) | — |
 | 51 | ~~P7b copy~~ approved (owner 2026-12-02); screenshots still to come from the owner | P7b |
 | 52 | ~~Token ledger used up~~ yes, show as "busy" (owner 2026-12-02) → lane B | — |
-| 53 | ~~Migration 0011~~ (owner 2026-12-02): drop the whole `chunks` table once no session older than 24 h can still reference it, with a down migration → lane D | P9 |
+| 53 | ~~Migration 0011~~ (owner 2026-12-02; **skipped until after the demo**, owner 2026-12-04): drop the whole `chunks` table once no session older than 24 h can still reference it, with a down migration → lane D | P9 |
 | 54 | ~~Judge sees not covered~~ yes (owner 2026-12-02), see #42 → lane A6 | — |
 | 55 | ~~Tier lead-ins~~ yes, judge required, 0 false-verified gate (owner 2026-12-02) → lane A6 | — |
 | 56 | ~~D-042 coverage-% column~~ yes, only when the layout proves the % is that row's coverage column (owner 2026-12-02) → lane A6 | — |
@@ -533,7 +541,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 60 | ~~Grouping scorer v2~~ see #57 → lane A7 | — |
 | 62 | ~~Overnight~~ keep as built: "overnight" is not per night (owner 2026-12-02) | — |
 | 63 | ~~Sibling "Subject to …" line~~ yes when the layout proves the same block (owner 2026-12-02) → lane A6 | — |
-| 64 | ~~"Beside" heading risk~~ (owner 2026-12-02): add a guard — more than one benefit list on a page → Couldn't confirm → lane A6 | — |
+| 64 | ~~"Beside" heading risk~~ (owner 2026-12-02; stricter reading in D-078 **confirmed** 2026-12-04): add a guard — more than one benefit list on a page → Couldn't confirm → lane A6 | — |
 | 65 | ~~"per covered incident"~~ per_incident (owner 2026-12-02) → lane A6 | — |
 | 66 | ~~Rate-limit `/api/compare`~~ yes (owner 2026-12-02) → lane D | — |
 | 67 | ~~Family name lost on reload~~ fix (owner 2026-12-02): first view and reload must agree; if reload can't re-prove the name, show "Plan in <file>" on both → lane B | P7b |
