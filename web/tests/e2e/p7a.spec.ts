@@ -88,7 +88,7 @@ async function blankPdf(pages: number): Promise<Buffer> {
 test.describe("desktop 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("fonts: Atkinson Hyperlegible for text and Bricolage Grotesque for headings, served by the app", async ({ page }) => {
+  test("fonts: the system font for text, headings and numbers; no web font is loaded (owner 2026-12-04)", async ({ page }) => {
     const foreign: string[] = [];
     page.on("request", (r) => {
       const u = new URL(r.url());
@@ -100,15 +100,15 @@ test.describe("desktop 1440", () => {
       body: getComputedStyle(document.body).fontFamily,
       lede: getComputedStyle(document.querySelector("p")!).fontFamily,
       h1: getComputedStyle(document.querySelector("h1")!).fontFamily,
-      text: document.fonts.check('16px "Atkinson Hyperlegible"'),
-      display: document.fonts.check('700 32px "Bricolage Grotesque Variable"'),
-      loaded: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")),
+      numbers: getComputedStyle(document.body).fontVariantNumeric,
+      // the dev server's own error overlay registers "__nextjs-*" faces; not the app's
+      faces: [...document.fonts].map((f) => f.family).filter((f) => !f.startsWith("__nextjs")),
     }));
-    expect(fonts.body).toMatch(/^"?Atkinson Hyperlegible/);
-    expect(fonts.lede).toMatch(/^"?Atkinson Hyperlegible/);
-    expect(fonts.h1).toMatch(/^"?Bricolage Grotesque Variable/);
-    expect(fonts.text && fonts.display).toBe(true);
-    expect(fonts.loaded).toEqual(expect.arrayContaining(["Atkinson Hyperlegible", "Bricolage Grotesque Variable"]));
+    // Chromium reports BlinkMacSystemFont as "system-ui"
+    for (const f of [fonts.body, fonts.lede, fonts.h1])
+      expect(f).toMatch(/^-apple-system, (BlinkMacSystemFont|"system-ui"), "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif$/);
+    expect(fonts.numbers).toBe("tabular-nums");
+    expect(fonts.faces).toEqual([]); // nothing bundled: no @font-face at all
     expect(foreign).toEqual([]); // no font (or anything else) from a third party
   });
 

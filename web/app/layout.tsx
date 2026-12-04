@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-// V2 fonts on every page (docs/v2/design.md "Type", D-038), self-hosted from the
-// installed @fontsource packages (OFL-1.1, D-050): the @font-face rules are global, the
-// families are named in globals.css.
-import "@fontsource-variable/bricolage-grotesque/opsz.css";
-import "@fontsource/atkinson-hyperlegible/400.css";
-import "@fontsource/atkinson-hyperlegible/400-italic.css";
-import "@fontsource/atkinson-hyperlegible/700.css";
+// Type: the visitor's system font, named in globals.css; no font is bundled or fetched
+// (owner 2026-12-04).
 import "./globals.css";
 import SiteHeader from "@/app/components/SiteHeader";
 import DemoBanner from "@/app/components/DemoBanner";

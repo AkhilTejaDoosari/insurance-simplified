@@ -31,7 +31,8 @@
   --gutter: 24px;
 
   --font:
-    "Instrument Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
 }
 
 
@@ -1095,7 +1096,7 @@ select {
   --radius-control: 12px;
   --measure: 1470px;
   --gutter: 34px;
-  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font: var(--font-system);
   --ok-ink: #1c6b45;
   --ok-bg: #ddf2e6;
   --bad-ink: #a8271b;
@@ -3011,25 +3012,27 @@ button {
   }
 }
 
-/* V2 type (docs/v2/design.md "Type", D-038) on every page: Bricolage Grotesque for
-   headings, Atkinson Hyperlegible for text. The @font-face rules come from the installed
-   @fontsource packages (imported in app/layout.tsx), so no font is fetched from a third
-   party. Last in the file so it wins over the older --font values above. */
+/* Type on every page (owner 2026-12-04, amends D-038/D-050): the visitor's own system font,
+   nothing bundled or fetched (SF Pro's licence forbids web embedding; Apple devices name it
+   through -apple-system). Numbers use the same font with tabular figures: no fixed-width
+   family and no slashed zeros anywhere. Last in the file so it wins over the older --font
+   values above. tests/unit/system-font.test.ts scans the CSS for this. */
 :root,
 :root[data-theme] {
-  --font-bricolage: "Bricolage Grotesque Variable";
-  --font-atkinson: "Atkinson Hyperlegible";
-  --font: var(--font-atkinson), "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font: var(--font-system);
 }
 html,
 body {
-  font-family: var(--font);
+  font-family: var(--font-system);
+  font-variant-numeric: tabular-nums;
 }
 h1,
 h2,
 h3,
 h4 {
-  font-family: var(--font-bricolage), "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-system);
 }
 
 /* Demo notice on every page (owner 2026-12-04, app/components/DemoBanner.tsx): in the page
@@ -3041,11 +3044,10 @@ h4 {
   background: #fff1d9;
   color: #14213d;
   border-bottom: 1px solid #e8c98f;
-  font-family: var(--font-atkinson), "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-system);
 }
 .demo-banner__text {
-  margin: 0 auto;
-  max-width: 1440px;
+  margin: 0;
   padding: 8px 16px;
   font-size: 14px;
   line-height: 1.4;

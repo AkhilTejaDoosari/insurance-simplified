@@ -27,8 +27,9 @@
   --slate: #56637a;
   --slate-soft: #edf1f6;
 
-  --display: var(--font-bricolage), "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --text: var(--font-atkinson), "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* one system font for headings, text and numbers (owner 2026-12-04, app/globals.css) */
+  --display: var(--font-system);
+  --text: var(--font-system);
 
   --s1: 4px;
   --s2: 8px;
@@ -52,6 +53,7 @@
   background: var(--mist);
   color: var(--ink);
   font-family: var(--text);
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -161,9 +163,8 @@
   height: 3px;
   background: linear-gradient(90deg, var(--signal) 0 33.3%, var(--cobalt) 33.3% 66.6%, var(--leaf) 66.6% 100%);
 }
+/* the header spans the whole viewport, like the results app under it (owner 2026-12-04) */
 .siteIn {
-  max-width: 1440px;
-  margin: 0 auto;
   padding: var(--s3) 28px;
   display: flex;
   align-items: center;
@@ -792,8 +793,10 @@
   font-weight: 700;
   font-size: 18px;
 }
+/* The results column fills the space between the sidebar and the chat; on very wide
+   screens its content stops at 1680px and is centred in the column (owner 2026-12-04). */
 .main {
-  padding: 0 var(--s6) var(--s12);
+  padding: 0 max(var(--s6), calc((100% - 1680px) / 2)) var(--s12);
   min-width: 0;
 }
 .sbh {
