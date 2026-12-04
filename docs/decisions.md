@@ -1513,3 +1513,34 @@ after rebase on `06a774f`: `npm test` 1732 passed / 39 skipped, tsc, build, lice
 column words as matched would loosen matching); network words inside a printed value and person words in
 labels ("Children's …") are not checked; the older match filter still reads "non-preferred" as
 out-of-network.
+
+# D-078 — Owner rules of 2026-12-02 in the engine (#41-#43, #46, #54-#56, #62-#65; P4)
+
+**Date:** 2026-12-04 · **Lane:** A6 (`lane/a6-p4`, 11 commits) · no contract change, 0 model calls.
+- #65 "per covered incident" reads per_incident; #62 "overnight" stays basis not stated.
+- #46 `ENGINE_SPEND_CAP_USD` counts per UTC day (evaluation ledgers stay cumulative).
+- #55 distinct numbered lead-ins ("Tier 1:", "Tier 2:") tell amounts apart; a tier fact needs the judge.
+- #42/#54 the judge sees a not-covered reading as "not covered" under its own prompt version; a verdict
+  saved under the old prompt is never reused for it; no judge call on items code holds.
+- #41 the SBC "Services your plan does NOT cover" box items are not-covered facts by their printed words
+  only, and only when the box layout is proven.
+- #43 an unconfirmed proposal on a row shown verified is logged in open_items as "superseded", never shown.
+- #56 a sub-line whose only neighbour is the row's proven coverage-% column (bare percentages up to a
+  "Coinsurance" heading) is single-column; anything else beside it stays column_unproven.
+- #63 a "Subject to …" line at the same indent inside a layout-proven benefit block is that block's
+  condition, word for word; an amount or another column's words in it, or a possible continuation line →
+  Couldn't confirm (`block_condition_unproven`); no proven block → nothing attached.
+- #64 (lane's stricter reading, **owner to confirm**) a "beside" heading (D-071) only on a page with one
+  benefit list; two or more lists → Couldn't confirm. A list = a column of benefit names (one segment, no
+  amount, no final ":", a line indented 3–30 pt below); names over 30 pt apart are separate lists; lists
+  stacked at the same x count as one; a name ending in ":" is never a "beside" heading.
+**Evidence:** replay base `0682ef8` → `27d47c5`: brochures verified 103 → 105, correct 96 → 96, couldn't
+confirm 222 → 221, not covered 1 → 0, unkeyed 8 → 9, core recall 78/532 and 93/460 unchanged, **0 false
+verified, 0 wrong basis**, mentions 0/0; SBC basis 95 / 176 / 0 unchanged. Changed lines hand-checked: two
+f649df lines gained by #56 (one keyed correct, one unkeyed correct); two f649df lines gained their "Subject
+to" conditions (#63); e4a351 key 210 "No Coverage" went not covered → Couldn't confirm (from #42/#54: its
+saved verdict was under the old prompt; one new judge call restores it). #63/#64 change no scored line.
+12/12 mutations fail tests. Lead after rebase on `7808a56`: ruff format, ruff, mypy ok; pytest 668 passed /
+1 skipped; licenses, private-data ok. `REAL_PDFS_DIR` suites SKIPPED.
+**Open:** e4a351 key 210 judge re-run under the new prompt (free Groq, public document); owner confirms the
+#64 reading.

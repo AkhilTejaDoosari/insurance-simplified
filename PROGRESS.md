@@ -27,8 +27,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 **Run at the same time (one lead, at most 3 subagents):**
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
-  upload). Running: lane A6 `lane/a6-p4` finishes #63, #64 (9 commits done: #41-#43, #46, #54-#56, #62,
-  #65). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
+  upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
+  #64 reading and the e4a351 key 210 judge re-run open). **Lane E5 merged** (D-077: a quoted row answers the network, tier and person asked; f091,
   f043, f138). Lane D `lane/d-p9` running (#44, #45, #53, #66, D-076 follow-ups; holds the `db/migrations` lock). Next when a slot frees: lane D (#44, #45, #53,
   #66, D-076 Open follow-ups), lane A7 (#57-#60). Push to GitHub waits for the owner (app and corpus).
 - **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
