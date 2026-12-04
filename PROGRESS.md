@@ -25,6 +25,11 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
 **Run at the same time (one lead, at most 3 subagents):**
+- **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
+  (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
+  upload). Running: lane A6 `lane/a6-p4` finishes #63, #64 (9 commits done: #41-#43, #46, #54-#56, #62,
+  #65); lane E5 `lane/e5-p6` fixes the f091 wrong-row quote. Next when a slot frees: lane D (#44, #45, #53,
+  #66, D-076 Open follow-ups), lane A7 (#57-#60). Push to GitHub waits for the owner (app and corpus).
 - **Now (2026-12-02, night — owner answers #39-#68; chat first):** lane E4 `lane/e4-p6` (chat states a
   value only by quoting a verified fact row; else "Couldn't confirm - check page X" or a refusal; then the
   lead re-runs the fresh set once and reports it next to the first run), lane A6 `lane/a6-p4` (#41-#43,
@@ -529,7 +534,7 @@ are set; runs once per release candidate). 🔒 owner opens and runs the sealed 
 | 65 | ~~"per covered incident"~~ per_incident (owner 2026-12-02) → lane A6 | — |
 | 66 | ~~Rate-limit `/api/compare`~~ yes (owner 2026-12-02) → lane D | — |
 | 67 | ~~Family name lost on reload~~ fix (owner 2026-12-02): first view and reload must agree; if reload can't re-prove the name, show "Plan in <file>" on both → lane B | P7b |
-| 68 | Upload body limit (owner 2026-12-02): Vercel function body cap is 4.5 MB — opt into `VERCEL_SUPPORT_LARGE_REQUEST_BODY` (20 MiB beta, Node runtime, middleware gets no body) or upload straight to Supabase Storage with a signed URL; pick one, check response sizes (4.5 MB cap), test f649df (11.4 MB) → lanes B + D | P9 |
+| 68 | Upload body limit (owner 2026-12-02) — **built as the signed Storage upload (D-076, `9b519c0`); owner to confirm**: Vercel function body cap is 4.5 MB — opt into `VERCEL_SUPPORT_LARGE_REQUEST_BODY` (20 MiB beta, Node runtime, middleware gets no body) or upload straight to Supabase Storage with a signed URL; pick one, check response sizes (4.5 MB cap), test f649df (11.4 MB) → lanes B + D | P9 |
 | 69 | Confirm: raw engine extractions stored in `comparison_results` JSON for the session's 24 h (D-072 §4) | P7b |
 | 70 | P7b-2 copy: "We couldn't compare these plans right now…", "Comparing your plans…", contacts card wording, "Admin" group label — approve with the screenshots | P7b |
 | 71 | Chat (D-073): state the verified deductible / out-of-pocket limit when the question has extra words, naming them ("deductible while snorkelling")? Another row's label word (e.g. "ER") still holds it | P6 |
