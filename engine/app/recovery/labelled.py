@@ -375,7 +375,9 @@ def section_heading(layout: PageLayout, label_words: Sequence[Word]) -> str:
       passed over; any other line ends the walk. A name wrapped over several lines at the
       same x is joined;
     * **beside** (``_heading_beside``): the label opens its block in the value column, on
-      the benefit name's own printed line (as a table row: name, then value) - see there.
+      the benefit name's own printed line (as a table row: name, then value) - see there;
+      only on a page that prints one benefit list (``_benefit_lists``): with two, the
+      name on the label's line may be another list's (owner 2026-12-02, #64).
 
     A heading that itself names no benefit (``generic_label``: "Maximum Limits") is not a
     benefit heading: unproven. Anything else - no such line, a gap, a line with a value,
@@ -388,8 +390,51 @@ def section_heading(layout: PageLayout, label_words: Sequence[Word]) -> str:
     r = next((i for i, row in enumerate(rows) if first in row), None)
     if r is None:
         return ""
-    heading = _heading_above(rows, r, first) or _heading_beside(words, first)
+    heading = _heading_above(rows, r, first) or (
+        _heading_beside(words, first) if _benefit_lists(words) <= 1 else ""
+    )
     return "" if generic_label(heading) else heading
+
+
+def _benefit_name(row: Sequence[Word]) -> bool:
+    """One printed segment with no amount that does not end in ":" (a sub-label that
+    opens its values, "Injury to third person:", is not a benefit name)."""
+    return _one_line_name(row) and not row[-1].text.rstrip().endswith(":")
+
+
+def _benefit_lists(words: Sequence[Word]) -> int:
+    """How many benefit lists the page prints (owner 2026-12-02, PROGRESS §4 #64): the
+    columns its benefit names stand in. A benefit name is a segment of a line
+    (``_benefit_name``) that opens a block: the next line below it in its column
+    (contiguous, words starting from 3 pt left of it to its end) is indented 3 to 30 pt
+    right of it. Names whose x positions lie within 30 pt of each other are one list
+    (a list's sub-names are indented under its names); more than 30 pt apart, two."""
+    rows = _rows_of(words)
+    xs: list[float] = []
+    for r, row in enumerate(rows):
+        for s in sorted(_segment_starts(row)):
+            seg = row[s : _segment_end(row, s) + 1]
+            if not _benefit_name(seg):
+                continue
+            x0, x1 = seg[0].box.x0, seg[-1].box.x1
+            below = next(
+                (
+                    band
+                    for later in rows[r + 1 :]
+                    if (band := [w for w in later if x0 - 3 <= w.box.x0 <= x1])
+                ),
+                None,
+            )
+            if below is not None and _contiguous(seg, below):
+                if 3 <= below[0].box.x0 - x0 <= _SUB_INDENT:
+                    xs.append(x0)
+    lists = 0
+    last: float | None = None
+    for x in sorted(xs):
+        if last is None or x - last > _COLUMN_REACH:
+            lists += 1
+        last = x
+    return lists
 
 
 def _contiguous(upper: Sequence[Word], lower: Sequence[Word]) -> bool:
@@ -550,7 +595,8 @@ def _heading_beside(words: Sequence[Word], first: Word) -> str:
     ("Personal Liability ... Combined Maximum Limit: $25,000"). Proven when:
 
     * the words left of the label whose tops lie within half a line height of the label's
-      form one segment, ending a column gap before the label, with no amount;
+      form one segment, ending a column gap before the label, with no amount and no
+      final ":" (``_benefit_name``);
     * the label opens its own column's block: nothing printed in the label's column
       (from the label's x, -30 pt, to its line's end) on the lines directly above it
       (contiguous, under 1.7 line heights);
@@ -566,7 +612,7 @@ def _heading_beside(words: Sequence[Word], first: Word) -> str:
         (w for w in upright if w.box.x1 < lx and abs(w.box.top - first.box.top) <= h / 2),
         key=lambda w: w.box.x0,
     )
-    if not left or not _one_line_name(left) or lx - left[-1].box.x1 <= _gap(left):
+    if not left or not _benefit_name(left) or lx - left[-1].box.x1 <= _gap(left):
         return ""
     bx, top, bottom = left[0].box.x0, min(w.box.top for w in left), max(w.box.bottom for w in left)
     own = [first, *left]

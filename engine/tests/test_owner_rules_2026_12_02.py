@@ -656,3 +656,62 @@ def test_a_subject_to_line_whose_extent_is_unproven_is_couldnt_confirm() -> None
         fact = _limit(words)
         assert fact.state == "couldnt_confirm" and fact.value is None, fact.state
         assert fact.check_page == 1 or {e.page for e in fact.evidence} == {1}
+
+
+# ---------- #64 a "beside" heading only on a page with one benefit list (D-071 risk)
+
+COMBINED = "Combined Maximum Limit:"
+# the value column's first line on the benefit name's own line (f649df p9 geometry)
+LIABILITY = [
+    (320, 300, "Gizmo Liability"),
+    (470, 302.6, "Combined Maximum Limit: $25,000"),
+    (328, 311, "Secondary to any other cover"),
+]
+# a second, independent list of benefit names (each with its indented lines) to the left
+LEFT_LIST = [
+    (59, 165, "Zephyr Return"),
+    (67, 176, "Kites must be flown low"),
+    (59, 240, "Zephyr Mishap Benefit"),
+    (67, 251, "Refer to the provision for details"),
+]
+
+
+def test_a_beside_heading_on_a_page_with_more_than_one_benefit_list_is_couldnt_confirm() -> None:
+    facts = _facts([*HEAD, *LEFT_LIST, *LIABILITY], (COMBINED, "$25,000"))
+    fact = facts[COMBINED]
+    assert fact.state == "couldnt_confirm" and fact.value is None, fact.state
+    assert fact.check_page == 1 or {e.page for e in fact.evidence} == {1}
+    assert not any(label.startswith("Gizmo Liability —") for label in facts)
+    # one more benefit name in another column is already a second list
+    one = [*HEAD, (59, 165, "Zephyr Return"), (67, 176, "Kites must be flown low"), *LIABILITY]
+    assert _facts(one, (COMBINED, "$25,000"))[COMBINED].state == "couldnt_confirm"
+
+
+def test_a_beside_heading_on_a_page_with_one_benefit_list_is_unchanged() -> None:
+    for words in (
+        [*HEAD, *LIABILITY],
+        # the value column's own sub-labels ("...:") and their amounts are not a list
+        [
+            *HEAD,
+            *LIABILITY,
+            (470, 316, "Injury to third person:"),
+            (480, 327, "Per Injury Deductible: $100"),
+        ],
+        # more names in the same list (the same column)
+        [*HEAD, (320, 165, "Kite Return"), (328, 176, "Kites must be flown low"), *LIABILITY],
+        # a paragraph in another column (its lines at one x, none indented) is not a list
+        [
+            *HEAD,
+            *LIABILITY,
+            (97, 728, "All benefits are paid in the currency of the plan and"),
+            (97, 739, "are subject to its exclusions and limitations"),
+        ],
+    ):
+        fact = _facts(words, (COMBINED, "$25,000"))[f"Gizmo Liability — {COMBINED}"]
+        assert fact.state == "verified" and fact.value is not None, fact.state
+        assert fact.value.number == 25000
+
+
+def test_a_name_ending_in_a_colon_is_never_a_beside_heading() -> None:
+    words = [*HEAD, (320, 300, "Gizmo Liability:"), *LIABILITY[1:]]
+    assert _facts(words, (COMBINED, "$25,000"))[COMBINED].state == "couldnt_confirm"
