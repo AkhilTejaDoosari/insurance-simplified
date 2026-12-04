@@ -154,9 +154,10 @@ const INSURANCE_WORDS =
   /\b(cover\w*|benefits?|plans?|polic\w*|insur\w*|pay\w*|costs?|copay|coinsurance|deductibles?|limits?|maximum|max|claims?|visits?|doctors?|physicians?|hospital\w*|care|treatments?|drugs?|prescriptions?|medications?|therap\w*|surger\w*|emergenc\w*|ambulance|dental|eye|vision|maternity|pregnan\w*|tests?|exams?|services?|network|providers?|premiums?|evacuation|repatriation|exclu\w*|waiting|preexisting|mental\w*|vaccin\w*|outofpocket|charges?|fees?|refund\w*|reimburs\w*|specialist|preventive|urgentcare|rehabilitation|xray|imaging|laboratory|lab|clinic|pharmacy|counsel\w*|travel|trip|accident|illness|injur\w*|sickness)\b/;
 const DEFINITION =
   /\bwhat (?:does|do)\b.+\bmean\b|\b(?:define|definition of|meaning of|what is meant by|explain (?:what )?(?:a |an |the term )?)\b|^(?:what|whats|what's) (?:is |are )?(?:a|an) |^(?:what|whats|what's) (?:is |are )?[a-z\- ]+\??$|\bwhat (?:is|are) (?:a|an)\b/;
-/** "the deductible", "my plan", "how much", "what does X cost?": the question is about a
- *  document, not a term. */
-const DOC_CONTEXT = /\b(the|my|our|this|these|those|each|every|plan'?s?|policy|polic(?:y|ies)|how much|cost me|for (?:a|an|my|the)|under|in my|in this|covered)\b|\bcosts?\s*\??$/;
+/** "the deductible", "my plan", "how much", "what does X cost?", "what do I pay ...", "... if
+ *  I use ...": the question is about a document, not a term (lane E5: f043, f138). */
+const DOC_CONTEXT =
+  /\b(the|my|our|this|these|those|each|every|plan'?s?|policy|polic(?:y|ies)|how much|cost me|for (?:a|an|my|the)|under|in my|in this|covered)\b|\bcosts?\s*\??$|\b(?:i|we) (?:pay|owe)\b|\bif (?:i|we)\b/;
 const COMPARE =
   /\b(compare|comparison|compared|difference|differences|differ|differs|versus|vs\.?|between)\b|\bwhich (?:plan|one|level|option|policy|document)s?\b|\b(lowest|highest|cheapest|smallest|largest|biggest|lower|higher|cheaper|smaller|larger|bigger|least expensive|most expensive)\b/;
 const CALC =

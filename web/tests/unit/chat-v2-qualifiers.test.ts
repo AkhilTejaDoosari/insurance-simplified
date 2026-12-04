@@ -2,7 +2,8 @@
 // tier and person the question names (D-075: a quoted row answers the question asked). A row
 // whose own label, printed column or person column names a different one is never quoted;
 // with no checked row for the one asked, the plan's reply is "Couldn't confirm - check page N".
-// A question that names none keeps today's behaviour.
+// A question that names none keeps today's behaviour. Also: "what do I pay ... out-of-network"
+// is a document question, never the glossary (f043, f138).
 // Every plan, word, value and page here is made up.
 import { describe, expect, it } from "vitest";
 import { answerChat, replyText, type ChatReply } from "@/app/lib/chat/answer";
@@ -154,5 +155,38 @@ describe("person named by the question", () => {
 
   it("no person named: both columns, as today", () => {
     expect(ask("What is the deductible?").factIds.sort()).toEqual(["s1", "s2"]);
+  });
+});
+
+describe("what I pay out of network is a document question, not the glossary (f043, f138)", () => {
+  const NET: V2Document = {
+    ...ALPHA,
+    documentId: "d-net",
+    facts: [
+      fact({ id: "g1", label: "Zelbic drugs", column: "Network Provider", quote: "No charge", page: 1, value: amount(0, "not_stated") }),
+      fact({ id: "g2", label: "Zelbic drugs", column: "Out-of-Network Provider", quote: "100% coinsurance", page: 1, state: "couldnt_confirm" }),
+      fact({ id: "g3", label: "Emergency room care", column: "Out-of-Network Provider", quote: "$85 copay after deductible", page: 1, value: amount(85, "per_visit") }),
+    ],
+  };
+  const ask = (question: string) =>
+    answerChat({ question, documents: [NET], pages: { "d-net": ["Zelbic drugs No charge 100% coinsurance Emergency room care $85 copay after deductible"] } });
+
+  it("'What do I pay at an out-of-network emergency room?' quotes the out-of-network row", () => {
+    const r = ask("What do I pay at an out-of-network emergency room?");
+    expect(r.route).toBe("document_fact");
+    expect(r.factIds).toEqual(["g3"]);
+  });
+
+  it("'What do zelbic drugs cost if I use an out-of-network pharmacy?' is answered from the document", () => {
+    const r = ask("What do zelbic drugs cost if I use an out-of-network pharmacy?");
+    expect(r.route).not.toBe("general_term");
+    // the out-of-network row is not checked: couldn't confirm, never the network row's value
+    expect(text(r)).not.toContain("No charge");
+    expect(text(r)).toMatch(/Couldn't confirm - .*[Cc]heck page 1/);
+  });
+
+  it("a definition question stays the glossary", () => {
+    expect(ask("What is out-of-network?").route).toBe("general_term");
+    expect(ask("What does out-of-network mean?").route).toBe("general_term");
   });
 });
