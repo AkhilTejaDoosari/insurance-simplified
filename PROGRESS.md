@@ -47,7 +47,13 @@ This file is the only plan and status board. Every coding agent reads it first a
   light mode; 1 GiB API / 1.5 GiB worker, no swap; paid-model block empty = local readers only, #44). Supabase free
   project `insurance-simplified-demo` (us-east-1): migrations 0001–0010, private bucket 20 MiB pdf+json, sample
   seeded (2 documents, 20 pages, 219 facts); the app needs the legacy `service_role` key (it sends the key as Bearer;
-  the new `sb_secret_` key is refused by Storage). Next: Vercel (owner login), env, opt-out, GitHub secrets, smoke.
+  the new `sb_secret_` key is refused by Storage). **Live: https://insurance-simplified-demo.vercel.app** (Vercel Hobby,
+  root `web/`, built from `0914eca`, Deployment Protection off, AI-training opt-out on by owner; 10 production env names,
+  4 sensitive). GitHub: `CRON_SECRET`, `SUPABASE_OPS_KEY`, `APP_BASE_URL`, `SUPABASE_URL`; sweep run HTTP 200, keep-alive
+  green. Smoke 2026-12-04: sample ok (3 plans, page links); chat answers with page links (lowest yearly max: all
+  "Couldn't confirm"); f649df upload 10.9 MB direct read in <1 min, 23 benefits, 23 couldn't confirm (no AI checks on
+  this deploy), plan name proven on p1; worker peak 184 MB. Open: `/api/ready` 503 by design (LLM unset); the upload
+  consent text names KodeKey although this deploy has none; "Some checks couldn't run" on the sample.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
