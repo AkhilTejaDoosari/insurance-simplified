@@ -221,7 +221,7 @@ Cloud Run text above describes the V1 single-service deployment.
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
+| `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only; AI-training opt-out in Team Settings > Data Preferences, owner #45, `infra/README.md` §3) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
 | `engine/` | **Docker on the owner's VPS ("Starkwolf")**: engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
@@ -256,7 +256,15 @@ Cloud Run text above describes the V1 single-service deployment.
   The rate limits and spend cap below stay the hard limits. Not proven: the challenge on a
   deployed project (it is off for non-production preview URLs unless configured).
 - **Where an upload can go (P8 task 7).** Only the engine's local readers and, with the
-  user's consent per document, Claude and GPT through the KodeKey gateway. Proven by
+  user's consent per document, Claude and GPT. **Owner #44 (2026-12-02): KodeKey is for
+  evaluation only**; the preview's user uploads go through direct provider accounts the
+  owner chooses. Both configurations are prepared, names only:
+  `infra/engine-vps/providers/direct.env.example` (Anthropic + OpenAI accounts, base URLs
+  empty = the providers' own hosts) and `providers/kodekey-evaluation.env.example`;
+  switching: `infra/README.md` §2a. `deploy.sh` refuses a KodeKey/KodeKloud base URL while
+  `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` has a value (`web/tests/ops/engine-vps.test.ts`).
+  The tests below were written with a KodeKey host; the rule they prove (only the
+  configured Claude/GPT hosts, never Groq, Gemini or NVIDIA) holds for any host. Proven by
   tests at the network edge: `engine/tests/ops/test_upload_paths.py` (every provider
   configured and approved, Gemini/Groq/NVIDIA keys set; a consented upload contacts only
   the gateway host; no consent contacts nothing; consent naming google, groq, nvidia or
@@ -280,15 +288,17 @@ Cloud Run text above describes the V1 single-service deployment.
   day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`)
   fail the run; GitHub notifies the user who last changed the workflow's cron line. Prints a
   percentage only. No new service. Alerts are warnings; the caps are the stops.
-  **KodeKey dashboard limit (owner runbook):** the gateway's own limit is the last stop
-  for the paid models and is set only in the KodeKey dashboard: (1) sign in to KodeKey;
+  **Provider limits:** with direct accounts (user uploads, owner #44) each account's own
+  spend limit, set in its console no higher than `ENGINE_SPEND_CAP_USD`, is the last stop.
+  **KodeKey dashboard limit (evaluation deployments only):** the gateway's own limit is
+  set only in the KodeKey dashboard: (1) sign in to KodeKey;
   (2) set the key's daily (or monthly) spend limit no higher than the app's cap
   (`OPS_DAILY_SPEND_CAP_USD`, staging $2/day) and the engine's `ENGINE_SPEND_CAP_USD`;
   (3) turn on its usage e-mail if offered; (4) one key per deployment (VPS engine only),
   so it can be revoked alone; (5) after a spend alert: compare the dashboard's usage with
   the alert, and lower `OPS_DAILY_SPEND_CAP_USD` or set it to 0 (no paid call) if they
   disagree. KodeKloud describes KodeKey as "not production-grade" and limits it to
-  non-commercial use (privacy draft): an owner decision before P9.
+  non-commercial use (privacy draft); the owner decided (§4 #44): evaluation only.
 - **Keep-alive.** `.github/workflows/supabase-keepalive.yml` (daily, 06:23 UTC) reads one
   opaque key from `ops_counters` with a dedicated Supabase secret key (`SUPABASE_OPS_KEY`,
   revocable on its own). The spend alert reads the project every hour too.

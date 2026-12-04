@@ -3,7 +3,8 @@
 #
 #   infra/engine-vps/deploy.sh <git-sha>
 #
-# 1. checks .env (present, not readable by others, no forbidden name with a value);
+# 1. checks .env (present, not readable by others, no forbidden name with a value, no
+#    KodeKey base URL while user documents are approved for the cloud: owner #44);
 # 2. fetches origin (DEPLOY_SKIP_FETCH=1 skips it) and resolves <git-sha> to a commit;
 # 3. builds insurance-engine:<sha12> from that commit's engine/ (git archive: no checkout,
 #    no untracked file in the build context) unless the image already exists;
@@ -37,6 +38,20 @@ if [ -n "$(find .env -perm -o+r)" ] || [ -n "$(find .env -perm -g+r)" ]; then
 fi
 bad="$(grep -E "^[[:space:]]*(export[[:space:]]+)?($FORBIDDEN)[[:space:]]*=[[:space:]]*[^[:space:]#]" .env | sed -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Z_]+).*/\2/' | sort -u | tr '\n' ' ' || true)"
 [ -z "$bad" ] || die "remove these names from .env (never on this host): $bad"
+
+# Owner #44 (2026-12-02): KodeKey is for evaluation only. A KodeKey/KodeKloud base URL is
+# refused while user documents are approved for the cloud (providers/*.env.example).
+env_value() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env | tail -n1 |
+    sed -E "s/[[:space:]]+#.*\$//; s/^[\"']//; s/[\"']\$//"
+}
+if [ -n "$(env_value ENGINE_CLOUD_CUSTOMER_DOCUMENTS)" ]; then
+  gateway=""
+  for name in ENGINE_ANTHROPIC_BASE_URL ENGINE_OPENAI_BASE_URL; do
+    if env_value "$name" | grep -qiE 'kodekey|kodekloud'; then gateway="$gateway$name "; fi
+  done
+  [ -z "$gateway" ] || die "KodeKey is for evaluation only (owner #44): user uploads need direct provider accounts (providers/direct.env.example), or leave ENGINE_CLOUD_CUSTOMER_DOCUMENTS empty; check: $gateway"
+fi
 
 if [ "${DEPLOY_SKIP_FETCH:-}" != "1" ]; then
   git -C "$REPO" fetch --quiet origin

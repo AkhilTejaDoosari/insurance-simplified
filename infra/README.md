@@ -6,14 +6,17 @@ resources or enable billing (`docs/operations.md` §4 "Approval boundary").
 
 **Owner defaults (2026-11-30):** web on **Vercel Hobby**; engine as **Docker on the owner's
 VPS ("Starkwolf")**, deployed by the owner with `engine-vps/deploy.sh`; **Supabase free
-tier** with a daily keep-alive. User uploads: local readers, plus Claude/GPT through the
-KodeKey gateway only with the user's consent, under the **$2/day** cap ("busy, try again
-later" when it is used up). Free Groq/Gemini never see an upload (D-045, enforced in code).
+tier** with a daily keep-alive. User uploads: local readers, plus Claude/GPT only with the
+user's consent, under the **$2/day** cap ("busy, try again later" when it is used up), through
+**direct provider accounts the owner chooses** (owner #44, 2026-12-02: KodeKey is for
+evaluation only; `deploy.sh` refuses it while user documents are approved for the cloud).
+Free Groq/Gemini never see an upload (D-045, enforced in code).
 
 | Path | What |
 | --- | --- |
 | `engine-vps/docker-compose.yml` | Engine API + job worker from one image; no published port; read-only root; limits; `/health`; ledgers on a volume; optional `tls` profile (Caddy, 80/443) for the synchronous read path only |
 | `engine-vps/.env.example` | Variable NAMES the engine host needs (copy to an untracked `.env`, chmod 600) |
+| `engine-vps/providers/direct.env.example`, `providers/kodekey-evaluation.env.example` | The two paid-model configurations, names only (owner #44): direct Anthropic + OpenAI accounts for user uploads; KodeKey for evaluation only. Switching: §2a below |
 | `engine-vps/deploy.sh` | `deploy.sh <git-sha>`: build that commit's `engine/`, `docker compose up -d`, wait for `/health`, roll back to the previous image on failure |
 | `engine-vps/Caddyfile` | Used only with `COMPOSE_PROFILES=tls` |
 | `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
@@ -100,9 +103,10 @@ git clone <repository URL> ~/insurance-simplified
 cd ~/insurance-simplified/infra/engine-vps
 cp .env.example .env && chmod 600 .env && "$EDITOR" .env
 #   ENGINE_SERVICE_TOKEN (~/.is-engine-service-token), ENGINE_WEB_URL (the app's https
-#   origin), the KodeKey names ENGINE_ANTHROPIC_* / ENGINE_OPENAI_* / ENGINE_PRICE_*,
-#   ENGINE_CLOUD_PROVIDERS, ENGINE_CLOUD_RETENTION_REVIEWED,
-#   ENGINE_CLOUD_CUSTOMER_DOCUMENTS, ENGINE_SPEND_CAP_USD (unset = no model call).
+#   origin); the paid-model block from ONE profile in providers/ (section 2a):
+#   ENGINE_ANTHROPIC_* / ENGINE_OPENAI_* / ENGINE_PRICE_*, ENGINE_CLOUD_PROVIDERS,
+#   ENGINE_CLOUD_RETENTION_REVIEWED, ENGINE_CLOUD_CUSTOMER_DOCUMENTS,
+#   ENGINE_SPEND_CAP_USD (unset = no model call). Empty block = local readers only.
 #   Never GEMINI_API_KEY, GROQ_API_KEY, LLM_*, ENGINE_CACHE_DIR (deploy.sh refuses them).
 ./deploy.sh <git-sha>            # a commit on origin/main; exit 1 = rolled back
 docker compose ps
@@ -113,6 +117,32 @@ With `COMPOSE_PROFILES=tls` and `ENGINE_PUBLIC_HOST` (DNS to the VPS first) Cadd
 the engine API over HTTPS (then also `sudo ufw allow 80,443/tcp`); only needed when the web
 runs without `ENGINE_JOBS`. `ENGINE_SPEND_CAP_USD` is cumulative (its ledger is on the
 `engine-state` volume): it is the engine's total paid budget until the ledger is reset.
+
+### 2a. Paid models: direct accounts (user uploads) or KodeKey (evaluation only)
+
+Owner #44 (2026-12-02): KodeKey is for evaluation only; the owner decides the direct
+provider accounts for the preview's user uploads. Two configurations, names only:
+
+| Profile | For | Base URLs | `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` |
+| --- | --- | --- | --- |
+| none (block empty, the default) | local readers only, no model call, $0 | — | empty |
+| `providers/direct.env.example` | **the preview's user uploads**: the owner's own Anthropic API account (Claude) and OpenAI API account (GPT); the engine needs both (Claude reads and judges, GPT judges what Claude proposed, D-034) | **empty** = `api.anthropic.com`, `api.openai.com/v1` | `approved` |
+| `providers/kodekey-evaluation.env.example` | evaluation deployments on synthetic or public validation documents only | the gateway URLs from the KodeKey dashboard | **empty** (`deploy.sh` refuses KodeKey with a value) |
+
+Switch (on the VPS, in `infra/engine-vps`):
+1. Open `.env` (`"$EDITOR" .env`), clear every name of the paid-model block, then type the
+   values of the chosen profile (its comments say which stay empty). For direct accounts:
+   each account's API key, model names, its per-million-token prices
+   (`ENGINE_PRICE_*`), `ENGINE_CLOUD_PROVIDERS=anthropic,openai`,
+   `ENGINE_CLOUD_RETENTION_REVIEWED=anthropic,openai` only after reading and recording each
+   account's data-retention terms, `ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`,
+   `ENGINE_SPEND_CAP_USD`. Set each account's own spend limit in its console, no higher.
+2. `./deploy.sh <the same git sha>` recreates both containers with the new values (it
+   refuses a KodeKey base URL while `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` has a value).
+3. To stop every model call at once: empty `ENGINE_SPEND_CAP_USD` (or the whole block) and
+   run `./deploy.sh` again; the web's `OPS_DAILY_SPEND_CAP_USD` can also be set to 0.
+4. Revoke the replaced key in its provider's console. The privacy notice
+   (`docs/privacy-notice-draft.md`) must name the providers actually used (§4 #48).
 
 ### 3. Web on Vercel Hobby
 
@@ -132,10 +162,21 @@ vercel env add OPS_DAILY_SPEND_CAP_USD production             # 2 for the previe
 vercel env add OPS_COST_ENGINE_DOCUMENT_USD production
 ```
 
-Leave `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` and `LANGFUSE_*` unset. Vercel account
-settings: **opt out of AI model training** (the Hobby terms allow it otherwise; see
-`docs/privacy-notice-draft.md`). `--sensitive` needs a recent Vercel CLI; otherwise mark the
-variables Sensitive in the dashboard.
+Leave `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` and `LANGFUSE_*` unset. `--sensitive` needs
+a recent Vercel CLI; otherwise mark the variables Sensitive in the dashboard.
+
+**Opt out of AI model training (owner #45, before the first deploy).** Hobby teams are opted
+in by default. In the Vercel dashboard: **Team Settings** (top left of the dashboard, the
+team, *not* Account Settings) > **Data Preferences** > switch from Opt-In to **Opt-Out**.
+Project-level choice exists only when the team setting is "Sharing" (then Project Settings);
+opt the whole team out instead. Checked 2026-12-04 in Vercel's changelog
+https://vercel.com/changelog/updates-to-terms-of-service-march-2026 ("Team Settings →
+Data Preferences"; Hobby "opted in for AI model training by default") and the Terms of
+Service https://vercel.com/legal/terms §3 (last updated 2026-10-19: "You may opt-out of
+Model Training at any time by adjusting your Team account settings"). An opt-out applies
+from then on. Not checked: the dashboard itself (no account access here); if the menu
+differs, follow the Terms' "Team account settings" and record where it was. Vercel may
+still use data to improve its products in ways that do not train a model (same changelog).
 
 ### 4. Bot protection keys
 
@@ -185,8 +226,9 @@ A state file can hold secret values: add a backend with encryption and locking i
 `versions.tf` before the first apply; never commit state. Staging first; smoke test
 (`docs/operations.md` §4 A-040) and the daily test upload; production only on the owner's yes.
 
-### 7. KodeKey dashboard limit
+### 7. Provider spend limits
 
-Set the key's spend limit in the KodeKey dashboard no higher than `OPS_DAILY_SPEND_CAP_USD`
-and `ENGINE_SPEND_CAP_USD`, one key for the VPS engine only (runbook: `docs/operations.md`
-§4 "Budget alerts").
+Direct accounts (user uploads): set each account's monthly spend limit in its own console no
+higher than `ENGINE_SPEND_CAP_USD`, one key per deployment so it can be revoked alone.
+KodeKey (evaluation deployments only, owner #44): the key's limit in the KodeKey dashboard,
+same rule (runbook: `docs/operations.md` §4 "Budget alerts").

@@ -71,6 +71,37 @@ describe("engine-vps compose (static)", () => {
   });
 });
 
+describe("provider configurations (owner #44)", () => {
+  const profiles = ["direct.env.example", "kodekey-evaluation.env.example"].map((f) => ({
+    f,
+    text: readFileSync(path.join(DIR, "providers", f), "utf8"),
+  }));
+  const assigned = (text: string) => text.split("\n").filter((l) => /^[A-Z_]+=/.test(l));
+
+  it("both list names only, every one passed by the compose file, never a forbidden name", () => {
+    for (const { f, text } of profiles) {
+      const lines = assigned(text);
+      expect(lines.length, f).toBeGreaterThan(0);
+      for (const l of lines) {
+        expect(l, `${f}: no value in git`).toMatch(/^[A-Z_]+=$/);
+        const name = l.slice(0, -1);
+        expect(example, `${f}: ${name} is in .env.example`).toMatch(new RegExp(`^${name}=$`, "m"));
+        expect(code, `${f}: ${name} reaches the containers`).toContain(`\${${name}:-}`);
+        expect(FORBIDDEN).not.toContain(name);
+      }
+    }
+  });
+
+  it("the direct profile uses the providers' own hosts; the KodeKey profile never approves user documents", () => {
+    const [direct, kodekey] = profiles.map((p) => p.text);
+    expect(direct).toMatch(/api\.anthropic\.com/);
+    expect(direct).toMatch(/api\.openai\.com/);
+    expect(assigned(direct)).toContain("ENGINE_CLOUD_CUSTOMER_DOCUMENTS=");
+    expect(assigned(kodekey)).not.toContain("ENGINE_CLOUD_CUSTOMER_DOCUMENTS=");
+    expect(kodekey).toMatch(/evaluation only/i);
+  });
+});
+
 // ---------------------------------------------------------------- deploy.sh, fake docker
 const work = mkdtempSync(path.join(tmpdir(), "engine-vps-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -162,6 +193,26 @@ describe("deploy.sh (fake docker)", () => {
     // a forbidden name left empty (as in .env.example comments) is fine
     const empty = deploy(SHA1, [img(SHA1)], "ENGINE_SERVICE_TOKEN=zz\nGROQ_API_KEY=\n");
     expect(empty.status).toBe(0);
+  });
+
+  it("refuses the KodeKey gateway for user uploads (owner #44: KodeKey is for evaluation only)", () => {
+    const base = "ENGINE_SERVICE_TOKEN=zz\n";
+    for (const name of ["ENGINE_ANTHROPIC_BASE_URL", "ENGINE_OPENAI_BASE_URL"]) {
+      for (const host of ["https://api.ai.kodekloud.example/v1", "https://KodeKey.example/anthropic"]) {
+        const r = deploy(SHA1, [img(SHA1)], `${base}${name}=${host}\nENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved\n`);
+        expect(r.status, `${name} ${host}`).not.toBe(0);
+        expect(r.out).toContain(name);
+        expect(r.out).toContain("evaluation only");
+        expect(r.out).not.toContain(host); // names only, never a value
+        expect(r.calls).toBe("");
+      }
+    }
+    // an evaluation deployment (user documents not approved for the cloud) may use it
+    const evaluation = deploy(SHA1, [img(SHA1)], `${base}ENGINE_ANTHROPIC_BASE_URL=https://api.ai.kodekloud.example/v1\nENGINE_CLOUD_CUSTOMER_DOCUMENTS=\n`);
+    expect(evaluation.status).toBe(0);
+    // direct provider accounts (base URLs empty = the providers' own hosts) with user uploads
+    const direct = deploy(SHA1, [img(SHA1)], `${base}ENGINE_ANTHROPIC_BASE_URL=\nENGINE_OPENAI_BASE_URL=\nENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved\n`);
+    expect(direct.status).toBe(0);
   });
 
   it("deploys the given commit, waits for /health and records the image", () => {
