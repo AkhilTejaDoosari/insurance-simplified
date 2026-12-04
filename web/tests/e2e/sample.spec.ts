@@ -73,6 +73,41 @@ test("the sample opens the results at once, as the visitor's own session", async
   expect(await page.evaluate(() => sessionStorage.getItem("insurance-simplified:v2-session"))).toBe("sess-sample-1");
 });
 
+test("the sample opens with three needs on: the match score shows at once, with what it is based on (owner 2026-12-04)", async ({ page }) => {
+  await mockSample(page, {
+    status: 201,
+    json: { sessionId: "sess-sample-2", documents: DOCS.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pages })), engine: { documents: DOCS } },
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", BUTTON).click();
+  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(2);
+  await expect(page.getByText("Set what matters to you to see a match score.")).toHaveCount(0);
+  const line = page.getByText("Based on: yearly max, deductible and evacuation ·");
+  await expect(line).toBeVisible();
+  const sidebar = page.getByRole("complementary", { name: "Documents and needs" });
+  for (const [n, on] of [
+    ["Yearly max at most", true],
+    ["ER with no per-visit cap", false],
+    ["Condition I had before covered", false],
+    ["Deductible per year at most", true],
+    ["Evacuation at least", true],
+  ] as const)
+    await expect(sidebar.getByRole("checkbox", { name: n })).toBeChecked({ checked: on });
+  // Edit opens the needs editor (the sidebar), here after it was closed
+  await page.getByRole("button", { name: "Close sidebar" }).click();
+  await expect(sidebar).toHaveCount(0);
+  await line.getByRole("button", { name: "Edit" }).click();
+  await expect(sidebar.getByRole("checkbox", { name: "Yearly max at most" })).toBeVisible();
+  // a reload of the sample keeps its score
+  await page.route("**/api/results/sess-sample-2", (r) =>
+    r.fulfill({ status: 200, json: { engine: { documents: DOCS } } }),
+  );
+  await page.reload();
+  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(2);
+  await expect(page.getByText("Based on: yearly max, deductible and evacuation ·")).toBeVisible();
+});
+
 test("a failing sample (server error) is a plain message too, and can be tried again", async ({ page }) => {
   const calls = await mockSample(page, { status: 503, json: {} });
   await page.goto("/");

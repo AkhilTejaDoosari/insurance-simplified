@@ -23,6 +23,7 @@ import {
   GROUP_TIERS,
   PURPOSE,
   money,
+  needsInWords,
   needsSet,
   type BreakdownMark,
   type ContactCard,
@@ -421,6 +422,8 @@ export interface ResultsMainProps {
   compare?: CompareState;
   /** Ask the engine again after it couldn't compare. */
   onRetryCompare?: () => void;
+  /** A sample comparison (D-081): under the score, "Based on: <needs> · Edit" (owner 2026-12-04). */
+  basedOn?: boolean;
 }
 
 /** The engine's contacts of one document, one line per value (D-070): kind, purposes,
@@ -493,6 +496,7 @@ export function ResultsMain({
   liveDrafts = false,
   compare,
   onRetryCompare,
+  basedOn = false,
 }: ResultsMainProps) {
   const actions = useDemo();
   const { M } = actions;
@@ -564,6 +568,15 @@ export function ResultsMain({
               <Gauge key={i} id={i} ids={ids} needs={needs} animate={animateGauges} />
             ))}
           </div>
+          {basedOn && (
+            // the sample opens with preset needs on: say which, and where to change them
+            <div className={s.small} style={{ margin: "var(--s2) 0" }}>
+              Based on: {needsInWords(needs)} ·{" "}
+              <button type="button" className={s.quiet} onClick={(e) => onOpenSidebar(e.currentTarget)}>
+                Edit
+              </button>
+            </div>
+          )}
           {unscored.length > 0 && (
             <div className={cx(s.small, s.muted)}>
               Not scored: {unscored.join(", ")} — no selected document mentions it.

@@ -95,6 +95,27 @@ export const initialNeeds = (): NeedState[] => [
 export const unsetNeeds = (): NeedState[] => initialNeeds().map((n) => ({ ...n, on: false }));
 /** "Needs set": the user has turned at least one need on in the needs editor. */
 export const needsSet = (needs: NeedState[]) => needs.some((n) => n.on);
+/** The needs a sample comparison (POST /api/sample, D-081) opens with, so its match score
+ *  shows on first view (owner 2026-12-04): the three amount needs - the only presets an
+ *  uploaded document's verified value can ever meet (ER cap and pre-existing cover are never
+ *  met from a value alone, see NEED_DEFS). Presets (thresholds, must-have) unchanged; the
+ *  scoring is the same as for any needs the user sets. */
+export const SAMPLE_NEED_KEYS = ["oop", "ded", "evac"] as const;
+export const sampleNeeds = (): NeedState[] =>
+  initialNeeds().map((n, i) => ({ ...n, on: (SAMPLE_NEED_KEYS as readonly string[]).includes(NEED_DEFS[i].k) }));
+/** A need's short name for the "Based on" line. */
+export const NEED_SHORT: Record<string, string> = {
+  oop: "yearly max",
+  er: "ER with no per-visit cap",
+  pre: "condition I had before",
+  ded: "deductible",
+  evac: "evacuation",
+};
+/** The needs turned on, by short name, joined naturally: "yearly max, deductible and evacuation". */
+export function needsInWords(needs: NeedState[]): string {
+  const on = NEED_DEFS.filter((_, i) => needs[i]?.on).map((nd) => NEED_SHORT[nd.k]);
+  return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}` : (on[0] ?? "");
+}
 /** A need's label inside a sentence: "condition I had before covered", "ER with …". */
 const inSentence = (l: string) => (/^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l);
 

@@ -15,7 +15,7 @@ import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
 import { askChat } from "@/app/lib/chat/client";
 import { readingEndedMessage } from "@/app/lib/jobs/busy";
-import { CUTN, TIERS, demoModel, unsetNeeds, type NeedState } from "../lib/demo-logic";
+import { CUTN, TIERS, demoModel, sampleNeeds, unsetNeeds, type NeedState } from "../lib/demo-logic";
 import type { Country } from "../lib/demo-prompt";
 import { ChatPanel } from "./ChatPanel";
 import { FindDocuments } from "./FindDocuments";
@@ -86,6 +86,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [adding, setAdding] = useState(false);
   const [ctry, setCtry] = useState<Country>("US");
   const [needs, setNeeds] = useState<NeedState[]>(unsetNeeds);
+  // live: the session on screen is a sample comparison (POST /api/sample answered it, D-081):
+  // it opens with sampleNeeds() on so its score shows at once (owner 2026-12-04); an upload
+  // keeps no score until the user sets needs
+  const [isSample, setIsSample] = useState(false);
   const [viewer, setViewerState] = useState<{ t: ViewerTarget; demo: boolean } | null>(null);
   // live: the files picked, the session read from them, and the reading state
   const [files, setFiles] = useState<File[]>([]);
@@ -193,6 +197,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     setJobs([]);
     setBundle(null);
     setReadError("");
+    setIsSample(false);
+    setNeeds(unsetNeeds());
     setPhase("uploading");
     go("reading");
     try {
@@ -273,8 +279,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       setSessionId(d.sessionId);
       setJobs([]);
       show(docs);
+      setIsSample(true);
+      setNeeds(sampleNeeds());
       setPhase("done");
-      remember(d.sessionId);
+      remember(d.sessionId, true);
       setSample((x) => ({ ...x, busy: false }));
       go("results");
     } catch {
@@ -319,6 +327,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         }
         setSessionId(id);
         show(docs);
+        if (recallSample(id)) {
+          setIsSample(true);
+          setNeeds(sampleNeeds());
+        }
         setPhase("done");
         setScreen("results");
       })
@@ -741,6 +753,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   liveDrafts={live}
                   compare={compare}
                   onRetryCompare={() => setCompareTick((t) => t + 1)}
+                  basedOn={live && isSample}
                 />
               </main>
             </div>
@@ -789,9 +802,14 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 }
 
 const SESSION_KEY = "insurance-simplified:v2-session";
-function remember(id: string) {
+// Which session in this tab came from "Try a sample comparison": a display choice only
+// (which needs the screen opens with), never authorization - the capability cookie is.
+const SAMPLE_KEY = "insurance-simplified:v2-sample";
+function remember(id: string, sample = false) {
   try {
     sessionStorage.setItem(SESSION_KEY, id);
+    if (sample) sessionStorage.setItem(SAMPLE_KEY, id);
+    else sessionStorage.removeItem(SAMPLE_KEY);
   } catch {
     /* storage blocked: a reload starts over */
   }
@@ -803,9 +821,17 @@ function recall(): string | null {
     return null;
   }
 }
+function recallSample(id: string): boolean {
+  try {
+    return sessionStorage.getItem(SAMPLE_KEY) === id;
+  } catch {
+    return false;
+  }
+}
 function forget() {
   try {
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SAMPLE_KEY);
   } catch {
     /* nothing to forget */
   }
