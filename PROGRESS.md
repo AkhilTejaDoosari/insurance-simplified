@@ -33,8 +33,9 @@ This file is the only plan and status board. Every coding agent reads it first a
   basis**; all 10 hand-checked against the page text; new verdicts added to the saved replies
   (`.local/eval-out/p4-key210/`). Done: remaining private folders → `.local/` (counts matched); engine light mode merged (D-080: peak
   276 MB / 10 pages; the product never used Docling, so the SBC scorecard row needs a light-mode re-measure).
-  Running: lane B6 (banner, sample comparison + seed script). Next: deploy (owner, step by step,
-  `DEPLOY.md`; Starkwolf SSH target needed); smoke test.
+  Demo banner + "Try a sample comparison" + seed script merged (D-081; e4a351 + 4f437c); `/api/sample` rate
+  limit and bucket JSON type (`e9613af`). Next: deploy (owner, step by step, `DEPLOY.md`; Starkwolf SSH target
+  needed); smoke test.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
