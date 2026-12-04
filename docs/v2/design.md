@@ -25,8 +25,10 @@ The owner approved the HTML demo as the visual and interaction reference for the
 - All text/background pairs meet WCAG AA.
 
 ## Type
-- Display: Bricolage Grotesque (headings, plan names, gauge numbers).
-- Body: Atkinson Hyperlegible (legible numbers and fine print).
+- One system font stack everywhere (D-082, replaces Bricolage Grotesque + Atkinson Hyperlegible):
+  `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto,
+  "Helvetica Neue", Arial, sans-serif`. No web font is bundled (SF Pro must not be embedded).
+- Numbers: the same font with `font-variant-numeric: tabular-nums`; no monospace and no slashed zeros.
 
 ## Key screens
 - **Landing:** a headline plus a document excerpt with highlighted clauses and plain-words margin notes linked to their page ("See it on page N").

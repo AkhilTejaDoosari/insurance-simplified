@@ -137,9 +137,9 @@ derived crop.
   supported positives, `--warn-*` potential conflicts, `--bad-*` exclusions and
   errors, `--none-*` unknown / not stated. Status text is mandatory; color is
   never the only signal.
-- **Type:** Instrument Sans with system fallbacks; root 15px/1.5; headings
+- **Type:** the system font stack (D-082; `docs/v2/design.md` "Type"); root 15px/1.5; headings
   1.75 / 1.2 / 1 / 0.9 rem; tabular numerals for values; sentence-case labels.
-- **Layout:** 4px rhythm (8–28px steps); content max 1440px; 24px gutter;
+- **Layout:** 4px rhythm (8–28px steps); full viewport width, results content max 1680px centred (D-082); 24px gutter;
   results grid + chat rail, one column under 900px; tables own horizontal
   scroll.
 - **Components:** `.card`, `.panel`, `.btn`, `.input`/`.select` (inline

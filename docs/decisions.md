@@ -527,7 +527,7 @@ scheduled.
 
 **Decision:** the approved HTML demo is the reference: light theme only, logo
 red and blue with green and amber for states, Bricolage Grotesque + Atkinson
-Hyperlegible, collapsible sidebar and chat drawer, a "Show" importance filter
+Hyperlegible (fonts replaced by the system font stack, D-082), collapsible sidebar and chat drawer, a "Show" importance filter
 with a visible filter bar. Tokens: `docs/v2/design.md`.
 
 # D-039 — Version name
@@ -1632,3 +1632,30 @@ skipped, `docker build web` ok, 7 mutations caught. Lead after rebase on `cb450e
 44 skipped, tsc, build, licenses, private-data ok. Screenshots `.local/review/demo-2026-12-04/`.
 **Needs (lead/lane D):** bucket `allowed_mime_types` must include `application/json` for `template.json` (the
 finish step still checks every uploaded file's bytes are a PDF); `/api/sample` rate limit like upload.
+
+# D-082 — System font stack, full-width layout, the sample opens with its match score (demo-first)
+
+**Status: Accepted (owner order 2026-12-04, including the design-lock change)** · lane B9
+(`46d35b6`, `35e1a61`) · replaces the fonts of D-038's design lock; no schema, migration, contract,
+store or session-auth change; two packages removed, none added.
+- **Font:** the whole app uses `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+  "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`. SF Pro is never bundled (Apple's licence
+  forbids web embedding); each device shows its own system font. Numbers use the same font with
+  `font-variant-numeric: tabular-nums`; no monospace and no slashed zeros (the slashed zero was
+  Atkinson Hyperlegible's own glyph). `@fontsource-variable/bricolage-grotesque` and
+  `@fontsource/atkinson-hyperlegible` removed; the license check stays green (D-050 still covers any
+  future font package). A unit test scans the CSS for monospace / slashed-zero features.
+- **Full width:** banner, header, sidebar, results and chat span the viewport (the header was capped
+  at 1440px); results content stops at 1680px, centred. e2e checks 1280/1440/1920 for no sideways
+  overflow and a full-width header.
+- **Sample match score:** a session started by "Try a sample comparison" (D-081) opens with three
+  preset needs on (yearly max, deductible, evacuation: the only presets a document value alone can
+  meet) and the line "Based on: <needs> · Edit"; detected in the browser from the `/api/sample` reply
+  (tab-scoped marker, never authorization). Uploads unchanged: no score until the user sets needs
+  (B7). Scoring rules unchanged (D-065): only verified values match; Couldn't confirm is unknown,
+  never a match. On today's sample every plan scores 0% (no verified value for any preset need).
+- **Assertions changed by the order:** `p7a.spec.ts` "fonts" (expected Atkinson/Bricolage; now the
+  system stack, tabular numerals, no web fonts).
+**Evidence:** lead after merge: `npm test` 1802 passed / 44 skipped, tsc, build, licenses; lane e2e
+55 passed / 10 skipped; D-065 keyed 34/34. Screenshots `.local/review/live-2026-12-04/ui-v2/`.
+
