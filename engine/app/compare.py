@@ -48,6 +48,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.categories.dictionary import BY_KEY, CATEGORIES, comparison_form, match_synonym
+from app.categories.sbc import sbc_row as sbc_form_row
 from app.reconcile.layout import norm
 from app.recovery.labelled import generic_label
 from app.schemas.comparison import (
@@ -60,7 +61,7 @@ from app.schemas.comparison import (
     RowMarker,
     Section,
 )
-from app.schemas.extraction import Extraction
+from app.schemas.extraction import DocumentKind, Extraction
 from app.schemas.facts import Basis, Fact, FactState, NetworkTier, Provenance
 
 __all__ = [
@@ -328,21 +329,30 @@ def after_heading(name: str, heading: str | None) -> str:
     return rest if k == len(head) and name_tokens(rest) else ""
 
 
-def _assign(rows: list[_Row], plan_id: str, fact: Fact, headings: dict[str, str]) -> None:
+_HEAD_COLON = re.compile(r":(?!//)")  # not the colon of a web address ("http://")
+
+
+def _assign(
+    rows: list[_Row], plan_id: str, fact: Fact, headings: dict[str, str], *, sbc: bool = False
+) -> None:
     """The row of a fact: a row holding the same printed name (``same_label``); else the
     row of its dictionary category, unless this plan already states that row under another
     name (a document that prints two names of one category states two benefits: "Bedside
-    Visit" and "Emergency Reunion"); else a new row."""
+    Visit" and "Emergency Reunion"); else a new row. In an SBC (``sbc``), a known form
+    row's category is the form table's (``app.categories.sbc``), none included."""
     name = benefit_name(fact.benefit_label)
     tokens = name_tokens(name) or (norm(name),)
     forms = [tokens]
-    if ":" in name and (head := name_tokens(name.split(":", 1)[0])):
+    if len(parts := _HEAD_COLON.split(name, maxsplit=1)) > 1 and (head := name_tokens(parts[0])):
         forms.append(head)  # "6. PREVENTATIVE CARE: Charges for ..." is preventative care
     proven = after_heading(name, fact.group_heading)
     row_name = headings.get(name, "") or proven
     row_only = name_tokens(row_name) if row_name else None
+    form_row = sbc_form_row(fact.benefit_label, fact.group_heading) if sbc else None
     category = (
-        (category_of(proven) if proven else None)
+        form_row.key
+        if form_row is not None
+        else (category_of(proven) if proven else None)
         or category_of(name)
         or (fact.category_key if name == fact.benefit_label else None)
         or (category_of(row_name) if row_name else None)
@@ -532,10 +542,12 @@ def compare(request: CompareRequest) -> Comparison:
     plan_ids = [p.plan_id for p in request.plans]
     rows: list[_Row] = []
     for plan in request.plans:
-        facts = _plan_facts(plan, docs[plan.document_sha256].extraction)
+        x = docs[plan.document_sha256].extraction
+        facts = _plan_facts(plan, x)
         headings = group_headings(benefit_name(f.benefit_label) for f in facts)
+        sbc = x.document_class is not None and x.document_class.kind is DocumentKind.SBC
         for f in facts:
-            _assign(rows, plan.plan_id, f, headings)
+            _assign(rows, plan.plan_id, f, headings, sbc=sbc)
     out: list[tuple[int, float, int, ComparisonRow]] = []
     for order, row in enumerate(rows):
         category = BY_KEY.get(row.category) if row.category else None

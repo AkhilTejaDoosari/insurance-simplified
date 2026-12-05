@@ -42,6 +42,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.categories.dictionary import CATEGORIES, DICTIONARY_VERSION, comparison_form
 from app.categories.mapping import Method, map_labels
+from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
@@ -385,7 +386,8 @@ def extract_pdf(
             facts.append(c)
             if c.evidence and (text := _printed(f, layouts)):
                 printed[c.id] = Printed(text=text, column_header=column_of(f))
-    facts, search = categorise(facts, layouts)
+    document_class = _document_class(layouts, sha)
+    facts, search = categorise(facts, layouts, document_class.kind)
     plain: dict[str, str] = {}
     verified = [c for c in facts if c.state is FactState.VERIFIED and c.id in printed]
     if verified and text_model is not None and authorization is not None:
@@ -415,7 +417,7 @@ def extract_pdf(
         plan_levels=levels,
         plan_family=family,
         contacts=read_contacts([layouts[n] for n in sorted(layouts)], sha, family.id),
-        document_class=_document_class(layouts, sha),
+        document_class=document_class,
         open_items=open_items,
         printed=printed,
         model_calls=calls,
@@ -576,18 +578,22 @@ def _document_class(layouts: dict[int, PageLayout], sha: str) -> DocumentClassif
 
 
 def categorise(
-    facts: list[Fact], layouts: dict[int, PageLayout]
+    facts: list[Fact], layouts: dict[int, PageLayout], kind: DocumentKind | None = None
 ) -> tuple[list[Fact], dict[str, int | None]]:
     """Each fact's printed label mapped to a dictionary category (synonym only - see
-    app.categories.mapping), and for every category no fact maps to, the first page where
+    app.categories.mapping; in an SBC, a known form row by the form's own table -
+    app.categories.sbc), and for every category no fact maps to, the first page where
     one of its wordings is printed (or None)."""
     mapping = map_labels(f.benefit_label for f in facts)
-    out = [
-        f.model_copy(update={"category_key": m.key})
-        if (m := mapping[f.benefit_label]).method is Method.SYNONYM
-        else f
-        for f in facts
-    ]
+    out: list[Fact] = []
+    for f in facts:
+        row = sbc_row(f.benefit_label, f.group_heading) if kind is DocumentKind.SBC else None
+        if row is not None:
+            out.append(f.model_copy(update={"category_key": row.key}) if row.key else f)
+        elif (m := mapping[f.benefit_label]).method is Method.SYNONYM:
+            out.append(f.model_copy(update={"category_key": m.key}))
+        else:
+            out.append(f)
     found = {f.category_key for f in out if f.category_key}
     pages = {n: f" {comparison_form(page_text(lay))} " for n, lay in sorted(layouts.items())}
     search: dict[str, int | None] = {}
