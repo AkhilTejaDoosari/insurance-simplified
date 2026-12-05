@@ -1659,3 +1659,23 @@ store or session-auth change; two packages removed, none added.
 **Evidence:** lead after merge: `npm test` 1802 passed / 44 skipped, tsc, build, licenses; lane e2e
 55 passed / 10 skipped; D-065 keyed 34/34. Screenshots `.local/review/live-2026-12-04/ui-v2/`.
 
+# D-083 — No score when nothing was scored; several amounts are couldn't confirm (demo-first)
+
+**Status: Accepted (owner order 2026-12-05, live check of the sample)** · web only; no engine,
+contract, migration or store change; no rule loosened.
+- **Several amounts:** a verified fact whose printed words hold more than one amount (dollar or
+  percent) is shown as couldn't confirm everywhere (results, chat, score, export), keeping its
+  proven column; the read-back gate applies it to saved results too. The engine's by-qualifier
+  acceptance (D-048 era, owner 2026-11-29) is unchanged in the engine, but its distinguishing
+  words are not shown by any surface, so the web does not show such a value as verified
+  (evidence-core §6).
+- **Two-illness card:** works out only a verified deductible.
+- **Score:** when no need could be scored for a plan (all not mentioned, couldn't confirm or not
+  comparable), the gauge shows "—" and "Not enough checked info to score"; 0% only when needs
+  were scored and missed. The score itself (D-065) is unchanged.
+- **Sample presets unchanged:** after the fix only physical therapy and chiropractic have a
+  verified value in 2 of the 3 sample plans (both ISI levels, wording only), and a verified
+  wording is never a coverage claim (TB-2), so no preset set gives real scores on this sample.
+- **Assertions changed by the order:** `match-keyed.test.ts` render test (#4 shows "—", its
+  keyed p unchanged); `e2e/sample.spec.ts` sample gauges (its fixture plans score nothing).
+

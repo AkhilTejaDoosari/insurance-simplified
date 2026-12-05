@@ -132,6 +132,11 @@ export interface Score {
   miss: string[];
   li: BreakdownLine[];
 }
+/** True when no need could be scored for this plan: every need on is unknown (not
+ *  mentioned, couldn't confirm) or not comparable. The gauge then shows "—", never 0%: 0%
+ *  only when needs were scored and missed (owner 2026-12-05). */
+export const nothingScored = (s: Score): boolean => !s.li.some((l) => l.mark === "met" || l.mark === "missed");
+
 export interface FamilyGroup {
   f: string;
   ids: string[];
@@ -386,6 +391,18 @@ export function demoModel(B: DemoBundle) {
     return ids.map((id) => {
       const c = F(id, "ded");
       if (!c) return { id, fact: undefined, how: "Deductible not mentioned", amount: 0 };
+      // only a verified deductible is worked out: a couldn't-confirm or conflicting cell has
+      // no amount, and was shown as "$0 No deductible" (owner 2026-12-05, evidence-core §6)
+      if (c.s != "v")
+        return {
+          id,
+          fact: undefined,
+          how:
+            c.s == "k"
+              ? `The document gives two different deductibles - check page ${c.p}`
+              : `Couldn't confirm the deductible - check page ${c.p}`,
+          amount: 0,
+        };
       if (c.b && !["year", "incident", "trip"].includes(c.b)) {
         // how often it applies isn't a year, an illness or a trip: never worked out here
         return { id, fact: undefined, how: "Deductible " + BL[c.b] + " — can't be worked out", amount: 0 };

@@ -25,6 +25,7 @@ import {
   money,
   needsInWords,
   needsSet,
+  nothingScored,
   type BreakdownMark,
   type ContactCard,
   type DemoModel,
@@ -136,14 +137,16 @@ function Gauge({ id, ids, needs, animate }: { id: string; ids: string[]; needs: 
   const { M } = useDemo();
   const sc = M.score(id, ids, needs);
   const tone = M.gaugeTone(sc);
+  const none = nothingScored(sc);
+  const said = none ? "No match score: not enough checked info" : `${sc.p} percent match`;
   const arc = "M20 100 A80 80 0 0 1 180 100";
   return (
     <div className={s.gauge}>
       <div className={s.gaugeName}>{M.nm(id)}</div>
-      <svg viewBox="0 0 200 115" role="img" aria-label={`${sc.p} percent match`}>
-        <title>{`${sc.p} percent match`}</title>
+      <svg viewBox="0 0 200 115" role="img" aria-label={said}>
+        <title>{said}</title>
         <path d={arc} fill="none" stroke="var(--rule)" strokeWidth="14" strokeLinecap="round" />
-        {sc.p > 0 && (
+        {!none && sc.p > 0 && (
           <path
             d={arc}
             pathLength={100}
@@ -156,11 +159,11 @@ function Gauge({ id, ids, needs, animate }: { id: string; ids: string[]; needs: 
           />
         )}
         <text x="100" y="92" textAnchor="middle" className={s.gaugeNum}>
-          {sc.p}%
+          {none ? "—" : `${sc.p}%`}
         </text>
       </svg>
       <div className={s.muted} style={{ fontSize: 12 }}>
-        match to your needs
+        {none ? "Not enough checked info to score" : "match to your needs"}
       </div>
       {sc.miss.length > 0 && <div className={s.gaugeMiss}>Misses a must-have: {sc.miss.join(", ")}</div>}
       {sc.unk > 0 && <div className={s.gaugeUnk}>{sc.unk} couldn&apos;t be confirmed</div>}

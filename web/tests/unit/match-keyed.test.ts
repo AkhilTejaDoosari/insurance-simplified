@@ -307,11 +307,14 @@ function render(ids: string[], cut: 1 | 2 | 3, ns: NeedState[] = needs()) {
 }
 
 describe("P7b keyed cases: the Show filter never changes the score", () => {
-  // hand-computed above: #1-#5
-  const EXPECTED = [45, 9, 10, 0, 36];
+  // hand-computed above: #1-#5. #4 scores nothing (every need unknown or not comparable):
+  // its gauge shows "—", never 0% (owner order 2026-12-05; its keyed p stays 0 above)
+  const EXPECTED = [45, 9, 10, 36];
 
   it.each([1, 2, 3] as const)("cut %i: every gauge shows the keyed percent", (cut) => {
-    expect(render(S1, cut).percents).toEqual(EXPECTED);
+    const { html, percents } = render(S1, cut);
+    expect(percents).toEqual(EXPECTED);
+    expect([...html.matchAll(/aria-label="No match score: not enough checked info"/g)]).toHaveLength(1);
   });
 
   it("must know only hides evacuation from the list but its need is still scored", () => {

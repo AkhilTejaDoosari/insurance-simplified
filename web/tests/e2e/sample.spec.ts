@@ -81,7 +81,10 @@ test("the sample opens with three needs on: the match score shows at once, with 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.getByRole("button", BUTTON).click();
-  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(2);
+  // both plans' needs are only couldn't confirm here: each gauge shows "—", never 0% (owner 2026-12-05)
+  await expect(page.getByRole("img", { name: "No match score: not enough checked info" })).toHaveCount(2);
+  await expect(page.getByText("Not enough checked info to score")).toHaveCount(2);
+  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(0);
   await expect(page.getByText("Set what matters to you to see a match score.")).toHaveCount(0);
   const line = page.getByText("Based on: yearly max, deductible and evacuation ·");
   await expect(line).toBeVisible();
@@ -104,7 +107,7 @@ test("the sample opens with three needs on: the match score shows at once, with 
     r.fulfill({ status: 200, json: { engine: { documents: DOCS } } }),
   );
   await page.reload();
-  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(2);
+  await expect(page.getByRole("img", { name: "No match score: not enough checked info" })).toHaveCount(2);
   await expect(page.getByText("Based on: yearly max, deductible and evacuation ·")).toBeVisible();
 });
 

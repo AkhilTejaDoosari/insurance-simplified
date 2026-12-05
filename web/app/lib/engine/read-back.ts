@@ -20,6 +20,7 @@ import { withEvidenceId } from "@/app/lib/evidence-ids";
 import {
   DOCUMENT_KINDS,
   FAMILY_NOT_FROM_DOCUMENT,
+  shownState,
   verdictFor,
   type V2Contact,
   type V2Document,
@@ -161,7 +162,10 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   const columnsOk =
     (!f.planLevel || (levels.includes(f.planLevel) && page !== undefined && printedOn(f.planLevel, page))) &&
     (!f.person || (page !== undefined && printedOn(f.person, page)));
-  if (onPage && valueOk && columnsOk) return f;
+  if (onPage && valueOk && columnsOk)
+    // several amounts in its printed words: couldn't confirm, in its proven column (owner
+    // 2026-12-05; also for results saved before the rule)
+    return shownState(f.state, f.quote) === f.state ? f : { ...f, state: "couldnt_confirm", value: null };
   // never placed under a column it can't be shown to have: no level, no person
   const { planLevel: _level, person: _person, ...rest } = f;
   return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };
