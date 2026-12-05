@@ -61,6 +61,13 @@ This file is the only plan and status board. Every coding agent reads it first a
   full width, sample opens with 3 needs on and its score (0% on all plans: no verified value for any preset need).
   Engine on `9a8103a`, Vercel on `e758ced`; no firewall / bot challenge / login. Demo script
   `.local/review/live-2026-12-04/demo-script.md`; screenshots `ui-v2/`.
+  **Live check 2026-12-05 (owner):** trust bug fixed (`b7f8d71`, D-083, evidence-core §6): ISI Platinum
+  "$50 per illness or injury" came from a VERIFIED fact (three amounts in one printed cell); a verified value
+  whose quote holds several amounts is now couldn't confirm on every surface (sample: 3 → 0; verified 50 → 47).
+  The two-illness card showed "$0 No deductible" for a couldn't-confirm deductible; now only a verified one is
+  worked out. Gauges show "—" when nothing was scored. Sample presets unchanged: only physical therapy and
+  chiropractic are verified in 2 of 3 plans, both wording (never a coverage claim). Engine duplicate fact id
+  left open. Vercel on `b7f8d71`.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
