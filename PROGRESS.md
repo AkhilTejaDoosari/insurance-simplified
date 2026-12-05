@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-04 · **Goal now:** V2-preview (live link + published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-05 · **Goal now:** accuracy (DEMO-FIRST done 2026-12-05; live demo link up). Then V2-preview (published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -21,6 +21,8 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P7a | Web: screens that need nothing new from the engine | B Web | P0 | **Partial** (merged `09d4dca`; owner screenshot review; 24 h notice held) |
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `.local/review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
+| DEMO-FIRST | Live unlisted demo link for interviews (owner 2026-12-04) | All | — | **Done** 2026-12-05 (Vercel `9cebfa5`+, engine on Starkwolf; D-081–D-084) |
+| ACCURACY | **The only open phase** (owner 2026-12-05): D-083 narrowing, engine duplicate fact id, ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163, brochure recall, SBC light-mode re-measure, P4 / P9 / P10 below | A Engine, B Web | — | **Next** (not started) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
@@ -74,6 +76,24 @@ This file is the only plan and status board. Every coding agent reads it first a
   (54772a, b4bd2d) re-read in light mode with KodeKey (9 calls, $0.4349 of the $0.50 cap) and the free Groq
   judge give 30 and 10 verified, no needed row verified in both, and SBC rows get no benefit category (the
   dictionary matches whole labels; SBC labels carry the form's question), so the score cannot see them.
+  **DEMO-FIRST done 2026-12-05 (owner order "finish everything except accuracy"):** CLAUDE.md section
+  committed (`fdd9968`). Lane SBC categories merged (`883ad36`): SBC form rows → ded/oop/er/urgent/doc/spec/rx/
+  ambulance, SBC documents only, closed tables; keyed check over the 17 SBCs: facts 268 right / 0 wrong
+  (main 40 / 0), comparison rows 341 / 0 (main 278 / 58 wrong: pregnancy "Office visits" → doctor visit, drug
+  tiers merged by a "http://" colon split, both fixed); brochures 105 / 99 / 0 false verified / 0 wrong basis,
+  SBC 353 correct keys / 0 / 0, mentions and grouping (308 / 226 / 23) unchanged. Sample: same ISI + SUNY,
+  re-read with the free Groq judge (+1 KodeKey plain-language call, $0.023): every check ran (notice gone),
+  verified 58 / couldn't confirm 147 / not covered 18; frozen brochure scorer on these verdicts 113 verified /
+  114 correct / 0 false verified / 0 wrong basis. First view: ISI "—" / "—", SUNY 100% (deductible $100 per
+  year). No candidate set gives every plan a verified preset need (SBC person/family amounts are D-083
+  couldn't confirm), so presets unchanged. D-084 (`e985df6`, `9cebfa5`): `/api/ready` 200 with the AI model
+  off (engine now checked), upload no-AI line, gauges aligned, copy button, "Not scored" no longer claims a
+  printed need is unmentioned. Full e2e 57 / 0 / 10 skipped. Final pass at 1440 / 1920 / 390:
+  `.local/review/final-2026-12-05/`. Engine on Starkwolf not redeployed (SBC categories reach uploads only after
+  it is). Contacts scorer cannot run on the final keys (`fax` kind missing in the engine) - accuracy backlog. Also
+  for the backlog: b4bd2d read with the spend cap at 0 stopped `extract_pdf` with the Fact guardrail ("verified
+  only with its column header as evidence") instead of failing that fact closed (the guard held; the read
+  died); lane parked "Tier 1" / "Level 1 … Generic" → rx and "Per family:" / "Per participant:" → oop.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;
