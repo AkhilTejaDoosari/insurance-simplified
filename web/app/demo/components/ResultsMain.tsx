@@ -544,6 +544,7 @@ export function ResultsMain({
     : null;
   const scored = needsSet(needs);
   const unscored = M.unscoredNeeds(ids, needs);
+  const unconfirmed = M.unconfirmedNeeds(ids, needs);
   const fs = TM.filterSummary(ids, cut);
   const sec = TM.sections(ids, cut);
   const contacts = TM.contactCards(ids);
@@ -587,6 +588,18 @@ export function ResultsMain({
               Not scored: {unscored.join(", ")} — no selected document mentions it.
             </div>
           )}
+          {unconfirmed.map(({ need, at }) => (
+            <div key={need} className={cx(s.small, s.muted)}>
+              Not scored: {need} — no checked value; printed on{" "}
+              {at.map((a, j) => (
+                <Fragment key={a.doc}>
+                  {j > 0 && (j === at.length - 1 ? " and " : ", ")}
+                  <PdfButton docId={a.doc} page={a.page} label={`page ${a.page}`} /> of {a.family}
+                </Fragment>
+              ))}
+              .
+            </div>
+          ))}
         </>
       ) : (
         // no match score until the user sets needs (owner 2026-12-04)

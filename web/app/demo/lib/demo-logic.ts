@@ -272,9 +272,34 @@ export function demoModel(B: DemoBundle) {
   const gaugeTone = (s: Score): "signal" | "amber" | "leaf" =>
     s.miss.length || s.p < 50 ? "signal" : s.p < 80 ? "amber" : "leaf";
 
-  /** Needs that no selected document mentions: shown as "Not scored". */
+  /** Where a need with no row is printed: the engine's wording search per selected document
+   *  (each document once, in plan order). Empty: no selected document prints its wording. */
+  const printedAt = (k: string, ids: string[]) => {
+    const seen = new Set<string>();
+    const out: { doc: string; family: string; page: number }[] = [];
+    for (const i of ids) {
+      const d = docOf(i);
+      const page = d.wording?.[k];
+      if (seen.has(d.id) || page === undefined) continue;
+      seen.add(d.id);
+      out.push({ doc: d.id, family: d.family, page });
+    }
+    return out;
+  };
+  const rowless = (ids: string[], needs: NeedState[]) =>
+    NEED_DEFS.filter((nd, i) => needs[i].on && !mentioned(nd.k, ids).length);
+  /** Needs that no selected document mentions (no row, wording not found): "Not scored". */
   const unscoredNeeds = (ids: string[], needs: NeedState[]) =>
-    NEED_DEFS.filter((nd, i) => needs[i].on && !mentioned(nd.k, ids).length).map((nd) => inSentence(nd.l));
+    rowless(ids, needs)
+      .filter((nd) => !printedAt(nd.k, ids).length)
+      .map((nd) => inSentence(nd.l));
+  /** Needs with no checked value although a selected document prints their wording (final
+   *  pass 2026-12-05: "no selected document mentions it" was false for them): "Not scored",
+   *  with the pages to look at. */
+  const unconfirmedNeeds = (ids: string[], needs: NeedState[]) =>
+    rowless(ids, needs)
+      .map((nd) => ({ need: inSentence(nd.l), at: printedAt(nd.k, ids) }))
+      .filter((x) => x.at.length > 0);
 
   function rowMarks(k: string, ids: string[]) {
     // engine comparison: the markers are the engine's, never computed here (D-070)
@@ -511,6 +536,7 @@ export function demoModel(B: DemoBundle) {
     score,
     gaugeTone,
     unscoredNeeds,
+    unconfirmedNeeds,
     rowMarks,
     famGroups,
     sameForAllLevels,

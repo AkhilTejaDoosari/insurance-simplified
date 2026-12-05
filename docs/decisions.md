@@ -1704,6 +1704,12 @@ engine, contract, migration or store change; no trust rule loosened.
   without AI checks, so values show as Couldn't confirm with the page to check. Try the sample to
   see verified results." Hidden on the sample, before the server answers, and when a provider is
   configured.
+- **"Not scored" never claims an absence the document contradicts (final pass, trust defect found
+  on production):** the sample said "yearly max at most, evacuation at least — no selected document
+  mentions it" while the engine's wording search found both printed (SUNY p2 / p1, ISI p7). A need
+  with no checked value now says "no checked value; printed on page N of <plan>" (page links);
+  "no selected document mentions it" stays for needs whose wording no selected document prints
+  (scope.md's rule, unchanged). Regression test `not-scored-printed.test.ts`.
 - **Assertions changed by the order:** `ready-route.test.ts` bodies gain the `engine` check and the
   unconfigured case reads `llm: "off"` (still 503); `ready-no-vector.test.ts` sets `ENGINE_URL`.
 - **Accuracy backlog (owner 2026-12-05, not started):** D-083 narrowing, engine duplicate fact id,

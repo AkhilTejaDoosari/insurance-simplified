@@ -105,6 +105,10 @@ export interface DemoDoc {
   /** Uploaded documents: the contacts the engine proved (D-070), grouped by value; absent
    *  when contacts were not read (results saved before P5). */
   liveContacts?: LiveContact[];
+  /** Uploaded documents: for a dictionary category, the first page where the engine's
+   *  wording search found one of its wordings printed (Extraction.category_search; only
+   *  pages found). Lets "Not scored" never say a document doesn't mention what it prints. */
+  wording?: Record<string, number>;
 }
 
 /** The label shown for each document kind (D-063). */
@@ -177,6 +181,10 @@ export function parseDemoBundle(input: unknown): DemoBundle {
     if (d.scannedPages !== undefined) {
       if (!Array.isArray(d.scannedPages)) fail(`${at}.scannedPages`, "must be an array");
       d.scannedPages.forEach((x, j) => num(x, `${at}.scannedPages[${j}]`));
+    }
+    if (d.wording !== undefined) {
+      if (!isObj(d.wording)) fail(`${at}.wording`, "must be an object");
+      for (const [k, x] of Object.entries(d.wording)) num(x, `${at}.wording.${k}`);
     }
     if (!Array.isArray(d.contacts)) fail(`${at}.contacts`, "must be an array");
     d.contacts.forEach((c, j) => {
@@ -492,6 +500,9 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       contacts: [],
       // contacts read (D-070): grouped by value; absent for results saved before P5
       ...(d.contacts ? { liveContacts: groupContacts(d.contacts) } : {}),
+      wording: Object.fromEntries(
+        Object.entries(d.categorySearch).filter((e): e is [string, number] => typeof e[1] === "number"),
+      ),
     })),
     FACTS: facts,
     PLANS: plans,
