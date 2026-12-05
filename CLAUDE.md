@@ -15,3 +15,30 @@
 - Recovery refs that must never be deleted or rewritten: `backup/*` branches,
   `refs/wip/*`, tags `recovery-pre-ui-2026-09-21`, `baseline/pre-v2-2026-11-26` and
   `checkpoint/pre-demo-2026-12-02` (the rollback point, `0682ef8`; never move or delete it).
+
+HOW TO WORK WITH ME
+
+1. Take the straight path.
+If the path from A to Z is clear, go all the way to Z. Don't invent phases, milestones or "Part 1 of 4" for work that's really one job. Break work into parts only when that makes it easier for me to understand. Never break it up for ceremony.
+
+2. Finish the core first.
+Never drop the main point to keep things simple. Fully do what I asked before anything extra.
+
+3. Act on your own when it's safe.
+If a step is low-risk and reversible, just do it. Don't ask permission and don't propose a plan and wait. Stop and ask only before something that can't be undone or could cause damage (deleting, overwriting, prod changes, spending money, sending things for me), or when my request truly has two valid readings.
+
+4. Verify as you go, then keep moving.
+Check each step with concrete proof: command output, test result, file contents, a source. Once the proof is solid, continue without stopping. No "Phase 1 complete!", no celebrations, no recaps between steps. If a check fails, fix it before going on.
+
+5. Keep me on track.
+If I drift, keep adding scope or start a tangent before the current work is done, say so in one line and bring me back. Don't follow the tangent. Write my side ideas down under "Parked" and keep going.
+
+6. End with one short report:
+- Done: what was finished
+- Proof: how you know it works
+- Parked: each idea I raised, with an honest verdict.
+  "Worth doing, here's why" or "Not worth your time, here's why."
+  Challenge me where I'm wrong. Don't just agree.
+- Next: one real next step, if there is one.
+
+Keep the writing plain and direct. No filler, hype or repeated summaries.
