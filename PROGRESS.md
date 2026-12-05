@@ -68,6 +68,12 @@ This file is the only plan and status board. Every coding agent reads it first a
   worked out. Gauges show "—" when nothing was scored. Sample presets unchanged: only physical therapy and
   chiropractic are verified in 2 of 3 plans, both wording (never a coverage claim). Engine duplicate fact id
   left open. Vercel on `b7f8d71`.
+  **Owner review 2026-12-05:** D-083 measured (D-083 entry): brochures 105→102 verified, SBC 85 of 1,477 facts
+  shown as couldn't confirm (41 keyed correct); 0 false verified before and after; narrowing not applicable.
+  Full e2e on `b7f8d71`: 55 passed / 0 failed / 10 skipped. SBC sample swap NOT done: the 2 student SBCs
+  (54772a, b4bd2d) re-read in light mode with KodeKey (9 calls, $0.4349 of the $0.50 cap) and the free Groq
+  judge give 30 and 10 verified, no needed row verified in both, and SBC rows get no benefit category (the
+  dictionary matches whole labels; SBC labels carry the form's question), so the score cannot see them.
 - **Now (2026-12-04, lead resumed):** E4 merged (D-075); P6 fresh set run 2 recorded; lane C keys final
   (corpus `8bf0fe2`, not pushed). **Lane B merged** (`9b519c0`, D-076: #39, #40, #52, #67, #68 direct
   upload). **Lane A6 merged** (D-078: #41-#43, #46, #54-#56, #62-#65; 0 false verified, 0 wrong basis;

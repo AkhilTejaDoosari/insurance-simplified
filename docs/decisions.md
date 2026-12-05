@@ -1678,4 +1678,14 @@ contract, migration or store change; no rule loosened.
   wording is never a coverage claim (TB-2), so no preset set gives real scores on this sample.
 - **Assertions changed by the order:** `match-keyed.test.ts` render test (#4 shows "—", its
   keyed p unchanged); `e2e/sample.spec.ts` sample gauges (its fixture plans score nothing).
+- **Measured cost (owner review 2026-12-05, light mode, 0 model calls, frozen scorers):** brochures
+  105 verified / 99 correct / 0 false verified / 0 wrong basis before; D-083 shows 3 of them as
+  couldn't confirm (all the e4a351 "$25/$50/$25" cell, keyed correct) → 102 / 96 / 0 / 0. SBC
+  1,477 structurally verified facts, 349 correct keys, 0 false verified, 0 wrong basis (basis
+  scorer: 96 correct) before; D-083 would show 85 as couldn't confirm (41 keyed correct, 44
+  unkeyed: "$N copay/visit, then N% coinsurance", retail / mail-order drug copays, "$N/person or
+  $N/family", tier lists) → 308 correct keys shown as verified, still 0 false verified. None of the
+  85 is separated by a column or person the screen shows (all are amounts inside one printed
+  cell; the person level "individual / family" is never shown), so the owner's narrowing condition
+  is not met and the rule stays as is.
 
