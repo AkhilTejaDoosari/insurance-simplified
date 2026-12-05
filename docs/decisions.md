@@ -1689,3 +1689,23 @@ contract, migration or store change; no rule loosened.
   cell; the person level "individual / family" is never shown), so the owner's narrowing condition
   is not met and the rule stays as is.
 
+
+# D-084 — Demo finish: readiness with the AI model off, upload honesty line (demo-first)
+
+**Status: Accepted (owner order 2026-12-05, "finish everything except accuracy")** · web only; no
+engine, contract, migration or store change; no trust rule loosened.
+- **`/api/ready`:** the AI model intentionally off (light mode: neither `LLM_BASE_URL` nor
+  `LLM_API_KEY` set) is reported as `llm: "off"` and no longer fails readiness; one of the two
+  set without the other is still a misconfiguration (503). The engine is now a checked dependency
+  (`ENGINE_URL` + `/ready`, unauthenticated, no document, no model call): Supabase, storage or the
+  engine down or unset is still 503 (operations.md §5).
+- **Upload honesty:** an upload's results on a deployment where no AI provider reads uploads
+  (`GET /api/upload-options` `cloudUploads` false) show one plain line: "Demo: your upload is read
+  without AI checks, so values show as Couldn't confirm with the page to check. Try the sample to
+  see verified results." Hidden on the sample, before the server answers, and when a provider is
+  configured.
+- **Assertions changed by the order:** `ready-route.test.ts` bodies gain the `engine` check and the
+  unconfigured case reads `llm: "off"` (still 503); `ready-no-vector.test.ts` sets `ENGINE_URL`.
+- **Accuracy backlog (owner 2026-12-05, not started):** D-083 narrowing, engine duplicate fact id,
+  ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163,
+  brochure recall, SBC light-mode re-measure, P4 / P9 / P10.

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-type Check = "reachable" | "unreachable" | "unconfigured";
+// "off": the AI model is intentionally not configured (light mode: neither LLM_BASE_URL nor
+// LLM_API_KEY is set). Nothing in the demo needs it, so it never fails readiness; one of the
+// two set without the other is a misconfiguration and stays "unconfigured".
+type Check = "reachable" | "unreachable" | "unconfigured" | "off";
 
 async function withTimeout(path: string, init: RequestInit, ms = 3000): Promise<Response> {
   const controller = new AbortController();
@@ -48,6 +51,7 @@ async function checkStorage(): Promise<Check> {
 async function checkLlm(): Promise<Check> {
   const base = process.env.LLM_BASE_URL?.replace(/\/$/, "");
   const key = process.env.LLM_API_KEY;
+  if (!base && !key) return "off";
   if (!base || !key) return "unconfigured";
   try {
     // Authenticated model listing checks endpoint reachability without
@@ -62,17 +66,33 @@ async function checkLlm(): Promise<Check> {
   }
 }
 
+async function checkEngine(): Promise<Check> {
+  // The engine's unauthenticated readiness probe: no document, no model call.
+  const base = process.env.ENGINE_URL?.replace(/\/+$/, "");
+  if (!base) return "unconfigured";
+  try {
+    const res = await withTimeout(`${base}/ready`, {});
+    await res.body?.cancel().catch(() => undefined);
+    return res.ok ? "reachable" : "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
 export async function GET() {
   // No embeddings check: upload stopped embedding on 2026-11-29 and nothing else
   // embeds, so EMBEDDING_* is not a dependency (it is ignored when set). No pgvector
   // check either (§4 #37): nothing writes or reads chunks.embedding since D-059, so
   // readiness does not depend on the column a later migration drops.
-  const [supabase, storage, llm] = await Promise.all([
+  const [supabase, storage, engine, llm] = await Promise.all([
     checkSupabase(),
     checkStorage(),
+    checkEngine(),
     checkLlm(),
   ]);
-  const checks = { supabase, storage, llm };
-  const ready = Object.values(checks).every((c) => c === "reachable");
+  const checks = { supabase, storage, engine, llm };
+  const ready =
+    [supabase, storage, engine].every((c) => c === "reachable") &&
+    (llm === "reachable" || llm === "off");
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });
 }

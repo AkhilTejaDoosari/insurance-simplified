@@ -933,6 +933,20 @@
 .gauge + .gauge {
   border-left: 1px solid var(--rule);
 }
+/* name, gauge, sub-line and details share rows across the plans, so every gauge sits at the
+   same height however many lines a plan's name takes (final pass 2026-12-05) */
+@supports (grid-template-rows: subgrid) {
+  .gauge {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-content: start;
+  }
+  .gaugeName {
+    align-self: end;
+  }
+}
 .gaugeName {
   font-family: var(--display);
   font-size: 15px;
@@ -1504,9 +1518,19 @@
 }
 .copyRow {
   display: flex;
-  gap: var(--s3);
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
   align-items: center;
   margin-top: var(--s2);
+}
+/* the copy button keeps its one-line width; the note beside it wraps instead (final pass
+   2026-12-05: in a narrow insurer card the button was squeezed to four lines, icon to a dot) */
+.copyRow > button {
+  flex: none;
+  white-space: nowrap;
+}
+.copyRow > span {
+  flex: 1 1 14em;
 }
 .where {
   margin: 0;
@@ -1798,6 +1822,18 @@
   margin-top: 2px;
   accent-color: var(--cobalt);
   flex: none;
+}
+
+/* Upload read with no AI provider (owner 2026-12-05): one plain line, not an alert */
+.uploadNoAi {
+  margin: var(--s4) 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--slate-soft);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 /* Some model checks couldn't run (provider refused, timed out, cap reached) */

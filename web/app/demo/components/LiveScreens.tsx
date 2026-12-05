@@ -168,6 +168,25 @@ export function ChecksNotice({ busy = false }: { busy?: boolean }) {
   );
 }
 
+/** Owner order 2026-12-05 (D, upload honesty): on an upload's results when this deployment
+ *  reads uploads with no AI provider (GET /api/upload-options `cloudUploads` false). */
+export const UPLOAD_NO_AI_NOTE =
+  "Demo: your upload is read without AI checks, so values show as Couldn't confirm with the page to check. Try the sample to see verified results.";
+
+/** Shown only for an upload (never the sample), and only once the server has answered that no
+ *  AI provider reads uploads: unknown (not asked yet) hides it, a configured provider hides it. */
+export function showUploadNoAiNote(p: { live: boolean; isSample: boolean; cloudUploads: boolean | null }): boolean {
+  return p.live && !p.isSample && p.cloudUploads === false;
+}
+
+export function UploadNoAiNotice() {
+  return (
+    <p className={s.uploadNoAi} role="note">
+      {UPLOAD_NO_AI_NOTE}
+    </p>
+  );
+}
+
 /* ---------- Step 2: reading (real request) ---------- */
 export type ReadPhase = "uploading" | "reading" | "done" | "error";
 

@@ -422,7 +422,10 @@ development the rate limiter is off.
 - Failure classes stay distinct in UI, metrics and retry: REFUSAL ·
   VALIDATION FAILURE · DEPENDENCY FAILURE · APPLICATION DEFECT.
 - `/api/health`: liveness only, no provider calls. `/api/ready`: configured
-  dependencies; 503 with booleans only on failure.
+  dependencies (Supabase, storage, the engine's `/ready`, and the AI model when one is
+  configured); 503 with booleans only on failure. An AI model intentionally off (light mode:
+  neither `LLM_BASE_URL` nor `LLM_API_KEY` set) is `llm: "off"` and does not fail readiness;
+  only one of the two set is a misconfiguration (owner order 2026-12-05).
 - No Redis, queue, worker, Kafka, Kubernetes or lock service without a
   measured failure and a decision record.
 

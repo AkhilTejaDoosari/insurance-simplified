@@ -23,7 +23,15 @@ import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
 import { uploadFiles } from "../lib/upload-files";
 import { consentToSend, fetchCloudUploads } from "../lib/upload-options";
-import { ChecksNotice, LiveReading, LiveUpload, type JobView, type ReadPhase } from "./LiveScreens";
+import {
+  ChecksNotice,
+  LiveReading,
+  LiveUpload,
+  UploadNoAiNotice,
+  showUploadNoAiNote,
+  type JobView,
+  type ReadPhase,
+} from "./LiveScreens";
 import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
 import { ResultsMain, type CompareState } from "./ResultsMain";
 import { Sidebar } from "./Sidebar";
@@ -259,6 +267,20 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       on = false;
     };
   }, [live, screen]);
+
+  // live upload results: whether uploads here are read by an AI provider (owner 2026-12-05, D).
+  // Asked when an upload's results open; null until answered, so the note never flashes.
+  const [resultsAi, setResultsAi] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!live || isSample || screen !== "results") return;
+    let on = true;
+    void fetchCloudUploads().then((yes) => {
+      if (on) setResultsAi(yes);
+    });
+    return () => {
+      on = false;
+    };
+  }, [live, isSample, screen]);
 
   /* ---------- live: "Try a sample comparison" (owner order 2026-12-04, demo-first) ---------- */
   // POST /api/sample makes a brand-new normal session for this visitor (its own capability
@@ -740,6 +762,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   </div>
                 )}
                 {live && incomplete && <ChecksNotice busy={checksBusy} />}
+                {showUploadNoAiNote({ live, isSample, cloudUploads: resultsAi }) && <UploadNoAiNotice />}
                 <ResultsMain
                   ids={ids}
                   needs={needs}

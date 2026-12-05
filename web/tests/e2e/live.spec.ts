@@ -219,6 +219,26 @@ test("an AI provider for uploads: the consent checkbox is shown with its words u
   await shoot(page, "upload-ai-provider");
 });
 
+// Owner order 2026-12-05 (D, upload honesty): one plain line on an upload's results when no AI
+// provider reads uploads here; hidden automatically when one is configured.
+const NO_AI_NOTE =
+  "Demo: your upload is read without AI checks, so values show as Couldn't confirm with the page to check. Try the sample to see verified results.";
+
+for (const cloudUploads of [false, true]) {
+  test(`upload results ${cloudUploads ? "hide" : "show"} the no-AI note when a provider is ${cloudUploads ? "" : "not "}configured`, async ({ page }) => {
+    await mock(page, { status: 200, body: { engine: { documents: DOCS } } }, cloudUploads);
+    await pickFiles(page);
+    await page.getByRole("button", { name: "Read my documents" }).click();
+    const options = page.waitForResponse("**/api/upload-options");
+    await page.getByRole("button", { name: "See results" }).click();
+    await options;
+    await expect(page.getByRole("heading", { level: 1 }).or(page.getByRole("main")).first()).toBeVisible();
+    if (cloudUploads) await expect(page.getByText(NO_AI_NOTE)).toHaveCount(0);
+    else await expect(page.getByText(NO_AI_NOTE)).toBeVisible();
+    await shoot(page, `upload-results-${cloudUploads ? "ai-provider" : "no-ai-note"}`);
+  });
+}
+
 test("the upload options can't be fetched: the checkbox stays hidden (fail closed)", async ({ page }) => {
   const bodies = await mock(page, { status: 200, body: { engine: { documents: DOCS } } });
   await page.unroute("**/api/upload-options");

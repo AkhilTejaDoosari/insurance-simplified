@@ -15,6 +15,7 @@ describe("GET /api/ready without a vector check", () => {
     vi.stubEnv("SUPABASE_STORAGE_BUCKET", "b");
     vi.stubEnv("LLM_BASE_URL", "https://llm.test/v1");
     vi.stubEnv("LLM_API_KEY", "llm-test");
+    vi.stubEnv("ENGINE_URL", "https://engine.test"); // readiness checks the engine (2026-12-05)
     const urls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       urls.push(String(input));

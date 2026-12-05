@@ -10,6 +10,7 @@ const VARS = [
   "EMBEDDING_API_KEY",
   "LLM_BASE_URL",
   "LLM_API_KEY",
+  "ENGINE_URL",
 ] as const;
 
 const CONFIG = {
@@ -20,6 +21,7 @@ const CONFIG = {
   EMBEDDING_API_KEY: "embedding-test",
   LLM_BASE_URL: "https://llm.test/v1",
   LLM_API_KEY: "llm-test",
+  ENGINE_URL: "https://engine.test",
 } as const;
 
 function snapshot(): Record<string, string | undefined> {
@@ -49,7 +51,8 @@ describe("GET /api/ready", () => {
         checks: {
           supabase: "unconfigured",
           storage: "unconfigured",
-          llm: "unconfigured",
+          engine: "unconfigured",
+          llm: "off",
         },
       });
     } finally {
@@ -72,6 +75,7 @@ describe("GET /api/ready", () => {
         checks: {
           supabase: "unreachable",
           storage: "unreachable",
+          engine: "unreachable",
           llm: "unreachable",
         },
       });
@@ -97,6 +101,7 @@ describe("GET /api/ready", () => {
         checks: {
           supabase: "reachable",
           storage: "reachable",
+          engine: "reachable",
           llm: "reachable",
         },
       });
@@ -126,9 +131,75 @@ describe("GET /api/ready", () => {
         checks: {
           supabase: "reachable",
           storage: "reachable",
+          engine: "reachable",
           llm: "unconfigured",
         },
       });
+    } finally {
+      restore(prev);
+    }
+  });
+
+  // Owner order E (2026-12-05): the demo runs with the AI model off on purpose (light mode).
+  function lightMode(): void {
+    Object.assign(process.env, CONFIG);
+    delete process.env.LLM_BASE_URL;
+    delete process.env.LLM_API_KEY;
+  }
+
+  it("is ready when the AI model is intentionally off and every other dependency answers", async () => {
+    const prev = snapshot();
+    lightMode();
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response("[]", { status: 200 });
+    });
+    try {
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        ready: true,
+        checks: { supabase: "reachable", storage: "reachable", engine: "reachable", llm: "off" },
+      });
+      expect(urls).toContain("https://engine.test/ready");
+      expect(urls.some((u) => u.includes("llm.test"))).toBe(false);
+    } finally {
+      restore(prev);
+    }
+  });
+
+  it.each([
+    ["supabase", "/rest/v1/"],
+    ["storage", "/storage/v1/"],
+    ["engine", "engine.test"],
+  ])("with the AI model off, a down %s is still 503", async (name, marker) => {
+    const prev = snapshot();
+    lightMode();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      new Response("[]", { status: String(input).includes(marker) ? 503 : 200 }),
+    );
+    try {
+      const res = await GET();
+      expect(res.status).toBe(503);
+      const body = (await res.json()) as { ready: boolean; checks: Record<string, string> };
+      expect(body.ready).toBe(false);
+      expect(body.checks[name]).toBe("unreachable");
+      expect(body.checks.llm).toBe("off");
+    } finally {
+      restore(prev);
+    }
+  });
+
+  it("a missing engine URL is never ready", async () => {
+    const prev = snapshot();
+    lightMode();
+    delete process.env.ENGINE_URL;
+    vi.stubGlobal("fetch", async () => new Response("[]", { status: 200 }));
+    try {
+      const res = await GET();
+      expect(res.status).toBe(503);
+      expect((await res.json()).checks.engine).toBe("unconfigured");
     } finally {
       restore(prev);
     }

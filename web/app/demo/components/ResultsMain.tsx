@@ -165,23 +165,25 @@ function Gauge({ id, ids, needs, animate }: { id: string; ids: string[]; needs: 
       <div className={s.muted} style={{ fontSize: 12 }}>
         {none ? "Not enough checked info to score" : "match to your needs"}
       </div>
-      {sc.miss.length > 0 && <div className={s.gaugeMiss}>Misses a must-have: {sc.miss.join(", ")}</div>}
-      {sc.unk > 0 && <div className={s.gaugeUnk}>{sc.unk} couldn&apos;t be confirmed</div>}
-      <details>
-        <summary>Breakdown</summary>
-        {sc.li.map((l) => {
-          const [Icon, word] = MARK[l.mark];
-          return (
-            <div key={l.text} className={cx(s.brk, s[l.mark])}>
-              <Icon size={14} strokeWidth={2.75} aria-hidden />
-              <span>
-                <span className={s.srOnly}>{word}: </span>
-                {l.text}
-              </span>
-            </div>
-          );
-        })}
-      </details>
+      <div>
+        {sc.miss.length > 0 && <div className={s.gaugeMiss}>Misses a must-have: {sc.miss.join(", ")}</div>}
+        {sc.unk > 0 && <div className={s.gaugeUnk}>{sc.unk} couldn&apos;t be confirmed</div>}
+        <details>
+          <summary>Breakdown</summary>
+          {sc.li.map((l) => {
+            const [Icon, word] = MARK[l.mark];
+            return (
+              <div key={l.text} className={cx(s.brk, s[l.mark])}>
+                <Icon size={14} strokeWidth={2.75} aria-hidden />
+                <span>
+                  <span className={s.srOnly}>{word}: </span>
+                  {l.text}
+                </span>
+              </div>
+            );
+          })}
+        </details>
+      </div>
     </div>
   );
 }
