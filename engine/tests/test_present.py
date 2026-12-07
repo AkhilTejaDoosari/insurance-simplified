@@ -5,10 +5,11 @@ from typing import Any
 import pytest
 
 from app.reconcile.layout import read_layouts
+from app.recovery import present
 from app.recovery.pipeline import Engines, RecoveryPipeline
 from app.recovery.present import page_text, to_contract
 from app.schemas.document import ParserInfo
-from app.schemas.facts import Basis, FactState, NetworkTier
+from app.schemas.facts import Basis, FactScope, FactState, NetworkTier
 from tests.test_reconcile import _doc, _pdf
 from tests.test_recovery import NET, OPEN, OUT, FakeReader, _auth
 from tests.test_semantic import FakeJudge
@@ -242,3 +243,22 @@ def test_an_extraction_never_has_duplicate_fact_ids(monkeypatch: pytest.MonkeyPa
     ids = [f.id for f in x.facts]
     assert ids and len(ids) == len(set(ids))
     assert all(f.id in x.printed for f in x.facts if f.evidence)
+
+
+def test_a_fact_the_contract_refuses_is_held_back_never_failing_the_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lane A finding (b4bd2d27, 2026-12-07): the SBC not-covered list parser named a
+    neighbouring item as a covered person; the Fact validator refused the verified fact
+    (a person value needs its column header as evidence) and the error failed the whole
+    upload. The fact is now "couldn't confirm" at its page; the validator is unchanged."""
+    result, pdf = _facts(FakeJudge(), [("Specialist visit", NET, "$45 copay/visit")])
+    fact = next(f for f in result.facts if f.fact.label == "Specialist visit")
+    monkeypatch.setattr(
+        present,
+        "_where",
+        lambda cell, known: present._Where(FactScope.SHARED, None, "Dental care (Adult)"),
+    )
+    (c,) = _contract(fact, pdf, result.document_sha256)
+    assert c.state is FactState.COULDNT_CONFIRM
+    assert c.value is None and c.check_page == fact.fact.page

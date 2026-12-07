@@ -19,6 +19,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+from pydantic import ValidationError
+
 from app.reconcile.layout import PageLayout, Word, norm
 from app.recovery.clauses import ClauseFact
 from app.recovery.labelled import TIER_WORDS
@@ -352,61 +354,67 @@ def to_contract(
 
     if not fact.presentable_as_verified or not readings or any(e is None for e in evidences):
         return couldnt()
-    out: list[Fact | None] = []
-    for cell, evidence in zip(cells, evidences, strict=True):
-        w = _where(cell, known)
-        for r in readings:
-            negated_cover = r.kind is ValueKind.COVERED and r.negated
-            # the same amount printed twice in one cell ("$25 ... $50 ... $25 ..."): each
-            # reading's own words tell the two apart (they collided into one id)
-            twins = sum(
-                (o.printed, o.person_level) == (r.printed, r.person_level) for o in readings
-            )
-            own = (r.network_tier, *r.conditions) if twins > 1 else ()
-            out.append(
-                Fact(
-                    # one id per printed cell, column and reading: the same words under two
-                    # columns are two facts (they collided, and one showed the other's column)
-                    id=_ident(
-                        document_sha256,
-                        page,
-                        label,
-                        r.printed,
-                        r.person_level,
-                        column_of(fact),
-                        box,
-                        *((w.level, w.person) if cell else ()),
-                        *own,
-                    ),
-                    plan_id=plan_id,
-                    benefit_label=label,
-                    group_heading=heading,
-                    state=FactState.NOT_COVERED if negated_cover else FactState.VERIFIED,
-                    scope=w.scope,
-                    value=None if negated_cover else _value(r),
-                    qualifiers=Qualifiers(
-                        network_tier=r.network_tier,
-                        person_level=r.person_level,
-                        plan_level_id=w.level,
-                        covered_person=w.person,
-                    ),
-                    semantics=Semantics(
-                        negated=r.negated,
-                        conditions=list(dict.fromkeys([*r.conditions, *label_lines])),
-                    ),
-                    evidence=[evidence, *([lead] if isinstance(lead, Evidence) else [])]
-                    if evidence is not None
-                    else [],
-                    provenance=provenance,
+    try:
+        out: list[Fact | None] = []
+        for cell, evidence in zip(cells, evidences, strict=True):
+            w = _where(cell, known)
+            for r in readings:
+                negated_cover = r.kind is ValueKind.COVERED and r.negated
+                # the same amount printed twice in one cell ("$25 ... $50 ... $25 ..."): each
+                # reading's own words tell the two apart (they collided into one id)
+                twins = sum(
+                    (o.printed, o.person_level) == (r.printed, r.person_level) for o in readings
                 )
-                if _presentable(r)
-                else None
-            )
-    if any(f is None for f in out):
-        # a reading the contract cannot carry as verified (e.g. an amount whose basis is
-        # unclear): the whole printed fact stays "couldn't confirm" (fail-closed)
+                own = (r.network_tier, *r.conditions) if twins > 1 else ()
+                out.append(
+                    Fact(
+                        # one id per printed cell, column and reading: the same words under two
+                        # columns are two facts (they collided, and one showed the other's column)
+                        id=_ident(
+                            document_sha256,
+                            page,
+                            label,
+                            r.printed,
+                            r.person_level,
+                            column_of(fact),
+                            box,
+                            *((w.level, w.person) if cell else ()),
+                            *own,
+                        ),
+                        plan_id=plan_id,
+                        benefit_label=label,
+                        group_heading=heading,
+                        state=FactState.NOT_COVERED if negated_cover else FactState.VERIFIED,
+                        scope=w.scope,
+                        value=None if negated_cover else _value(r),
+                        qualifiers=Qualifiers(
+                            network_tier=r.network_tier,
+                            person_level=r.person_level,
+                            plan_level_id=w.level,
+                            covered_person=w.person,
+                        ),
+                        semantics=Semantics(
+                            negated=r.negated,
+                            conditions=list(dict.fromkeys([*r.conditions, *label_lines])),
+                        ),
+                        evidence=[evidence, *([lead] if isinstance(lead, Evidence) else [])]
+                        if evidence is not None
+                        else [],
+                        provenance=provenance,
+                    )
+                    if _presentable(r)
+                    else None
+                )
+        if any(f is None for f in out):
+            # a reading the contract cannot carry as verified (e.g. an amount whose basis is
+            # unclear): the whole printed fact stays "couldn't confirm" (fail-closed)
+            return couldnt()
+        return [f for f in out if f is not None]
+    except ValidationError:
+        # the contract refuses this fact as verified (e.g. a person value without its
+        # column header as evidence): the fact is held back as "couldn't confirm" at its
+        # page, never failing the document (lane A finding, b4bd2d27, 2026-12-07)
         return couldnt()
-    return [f for f in out if f is not None]
 
 
 def _lead_in_evidence(
