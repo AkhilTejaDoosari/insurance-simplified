@@ -1715,3 +1715,35 @@ engine, contract, migration or store change; no trust rule loosened.
 - **Accuracy backlog (owner 2026-12-05, not started):** D-083 narrowing, engine duplicate fact id,
   ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163,
   brochure recall, SBC light-mode re-measure, P4 / P9 / P10.
+
+
+# D-085 — Upload models: Claude Haiku 5.5 reads, a paid Gemini 3.8 Flash account judges (#44)
+
+**Status: Accepted (owner order 2026-12-07, sprint day 1)** · engine provider module, contract
+field, consent text, infra names; no migration, no store, no rule loosened.
+- **Reader:** `ENGINE_ANTHROPIC_MODEL=claude-haiku-5-5` with `ENGINE_ANTHROPIC_EFFORT=low`
+  (the Anthropic client now sends `output_config.effort` when set; an unknown level configures no
+  Claude). Model ids are pinned in the host's `.env`, never defaulted.
+- **Judge:** a new provider `gemini_paid` (`engine/app/providers/gemini_paid.py`, own key
+  `ENGINE_GEMINI_PAID_API_KEY` from a billing-enabled project, model `gemini-3.8-flash`, thinking
+  `low` via `reasoning_effort`, own prices `ENGINE_PRICE_GEMINI_PAID_*`). It is not the free tier:
+  `google` stays in `PUBLIC_DOCUMENTS_ONLY` and the free `GEMINI_API_KEY` never configures it.
+  Gemini is of neither proposer family, so with consent naming it, it judges every fact (the
+  local readers' and Claude's); GPT is then not used. Without it, D-034 key 2 is unchanged.
+- **Policy unchanged:** the paid Gemini still needs `ENGINE_CLOUD_PROVIDERS`, a recorded
+  retention review, customer-documents approval and a price; otherwise it is never called and
+  nothing Claude proposed is verified.
+- **Consent:** the web always relays `anthropic, gemini_paid, openai`; the engine uses the judge
+  its configuration allows. `GET /v1/meta` reports `upload_judge`, and the consent text names
+  Google's Gemini when it judges (the Claude + GPT text is unchanged otherwise).
+- **Assertion changed by the order:** `engine/tests/ops/test_upload_paths.py` pinned the consent
+  providers to `{anthropic, openai}`; it now pins `{anthropic, openai, gemini_paid}` and adds that
+  none is a public-documents-only provider.
+
+D-083 addendum (owner order 2026-12-07, narrowing approved): a verified fact whose printed words
+hold several amounts stays verified only when the value every surface shows (`shown-value.ts`)
+carries the whole printed cell, every amount with its own words in printed order; otherwise it
+is couldn't confirm as before. A kept several-amount fact is never compared as one number by the
+score. Measured (0 model calls): of the 88 facts D-083 demoted, 22 SBC facts return (5 keyed
+correct, 17 unkeyed, all 22 hand-checked right), 0 false verified; the e4a351 "$50 per illness or
+injury" cell stays couldn't confirm.

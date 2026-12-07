@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-05 · **Goal now:** accuracy (DEMO-FIRST done 2026-12-05; live demo link up). Then V2-preview (published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-07 · **Goal now:** accuracy (DEMO-FIRST done 2026-12-05; live demo link up). Then V2-preview (published scorecard, 0 wrong Verified).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -23,6 +23,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | DEMO-FIRST | Live unlisted demo link for interviews (owner 2026-12-04) | All | — | **Done** 2026-12-05 (Vercel `9cebfa5`+, engine on Starkwolf; D-081–D-084) |
 | ACCURACY | **The only open phase** (owner 2026-12-05): D-083 narrowing, engine duplicate fact id, ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163, brochure recall, SBC light-mode re-measure, P4 / P9 / P10 below | A Engine, B Web | — | **Next** (not started) |
+| SPRINT-8/10 | Owner order 2026-12-07: 3-day sprint (#44 Haiku + paid Gemini, scorecard, page images, D-083 narrowing, OCR, known misses, keys, ops, blind run) | All | — | **Running** day 1: #44 code merged (D-085, waits for the owner's keys), scorecard in `quality.md` §7, D-083 narrowing merged (22 SBC facts back, 0 false verified); lanes A images, C OCR running |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
 
