@@ -33,7 +33,8 @@ from app.providers.nvidia import DEFAULT_MODEL as NEMOTRON_MODEL
 
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
 NVIDIA_HOST = "integrate.api.nvidia.com"
-CLAUDE_PRICES = {"opus-5-5": ("4", "20")}  # USD per million tokens, list price
+# USD per million tokens, list price (Haiku 5.5: prompts up to 100K tokens)
+CLAUDE_PRICES = {"opus-5-5": ("4", "20"), "haiku-5-5": ("0.10", "0.50")}
 NAMES = (
     "LLM_BASE_URL",
     "LLM_API_KEY",
@@ -240,7 +241,7 @@ def _claude(values: dict[str, str], source: dict[str, str], out: Found) -> None:
     if not (a_in and a_out) and (price := _claude_price(model)):
         a_in, a_out = price
         notes.append(
-            f"Claude priced at Opus 5.5 list ${a_in} / ${a_out} per million tokens "
+            f"Claude ({model}) priced at list ${a_in} / ${a_out} per million tokens "
             "(the ledger counts this even when a gateway bills differently)"
         )
     if a_in and a_out:

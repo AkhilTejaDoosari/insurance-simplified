@@ -13,6 +13,7 @@ import dataclasses
 import json
 import os
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -127,6 +128,13 @@ class AnthropicClient:
             out["pdf_input"] = reply.data == {"ok": True}
         except ProviderError as exc:
             out["pdf_input"] = f"error:{exc.status}:{exc.reason}"
+        try:
+            reply = probe.complete_json_with_images(
+                "Reply with JSON only.", 'Return {"ok": true}.', [_blank_png()], "p", schema, 64
+            )
+            out["image_input"] = reply.data == {"ok": True}
+        except ProviderError as exc:
+            out["image_input"] = f"error:{exc.status}:{exc.reason}"
         return out
 
     def complete_json(
@@ -135,6 +143,31 @@ class AnthropicClient:
         """Text in, schema-bound JSON out (the semantic judge). No document file is sent."""
         del schema_name  # Anthropic's structured output takes the schema only
         return self._messages(system, [{"type": "text", "text": user}], schema, max_tokens)
+
+    def complete_json_with_images(  # noqa: PLR0917 - complete_json plus the images
+        self,
+        system: str,
+        user: str,
+        images: Sequence[bytes],
+        schema_name: str,
+        schema: dict[str, Any],
+        max_tokens: int,
+    ) -> ModelReply:
+        """``complete_json`` with rendered page images (PNG) placed before the text. The
+        images only help the reader propose; nothing in a reply is trusted because of them."""
+        del schema_name
+        blocks: list[dict[str, Any]] = [
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64.b64encode(png).decode(),
+                },
+            }
+            for png in images
+        ]
+        return self._messages(system, [*blocks, {"type": "text", "text": user}], schema, max_tokens)
 
     def read_pdf_pages(
         self, pdf: bytes, system: str, instruction: str, schema: dict[str, Any], max_tokens: int
@@ -263,4 +296,14 @@ def _blank_pdf() -> bytes:
     doc.new_page(612, 792)
     buf = io.BytesIO()
     doc.save(buf)
+    return buf.getvalue()
+
+
+def _blank_png(side: int = 64) -> bytes:
+    import io  # noqa: PLC0415
+
+    from PIL import Image  # noqa: PLC0415 - pdfplumber's own image library
+
+    buf = io.BytesIO()
+    Image.new("L", (side, side), 255).save(buf, "PNG")
     return buf.getvalue()

@@ -44,6 +44,7 @@ from app.categories.dictionary import CATEGORIES, DICTIONARY_VERSION, comparison
 from app.categories.mapping import Method, map_labels
 from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
+from app.core.config import text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.gemini_paid import PROVIDER as GEMINI_PAID_PROVIDER
@@ -335,7 +336,7 @@ def model_cost(ledger: Ledger) -> float | None:
     return None if any(c is None for c in costs) else round(sum(c or 0.0 for c in costs), 6)
 
 
-def extract_pdf(
+def extract_pdf(  # noqa: PLR0912 - one optional hand-off per caller (evaluation hooks)
     pdf: bytes,
     plan_id: str,
     authorization: CloudAuthorization | None = None,
@@ -354,6 +355,7 @@ def extract_pdf(
     models_refused: str = "",
     fallback_text: tuple[TextModel, str] | None = None,
     last_text: tuple[TextModel, str] | None = None,
+    on_result: Callable[[RecoveryResult], None] | None = None,
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
     (or without a text model) no model is called.
@@ -392,7 +394,13 @@ def extract_pdf(
         if backup_judge is not None:
             engines.backup_judge, engines.backup_judge_provider = backup_judge
             engines.backup_judge_family = model_family(backup_judge[0].model)
-        limits = RunLimits(**{**CLAUDE_TEXT_LIMITS.__dict__, "max_cost_usd": document_cost_cap()})
+        limits = RunLimits(
+            **{
+                **CLAUDE_TEXT_LIMITS.__dict__,
+                "max_cost_usd": document_cost_cap(),
+                "text_page_images": text_page_images(),
+            }
+        )
     pipeline = RecoveryPipeline(
         engines,
         limits=limits,
@@ -404,6 +412,8 @@ def extract_pdf(
     result = pipeline.run(pdf, authorization, progress=progress)
     if on_ledger is not None:  # evaluation: per-call stages, tokens and cost
         on_ledger(result.ledger)
+    if on_result is not None:  # evaluation: the pipeline's result, for the SBC scorers
+        on_result(result)
     sha = sha256(pdf)
     layouts = {lay.number: lay for lay in read_layouts(pdf)}
     parser = ParserInfo(name=primary.name, version=primary.version)

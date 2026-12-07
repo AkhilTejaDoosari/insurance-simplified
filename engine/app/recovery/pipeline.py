@@ -28,6 +28,7 @@ from app.recovery.budget import (
     LedgerEntry,
     RunLimits,
     SpendLedger,
+    estimate_image_tokens,
     estimate_text_tokens,
     estimate_visual_tokens,
     is_free,
@@ -47,7 +48,13 @@ from app.recovery.clauses import (
     candidates_from_tables,
     clause_facts,
 )
-from app.recovery.context import layout_text, page_subset_pdf, tables_hint, with_context
+from app.recovery.context import (
+    layout_text,
+    page_png,
+    page_subset_pdf,
+    tables_hint,
+    with_context,
+)
 from app.recovery.coverage import (
     CoverageItem,
     CoverageReport,
@@ -55,7 +62,13 @@ from app.recovery.coverage import (
     coverage,
     proposal_items,
 )
-from app.recovery.engines import DocumentReader, PageReader, TextModel, VisualModel
+from app.recovery.engines import (
+    DocumentReader,
+    ImageTextModel,
+    PageReader,
+    TextModel,
+    VisualModel,
+)
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
@@ -1176,10 +1189,16 @@ class RecoveryPipeline:
         ledger: Ledger,
         clauses_out: list[ClauseCandidate] | None = None,
         authorization: CloudAuthorization | None = None,
+        pdf: bytes | None = None,
     ) -> list[Candidate]:
         """The text reader's proposals for the target pages, a batch at a time. A batch
         the reader did not answer goes to the fallback reader when there is one and the
-        cloud policy allows it for this document (evaluation, D-045)."""
+        cloud policy allows it for this document (evaluation, D-045).
+
+        With ``limits.text_page_images`` (and ``pdf``), a batch holding a page with a
+        table also carries that page's rendered image for a reader that takes images
+        (owner 2026-12-07). The image only helps the reader propose: the reply is the
+        same proposal set, checked by the same verifier and judge as a text-only one."""
         model = self.engines.text_model
         assert model is not None  # noqa: S101 - checked by caller
         provider = self.engines.text_provider
@@ -1202,8 +1221,15 @@ class RecoveryPipeline:
             texts = {p: layout_text(by_page[p], self.limits.max_page_chars) for p in pages}
             hints = {p: tables_hint(docs, p, self.limits.max_page_chars) for p in batch}
             focus = {p: gaps[p].rows for p in batch if p in gaps}
-            request = proposals.text_request(batch, texts, hints, focus)
-            digest = hashlib.sha256(request.encode()).hexdigest()
+            plain_request = proposals.text_request(batch, texts, hints, focus)
+            shown: list[int] = []  # pages whose rendered image goes with the text
+            pngs: list[tuple[bytes, int, int]] = []
+            if pdf is not None and self.limits.text_page_images:
+                shown = [p for p in batch if _has_table(by_page[p], docs)]
+                pngs = [page_png(pdf, p, self.limits.text_image_long_side) for p in shown]
+            image_request = (
+                proposals.text_request(batch, texts, hints, focus, shown) if shown else ""
+            )
 
             readers = [(model, provider)]
             if fallback is not None:
@@ -1217,7 +1243,22 @@ class RecoveryPipeline:
                 ):
                     break
 
-                def call(request: str = request, reader: TextModel = reader) -> Any:
+                images = [png for png, _, _ in pngs] if isinstance(reader, ImageTextModel) else []
+                request = image_request if images else plain_request
+                digest = hashlib.sha256(request.encode() + b"".join(images)).hexdigest()
+
+                def call(
+                    request: str = request, reader: TextModel = reader, images: Any = images
+                ) -> Any:
+                    if images and isinstance(reader, ImageTextModel):
+                        return reader.complete_json_with_images(
+                            proposals.TEXT_SYSTEM,
+                            request,
+                            images,
+                            "table_cells",
+                            proposals.TEXT_SCHEMA,
+                            self.limits.text_max_tokens,
+                        )
                     return reader.complete_json(
                         proposals.TEXT_SYSTEM,
                         request,
@@ -1235,10 +1276,11 @@ class RecoveryPipeline:
                     request_digest=digest,
                     call=call,
                     ledger=ledger,
-                    disclosed=len(request.encode()),
+                    disclosed=len(request.encode()) + sum(map(len, images)),
                     estimate_in=estimate_text_tokens(
                         proposals.TEXT_SYSTEM, request, json.dumps(proposals.TEXT_SCHEMA)
-                    ),
+                    )
+                    + sum(estimate_image_tokens(w, h) for _, w, h in pngs if images),
                     max_out=self.limits.text_max_tokens,
                     max_attempts=_attempts(reader),
                     clauses_out=clauses_out,
@@ -1410,6 +1452,7 @@ class RecoveryPipeline:
                     ledger=ledger,
                     clauses_out=extra_clauses,
                     authorization=authorization,
+                    pdf=pdf,
                 )
                 rec, gaps = settle("text")
 
@@ -1617,6 +1660,13 @@ def _unresolved(rec: Reconciled, gaps: dict[int, PageGaps]) -> list[Unresolved]:
     for a, b in rec.conflicts:
         out.append(Unresolved(a.page, a.label, ItemState.CONFLICTING, (a.value, b.value)))
     return out
+
+
+def _has_table(layout: PageLayout, docs: dict[str, Document]) -> bool:
+    """The page has a table: drawn table rules (``PageLayout.ruled``) or a table any
+    parser found on it."""
+    n = layout.number
+    return layout.ruled or any(n <= len(d.pages) and d.pages[n - 1].tables for d in docs.values())
 
 
 def _mark_unavailable(ledger: Ledger, provider: str, exc: Exception) -> None:

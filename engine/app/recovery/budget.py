@@ -22,6 +22,11 @@ class RunLimits:
     # P0-02 coverage as a routing signal: also send pages where printed amounts were
     # proposed by nobody to the text model. Opt-in: it is a cost decision.
     route_missed_amounts: bool = False
+    # Text batches holding a page with a table also carry that page's rendered image
+    # (owner 2026-12-07; ENGINE_TEXT_PAGE_IMAGES). Long side in pixels: 1400 px of a
+    # US Letter page measured 1,953 input tokens on Claude Haiku 5.5 (about w*h/750).
+    text_page_images: bool = False
+    text_image_long_side: int = 1400
     max_judge_calls: int = 12  # semantic judge (key 2), facts batched per call
     judge_facts_per_call: int = 10
     judge_max_tokens: int = 4_000
@@ -177,6 +182,12 @@ PROVIDER_REFUSED = frozenset({400, 401, 402, 403, 422, 429})
 
 def estimate_text_tokens(*parts: str) -> int:
     return int(sum(len(p) for p in parts) / CHARS_PER_TOKEN) + 1
+
+
+def estimate_image_tokens(width: int, height: int) -> int:
+    """Input tokens of one image block: about width * height / 750 (measured on Claude
+    Haiku 5.5 through the gateway, 2026-12-07), rounded up with a small margin."""
+    return int(width * height / 750 * 1.05) + 1
 
 
 def estimate_visual_tokens(pages: int, *parts: str) -> int:

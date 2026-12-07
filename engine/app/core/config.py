@@ -39,3 +39,14 @@ def light_mode() -> bool:
     behaviour; any other value is light (an unclear value takes the path with fewer
     readers, which can only leave more lines as "couldn't confirm", never add a value)."""
     return os.environ.get(LIGHT_MODE_VAR, "").strip().lower() not in _LIGHT_OFF
+
+
+TEXT_PAGE_IMAGES_VAR = "ENGINE_TEXT_PAGE_IMAGES"
+
+
+def text_page_images() -> bool:
+    """The text reader also receives the rendered image of each target page that has a
+    table (owner, 2026-12-07). Read at call time; off unless set to a value other than
+    ``""``, ``0``, ``false``, ``no`` or ``off``. The image only helps the reader propose:
+    every proposal still goes through the same verifier and judge."""
+    return os.environ.get(TEXT_PAGE_IMAGES_VAR, "").strip().lower() not in _LIGHT_OFF

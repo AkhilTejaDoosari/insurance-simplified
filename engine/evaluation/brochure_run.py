@@ -136,6 +136,11 @@ class SavedReplies:
     def complete_json(self, *_: Any) -> ModelReply:
         raise ProviderError(self.provider, 404, "not_in_saved_replies")
 
+    def complete_json_with_images(self, *_: Any) -> ModelReply:
+        """Saved replies to requests that carried page images (ENGINE_TEXT_PAGE_IMAGES):
+        the same cache keys as the live reader's, so a replay finds them."""
+        raise ProviderError(self.provider, 404, "not_in_saved_replies")
+
 
 def replay_only(setup: "Setup") -> "Setup":
     """``--no-calls``: every model of the setup answers from the saved replies only."""

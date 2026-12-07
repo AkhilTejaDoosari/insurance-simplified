@@ -82,6 +82,24 @@ def tables_hint(documents: Mapping[str, Document], page: int, max_chars: int) ->
     return text[:max_chars] + ("\n[... truncated ...]" if len(text) > max_chars else "")
 
 
+def page_png(pdf: bytes, page: int, long_side: int) -> tuple[bytes, int, int]:
+    """Page ``page`` (1-based) rendered as a PNG whose longer side is ``long_side``
+    pixels: (bytes, width, height). Only for the reader to see the layout; nothing is
+    verified against it."""
+    import pypdfium2 as pdfium  # noqa: PLC0415 - pdfplumber's own renderer
+
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        p = doc[page - 1]
+        width, height = p.get_size()
+        image = p.render(scale=long_side / max(width, height, 1.0)).to_pil().convert("RGB")
+        buf = io.BytesIO()
+        image.save(buf, "PNG", optimize=True)
+        return buf.getvalue(), image.width, image.height
+    finally:
+        doc.close()
+
+
 def page_subset_pdf(pdf: bytes, pages: Sequence[int]) -> bytes:
     """A new PDF holding only ``pages`` (1-based, in order). Built from scratch with
     pdfium: the source's document metadata (title, author, XMP) is not carried over."""

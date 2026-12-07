@@ -123,7 +123,14 @@ def test_gateway_probe_checks_both_request_shapes(monkeypatch: pytest.MonkeyPatc
     )
     out = client.probe()
     assert out["gateway"] is True and out["model_available"] is True and out["pdf_input"] is True
-    assert [s["url"] for s in sent] == ["https://kk.example/v1/messages"] * 2
+    # the engine's three request shapes: JSON schema, a PDF, and page images (2026-12-07)
+    assert out["image_input"] is True
+    assert [s["url"] for s in sent] == ["https://kk.example/v1/messages"] * 3
+    image_body = sent[2]["body"]
+    assert isinstance(image_body, dict)
+    blocks = image_body["messages"][0]["content"]
+    assert [b["type"] for b in blocks] == ["image", "text"]
+    assert blocks[0]["source"]["media_type"] == "image/png"
     assert sent[0]["auth"] == "Bearer"
     assert "SECRET" not in repr(out)
 

@@ -1,0 +1,245 @@
+"""Text-only vs text + page images (owner 2026-12-07): the upload reader on public documents.
+
+    uv run python -m evaluation.image_arms PDF_DIR OUT_DIR --sha PREFIX [--sha ...]
+        [--sbc-keys sbc_cells.tsv] [--saved FROM_OUT_DIR] [--no-calls]
+
+Each document goes through the real ``/v1/extract`` path (``extract_pdf``: OpenDataLoader +
+pdfplumber, the reader on the pages they leave open) with the Claude configuration from
+``evaluation.eval_env`` (e.g. Claude Haiku 5.5 through the gateway, ENGINE_ANTHROPIC_EFFORT)
+as the reader and Groq (GROQ_API_KEY, free tier, public documents only - D-045) as the
+judge. ENGINE_TEXT_PAGE_IMAGES picks the arm. Every Claude call is reserved against the
+engine's spend cap first (ENGINE_SPEND_CAP_USD > 0 with ENGINE_SPEND_LEDGER), and each
+document against its $1 cap.
+
+``--saved`` copies an earlier run's model cache in first: replies to identical requests
+(the judge's, and text batches with no table page) are reused, never asked twice; their
+first cost is carried over from that run's ledger so the per-document cost is what one
+fresh read would cost. ``--no-calls`` replays the saved replies only (nothing is sent).
+
+Writes OUT_DIR/run.json: per document the type, pages, wall seconds, states, and every
+model call (stage, provider, pages, status, tokens, cost, seconds) - never document text.
+With ``--sbc-keys``, also the frozen SBC scorers on the SBC documents
+(``recovery_eval.score``, ``score_basis.score_basis``). Brochures are scored afterwards
+from OUT_DIR's model cache by ``evaluation.score_brochures`` (frozen, replay only).
+Model replies stay in OUT_DIR/model-cache: derived document data, keep it out of git.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from app.api.extract import claude_text_model, extract_pdf, spend_ledger
+from app.core.config import text_page_images
+from app.parsing.base import sha256
+from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
+from app.providers.groq import DEFAULT_MODEL as GROQ_MODEL
+from app.providers.groq import GroqClient, GroqConfig
+from app.recovery.budget import Ledger
+from app.recovery.cache import Cache
+from app.recovery.engines import TextModel
+from app.recovery.pipeline import RecoveryResult
+from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
+from evaluation.brochure_run import STOPPING, SavedReplies
+
+MODEL_STAGES = ("text", "visual", "judge", "plain")
+
+
+def _calls(ledger: Ledger) -> list[dict[str, Any]]:
+    return [
+        {
+            "stage": e.stage,
+            "provider": e.engine,
+            "model": e.version,
+            "pages": list(e.pages),
+            "status": e.status,
+            "detail": e.detail,
+            "in": e.input_tokens,
+            "out": e.output_tokens,
+            "usd": e.cost_usd,
+            "seconds": round(e.seconds, 2),
+            "bytes": e.bytes_disclosed,
+        }
+        for e in ledger.entries
+        if e.stage in MODEL_STAGES
+    ]
+
+
+def _first_costs(saved: Path | None) -> dict[tuple[str, str, str, tuple[int, ...]], dict[str, Any]]:
+    """(doc, stage, provider, pages) -> the call that first answered it in ``saved``."""
+    if saved is None or not (saved / "run.json").is_file():
+        return {}
+    out: dict[tuple[str, str, str, tuple[int, ...]], dict[str, Any]] = {}
+    for doc in json.loads((saved / "run.json").read_text())["documents"]:
+        for c in doc["calls"]:
+            if c["status"] in ("ok", "invalid_output"):
+                out.setdefault((doc["sha"], c["stage"], c["provider"], tuple(c["pages"])), c)
+    return out
+
+
+def _summary(doc: dict[str, Any], first: dict[Any, dict[str, Any]]) -> dict[str, Any]:
+    """Reader (Claude) calls, tokens and cost for one fresh read: live calls plus, for a
+    reply reused from ``--saved``, the cost it had there."""
+    calls = tokens_in = tokens_out = 0
+    usd = seconds = 0.0
+    for c in doc["calls"]:
+        if c["provider"] != "anthropic" or c["stage"] != "text":
+            continue
+        src = c
+        if c["status"] == "cached":
+            src = first.get((doc["sha"], c["stage"], c["provider"], tuple(c["pages"])), c)
+        if src["status"] not in ("ok", "invalid_output", "failed"):
+            continue
+        calls += 1
+        tokens_in += src["in"]
+        tokens_out += src["out"]
+        usd += src["usd"] or 0.0
+        seconds += src["seconds"]
+    judge = Counter(f"{c['provider']}:{c['status']}" for c in doc["calls"] if c["stage"] == "judge")
+    return {
+        "reader_calls": calls,
+        "reader_in": tokens_in,
+        "reader_out": tokens_out,
+        "reader_usd": round(usd, 5),
+        "reader_seconds": round(seconds, 1),
+        "judge_calls": dict(judge),
+    }
+
+
+def _setup(no_calls: bool) -> tuple[TextModel, tuple[TextModel, str], str]:
+    claude = os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE_MODEL
+    groq = os.environ.get("ENGINE_GROQ_MODEL") or GROQ_MODEL
+    if no_calls:
+        return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), ""
+    reader = claude_text_model()
+    judge = GroqConfig.from_env()
+    if reader is None or judge is None:
+        return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), "missing"
+    return reader, (GroqClient(judge), "groq"), ""
+
+
+def _sbc_scores(results: dict[str, RecoveryResult], keys_path: Path) -> dict[str, Any]:
+    from evaluation.recovery_eval import score  # noqa: PLC0415 - frozen scorer
+    from evaluation.score_basis import score_basis  # noqa: PLC0415 - frozen scorer
+    from evaluation.score_keys import load_keys  # noqa: PLC0415
+
+    keys = [k for k in load_keys(keys_path) if any(s.startswith(k.doc) for s in results)]
+    if not keys:
+        return {}
+    return {"recovery": score(results, keys), "basis": score_basis(results, keys, keys_path)}
+
+
+def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pdfs", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--sha", action="append", required=True)
+    ap.add_argument("--type", action="append", default=[], help="PREFIX=sbc|student|travel")
+    ap.add_argument("--sbc-keys", type=Path)
+    ap.add_argument("--saved", type=Path)
+    ap.add_argument("--no-calls", action="store_true")
+    args = ap.parse_args(argv)
+    granted_by = os.environ.get("ENGINE_EVAL_GRANTED_BY", "")
+    if not granted_by:
+        print("missing ENGINE_EVAL_GRANTED_BY")
+        return 2
+    spend, refusal = spend_ledger()
+    if refusal:
+        print(f"model allowance: {refusal}")
+        return 2
+    reader, judge, missing = _setup(args.no_calls)
+    if missing:
+        print("missing the Claude configuration (evaluation.eval_env) or GROQ_API_KEY")
+        return 2
+    os.environ.setdefault("ENGINE_PRICE_GROQ_IN", "0")
+    os.environ.setdefault("ENGINE_PRICE_GROQ_OUT", "0")
+    if args.no_calls:  # nothing can be sent: replays cost nothing
+        for p in ("ANTHROPIC", "GROQ"):
+            os.environ[f"ENGINE_PRICE_{p}_IN"] = os.environ[f"ENGINE_PRICE_{p}_OUT"] = "0"
+    retention = frozenset(
+        p.strip()
+        for p in os.environ.get("ENGINE_CLOUD_RETENTION_REVIEWED", "").split(",")
+        if p.strip()
+    )
+    providers = frozenset({"anthropic", "groq"})
+    if not args.no_calls and not providers | {"kodekey"} <= retention:
+        print("the retention record must name anthropic, groq and kodekey")
+        return 2
+    policy = CloudPolicy(enabled_providers=providers, retention_reviewed=retention | providers)
+    types = dict(t.split("=", 1) for t in args.type)
+    pdfs = sorted(p for p in args.pdfs.glob("*.pdf") if any(p.stem.startswith(s) for s in args.sha))
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.saved:
+        shutil.copytree(args.saved / "model-cache", args.out / "model-cache", dirs_exist_ok=True)
+    first = _first_costs(args.saved)
+    cache = Cache(args.out / "model-cache")
+    docs: list[dict[str, Any]] = []
+    results: dict[str, RecoveryResult] = {}
+    stopped = False
+    for path in pdfs:
+        pdf = path.read_bytes()
+        sha = sha256(pdf)
+        if sha != path.stem:
+            print(f"hash mismatch {path.stem[:12]}: stopping")
+            return 2
+        auth = CloudAuthorization(sha, DocumentClass.PUBLIC_CORPUS, providers, granted_by)
+        ledgers: list[Ledger] = []
+        found: list[RecoveryResult] = []
+        t = time.monotonic()
+        x = extract_pdf(
+            pdf,
+            "eval",
+            auth,
+            text_model=reader,
+            policy=policy,
+            cache=cache,
+            spend=spend,
+            on_ledger=ledgers.append,
+            text_provider="anthropic",
+            judge=judge,
+            on_result=found.append,
+        )
+        results[sha] = found[0]
+        doc_type = next((v for k, v in types.items() if sha.startswith(k)), "")
+        calls = _calls(ledgers[0])
+        doc: dict[str, Any] = {
+            "sha": sha[:12],
+            "type": doc_type,
+            "pages": x.pages,
+            "wall_seconds": round(time.monotonic() - t, 1),
+            "states": dict(Counter(str(f.state) for f in x.facts)),
+            "model_cost_usd": x.model_cost_usd,
+            "calls": calls,
+        }
+        doc["summary"] = _summary(doc, first)
+        docs.append(doc)
+        print(
+            f"{doc_type:7} {doc['sha']} p={x.pages:3} {doc['states']} {doc['summary']} "
+            f"wall={doc['wall_seconds']}s",
+            flush=True,
+        )
+        if any(c["status"] == "failed" and c["detail"] in STOPPING for c in calls):
+            stopped = True
+            print("stopped: a provider hit its daily cap or stayed unavailable; rerun later")
+            break
+    report: dict[str, Any] = {
+        "arm": "text+images" if text_page_images() else "text-only",
+        "reader_model": reader.model,
+        "documents": docs,
+        "spend_committed_usd": None if spend is None else spend.committed_usd(),
+    }
+    sbc = {s: r for s, r in results.items() if types.get(s[:8]) == "sbc"}
+    if args.sbc_keys and sbc:
+        report["sbc_scores"] = _sbc_scores(sbc, args.sbc_keys)
+    (args.out / "run.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps({k: v for k, v in report.items() if k != "documents"}, indent=1))
+    return 3 if stopped else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

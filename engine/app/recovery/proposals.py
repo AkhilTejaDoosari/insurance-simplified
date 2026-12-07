@@ -7,6 +7,7 @@ verifier will look for it - and never for interpretation, normalisation or total
 Output that does not match the schema is rejected whole (no repair, no partial use).
 """
 
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -175,9 +176,22 @@ VISUAL_SYSTEM = (
 
 
 def text_request(
-    targets: list[int], pages: dict[int, str], hints: dict[int, str], focus: dict[int, list[str]]
+    targets: list[int],
+    pages: dict[int, str],
+    hints: dict[int, str],
+    focus: dict[int, list[str]],
+    images: Sequence[int] = (),
 ) -> str:
+    """``images``: pages whose rendered image is attached before this text, in order."""
     parts = [f"TARGET pages: {', '.join(map(str, targets))}."]
+    if images:
+        parts.append(
+            f"The images before this text show page(s) {', '.join(map(str, images))} as "
+            "printed, in that order. Use them only to see the layout: which value sits in "
+            "which row and column, and which heading is over it. Copy every label, value "
+            "and quote from the page text below, never from an image; a value you can see "
+            "only in an image is left out."
+        )
     for p, text in sorted(pages.items()):
         role = "TARGET" if p in targets else "CONTEXT"
         parts.append(f'<page number="{p}" role="{role}">\n{text}\n</page>')

@@ -4,8 +4,8 @@ Readers return the document model; model proposers return Candidates for the ver
 None of them decides what is verified.
 """
 
-from collections.abc import Iterable
-from typing import Any, Protocol
+from collections.abc import Iterable, Sequence
+from typing import Any, Protocol, runtime_checkable
 
 from app.parsing.opendataloader import document_from_odl, odl_version, run_opendataloader
 from app.parsing.sandbox import ParseResult, parse_isolated
@@ -35,6 +35,24 @@ class TextModel(Protocol):
 
     def complete_json(
         self, system: str, user: str, schema_name: str, schema: dict[str, Any], max_tokens: int
+    ) -> ModelReply: ...
+
+
+@runtime_checkable
+class ImageTextModel(Protocol):
+    """A text model that can also take rendered page images (PNG) before the text."""
+
+    @property
+    def model(self) -> str: ...
+
+    def complete_json_with_images(  # noqa: PLR0917
+        self,
+        system: str,
+        user: str,
+        images: Sequence[bytes],
+        schema_name: str,
+        schema: dict[str, Any],
+        max_tokens: int,
     ) -> ModelReply: ...
 
 
