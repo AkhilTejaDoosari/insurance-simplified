@@ -90,6 +90,44 @@ describe("synonyms", () => {
   });
 });
 
+describe("'in excess of' is not the deductible (sprint lane D, item 2)", () => {
+  // no deductible row: the pointer is the page printing "Deductible", never an exclusion
+  // that charges "in excess of" a customary amount
+  const PAGES = [
+    "Zorbel Benefits. Period Limit 30 Days.",
+    "Deductible Per Visit $90.",
+    "Exclusions. 4.c. Charges for any Treatment that are: in excess of Usual and Customary.",
+  ];
+  const facts = (state: V2Document["facts"][number]["state"]) => [
+    fact({ id: "z1", label: "Period Limit", quote: "30 Days", page: 1, value: amount(30, "not_stated", "text") }),
+    fact({
+      id: "z2",
+      label: "4.c. Charges for any Treatment that are: in excess of Usual and Customary",
+      quote: "4.c. Charges for any Treatment that are: in excess of Usual and Customary",
+      page: 3,
+      state,
+    }),
+  ];
+  for (const state of ["couldnt_confirm", "not_covered"] as const) {
+    it(`a ${state} exclusion 'in excess of ...' is not the deductible's page`, () => {
+      const ZORBEL = doc("d-zorbel", "zorbel.pdf", facts(state), { pages: 3 });
+      const r = ask("What is the deductible?", [ZORBEL], { "d-zorbel": PAGES });
+      expect(text(r)).not.toContain("in excess of");
+      expect(text(r)).not.toMatch(/page 3/);
+      expect(text(r)).toMatch(/check page 2/i);
+      expect(r.citations[0]).toMatchObject({ page: 2 });
+    });
+  }
+
+  it("a printed 'Excess' row is still the deductible", () => {
+    const EXCESS = doc("d-excess", "excess.pdf", [
+      fact({ id: "e1", label: "Excess", quote: "$75 per claim", page: 1, value: amount(75, "per_claim") }),
+    ]);
+    const r = ask("What is the deductible?", [EXCESS], { "d-excess": ["Excess $75 per claim"] });
+    expect(r.factIds).toEqual(["e1"]);
+  });
+});
+
 describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not mentioned' when the document prints it", () => {
   it("a plan amount: the question's other words do not hide the deductible; they are named in the reply", () => {
     const r = ask("Is there a deductible while I am snorkelling in Vrandia?");

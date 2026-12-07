@@ -34,6 +34,9 @@ const PHRASES: [RegExp, string][] = [
   [/\btele\s*-?\s*(?:health|medicine)\b/g, " telehealth "],
   [/\bvirtual visits?\b/g, " telehealth "],
   [/\bcheck\s*-?\s*ups?\b/g, " preventive "],
+  // "in excess of" means "over" (an amount above a limit), never a deductible ("excess"
+  // alone is one, SAME below): "Charges in excess of Usual and Customary" is an exclusion
+  [/\bin excess of\b/g, " over "],
 ];
 
 /** One word for words that mean the same thing in a benefit name. */
