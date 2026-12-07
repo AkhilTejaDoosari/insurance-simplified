@@ -278,6 +278,27 @@ test("when some checks couldn't run, the results say so plainly — never an err
   await expect(page.getByRole("heading", { name: "We couldn't read your documents" })).toHaveCount(0);
 });
 
+test("Report a wrong value: sends which fact and the state shown, never the value, and says thanks", async ({ page }) => {
+  await mock(page, { status: 200, body: { engine: { documents: DOCS } } });
+  const reports: unknown[] = [];
+  await page.route("**/api/reports/s1", async (r) => {
+    reports.push(r.request().postDataJSON());
+    await r.fulfill({ status: 204 });
+  });
+  await upload(page, false);
+  await page.getByRole("button", { name: "See results" }).click();
+  const first = page.getByRole("button", { name: "Report a wrong value" }).first();
+  await expect(first).toBeVisible();
+  await first.click();
+  await expect(page.getByRole("status").filter({ hasText: "Reported. Thank you." })).toBeVisible();
+  expect(reports).toHaveLength(1);
+  const sent = reports[0] as { factKey: string; state: string };
+  expect(Object.keys(sent).sort()).toEqual(["factKey", "state"]);
+  expect(sent.factKey).toMatch(/^d[12](~\d+)?\|[A-Za-z0-9_.:~-]+$/);
+  expect(["verified", "not_covered", "couldnt_confirm", "conflicting"]).toContain(sent.state);
+  expect(JSON.stringify(sent)).not.toContain("$");
+});
+
 test("without a refusal there is no notice", async ({ page }) => {
   await mock(page, { status: 200, body: { engine: { documents: DOCS.map((d) => ({ ...d, checksIncomplete: false })) } } });
   await upload(page, true);

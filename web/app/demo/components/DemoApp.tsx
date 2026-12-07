@@ -9,6 +9,7 @@ import {
   loadDemoBundle,
   type DemoBundle,
   type DemoCut,
+  type DemoState,
 } from "../lib/demo-adapter";
 import type { CompareView } from "@/app/lib/engine/compare-view";
 import type { V2Document } from "@/app/lib/engine/client";
@@ -59,6 +60,14 @@ function uploadMessage(data: unknown): string {
   const files = d.failures?.map((f) => `${f.filename}: ${f.reason}`).join("; ");
   return files ? `${base} (${files})` : base;
 }
+
+/** The state a fact was shown in, as "Report a wrong value" names it (migration 0011). */
+const SHOWN_STATE: Record<DemoState, string> = {
+  v: "verified",
+  x: "not_covered",
+  u: "couldnt_confirm",
+  k: "conflicting",
+};
 
 /**
  * The V2 screens (docs/v2/demo, D-038). ``source="demo"`` (/demo): the demo's own invented
@@ -394,7 +403,18 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             M.docById(docId).file,
           )}#page=${page}`
         : "about:blank";
-    return viewerActions(M, false, url, "Your uploaded document.");
+    const report = sessionId
+      ? async (planId: string, key: string, state: DemoState) =>
+          (
+            await fetch(`/api/reports/${encodeURIComponent(sessionId)}`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ factKey: `${planId}|${key}`, state: SHOWN_STATE[state] }),
+            }).catch(() => null)
+          )?.ok === true
+      : undefined;
+    return { ...viewerActions(M, false, url, "Your uploaded document."), report };
   }, [live, demoActions, viewerActions, M, sessionId]);
   const closeViewer = useCallback(() => {
     setViewerState(null);

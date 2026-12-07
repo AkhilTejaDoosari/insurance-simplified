@@ -2,7 +2,8 @@
 //
 //   1. mark DELETING                       sessions.status
 //   2. derived rows and vectors            chunks (embeddings), pages, comparison_results,
-//                                          extraction_jobs (engine facts, printed words)
+//                                          extraction_jobs (engine facts, printed words),
+//                                          value_reports ("Report a wrong value")
 //   3. storage objects                     the original PDF bytes (keys from the rows),
 //                                          then anything else under sessions/<id>/ (D-076:
 //                                          a direct-upload PUT no row names; session-objects.ts)
@@ -24,6 +25,7 @@ import { requireScopeId } from "@/app/lib/rag/ownership";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import { deleteDocumentObjects, getDefaultObjectStore, type ObjectStore } from "@/app/lib/storage/objects";
 import { deleteComparisonResult } from "@/app/lib/comparison-result-db";
+import { deleteValueReports } from "@/app/lib/value-reports";
 import { deleteSessionPrefix, prefixObjectsFor } from "@/app/lib/ops/session-objects";
 
 export const DELETION_STEPS = ["mark_deleting", "derived", "objects", "metadata", "mark_deleted"] as const;
@@ -163,6 +165,8 @@ export function postgrestDeletionPorts(
       await rest("DELETE", "extraction_jobs", `session_id=${eq(scope)}`);
       // local cache file + durable row (comparison-result-db owns both)
       await deleteComparisonResult(scope);
+      // "Report a wrong value" rows (migration 0011; value-reports owns them)
+      await deleteValueReports(scope, doFetch);
     },
     async deleteObjects(scope, objectKeys) {
       const { deleted } = await deleteDocumentObjects(scope, objectKeys, options.store ?? getDefaultObjectStore());

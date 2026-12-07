@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext } from "react";
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, TriangleAlert, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useState } from "react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, Flag, TriangleAlert, type LucideIcon } from "lucide-react";
 import s from "../demo.module.css";
 import type { DemoState } from "../lib/demo-adapter";
 import { LB, type DemoModel } from "../lib/demo-logic";
@@ -24,6 +24,9 @@ export interface DemoActions {
   pdfUrl: (docId: string, page: number) => string;
   /** Said under the viewer title: what this PDF is. */
   pdfNote: string;
+  /** "Report a wrong value" (live sessions only): records that the user marked one fact
+   *  wrong (counts only, deleted with the session). Absent: no button. */
+  report?: (planId: string, key: string, state: DemoState) => Promise<boolean>;
 }
 
 export const DemoContext = createContext<DemoActions | null>(null);
@@ -96,6 +99,41 @@ export function Cell({ id, k }: { id: string; k: string }) {
         </div>
       )}
       <SourceButton id={id} k={k} label={M.pageLabel(id, c.p)} />
+      <ReportButton id={id} k={k} state={c.s} />
+    </>
+  );
+}
+
+/** "Report a wrong value" under one fact. Sends only which fact and the state shown. */
+function ReportButton({ id, k, state }: { id: string; k: string; state: DemoState }) {
+  const { report } = useDemo();
+  const [sent, setSent] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  if (!report) return null;
+  if (sent === "done")
+    return (
+      <span className={cx(s.muted, s.small)} role="status">
+        Reported. Thank you.
+      </span>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className={s.srcl}
+        disabled={sent === "busy"}
+        onClick={async () => {
+          setSent("busy");
+          setSent((await report(id, k, state).catch(() => false)) ? "done" : "failed");
+        }}
+      >
+        <Flag size={14} aria-hidden className={s.icon} />
+        Report a wrong value
+      </button>
+      {sent === "failed" && (
+        <span className={cx(s.muted, s.small)} role="status">
+          Couldn&apos;t send the report. Try again.
+        </span>
+      )}
     </>
   );
 }

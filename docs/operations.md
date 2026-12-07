@@ -70,7 +70,7 @@ state with retry.
 order above from durable state alone: `sessions.status = DELETING` → chunks (with
 their vectors; upload writes neither since 2026-11-29, older sessions may still hold
 them), pages, `extraction_jobs` (engine facts and printed words),
-`comparison_results` (row and local cache file) → the PDF objects, keys read from the
+`comparison_results` (row and local cache file), `value_reports` (D-086) → the PDF objects, keys read from the
 `documents` rows, then **every other object under `sessions/<id>/`** (D-076: a
 direct-upload PUT no row names; `web/app/lib/ops/session-objects.ts`, Storage list + bulk
 delete) → the `documents` rows and the session's `context_json` → `DELETED`

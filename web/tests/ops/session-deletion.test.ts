@@ -3,7 +3,7 @@
 //
 // Proves: the documented order (DELETING -> derived rows/vectors -> objects -> remaining
 // metadata -> DELETED); everything of the session is gone afterwards (chunks with their
-// vectors, pages, engine job results, comparison result, PDFs, document rows, context);
+// vectors, pages, engine job results, comparison result, value reports, PDFs, document rows, context);
 // another session is untouched; a failure at ANY step leaves DELETING (or the prior
 // state) with a retryable result, and running it again finishes from durable state alone.
 // Does NOT prove: real Supabase/PostgREST semantics (see session-deletion.db.test.ts, run
@@ -33,6 +33,7 @@ function seed(): Tables {
     chunks: [...perDoc(A, "chunks"), ...perDoc(B, "chunks")],
     comparison_results: [{ session_id: A }, { session_id: B }],
     extraction_jobs: [{ session_id: A, document_id: "doc-1", result_json: { facts: ["printed words"] } }, { session_id: B, document_id: "doc-1", result_json: {} }],
+    value_reports: [{ session_id: A, fact_key: "doc-1|ded", shown_state: "verified" }, { session_id: B, fact_key: "doc-1|ded", shown_state: "verified" }],
   };
 }
 
@@ -124,7 +125,7 @@ const of = (t: string, s: string) =>
   tables[t].filter((r) => r.session_id === s || r.owner_session === s || r.id === s || String(r.document_id ?? "").startsWith(`${s}--`));
 
 function expectSessionGone() {
-  for (const t of ["documents", "pages", "chunks", "comparison_results", "extraction_jobs"]) expect(of(t, A), t).toEqual([]);
+  for (const t of ["documents", "pages", "chunks", "comparison_results", "extraction_jobs", "value_reports"]) expect(of(t, A), t).toEqual([]);
   expect([...objects.objects.keys()].filter((k) => k.includes(A))).toEqual([]);
   const row = tables.sessions.find((r) => r.id === A)!;
   expect(row.status).toBe("DELETED");
@@ -138,6 +139,7 @@ function expectOtherSessionUntouched() {
   expect(of("chunks", B)).toHaveLength(4);
   expect(of("comparison_results", B)).toHaveLength(1);
   expect(of("extraction_jobs", B)).toHaveLength(1);
+  expect(of("value_reports", B)).toHaveLength(1);
   expect([...objects.objects.keys()].filter((k) => k.includes(B))).toHaveLength(2);
   expect(tables.sessions.find((r) => r.id === B)).toMatchObject({ status: "READY", context_json: { age: "30", visaOrStatus: "F-1" } });
 }
@@ -152,6 +154,7 @@ describe("deleteSessionData", () => {
       "DELETE pages",
       "DELETE extraction_jobs",
       "DELETE comparison_results",
+      "DELETE value_reports",
       `DELETE object ${A}`, //             3. storage objects
       `DELETE object ${A}`,
       "DELETE documents", //               4. remaining metadata

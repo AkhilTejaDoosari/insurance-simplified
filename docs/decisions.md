@@ -1747,3 +1747,22 @@ is couldn't confirm as before. A kept several-amount fact is never compared as o
 score. Measured (0 model calls): of the 88 facts D-083 demoted, 22 SBC facts return (5 keyed
 correct, 17 unkeyed, all 22 hand-checked right), 0 false verified; the e4a351 "$50 per illness or
 injury" cell stays couldn't confirm.
+
+# D-086 — "Report a wrong value": one row per fact, counts only, deleted with the session
+
+**Status: Accepted (owner order 2026-12-07, sprint item 8)** · migration 0011, one web route,
+one button; no new service, no change to the evidence contract or session auth.
+- **What is stored:** `value_reports(session_id, fact_key, shown_state, created_at)`. `fact_key`
+  is `<planId>|<benefit key>` (the app's own identifiers, checked by pattern in the route and in
+  the table); `shown_state` is the state the user saw (verified / not_covered / couldnt_confirm /
+  conflicting). Never printed words, a value, free text or a filename. One row per fact per
+  session (primary key): reporting again changes nothing.
+- **Who may write:** `POST /api/reports/[sessionId]` needs the session's capability, and the fact
+  must name one of this session's own documents. Answers 204.
+- **Lifetime:** the row references `sessions(id) ON DELETE CASCADE`, and the verified session
+  deletion deletes it in step "derived" (a closed session's row is only soft-deleted). Before
+  0011 is applied, that delete answers 404 and counts as nothing to delete.
+- **Use:** counts only. The share of reports on VERIFIED facts is the production signal for
+  a false verified (`select shown_state, count(*) from value_reports group by 1`).
+- **UI:** a "Report a wrong value" link under each fact of a live session (uploads and
+  samples); the demo has none. After a click: "Reported. Thank you." (role=status).
