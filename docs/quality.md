@@ -219,3 +219,29 @@ General release requires growing the held-out set to ≥60 before claiming ≤5 
 correctness): workspace load from durable state p95 < 2 s; chat p95 < 6 s
 target (< 15 s ceiling with healthy providers); processing p95 ≤ 60 s per
 document target (< 120 s for a 1–4 PDF session ceiling).
+
+## 7. Scorecard on `main` (validation set, frozen scorers)
+
+Measured 2026-12-07 on code `a624d78`, answer keys `8bf0fe2`, **0 model calls** (saved
+replies and cached readers; `.local/eval-out/sprint/main-a624d78/`). Validation documents
+only; the blind batches were not opened. "Core recall (old)" counts every core key line;
+"core recall (owner)" uses the owner's definition (lines a reader can verify by the rules).
+
+| Set | Docs | Keyed lines | Verified | Keyed correct | False verified | Wrong basis | Unkeyed verified | Core recall (old) | Core recall (owner) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Brochures, student | 2 | — | 50 + 10 not covered | 53 | 0 | 0 | 7 | 35/298 (12%) | 39/226 (17%) |
+| Brochures, travel | 3 | — | 55 | 46 | 0 | 0 | 9 | 46/234 (20%) | 57/234 (24%) |
+| **Brochures, all** | 5 | 543 | 105 + 10 not covered | 99 | **0** | **0** | 16 | 81/532 (15%) | 96/460 (21%) |
+| **SBCs** | 17 | 454 | — | 399 (88%; 353 table cells + 46 clauses) | **0** | **0** (95 correct, 176 not stated) | 1,174 | — | — |
+
+Also on this commit: false "not mentioned" 0 and false "unique" 0 (mentions scorer, SBC and
+brochures); grouping on final lines 226 correct of 308, 23 errors (12 false merge, 4 false
+unique, 4 wrong section, 2 missing marker, 1 split; 59 not shown). The contacts scorer
+crashes on the final keys (`fax` is not an engine contact kind) - not measured.
+
+Read the SBC row with care: it is measured with the readers' cached output including
+Docling (`--stages primary,docling`); production runs in light mode (no Docling, D-080), so
+the production SBC number is not this one until the light-mode re-measure. SBC "unkeyed"
+counts verified facts the SBC key does not cover (the key holds 454 priority cells only).
+D-083 (several amounts) and the web read-back act after the engine and are not in these
+counts.
