@@ -70,7 +70,15 @@ from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import PlainItem
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
-from app.recovery.present import box_text, column_of, level_id, page_text, span_of, to_contract
+from app.recovery.present import (
+    box_text,
+    column_of,
+    level_id,
+    page_text,
+    span_of,
+    to_contract,
+    unique_id,
+)
 from app.recovery.restrictions import VerifiedFact
 from app.recovery.semantic import model_family
 from app.schemas.contacts import Contact
@@ -406,8 +414,9 @@ def extract_pdf(
     levels = _plan_levels(layouts, sha)
     facts: list[Fact] = []
     printed: dict[str, Printed] = {}
+    taken: set[str] = set()  # an extraction never repeats a fact id
     for f in items:
-        for c in to_contract(
+        for made in to_contract(
             f,
             f.readings,
             f.judge,
@@ -417,6 +426,7 @@ def extract_pdf(
             parser=parser,
             levels={level_key(lvl.name or ""): lvl.id for lvl in levels},
         ):
+            c = unique_id(made, taken)
             facts.append(c)
             if c.evidence and (text := _printed(f, layouts)):
                 printed[c.id] = Printed(text=text, column_header=column_of(f))

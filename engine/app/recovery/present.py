@@ -202,6 +202,18 @@ def _ident(*parts: object) -> str:
     return "f-" + hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:24]
 
 
+def unique_id(fact: Fact, taken: set[str]) -> Fact:
+    """The fact with an id no other fact of the extraction has (the web keys facts by
+    id): a taken id gets the fact's occurrence number, in document order, so the same
+    document gives the same ids. Records the id as taken."""
+    n, ident = 1, fact.id
+    while ident in taken:
+        n += 1
+        ident = _ident(fact.id, n)
+    taken.add(ident)
+    return fact if ident == fact.id else fact.model_copy(update={"id": ident})
+
+
 def column_of(fact: VerifiedFact | ClauseFact) -> str:
     """The printed column header a fact sits under ("" when none was proven). Under plan-
     level or person columns only a network-tier header is kept: those columns travel in
@@ -345,6 +357,12 @@ def to_contract(
         w = _where(cell, known)
         for r in readings:
             negated_cover = r.kind is ValueKind.COVERED and r.negated
+            # the same amount printed twice in one cell ("$25 ... $50 ... $25 ..."): each
+            # reading's own words tell the two apart (they collided into one id)
+            twins = sum(
+                (o.printed, o.person_level) == (r.printed, r.person_level) for o in readings
+            )
+            own = (r.network_tier, *r.conditions) if twins > 1 else ()
             out.append(
                 Fact(
                     # one id per printed cell, column and reading: the same words under two
@@ -358,6 +376,7 @@ def to_contract(
                         column_of(fact),
                         box,
                         *((w.level, w.person) if cell else ()),
+                        *own,
                     ),
                     plan_id=plan_id,
                     benefit_label=label,
@@ -418,4 +437,12 @@ def _presentable(r: Interpretation) -> bool:
     return negated_cover or r.basis is not Basis.UNCLEAR
 
 
-__all__ = ["box_text", "column_of", "level_id", "page_text", "span_of", "to_contract"]
+__all__ = [
+    "box_text",
+    "column_of",
+    "level_id",
+    "page_text",
+    "span_of",
+    "to_contract",
+    "unique_id",
+]

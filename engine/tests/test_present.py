@@ -149,3 +149,96 @@ def test_the_same_words_in_two_columns_are_two_facts_with_their_own_ids() -> Non
         NetworkTier.IN_NETWORK,
         NetworkTier.OUT_OF_NETWORK,
     }
+
+
+def _two_equal_amounts() -> tuple[Any, Any]:
+    """One printed cell holding the same amount twice, each with its own words."""
+    from app.reconcile.engine import Fact as TableFact  # noqa: PLC0415
+    from app.recovery.restrictions import VerifiedFact  # noqa: PLC0415
+    from app.recovery.semantic import JudgeVerdict, interpret  # noqa: PLC0415
+    from tests.test_owner_rules_2026_11_29 import _page  # noqa: PLC0415
+
+    value = "$30 In-Network $30 Out-of-Network"
+    (layout,) = read_layouts(_page([(59, 200, "Widget visit"), (300, 200, value)]))
+    cell = [w for w in layout.words if w.box.x0 >= 299]
+    box = (
+        min(w.box.x0 for w in cell),
+        min(w.box.top for w in cell),
+        max(w.box.x1 for w in cell),
+        max(w.box.bottom for w in cell),
+    )
+    readings = interpret(value, label="Widget visit").interpretations
+    assert [r.printed for r in readings] == ["$30", "$30"]  # the case: equal printed amounts
+    fact = VerifiedFact(
+        TableFact(1, "Widget visit", (), "Cover", 1, value, box, bounded=False),
+        semantic_confirmed=True,
+        readings=readings,
+        judge=JudgeVerdict(True, "openai-gpt", "judge-x", ()),
+    )
+    return fact, layout
+
+
+def test_equal_amounts_in_one_cell_are_two_facts_with_their_own_ids() -> None:
+    # ISI p6 "$25 ... $50 ... $25 ...": the two $25 facts shared one id (evidence-core §6)
+    fact, layout = _two_equal_amounts()
+    out = to_contract(
+        fact,
+        fact.readings,
+        fact.judge,
+        layouts={1: layout},
+        document_sha256="a" * 64,
+        plan_id="plan-a",
+        parser=ParserInfo(name="opendataloader", version="test"),
+    )
+    assert [c.state for c in out] == [FactState.VERIFIED, FactState.VERIFIED]
+    assert [c.semantics.conditions for c in out] == [["In-Network"], ["Out-of-Network"]]
+    assert len({c.id for c in out}) == 2
+    again = to_contract(
+        fact,
+        fact.readings,
+        fact.judge,
+        layouts={1: layout},
+        document_sha256="a" * 64,
+        plan_id="plan-a",
+        parser=ParserInfo(name="opendataloader", version="test"),
+    )
+    assert [c.id for c in again] == [c.id for c in out]  # stable
+
+
+def test_unique_id_numbers_a_taken_id_and_is_stable() -> None:
+    from app.recovery.present import unique_id  # noqa: PLC0415
+
+    fact, layout = _two_equal_amounts()
+    (first, *_) = to_contract(
+        fact,
+        fact.readings,
+        fact.judge,
+        layouts={1: layout},
+        document_sha256="a" * 64,
+        plan_id="plan-a",
+        parser=ParserInfo(name="opendataloader", version="test"),
+    )
+    taken: set[str] = set()
+    ids = [unique_id(first, taken).id for _ in range(3)]
+    assert ids[0] == first.id and len(set(ids)) == 3
+    again: set[str] = set()
+    assert [unique_id(first, again).id for _ in range(3)] == ids  # same order, same ids
+
+
+def test_an_extraction_never_has_duplicate_fact_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever the presentation makes (here: every fact twice), the extraction's fact ids
+    are unique and each keeps its printed words."""
+    import app.api.extract as ex  # noqa: PLC0415
+    from tests.test_claude_text_recovery import ALLOW, AUTH, PDF, FakeClaude  # noqa: PLC0415
+
+    real = to_contract  # what extract_pdf calls
+
+    def twice(*a: Any, **k: Any) -> list[Any]:
+        made = real(*a, **k)
+        return made + made
+
+    monkeypatch.setattr(ex, "to_contract", twice)
+    x = ex.extract_pdf(PDF, "plan-a", AUTH, text_model=FakeClaude(), policy=ALLOW)
+    ids = [f.id for f in x.facts]
+    assert ids and len(ids) == len(set(ids))
+    assert all(f.id in x.printed for f in x.facts if f.evidence)
