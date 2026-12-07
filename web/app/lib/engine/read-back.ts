@@ -17,6 +17,7 @@
 import type { SessionDocument } from "@/app/lib/session";
 import type { RegisteredComparisonTable, RegisteredTableRow } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
+import { shownValue } from "@/app/lib/engine/shown-value";
 import {
   DOCUMENT_KINDS,
   FAMILY_NOT_FROM_DOCUMENT,
@@ -163,9 +164,10 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
     (!f.planLevel || (levels.includes(f.planLevel) && page !== undefined && printedOn(f.planLevel, page))) &&
     (!f.person || (page !== undefined && printedOn(f.person, page)));
   if (onPage && valueOk && columnsOk)
-    // several amounts in its printed words: couldn't confirm, in its proven column (owner
-    // 2026-12-05; also for results saved before the rule)
-    return shownState(f.state, f.quote) === f.state ? f : { ...f, state: "couldnt_confirm", value: null };
+    // several amounts in its printed words and a shown value that doesn't carry them all:
+    // couldn't confirm, in its proven column (owner 2026-12-05 / 2026-12-07; also for
+    // results saved before the rule)
+    return shownState(f.state, f.quote, shownValue(f)) === f.state ? f : { ...f, state: "couldnt_confirm", value: null };
   // never placed under a column it can't be shown to have: no level, no person
   const { planLevel: _level, person: _person, ...rest } = f;
   return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };

@@ -10,6 +10,7 @@
  */
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
+import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
 
@@ -272,40 +273,9 @@ const BASIS: Partial<Record<EngineValue["basis"], DemoBasis>> = {
   lifetime: "life",
   not_stated: "unstated",
 };
-export const NOT_STATED_WORDS = "basis not stated in document";
-const BASIS_WORDS: Partial<Record<EngineValue["basis"], string>> = {
-  per_year: "per year",
-  per_incident: "per illness or injury",
-  per_visit: "per visit",
-  per_day: "per day",
-  per_admission: "per hospital stay",
-  per_period_of_coverage: "per period of coverage",
-  per_trip: "per trip",
-  lifetime: "for life",
-};
+export { NOT_STATED_WORDS };
 /** The single plan "level" of an uploaded document that prints no plan levels. */
 export const ENGINE_LEVEL = "Plan";
-
-const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-
-/** d (display) from the engine's code reading of a VERIFIED value - never interpreted here. */
-function display(v: EngineValue): string {
-  const n = v.number == null ? null : Number(v.number);
-  const basis = BASIS_WORDS[v.basis];
-  const withBasis = (s: string) => (basis ? `${s} ${basis}` : s);
-  switch (v.kind) {
-    case "amount":
-      return withBasis(n == null ? (v.text ?? "") : money(n));
-    case "percent":
-      return withBasis(`${n}%`);
-    case "count":
-      return withBasis(v.text ?? String(n));
-    case "duration_days":
-      return `${n} days`;
-    default:
-      return v.text ?? (v.kind === "covered" ? "Covered" : "");
-  }
-}
 
 /** The printed columns a fact sits under: network tier, plan level, person (WP6). */
 const columnsOf = (f: V2Fact) => [f.column, f.planLevel, f.person].filter(Boolean).join(" · ");
@@ -334,11 +304,10 @@ function factOf(f: V2Fact, s: DemoState): DemoFact {
   const look = column ? `Row ${f.label} · Column ${column}` : `Row ${f.label}`;
   if (s === "v" && f.value) {
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
-    // deductible"), then the note - never a guessed basis
-    const unstated = f.value.basis === "not_stated";
+    // deductible"), then the note - never a guessed basis (shown-value.ts)
     return {
       s,
-      d: unstated ? `${f.quote || display(f.value)} (${NOT_STATED_WORDS})` : display(f.value),
+      d: shownValue(f),
       n: f.value.number == null ? 0 : Number(f.value.number),
       b: BASIS[f.value.basis] ?? "",
       w: f.quote,

@@ -9,6 +9,7 @@ import type { ComparisonTable, TableRow, CellValue } from "@/app/lib/extraction/
 import type { Verdict } from "@/app/lib/verdicts";
 import type { components } from "@/app/lib/engine/contract.gen";
 import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/engine/http";
+import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
 
 export type Extraction = components["schemas"]["Extraction"];
 type EngineContact = components["schemas"]["Contact"];
@@ -254,22 +255,28 @@ export function spendCapRefused(reasons: readonly unknown[] | null | undefined):
   );
 }
 
-/** Each amount printed in a row's words: dollar amounts and percentages ("$25", "$1,000.50",
- *  "20%", "0 %"). */
-const PRINTED_AMOUNT = /\$\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:\.\d+)?\s?%/g;
+export { printedAmountCount };
 
-/** How many amounts a row's printed words hold. */
-export function printedAmountCount(text: string): number {
-  return (text.match(PRINTED_AMOUNT) ?? []).length;
+const plainWords = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** True when the shown value holds the row's printed words whole: every amount with its
+ *  own words, in printed order (spacing and letter case aside). One amount, an amount
+ *  without its words, or words moved to another amount is not enough. */
+export function carriesPrintedWords(printedText: string, shown: string): boolean {
+  const printed = plainWords(printedText);
+  return printed !== "" && plainWords(shown).includes(printed);
 }
 
 /** The state the screen shows: a verified fact whose printed words hold several amounts
- *  is couldn't confirm (evidence-core §6, owner 2026-12-05). The screen and the chat show the
- *  value with these words and nothing that says which amount it is ("$50 per illness or
- *  injury" from "$25 Inside the USA (PPO Network) $50 Inside the USA $25 Outside the
- *  USA"): the reader cannot tell. Only ever downgrades, never upgrades. */
-export function shownState(state: EngineFact["state"], printedText: string): EngineFact["state"] {
-  return state === "verified" && printedAmountCount(printedText) > 1 ? "couldnt_confirm" : state;
+ *  is couldn't confirm (evidence-core §6, owner 2026-12-05) unless `shown`, the value every
+ *  surface shows (shown-value.ts), carries every amount with its words (owner 2026-12-07).
+ *  "$50 per illness or injury" from "$25 Inside the USA (PPO Network) $50 Inside the USA
+ *  $25 Outside the USA" does not: the reader cannot tell which amount it is. Only ever
+ *  downgrades, never upgrades. */
+export function shownState(state: EngineFact["state"], printedText: string, shown = ""): EngineFact["state"] {
+  return state === "verified" && printedAmountCount(printedText) > 1 && !carriesPrintedWords(printedText, shown)
+    ? "couldnt_confirm"
+    : state;
 }
 
 export function toV2Documents(
@@ -286,7 +293,7 @@ export function toV2Documents(
       if (!printed || !ev) continue;
       const planLevel = levelName(ex, fact);
       const person = fact.qualifiers?.covered_person ?? "";
-      const state = shownState(fact.state, printed.text);
+      const state = shownState(fact.state, printed.text, shownValue({ quote: printed.text, value: fact.value ?? null }));
       facts.push({
         id: fact.id,
         label: fact.benefit_label,

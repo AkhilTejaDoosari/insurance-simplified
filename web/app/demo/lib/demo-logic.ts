@@ -3,6 +3,7 @@
  * (docs/v2/demo/template.html). Nothing here touches the DOM, so it is unit-tested.
  */
 import type { DemoBasis, DemoBundle, DemoCut, DemoFact, DemoState, DemoTier, LiveContact } from "./demo-adapter";
+import { printedAmountCount } from "@/app/lib/engine/shown-value";
 
 export const BL: Record<string, string> = {
   year: "per year",
@@ -68,8 +69,10 @@ export interface NeedState {
   th: number | null;
 }
 /** An uploaded document's value is compared as a number only when the engine read it as
- *  an amount (the demo's own data has no kind: compared as the demo does). */
-const amount = (c: DemoFact) => c.k === undefined || c.k === "amount";
+ *  an amount (the demo's own data has no kind: compared as the demo does), and never when
+ *  its printed words hold several amounts: the number is one of them, and the shown value
+ *  (the printed words whole, D-083 narrowing) does not say which is compared. */
+const amount = (c: DemoFact) => c.k === undefined || (c.k === "amount" && printedAmountCount(c.w) <= 1);
 export const NEED_DEFS: NeedDef[] = [
   { k: "oop", l: "Yearly max at most", b: "year", test: (c, t) => (amount(c) ? c.n <= (t ?? 0) : null) },
   // "no per-visit cap" is not something one printed value can prove: uploaded documents
