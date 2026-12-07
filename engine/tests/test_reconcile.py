@@ -137,3 +137,60 @@ def test_agreement_is_not_evidence_and_disagreement_is_kept() -> None:
     fact = next(f for f in result.facts if f.label == "Specialist visit")
     assert fact.header.startswith("Network Provider")
     assert fact.proposed_by == {"b"}
+
+
+def _stacked_pdf() -> bytes:
+    """Two plan-level columns whose first row prints the same text under both headers
+    (a reader can take that row for a second header line)."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    for y in (176.0, 195.0, 229.0, 260.0, 300.0):
+        c.line(50, H - y, 550, H - y)
+    for x in (51.0, 156.0, 354.0, 550.0):
+        c.line(x, H - 176, x, H - 300)
+
+    def text(x: float, y: float, s: str) -> None:
+        c.drawString(x, H - y, s)
+
+    text(160, 190, "Basic")
+    text(360, 190, "Premier Plan")
+    text(57, 211, "Benefit Period")
+    text(162, 211, "12 Months Maximum Limit")
+    text(360, 211, "12 Months Maximum Limit")
+    text(57, 280, "Deductible")
+    text(162, 280, "$100")
+    text(360, 280, "$40")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_headers_stacked_in_one_column_are_one_place_not_a_conflict() -> None:
+    """A reader's header path ("Basic" over the first row's text) and a model's header
+    ("Basic") name the same printed column: the cell is one fact, not a conflict."""
+    pdf = _stacked_pdf()
+    row = "Deductible"
+    reader = Candidate("reader", 1, (), row, ("Basic", "12 Months Maximum Limit"), "$100")
+    model = Candidate("text:model", 1, (), row, ("Basic",), "$100")
+    result = reconcile(pdf, {}, candidates=[model, reader])
+    assert all(v.status is Status.VERIFIED for v in result.verdicts), [
+        v.reasons for v in result.verdicts
+    ]
+    assert not result.conflicts
+    fact = next(f for f in result.facts if f.label == row)
+    assert fact.value == "$100"
+    assert fact.header == "Basic"
+    assert fact.proposed_by == {"reader", "text:model"}
+
+
+def test_headers_no_proposer_shares_stay_a_conflict() -> None:
+    """Two headers of one column that the proposers do not both name ("Basic" alone,
+    the first row's text alone) stay a conflict: nothing ties them together (fail closed)."""
+    pdf = _stacked_pdf()
+    row = "Deductible"
+    one = Candidate("reader", 1, (), row, ("12 Months Maximum Limit",), "$100")
+    other = Candidate("text:model", 1, (), row, ("Basic",), "$100")
+    result = reconcile(pdf, {}, candidates=[one, other])
+    assert all(v.status is Status.VERIFIED for v in result.verdicts)
+    assert result.conflicts
+    assert not any(f.label == row and f.value == "$100" for f in result.facts)

@@ -80,6 +80,30 @@ def _fact(group: list[Verdict], text: str) -> Fact | None:
     )
 
 
+def _shared_header(group: list[Verdict]) -> Verdict | None:
+    """The verdict whose printed header every proposer of the cell names - as its own
+    header or as a line of its header path - printed over the same column (the header
+    boxes overlap across). A reader that takes a table's first row for a second header
+    line ("Basic" over the first row's text) and a proposer that names "Basic" alone tie
+    the cell to one place. ``None`` when no header is shared: different places."""
+    for s in group:
+        if s.header is None:
+            continue
+        head, box = norm(column_header(s.header)), s.header.box
+        if all(
+            v.header is not None
+            and v.header.box.x0 < box.x1
+            and box.x0 < v.header.box.x1
+            and (
+                head == norm(column_header(v.header))
+                or head in {norm(p) for p in v.candidate.header_path}
+            )
+            for v in group
+        ):
+            return s
+    return None
+
+
 def _facts(verdicts: list[Verdict]) -> tuple[list[Fact], list[tuple[Fact, Fact]]]:
     """A cell's value is a candidate's own text, grounded word for word. Different
     grounded texts for one cell, or for one printed label and header, are conflicts:
@@ -89,11 +113,15 @@ def _facts(verdicts: list[Verdict]) -> tuple[list[Fact], list[tuple[Fact, Fact]]
     for group in _cells(verdicts).values():
         columns = {norm(column_header(v.header)) for v in group if v.header}
         rows = {(v.label.box.x0, v.label.box.top) for v in group if v.label}
-        if len(columns) > 1 or len(rows) > 1:  # readers tie the same cell to different places
+        shared = _shared_header(group) if len(columns) > 1 else None
+        if (len(columns) > 1 and shared is None) or len(rows) > 1:
+            # readers tie the same cell to different places
             made = [f for v in group if (f := _fact([v], norm(v.candidate.value)))]
             conflicts.extend(itertools.pairwise(made))
             continue
-        made = [f for t in {norm(v.candidate.value) for v in group} if (f := _fact(group, t))]
+        # the fact names the header every proposer names
+        ordered = group if shared is None else [shared, *(v for v in group if v is not shared)]
+        made = [f for t in {norm(v.candidate.value) for v in ordered} if (f := _fact(ordered, t))]
         if len(made) == 1:
             facts.extend(made)
         else:
