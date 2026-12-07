@@ -24,6 +24,7 @@ its memory is returned when the child exits.
 
 import io
 import itertools
+import os
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
@@ -128,6 +129,10 @@ class _Reader:
     upside-down lines read as low-confidence text and are never used)."""
 
     def __init__(self) -> None:
+        # onnxruntime >= 1.29 sends 1DS usage telemetry on Linux unless this is set; the
+        # engine reads customer documents and sends nothing it does not declare (also
+        # set in the Dockerfile; must be set before onnxruntime loads)
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"
         from rapidocr import RapidOCR  # noqa: PLC0415
         from rapidocr.cal_rec_boxes import CalRecBoxes  # noqa: PLC0415
 

@@ -17,6 +17,8 @@ RUN apt-get update \
 WORKDIR /engine
 COPY --from=build /engine /engine
 ENV PATH="/engine/.venv/bin:$PATH" PYTHONUNBUFFERED=1 ENGINE_ENV=production
+# onnxruntime (local OCR) sends no usage telemetry (sprint lane C, 2026-12-07)
+ENV ORT_DISABLE_TELEMETRY=1
 USER engine
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

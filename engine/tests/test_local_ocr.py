@@ -4,6 +4,7 @@ written here), rasterised in the test: no real document, no network, no model.""
 
 import dataclasses
 import io
+from pathlib import Path
 from typing import Any
 
 import pypdfium2 as pdfium
@@ -11,6 +12,7 @@ import pytest
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
+from app.parsing import ocr
 from app.parsing.ocr import (
     DOUBT_MARK,
     WORD_GAP_PT,
@@ -279,3 +281,15 @@ def test_a_scanned_table_is_verified_end_to_end_through_local_ocr() -> None:
     fact = _specialist(result)
     assert fact is not None and fact.fact.header.endswith(NET)
     assert fact.fact.value == "$45 copay/visit" and fact.presentable_as_verified
+
+
+def test_onnxruntime_telemetry_is_off_in_the_image_and_before_ocr_loads() -> None:
+    """onnxruntime >= 1.29 sends 1DS telemetry on Linux unless ORT_DISABLE_TELEMETRY is
+    set: the engine image sets it, and the OCR reader sets it before onnxruntime loads."""
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
+    assert "ENV ORT_DISABLE_TELEMETRY=1" in dockerfile
+    source = Path(ocr.__file__).read_text()
+    init = source[source.index("def __init__(self) -> None:") :]
+    assert init.index('os.environ["ORT_DISABLE_TELEMETRY"] = "1"') < init.index(
+        "from rapidocr import"
+    )
