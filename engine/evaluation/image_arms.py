@@ -13,8 +13,9 @@ document against its $1 cap.
 
 ``--saved`` copies an earlier run's model cache in first: replies to identical requests
 (the judge's, and text batches with no table page) are reused, never asked twice; their
-first cost is carried over from that run's ledger so the per-document cost is what one
-fresh read would cost. ``--no-calls`` replays the saved replies only (nothing is sent).
+first cost is carried over from that run's ledger (matched by document, stage and pages,
+so ``--saved`` must be a text-only run or the same arm) and the per-document cost is what
+one fresh read would cost. ``--no-calls`` replays the saved replies only (nothing is sent).
 
 Writes OUT_DIR/run.json: per document the type, pages, wall seconds, states, and every
 model call (stage, provider, pages, status, tokens, cost, seconds) - never document text.
@@ -84,10 +85,13 @@ def _first_costs(saved: Path | None) -> dict[tuple[str, str, str, tuple[int, ...
 
 def _summary(doc: dict[str, Any], first: dict[Any, dict[str, Any]]) -> dict[str, Any]:
     """Reader (Claude) calls, tokens and cost for one fresh read: live calls plus, for a
-    reply reused from ``--saved``, the cost it had there."""
+    reply reused from ``--saved``, the cost it had there. ``plain_usd``: Claude's
+    plain-words lines (same model, after the reading)."""
     calls = tokens_in = tokens_out = 0
-    usd = seconds = 0.0
+    usd = seconds = plain = 0.0
     for c in doc["calls"]:
+        if c["provider"] == "anthropic" and c["stage"] == "plain":
+            plain += c["usd"] or 0.0
         if c["provider"] != "anthropic" or c["stage"] != "text":
             continue
         src = c
@@ -107,6 +111,7 @@ def _summary(doc: dict[str, Any], first: dict[Any, dict[str, Any]]) -> dict[str,
         "reader_out": tokens_out,
         "reader_usd": round(usd, 5),
         "reader_seconds": round(seconds, 1),
+        "plain_usd": round(plain, 5),
         "judge_calls": dict(judge),
     }
 
