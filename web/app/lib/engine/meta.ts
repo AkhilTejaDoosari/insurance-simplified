@@ -18,23 +18,37 @@ export const CLOUD_UPLOADS_CACHE_S = 60;
 /** A slow engine must not hold the upload screen: no answer in time means hidden. */
 export const ENGINE_META_TIMEOUT_MS = 3000;
 
+/** Which provider double-checks a consented upload's values (GET /v1/meta `upload_judge`,
+ *  owner order 2026-12-07 #44): the consent text names it. Anything unknown is null. */
+export type UploadJudge = "gemini_paid" | "openai" | null;
+export type UploadOptions = { cloudUploads: boolean; uploadJudge: UploadJudge };
+const HIDDEN: UploadOptions = { cloudUploads: false, uploadJudge: null };
+
 export async function cloudUploadsAvailable(
   opts: { env?: Env; fetchImpl?: FetchLike; timeoutMs?: number } = {},
 ): Promise<boolean> {
+  return (await uploadOptions(opts)).cloudUploads;
+}
+
+export async function uploadOptions(
+  opts: { env?: Env; fetchImpl?: FetchLike; timeoutMs?: number } = {},
+): Promise<UploadOptions> {
   const env = opts.env ?? process.env;
   const base = (env.ENGINE_URL ?? "").replace(/\/+$/, "");
   const token = env.ENGINE_SERVICE_TOKEN ?? "";
-  if (!base || !token || dailyCapUsd(env) === null) return false;
+  if (!base || !token || dailyCapUsd(env) === null) return HIDDEN;
   try {
     const res = await (opts.fetchImpl ?? fetch)(`${base}/v1/meta`, {
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(opts.timeoutMs ?? ENGINE_META_TIMEOUT_MS),
       next: { revalidate: CLOUD_UPLOADS_CACHE_S },
     });
-    if (!res.ok) return false;
+    if (!res.ok) return HIDDEN;
     const meta = (await res.json()) as Partial<Meta> | null;
-    return meta?.cloud_uploads === true;
+    if (meta?.cloud_uploads !== true) return HIDDEN;
+    const judge = meta.upload_judge;
+    return { cloudUploads: true, uploadJudge: judge === "gemini_paid" || judge === "openai" ? judge : null };
   } catch {
-    return false; // unreachable, timed out or not JSON; never echo the engine's words
+    return HIDDEN; // unreachable, timed out or not JSON; never echo the engine's words
   }
 }

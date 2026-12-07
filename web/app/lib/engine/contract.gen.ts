@@ -1044,6 +1044,11 @@ export interface components {
             document_model_version: string;
             /** Engine Version */
             engine_version: string;
+            /**
+             * Upload Judge
+             * @description Which provider double-checks a consented upload's values on this deployment: 'gemini_paid' (a paid Gemini account judges every value), 'openai' (GPT judges Claude's values), or null (none configured). The upload consent text names it. Null whenever cloud_uploads is false.
+             */
+            upload_judge?: ("gemini_paid" | "openai") | null;
         };
         /** ModelUsage */
         ModelUsage: {
@@ -1523,7 +1528,7 @@ export interface operations {
                 plan_id: string;
             };
             header?: {
-                /** @description Comma-separated providers the user consented to for this document: 'anthropic' (Claude reads unsettled pages, judges reader facts, writes plain words) and optionally 'openai' (GPT judges Claude's facts). Used only when the deployment's cloud policy also allows it. */
+                /** @description Comma-separated providers the user consented to for this document: 'anthropic' (Claude reads unsettled pages, judges reader facts, writes plain words) and optionally 'gemini_paid' (a paid Gemini account judges every fact; GPT is then not used) or 'openai' (GPT judges Claude's facts). Used only when the deployment's cloud policy also allows it. */
                 "X-Engine-Cloud-Consent"?: string | null;
                 authorization?: string | null;
             };

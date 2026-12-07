@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 
 from app import __version__
-from app.api.extract import cloud_uploads_available
+from app.api.extract import cloud_uploads_available, upload_judge
 from app.core.auth import require_service_token
 from app.schemas import CONTRACT_VERSION
 from app.schemas.common import ContractModel
@@ -28,6 +28,13 @@ class Meta(ContractModel):
         "cloud model on this deployment (the cloud policy approves customer documents for "
         "Claude, Claude is configured, and the spend settings let it run). False: only the "
         "engine's own readers run, so the web does not ask for consent."
+    )
+    upload_judge: Literal["gemini_paid", "openai"] | None = Field(
+        default=None,
+        description="Which provider double-checks a consented upload's values on this "
+        "deployment: 'gemini_paid' (a paid Gemini account judges every value), 'openai' "
+        "(GPT judges Claude's values), or null (none configured). The upload consent text "
+        "names it. Null whenever cloud_uploads is false.",
     )
 
 
@@ -53,5 +60,6 @@ def meta() -> Meta:
         engine_version=__version__,
         contract_version=CONTRACT_VERSION,
         document_model_version=DOCUMENT_MODEL_VERSION,
-        cloud_uploads=cloud_uploads_available(),
+        cloud_uploads=(cloud := cloud_uploads_available()),
+        upload_judge=upload_judge() if cloud else None,
     )

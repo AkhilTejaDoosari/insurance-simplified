@@ -25,6 +25,7 @@ from app.api.extract import CONSENT_PROVIDERS
 from app.core.config import Environment, Settings
 from app.main import create_app
 from app.recovery.budget import SpendLedger
+from app.recovery.policy import PUBLIC_DOCUMENTS_ONLY
 from tests.test_key2_extract import PDF
 
 GATEWAY = "kodekey.test"
@@ -80,9 +81,12 @@ def _read(consent: str | None) -> tuple[int, dict[str, Any]]:
     return r.status_code, r.json()
 
 
-def test_consent_can_name_only_claude_and_gpt() -> None:
-    # the worker relays a job's consent as exactly these two (engine/app/jobs/worker.py)
-    assert frozenset({"anthropic", "openai"}) == CONSENT_PROVIDERS
+def test_consent_can_name_only_the_paid_providers() -> None:
+    # the worker relays a job's consent as exactly these (engine/app/jobs/worker.py).
+    # Owner order 2026-12-07 (#44) added the paid Gemini account as the upload judge; the
+    # free test tiers can never be among them.
+    assert frozenset({"anthropic", "openai", "gemini_paid"}) == CONSENT_PROVIDERS
+    assert not CONSENT_PROVIDERS & PUBLIC_DOCUMENTS_ONLY
 
 
 @pytest.mark.usefixtures("everything_configured")

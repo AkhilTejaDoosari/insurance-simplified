@@ -67,8 +67,10 @@ export async function callEngine(
     headers: {
       authorization: `Bearer ${process.env.ENGINE_SERVICE_TOKEN ?? ""}`,
       "content-type": "application/pdf",
-      // Claude reads and judges; GPT judges only what Claude proposed (D-034 key 2)
-      ...(options.cloudConsent ? { "x-engine-cloud-consent": "anthropic, openai" } : {}),
+      // The user consented to the providers the consent text named, which follow the
+      // engine's own upload judge (GET /v1/meta, #44): Claude reads; the paid Gemini
+      // account judges every value, or else GPT judges Claude's (D-034 key 2).
+      ...(options.cloudConsent ? { "x-engine-cloud-consent": "anthropic, gemini_paid, openai" } : {}),
     },
     body: pdf,
     timeoutMs: ENGINE_READ_TIMEOUT_MS,

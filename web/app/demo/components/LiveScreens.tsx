@@ -22,6 +22,9 @@ export function LiveUpload(p: {
   /** A consented upload can be read by a cloud model here (GET /api/upload-options). False:
    *  no checkbox at all, and no consent is sent (owner 2026-12-04, live demo). */
   cloudUploads: boolean;
+  /** Who double-checks the values (#44, owner 2026-12-07): the paid Gemini account names
+   *  Google in the consent text; anything else keeps the Claude + GPT text. */
+  uploadJudge?: "gemini_paid" | "openai" | null;
   onAdd: (added: File[]) => void;
   onRemove: (i: number) => void;
   onConsent: (v: boolean) => void;
@@ -119,6 +122,16 @@ export function LiveUpload(p: {
                 and let AI double-check the values
               </b>
               <br />
+              {p.uploadJudge === "gemini_paid" ? (
+                <span className={cx(s.muted, s.small)}>
+                  Those pages are sent to Anthropic&apos;s Claude (our paid API account). Every value found is checked word
+                  for word against your PDF, then confirmed by a second AI from another company: Google&apos;s Gemini (our
+                  paid API account, whose inputs Google does not use to improve its products) checks every value, and we
+                  only send it the printed lines and nearby text. Claude also writes one plain-English line from the
+                  printed words. Anything that can&apos;t be confirmed is shown as &ldquo;check page N&rdquo;. Without
+                  this, only our own readers run and nothing is marked verified.
+                </span>
+              ) : (
               <span className={cx(s.muted, s.small)}>
                 Those pages are sent to Anthropic&apos;s Claude through our AI gateway (KodeKloud). Every value found is
                 checked word for word against your PDF, then confirmed by a second AI from another company: Claude checks
@@ -127,6 +140,7 @@ export function LiveUpload(p: {
                 can&apos;t be confirmed is shown as &ldquo;check page N&rdquo;. Without this, only our own readers run and
                 nothing is marked verified.
               </span>
+              )}
             </span>
           </label>
         )}

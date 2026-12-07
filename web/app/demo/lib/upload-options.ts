@@ -4,15 +4,27 @@
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
+export type UploadJudge = "gemini_paid" | "openai" | null;
+
 /** Anything but an explicit `true` from the server hides the checkbox (fail closed). */
 export async function fetchCloudUploads(fetchImpl: FetchLike = fetch): Promise<boolean> {
+  return (await fetchUploadOptions(fetchImpl)).cloudUploads;
+}
+
+/** The checkbox gate plus which provider double-checks the values (#44: the consent text
+ *  names it). An unknown judge is null. */
+export async function fetchUploadOptions(
+  fetchImpl: FetchLike = fetch,
+): Promise<{ cloudUploads: boolean; uploadJudge: UploadJudge }> {
   try {
     const r = await fetchImpl("/api/upload-options", { cache: "no-store" });
-    if (!r.ok) return false;
-    const d = (await r.json()) as { cloudUploads?: unknown } | null;
-    return d?.cloudUploads === true;
+    if (!r.ok) return { cloudUploads: false, uploadJudge: null };
+    const d = (await r.json()) as { cloudUploads?: unknown; uploadJudge?: unknown } | null;
+    if (d?.cloudUploads !== true) return { cloudUploads: false, uploadJudge: null };
+    const j = d.uploadJudge;
+    return { cloudUploads: true, uploadJudge: j === "gemini_paid" || j === "openai" ? j : null };
   } catch {
-    return false;
+    return { cloudUploads: false, uploadJudge: null };
   }
 }
 

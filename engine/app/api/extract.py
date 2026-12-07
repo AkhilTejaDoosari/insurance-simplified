@@ -46,6 +46,8 @@ from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
+from app.providers.gemini_paid import PROVIDER as GEMINI_PAID_PROVIDER
+from app.providers.gemini_paid import GeminiPaidClient, GeminiPaidConfig
 from app.providers.openai import FAMILY as GPT_FAMILY
 from app.providers.openai import PROVIDER as GPT_PROVIDER
 from app.providers.openai import OpenAIClient, OpenAIConfig
@@ -104,7 +106,7 @@ OPEN_STATES = (
 
 MAX_DOCUMENT_COST_USD = 1.00  # owner decision 2026-11-27: never more per document
 MODEL_STAGES = ("text", "visual", "judge", "plain")
-CONSENT_PROVIDERS = frozenset({"anthropic", GPT_PROVIDER})
+CONSENT_PROVIDERS = frozenset({"anthropic", GPT_PROVIDER, GEMINI_PAID_PROVIDER})
 CLAUDE_TEXT_LIMITS = RunLimits(
     max_cost_usd=MAX_DOCUMENT_COST_USD,
     # Worst case per call (input estimate + max output, per attempt) is reserved against
@@ -141,6 +143,9 @@ class ModelAccess:
     authorization: CloudAuthorization | None = None
     text_model: TextModel | None = None
     gpt_model: TextModel | None = None
+    # #44 (owner 2026-12-07): a paid Gemini account judges every fact - the local readers'
+    # and Claude's - being of neither family. Set: GPT is not used.
+    judge: tuple[TextModel, str] | None = None
     tokens: SpendLedger | None = None
     spend: SpendLedger | None = None
     # why no model may run ("spend_cap_not_set", ...): reported in
@@ -160,13 +165,42 @@ def model_access(document_sha256: str, consent: frozenset[str] | None) -> ModelA
     spend, spend_refusal = spend_ledger()
     if refusal or spend_refusal:
         return ModelAccess(authorization=auth, refusal=spend_refusal or refusal)
+    gemini = gemini_judge_model() if GEMINI_PAID_PROVIDER in consent else None
     return ModelAccess(
         authorization=auth,
         text_model=claude_text_model(),
-        gpt_model=gpt_judge_model() if GPT_PROVIDER in consent else None,
+        gpt_model=gpt_judge_model() if GPT_PROVIDER in consent and gemini is None else None,
+        judge=None if gemini is None else (gemini, GEMINI_PAID_PROVIDER),
         tokens=tokens,
         spend=spend,
     )
+
+
+def gemini_judge_model() -> GeminiPaidClient | None:
+    config = GeminiPaidConfig.from_env()
+    return None if config is None else GeminiPaidClient(config)
+
+
+def upload_judge() -> str | None:
+    """Which provider judges a consented upload on this deployment (GET /v1/meta): the paid
+    Gemini account when it is configured and the cloud policy lets it see customer
+    documents, else GPT when that holds for it, else None (Claude's own facts then stay
+    unconfirmed). Static configuration only; any doubt: None."""
+    try:
+        policy = CloudPolicy.from_env()
+        for provider, configured in (
+            (GEMINI_PAID_PROVIDER, GeminiPaidConfig.from_env() is not None),
+            (GPT_PROVIDER, OpenAIConfig.from_env() is not None),
+        ):
+            if (
+                configured
+                and policy.customer_documents_allowed(provider)
+                and price_from_env(provider) is not None
+            ):
+                return provider
+    except (ValueError, OSError):
+        return None
+    return None
 
 
 def gpt_judge_model() -> OpenAIClient | None:
@@ -628,8 +662,9 @@ async def extract(
             alias="X-Engine-Cloud-Consent",
             description="Comma-separated providers the user consented to for this document: "
             "'anthropic' (Claude reads unsettled pages, judges reader facts, writes plain "
-            "words) and optionally 'openai' (GPT judges Claude's facts). Used only when the "
-            "deployment's cloud policy also allows it.",
+            "words) and optionally 'gemini_paid' (a paid Gemini account judges every fact; "
+            "GPT is then not used) or 'openai' (GPT judges Claude's facts). Used only when "
+            "the deployment's cloud policy also allows it.",
         ),
     ] = None,
 ) -> Extraction:
@@ -656,6 +691,7 @@ async def extract(
             access.authorization,
             text_model=access.text_model,
             gpt_model=access.gpt_model,
+            judge=access.judge,
             tokens=access.tokens,
             spend=access.spend,
             models_refused=access.refusal,

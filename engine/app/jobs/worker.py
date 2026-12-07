@@ -79,7 +79,8 @@ Reader = Callable[[bytes, ClaimedJob, Callable[[str], None]], Extraction]
 
 
 def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) -> Extraction:
-    """The synchronous endpoint's read, with the job's consent ("anthropic, openai")."""
+    """The synchronous endpoint's read, with the job's consent (every consent provider;
+    the deployment's configuration picks the judge, as GET /v1/meta reports it)."""
     access = model_access(sha256(pdf), CONSENT_PROVIDERS if job.cloud_consent else None)
     return extract_pdf(
         pdf,
@@ -87,6 +88,7 @@ def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) 
         access.authorization,
         text_model=access.text_model,
         gpt_model=access.gpt_model,
+        judge=access.judge,
         tokens=access.tokens,
         spend=access.spend,
         progress=progress,

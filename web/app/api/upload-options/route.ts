@@ -5,13 +5,13 @@
 // document or session is read. Fail closed (app/lib/engine/meta.ts): any doubt is false.
 
 import { NextResponse } from "next/server";
-import { cloudUploadsAvailable } from "@/app/lib/engine/meta";
+import { uploadOptions } from "@/app/lib/engine/meta";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   return NextResponse.json(
-    { cloudUploads: await cloudUploadsAvailable() },
+    await uploadOptions(), // { cloudUploads, uploadJudge }: the consent text names the judge (#44)
     { headers: { "cache-control": "no-store" } },
   );
 }

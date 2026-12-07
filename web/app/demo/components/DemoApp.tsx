@@ -22,7 +22,7 @@ import { FindDocuments } from "./FindDocuments";
 import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
 import { uploadFiles } from "../lib/upload-files";
-import { consentToSend, fetchCloudUploads } from "../lib/upload-options";
+import { consentToSend, fetchCloudUploads, fetchUploadOptions, type UploadJudge } from "../lib/upload-options";
 import {
   ChecksNotice,
   LiveReading,
@@ -110,6 +110,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   // server says a consented upload can reach a cloud model; asked when the upload screen
   // opens (the landing makes no request); any doubt keeps it hidden and consent unsent.
   const [cloudUploads, setCloudUploads] = useState(false);
+  const [uploadJudge, setUploadJudge] = useState<UploadJudge>(null);
   const [phase, setPhase] = useState<ReadPhase>("uploading");
   const [readError, setReadError] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -258,9 +259,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   useEffect(() => {
     if (!live || screen !== "upload") return;
     let on = true;
-    void fetchCloudUploads().then((yes) => {
+    void fetchUploadOptions().then(({ cloudUploads: yes, uploadJudge: judge }) => {
       if (!on) return;
       setCloudUploads(yes);
+      setUploadJudge(judge);
       if (!yes) setConsent(false);
     });
     return () => {
@@ -631,6 +633,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               checking={checking > 0}
               consent={consent}
               cloudUploads={cloudUploads}
+              uploadJudge={uploadJudge}
               onAdd={async (added) => {
                 setChecking((n) => n + 1);
                 try {

@@ -22,6 +22,7 @@ from app.providers.http import ProviderError, RateLimiter, get_json, post_json
 PROVIDER = "anthropic"
 DEFAULT_MODEL = "claude-opus-5-5"
 API_VERSION = "2023-06-01"
+EFFORT_LEVELS = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 
 @dataclass(frozen=True)
@@ -32,16 +33,23 @@ class AnthropicConfig:
     timeout_s: float = 300.0
     max_attempts: int = 3
     min_interval_s: float = 0.5
+    # output_config.effort (thinking depth; #44 pins it for the upload reader). "" omits it
+    # and the model's own default applies.
+    effort: str = ""
 
     @classmethod
     def from_env(cls) -> "AnthropicConfig | None":
         key = os.environ.get("ENGINE_ANTHROPIC_API_KEY")
         if not key:
             return None
+        effort = (os.environ.get("ENGINE_ANTHROPIC_EFFORT") or "").strip().lower()
+        if effort and effort not in EFFORT_LEVELS:
+            return None  # a misconfigured level: no Claude rather than an unknown setting
         return cls(
             api_key=key,
             model=os.environ.get("ENGINE_ANTHROPIC_MODEL") or DEFAULT_MODEL,
             base_url=_base(os.environ.get("ENGINE_ANTHROPIC_BASE_URL") or ANTHROPIC_URL),
+            effort=effort,
         )
 
 
@@ -150,12 +158,15 @@ class AnthropicClient:
         schema: dict[str, Any],
         max_tokens: int,
     ) -> ModelReply:
+        output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": schema}}
+        if self.config.effort:
+            output_config["effort"] = self.config.effort
         body = {
             "model": self.config.model,
             "max_tokens": max_tokens,
             "system": system,
             "messages": [{"role": "user", "content": content}],
-            "output_config": {"format": {"type": "json_schema", "schema": schema}},
+            "output_config": output_config,
         }
         headers = self._headers()
         started = time.perf_counter()
