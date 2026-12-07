@@ -336,7 +336,39 @@ def model_cost(ledger: Ledger) -> float | None:
     return None if any(c is None for c in costs) else round(sum(c or 0.0 for c in costs), 6)
 
 
-def extract_pdf(  # noqa: PLR0912 - one optional hand-off per caller (evaluation hooks)
+def _contract_facts(
+    items: list[VerifiedFact | ClauseFact],
+    layouts: dict[int, PageLayout],
+    *,
+    sha: str,
+    plan_id: str,
+    parser: ParserInfo,
+    levels: dict[str, str],
+) -> tuple[list[Fact], dict[str, Printed]]:
+    """The user contract's facts, in document order, and each evidenced fact's printed
+    words. An extraction never repeats a fact id (``unique_id``)."""
+    facts: list[Fact] = []
+    printed: dict[str, Printed] = {}
+    taken: set[str] = set()
+    for f in items:
+        for made in to_contract(
+            f,
+            f.readings,
+            f.judge,
+            layouts=layouts,
+            document_sha256=sha,
+            plan_id=plan_id,
+            parser=parser,
+            levels=levels,
+        ):
+            c = unique_id(made, taken)
+            facts.append(c)
+            if c.evidence and (text := _printed(f, layouts)):
+                printed[c.id] = Printed(text=text, column_header=column_of(f))
+    return facts, printed
+
+
+def extract_pdf(
     pdf: bytes,
     plan_id: str,
     authorization: CloudAuthorization | None = None,
@@ -422,24 +454,14 @@ def extract_pdf(  # noqa: PLR0912 - one optional hand-off per caller (evaluation
         *result.clauses,
     ]
     levels = _plan_levels(layouts, sha)
-    facts: list[Fact] = []
-    printed: dict[str, Printed] = {}
-    taken: set[str] = set()  # an extraction never repeats a fact id
-    for f in items:
-        for made in to_contract(
-            f,
-            f.readings,
-            f.judge,
-            layouts=layouts,
-            document_sha256=sha,
-            plan_id=plan_id,
-            parser=parser,
-            levels={level_key(lvl.name or ""): lvl.id for lvl in levels},
-        ):
-            c = unique_id(made, taken)
-            facts.append(c)
-            if c.evidence and (text := _printed(f, layouts)):
-                printed[c.id] = Printed(text=text, column_header=column_of(f))
+    facts, printed = _contract_facts(
+        items,
+        layouts,
+        sha=sha,
+        plan_id=plan_id,
+        parser=parser,
+        levels={level_key(lvl.name or ""): lvl.id for lvl in levels},
+    )
     document_class = _document_class(layouts, sha)
     facts, search = categorise(facts, layouts, document_class.kind)
     plain: dict[str, str] = {}
