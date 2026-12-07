@@ -1766,3 +1766,30 @@ one button; no new service, no change to the evidence contract or session auth.
   a false verified (`select shown_state, count(*) from value_reports group by 1`).
 - **UI:** a "Report a wrong value" link under each fact of a live session (uploads and
   samples); the demo has none. After a click: "Reported. Thank you." (role=status).
+
+# D-087 — Sprint lanes A and D merged; one fact never fails an upload
+
+**Status: Accepted (owner order 2026-12-07, sprint items 3 and 6)** · engine only; no contract,
+schema or validator change.
+- **Page images for the text reader (lane A):** `ENGINE_TEXT_PAGE_IMAGES=1` sends a page with a
+  table as a PNG (long side 1400 px) before its text; every value is still copied from the page
+  text and goes through the same verifier and judge. **Off by default.** Measured with Haiku 5.5
+  (effort low), free Groq judge, public documents, frozen scorers: 0 false verified and 0 wrong
+  basis in both arms; brochures 95 → 100 verified-and-keyed-correct, core recall +2 lines;
+  SBC shown-verified-and-correct 57 → 60 of 86 on 3 documents with the same judge answers;
+  cost about $0.006–0.008 per document either way. The gain is one sample per arm and may be
+  noise, so it stays off until a larger run.
+- **Fail-closed, not fail-whole (lane A finding):** a fact the `Fact` validator refuses as
+  verified (b4bd2d27: a neighbouring list item read as a covered person) is held back as couldn't
+  confirm at its page; before, the error failed the whole upload. Replayed with 0 model calls:
+  b4bd2d27 completes, 0 false verified.
+- **Known misses (lane D):** stacked column headers that every proposer names are one place,
+  not a conflict (ISI Standard $100 now reaches the judge; still couldn't confirm without a live
+  judge reply); "in excess of" no longer reads as the deductible in chat (page 15 → page 6); an
+  extraction never repeats a fact id (1 duplicate in 36 documents → 0); "examination" = "exam"
+  (grouping errors 23 → 22). Every frozen score is unchanged or better; 0 false verified.
+- **Left for the owner (not built):** (1) PROGRESS #78 asks for "Period of Coverage Limit" →
+  plan maximum and "Trip Interruption" ↔ "Return Travel", but the final grouping keys (G1,
+  2026-12-02) keep them apart; (2) "Per family/participant" → out-of-pocket under an OOP heading
+  contradicts `test_sbc_categories.py` and the frozen category scorer's table. Which one stands
+  is the owner's call; neither was changed.
