@@ -9,12 +9,20 @@ table reconstruction.
 import io
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pdfplumber
 
+if TYPE_CHECKING:
+    from app.parsing.ocr import OcrPage
+
 MIN_RULE = 20.0  # shorter strokes are decoration, not cell borders
 UNDERLINE_GAP = 3.5  # a stroke this close under a word and no wider than it is an underline
+# OCR (scanned pages): a word whose least certain character is below this is doubtful. A
+# doubtful word keeps its place on the page but is printed as UNREADABLE with a key no
+# comparison form can contain, so no value, label or header can be matched across it.
+MIN_OCR_CONFIDENCE = 0.95
+UNREADABLE = "\ufffd"
 
 
 def norm(text: str) -> str:
@@ -48,6 +56,14 @@ class Word:
     text: str
     key: str
     box: Box
+    # OCR words only (a scanned page read by app.parsing.ocr): the lowest probability the
+    # recogniser gave any of the word's characters. None for a printed text-layer word.
+    confidence: float | None = None
+
+    @property
+    def doubtful(self) -> bool:
+        """An OCR word below MIN_OCR_CONFIDENCE (or unread ink): never read as text."""
+        return self.confidence is not None and self.confidence < MIN_OCR_CONFIDENCE
 
 
 @dataclass(frozen=True)
@@ -80,6 +96,9 @@ class PageLayout:
     # markers. They have no comparison form, so they are not words (page text and spans
     # are unchanged); only a bullet list reader uses them (app.recovery.sbc_lists).
     bullets: list[Box] = field(default_factory=list)
+    # "" for a page read from its text layer; the OCR engine and version for a scanned page
+    # whose words come from local OCR (ocr_layout): its words carry a confidence each.
+    ocr: str = ""
 
     @property
     def ruled(self) -> bool:
@@ -244,3 +263,47 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                 )
             )
     return layouts
+
+
+def ocr_layout(native: PageLayout, page: "OcrPage", engine: str) -> PageLayout:
+    """A scanned page's layout from its local OCR (app.parsing.ocr): the OCR words in
+    place of the empty text layer, the ruling lines drawn in the image, and ``ocr`` naming
+    the engine. Fail-closed: a doubtful word (below MIN_OCR_CONFIDENCE, or ink no text was
+    read in) is kept as UNREADABLE - shown as such and never matched - so nothing it might
+    say can verify a value, a label or a header."""
+    sx = native.width / page.width if page.width else 1.0
+    sy = native.height / page.height if page.height else 1.0
+    words: list[Word] = []
+    marks: list[Word] = []
+    for w in page.words:
+        box = Box(w.box[0] * sx, w.box[1] * sy, w.box[2] * sx, w.box[3] * sy)
+        key = norm(w.text)
+        if w.text and w.confidence >= MIN_OCR_CONFIDENCE and not key:
+            marks.append(Word(w.text, "", box, w.confidence))  # "+", "&": as on a text layer
+        elif w.confidence < MIN_OCR_CONFIDENCE or not key:
+            words.append(Word(UNREADABLE, UNREADABLE, box, w.confidence if key else 0.0))
+        else:
+            words.append(Word(w.text, key, box, w.confidence))
+    h: list[Rule] = []
+    v: list[Rule] = []
+    for r in page.h_rules:
+        y, a, b = r.at * sy, r.a * sx, r.b * sx
+        if b - a >= MIN_RULE and not _is_underline(y, a, b, words):
+            h.append(Rule(y, a, b))
+    for r in page.v_rules:
+        x, a, b = r.at * sx, r.a * sy, r.b * sy
+        if b - a >= MIN_RULE / 2:
+            v.append(Rule(x, a, b))
+    return PageLayout(
+        native.number,
+        native.width,
+        native.height,
+        words,
+        _dedupe(h),
+        _dedupe(v),
+        [(b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy) for b in page.bands],
+        native.image_cover,
+        marks,
+        [],
+        engine,
+    )

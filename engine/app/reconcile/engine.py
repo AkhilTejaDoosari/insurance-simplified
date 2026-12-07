@@ -9,7 +9,7 @@ import itertools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from app.reconcile.layout import PageLayout, norm, read_layouts
+from app.reconcile.layout import Box, PageLayout, norm, read_layouts
 from app.reconcile.verify import (
     Candidate,
     Status,
@@ -37,6 +37,11 @@ class Fact:
     bounded: bool
     proposed_by: set[str] = field(default_factory=set)
     candidate_values: set[str] = field(default_factory=set)
+    # where the verifier found the row label and the value's cell (on ``page``) and the
+    # column header (on ``header_page``): the words a scanned page's OCR must be sure of
+    label_box: tuple[float, float, float, float] | None = None
+    cell_box: tuple[float, float, float, float] | None = None  # the value's whole cell
+    header_box: tuple[float, float, float, float] | None = None
 
 
 @dataclass
@@ -77,6 +82,9 @@ def _fact(group: list[Verdict], text: str) -> Fact | None:
         bounded=v.value.bounded,
         proposed_by={g.candidate.reader for g in group if norm(g.candidate.value) == text},
         candidate_values={g.candidate.value for g in group},
+        label_box=_t(v.label.box) if v.label else None,
+        cell_box=_t(v.value.cell_box),
+        header_box=_t(v.header.box),
     )
 
 
@@ -102,6 +110,10 @@ def _shared_header(group: list[Verdict]) -> Verdict | None:
         ):
             return s
     return None
+
+
+def _t(b: Box) -> tuple[float, float, float, float]:
+    return (b.x0, b.top, b.x1, b.bottom)
 
 
 def _facts(verdicts: list[Verdict]) -> tuple[list[Fact], list[tuple[Fact, Fact]]]:

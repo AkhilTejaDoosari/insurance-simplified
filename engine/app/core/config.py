@@ -50,3 +50,14 @@ def text_page_images() -> bool:
     ``""``, ``0``, ``false``, ``no`` or ``off``. The image only helps the reader propose:
     every proposal still goes through the same verifier and judge."""
     return os.environ.get(TEXT_PAGE_IMAGES_VAR, "").strip().lower() not in _LIGHT_OFF
+
+
+LOCAL_OCR_VAR = "ENGINE_LOCAL_OCR"
+
+
+def local_ocr() -> bool:
+    """Local OCR of scanned pages (app.recovery.ocr), read at call time. On unless the
+    variable is ``0``, ``false``, ``no`` or ``off``: off leaves scanned pages unread
+    (unresolved, "check page N"), as before OCR existed."""
+    value = os.environ.get(LOCAL_OCR_VAR)
+    return value is None or value.strip().lower() not in _LIGHT_OFF - {""}

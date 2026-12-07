@@ -44,7 +44,7 @@ from app.categories.dictionary import CATEGORIES, DICTIONARY_VERSION, comparison
 from app.categories.mapping import Method, map_labels
 from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
-from app.core.config import text_page_images
+from app.core.config import local_ocr, text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.gemini_paid import PROVIDER as GEMINI_PAID_PROVIDER
@@ -67,6 +67,7 @@ from app.recovery.contacts import contacts as read_contacts
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
 from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pages
+from app.recovery.ocr import SandboxOcr
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import PlainItem
@@ -358,7 +359,7 @@ def _contract_facts(
             layouts=layouts,
             document_sha256=sha,
             plan_id=plan_id,
-            parser=parser,
+            parser=_parser_of(f, layouts, parser),
             levels=levels,
         ):
             c = unique_id(made, taken)
@@ -401,7 +402,9 @@ def extract_pdf(
     replies), and a ``last_text`` reader for the batches neither answered (paid Claude
     after the saved replies). Families always come from the model names."""
     primary = OpenDataLoaderPrimary()
-    engines = Engines(primary, pdfplumber=PdfplumberTables())
+    engines = Engines(
+        primary, pdfplumber=PdfplumberTables(), ocr=SandboxOcr() if local_ocr() else None
+    )
     limits = None
     if authorization is not None and text_model is not None:
         engines.text_model, engines.text_provider = text_model, text_provider
@@ -447,7 +450,8 @@ def extract_pdf(
     if on_result is not None:  # evaluation: the pipeline's result, for the SBC scorers
         on_result(result)
     sha = sha256(pdf)
-    layouts = {lay.number: lay for lay in read_layouts(pdf)}
+    # the geometry the checks used: OCR words on scanned pages (app.recovery.ocr)
+    layouts = {lay.number: lay for lay in result.layouts}
     parser = ParserInfo(name=primary.name, version=primary.version)
     items: list[VerifiedFact | ClauseFact] = [
         *(f for f in result.facts if not f.is_governing_text),
@@ -492,7 +496,10 @@ def extract_pdf(
         facts=facts,
         plan_levels=levels,
         plan_family=family,
-        contacts=read_contacts([layouts[n] for n in sorted(layouts)], sha, family.id),
+        # contacts have no judge: read from printed text-layer pages only, never from OCR
+        contacts=read_contacts(
+            [layouts[n] for n in sorted(layouts) if not layouts[n].ocr], sha, family.id
+        ),
         document_class=document_class,
         open_items=open_items,
         printed=printed,
@@ -516,6 +523,18 @@ def extract_pdf(
         ],
         category_search=search,
     )
+
+
+def _parser_of(
+    item: VerifiedFact | ClauseFact, layouts: dict[int, PageLayout], parser: ParserInfo
+) -> ParserInfo:
+    """The reader of the fact's printed words: the local OCR engine for a fact on a
+    scanned page (its provenance says so), else the document's reader."""
+    page = layouts.get(item.fact.page if isinstance(item, VerifiedFact) else item.page)
+    if page is None or not page.ocr:
+        return parser
+    name, _, version = page.ocr.partition(" ")
+    return ParserInfo(name=f"ocr:{name}", version=version or "unknown")
 
 
 _CHECK_PAGE = frozenset(

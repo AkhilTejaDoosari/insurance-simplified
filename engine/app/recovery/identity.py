@@ -21,8 +21,9 @@ answer carries the printed lines it came from (the caller turns them into eviden
   student plan that mentions trips is a student plan.
 * ``scanned_pages``: pages that are an image with no text layer (fewer words than
   ``gaps.MIN_WORDS``, the same bar under which the verifier cannot check a page, and at
-  least half the page covered by images). A blank page is not scanned. A document whose
-  every page is scanned is unknown (``no_text_layer``).
+  least half the page covered by images). A blank page is not scanned. A page whose words
+  come from local OCR (app.recovery.ocr) is still scanned. A document whose every page is
+  scanned is unknown (``no_text_layer``).
 """
 
 import re
@@ -303,10 +304,11 @@ def family_name(layouts: Sequence[PageLayout]) -> FamilyName | None:
 
 
 def scanned_pages(layouts: Sequence[PageLayout]) -> list[int]:
+    """Image-only pages; a page read by local OCR (``layout.ocr``) is still one."""
     return sorted(
         lay.number
         for lay in layouts
-        if len(lay.words) < MIN_WORDS and lay.image_cover >= SCANNED_IMAGE_COVER
+        if lay.ocr or (len(lay.words) < MIN_WORDS and lay.image_cover >= SCANNED_IMAGE_COVER)
     )
 
 

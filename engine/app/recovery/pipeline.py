@@ -7,6 +7,7 @@ returns off-schema output adds nothing and is recorded in the ledger; the run ca
 on with what is already verified (fail-closed).
 """
 
+import base64
 import hashlib
 import json
 import re
@@ -16,9 +17,10 @@ from typing import Any
 
 from app.core.config import light_mode
 from app.parsing.base import sha256
+from app.parsing.ocr import OcrPage
 from app.providers.http import OVERLOADED, ProviderError
 from app.reconcile.engine import Fact, Reconciled, reconcile
-from app.reconcile.layout import PageLayout, norm, read_layouts
+from app.reconcile.layout import PageLayout, norm, ocr_layout, read_layouts
 from app.reconcile.verify import Candidate, Status
 from app.recovery import proposals
 from app.recovery.budget import (
@@ -72,7 +74,9 @@ from app.recovery.engines import (
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
+from app.recovery.identity import scanned_pages
 from app.recovery.labelled import TIER_WORDS
+from app.recovery.ocr import OcrRead, PageOcr, hold_doubtful, ocr_pages
 from app.recovery.page_context import (
     Binding,
     covering_limits_heading,
@@ -162,6 +166,8 @@ class Engines:
     backup_judge: TextModel | None = None
     backup_judge_provider: str = "nvidia"
     backup_judge_family: str = "nvidia-nemotron"
+    # local OCR of scanned pages (app.recovery.ocr); None: scanned pages stay unread
+    ocr: PageOcr | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +196,9 @@ class RecoveryResult:
     # the same on a row whose printed value is shown verified (owner 2026-12-02, #43):
     # logged as open items in state "superseded", never displayed as "Couldn't confirm"
     superseded: list[CoverageItem] = field(default_factory=list)
+    # the page geometry every check used (OCR words on scanned pages): the caller builds
+    # evidence spans from these, never from a second read
+    layouts: list[PageLayout] = field(default_factory=list)
 
 
 Box4 = tuple[float, float, float, float]
@@ -476,9 +485,14 @@ class RecoveryPipeline:
 
     # ---------------------------------------------------------------- readers
 
-    def _read_all(self, pdf: bytes, sha: str, ledger: Ledger) -> Document | None:
+    def _read_all(
+        self, pdf: bytes, sha: str, ledger: Ledger, twin: bool = False
+    ) -> Document | None:
+        """``twin``: ``pdf`` is the OCR text twin (app.parsing.ocr.rendition)."""
         reader = self.engines.primary
-        key = Cache.key(sha, "primary", reader.name, reader.version)
+        key = Cache.key(
+            sha, "primary", reader.name, reader.version, **({"twin": 1} if twin else {})
+        )
         if (hit := self.cache.get(key)) is not None:
             ledger.add(LedgerEntry("primary", reader.name, reader.version, (), 0.0, "cached"))
             return Document.model_validate(hit)
@@ -513,8 +527,11 @@ class RecoveryPipeline:
         sha: str,
         pages: list[int],
         ledger: Ledger,
+        twin: bool = False,
     ) -> Document | None:
-        key = Cache.key(sha, stage, reader.name, reader.version, pages=pages)
+        key = Cache.key(
+            sha, stage, reader.name, reader.version, pages=pages, **({"twin": 1} if twin else {})
+        )
         if (hit := self.cache.get(key)) is not None:
             ledger.add(LedgerEntry(stage, reader.name, reader.version, tuple(pages), 0.0, "cached"))
             return Document.model_validate(hit)
@@ -541,6 +558,88 @@ class RecoveryPipeline:
             )
         )
         return doc
+
+    def _read_scanned(
+        self, pdf: bytes, sha: str, layouts: list[PageLayout], ledger: Ledger
+    ) -> tuple[list[PageLayout], bytes | None]:
+        """Scanned pages (identity.scanned_pages) read by local OCR, and the readers' text
+        twin of the document (OCR pages as text, other pages blank); every other page is
+        returned as read from its text layer. OCR that fails or is not configured leaves
+        the scanned pages as they were (no text layer: unresolved, never guessed)."""
+        reader = self.engines.ocr
+        pages = scanned_pages(layouts)
+        if reader is None or not pages:
+            return layouts, None
+        key = Cache.key(sha, "ocr", reader.name, reader.version, pages=pages)
+        read: OcrRead | None = None
+        hit = self.cache.get(key)
+        if isinstance(hit, dict) and {"pages", "rendition"} <= hit.keys():
+            ledger.add(LedgerEntry("ocr", reader.name, reader.version, tuple(pages), 0.0, "cached"))
+            read = OcrRead(
+                [OcrPage.from_json(p) for p in hit["pages"]], base64.b64decode(hit["rendition"])
+            )
+        else:
+            t = ledger.elapsed()
+            read = reader.read(pdf, pages)
+            status = "failed" if read is None else "ok"
+            ledger.add(
+                LedgerEntry(
+                    "ocr", reader.name, reader.version, tuple(pages), ledger.elapsed() - t, status
+                )
+            )
+            if read is not None:
+                self.cache.put(
+                    key,
+                    {
+                        "pages": [p.to_json() for p in read.pages],
+                        "rendition": base64.b64encode(read.rendition).decode(),
+                    },
+                )
+        if read is None:
+            return layouts, None
+        by_page = {p.number: p for p in read.pages if p.number in pages}
+        engine = f"{reader.name} {reader.version}"
+        out = [
+            ocr_layout(lay, by_page[lay.number], engine) if lay.number in by_page else lay
+            for lay in layouts
+        ]
+        return out, read.rendition
+
+    def _primary(
+        self, pdf: bytes, twin: bytes | None, sha: str, ledger: Ledger, layouts: list[PageLayout]
+    ) -> Document | None:
+        """The primary reader on the PDF; on OCR pages, its reading of the text twin."""
+        doc = self._read_all(pdf, sha, ledger)
+        if twin is None:
+            return doc
+        return _on_ocr_pages(doc, self._read_all(twin, sha, ledger, twin=True), layouts)
+
+    def _stage_read(  # noqa: PLR0917 - one stage's reader, sources and pages
+        self,
+        stage: str,
+        reader: PageReader,
+        pdf: bytes,
+        twin: bytes | None,
+        sha: str,
+        pages: list[int],
+        ledger: Ledger,
+        layouts: list[PageLayout],
+    ) -> Document | None:
+        """A page reader on the PDF's text-layer pages and on the text twin's OCR pages."""
+        ocr = set(ocr_pages(layouts))
+        native = [p for p in pages if p not in ocr]
+        scanned = [p for p in pages if p in ocr]
+        doc = (
+            self._read_pages(stage, reader, pdf, sha=sha, pages=native, ledger=ledger)
+            if native
+            else None
+        )
+        if twin is None or not scanned:
+            return doc
+        from_twin = self._read_pages(
+            stage, reader, twin, sha=sha, pages=scanned, ledger=ledger, twin=True
+        )
+        return _on_ocr_pages(doc, from_twin, layouts)
 
     @staticmethod
     def _text_targets(routable: list[int], rec: Reconciled, layouts: list[PageLayout]) -> list[int]:
@@ -738,6 +837,25 @@ class RecoveryPipeline:
             fact.semantic_reasons = list(why)
             fact.readings = list(code.interpretations)
             fact.judge = verdicts.get(i)
+
+    def _checked(
+        self,
+        sha: str,
+        facts: list[VerifiedFact],
+        clauses: list[ClauseFact],
+        authorization: CloudAuthorization | None,
+        ledger: Ledger,
+        *,
+        sbc: bool,
+        layouts: list[PageLayout],
+    ) -> None:
+        """The code reading and the judge (_semantic), with facts on doubtful OCR words
+        held (app.recovery.ocr) before it and again after it, for the level and person
+        columns the code reading bound. Nothing the judge says removes the hold."""
+        by_page = {lay.number: lay for lay in layouts}
+        hold_doubtful(facts, clauses, by_page)
+        self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
+        hold_doubtful(facts, clauses, by_page)
 
     def _judge(
         self,
@@ -1391,7 +1509,7 @@ class RecoveryPipeline:
         labels when documents run concurrently). The pipeline holds no per-run state."""
         sha = sha256(pdf)
         ledger = Ledger(notify=progress or self.progress)
-        layouts = read_layouts(pdf)
+        layouts, twin = self._read_scanned(pdf, sha, read_layouts(pdf), ledger)
         docs: dict[str, Document] = {}
         extra: list[Candidate] = []
         extra_clauses: list[ClauseCandidate] = []  # model clause proposals
@@ -1402,7 +1520,7 @@ class RecoveryPipeline:
             verified_by_stage[stage] = len(rec.facts)
             return rec, find_gaps(rec, layouts, docs)
 
-        primary = self._read_all(pdf, sha, ledger)
+        primary = self._primary(pdf, twin, sha, ledger, layouts)
         if primary is not None:
             docs[self.engines.primary.name] = primary
         rec, gaps = settle("primary")
@@ -1415,7 +1533,7 @@ class RecoveryPipeline:
             ("docling", self.engines.docling),
             ("pdfplumber", self.engines.pdfplumber),
         ):
-            pages = routable(self.limits.max_docling_pages)
+            pages = _with_ocr_pages(routable(self.limits.max_docling_pages), layouts, twin)
             if reader is None or not pages or self._light_skip(stage, reader, pages, ledger):
                 continue
             if self._exhausted(ledger):
@@ -1431,7 +1549,7 @@ class RecoveryPipeline:
                     )
                 )
                 continue
-            doc = self._read_pages(stage, reader, pdf, sha=sha, pages=pages, ledger=ledger)
+            doc = self._stage_read(stage, reader, pdf, twin, sha, pages, ledger, layouts)
             if doc is not None:
                 docs[reader.name] = doc
                 rec, gaps = settle(stage)
@@ -1485,7 +1603,7 @@ class RecoveryPipeline:
         facts = link(rec.facts, layouts, rec.verdicts)
         _governing(facts, clauses, layouts)
         sbc = any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2])
-        self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
+        self._checked(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
         unconfirmed, superseded = _open_proposals(
             layouts, extra, rec, clause_verdicts, (facts, clauses)
         )
@@ -1509,7 +1627,32 @@ class RecoveryPipeline:
             ledger=ledger,
             verified_by_stage=verified_by_stage,
             reconciled=rec,
+            layouts=layouts,
         )
+
+
+def _with_ocr_pages(
+    pages: list[int], layouts: Sequence[PageLayout], twin: bytes | None
+) -> list[int]:
+    """A stage's pages plus every OCR page when the text twin exists: the primary reader
+    finds no table there, so the gaps that route printed pages never show."""
+    if twin is None:
+        return pages
+    return sorted(set(pages) | set(ocr_pages(layouts)))
+
+
+def _on_ocr_pages(
+    doc: Document | None, twin: Document | None, layouts: Sequence[PageLayout]
+) -> Document | None:
+    """``doc`` with its OCR pages taken from the reading of the text twin (whose other
+    pages are blank); either alone when the other is missing."""
+    if twin is None:
+        return doc
+    if doc is None:
+        return twin
+    ocr = set(ocr_pages(layouts))
+    from_twin = {p.number: p for p in twin.pages if p.number in ocr}
+    return doc.model_copy(update={"pages": [from_twin.get(p.number, p) for p in doc.pages]})
 
 
 def _judge_prompt(not_covered: bool) -> tuple[str, str]:

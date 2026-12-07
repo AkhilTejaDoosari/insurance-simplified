@@ -26,6 +26,9 @@ x-engine-env: &engine-env
   # Light mode (owner 2026-12-04): OpenDataLoader + pdfplumber only, Docling never loaded.
   # On by default on this host; ENGINE_LIGHT_MODE=0 in .env turns it off.
   ENGINE_LIGHT_MODE: ${ENGINE_LIGHT_MODE:-1}
+  # Local OCR of scanned pages (RapidOCR in the parser sandbox, no cloud): on unless
+  # ENGINE_LOCAL_OCR=0 in .env.
+  ENGINE_LOCAL_OCR: ${ENGINE_LOCAL_OCR:-}
   # Paid models for user uploads: Claude and GPT through the KodeKey gateway (approved,
   # paid). Without a key the read is local-readers only.
   ENGINE_ANTHROPIC_API_KEY: ${ENGINE_ANTHROPIC_API_KEY:-}
