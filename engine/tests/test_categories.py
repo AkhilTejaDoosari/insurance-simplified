@@ -94,3 +94,26 @@ def test_judge_confirmation_needs_the_cutoff() -> None:
     )
     m = map_labels(["Hospital Indemnity"], Proposer(), Judge("other", 0.9))["Hospital Indemnity"]
     assert (m.key, m.method) == ("hosp", Method.JUDGE)
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Eye Exam",
+        "Eye Examination",
+        "Routine Eye Examination",
+        "Emergency Eye Exam",
+        "Emergency Eye Examination",
+    ],
+)
+def test_exam_and_examination_are_one_word(label: str) -> None:
+    """PROGRESS §4 #78: "exam" and "examination" name the same eye exam."""
+    hit = match_synonym(label)
+    assert hit is not None and hit.key == "vision"
+
+
+def test_an_eye_exam_copayment_row_and_an_eye_examination_row_are_one_benefit() -> None:
+    from app.compare import category_of  # noqa: PLC0415
+
+    assert category_of("Emergency Eye Exam Copayment") == "vision"
+    assert category_of("Emergency Eye Examination") == "vision"

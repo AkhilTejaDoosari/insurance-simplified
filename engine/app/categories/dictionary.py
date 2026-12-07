@@ -307,6 +307,7 @@ CATEGORIES: tuple[Category, ...] = (
         "vision care",
         "eye exam",
         "routine eye exam",
+        "emergency eye exam",
     ),
     _c(
         "chiro",
@@ -395,11 +396,12 @@ _QUALIFIER = re.compile(
 
 def comparison_form(text: str) -> str:
     """Lower case, dashes and slashes as spaces, other punctuation dropped (parentheses
-    kept so qualifiers can be recognised), single spaces."""
+    kept so qualifiers can be recognised), single spaces; "examination" is "exam"."""
     t = text.lower().replace("\u2019", "'")
     t = re.sub("[\u2013\u2014/]", " - ", t)
     t = re.sub(r"[^a-z0-9()%$' -]", " ", t)
     t = re.sub(r"\s+-\s+", " - ", t)
+    t = re.sub(r"\bexaminations?\b", "exam", t)  # one word (PROGRESS §4 #78)
     return re.sub(r"\s+", " ", t).strip(" -:")
 
 
