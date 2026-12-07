@@ -1793,3 +1793,29 @@ schema or validator change.
   2026-12-02) keep them apart; (2) "Per family/participant" → out-of-pocket under an OOP heading
   contradicts `test_sbc_categories.py` and the frozen category scorer's table. Which one stands
   is the owner's call; neither was changed.
+
+# D-088 — Local OCR of scanned pages (sprint lane C)
+
+**Status: Accepted (owner order 2026-12-07, sprint item 5; dependencies and image change
+pre-approved if licence-clean and within the memory limit)** · engine only; no contract or
+validator change.
+- **What:** a page with no text layer is read by RapidOCR 3.10.0 (PP-OCRv6 small, bundled
+  models) on onnxruntime, in the parser sandbox (own process, 3 GiB address cap, 60 s + 20 s a
+  page). The OCR words replace the empty text layer; the verifier, code reading, row checks and
+  judge run unchanged on them. Native pages are never sent to OCR. `ENGINE_LOCAL_OCR=0` turns it
+  off. Facts on OCR pages carry `parser.name = "ocr:rapidocr"`.
+- **Fail-closed:** a word whose least certain character is below 0.95 is unreadable and can
+  never match; a fact touching a doubtful word is held (`ocr_low_confidence`) before and after
+  the judge, which cannot lift it. OCR failure leaves the page unread, as before.
+- **Measured:** 0 false verified (every OCR-verified value checked against the page image);
+  every frozen scorer byte-identical on native documents. Recall on scans is low (4 verified vs
+  39 natively on 3 SBCs' first pages), mostly doubtful words in group labels.
+- **Runtime:** image 645 MB → 1.05 GB. A 10-page scanned SBC in the image under a 2 GiB hard
+  limit: 27 s, peak 380 MiB; idle 53 MiB. Works with no network. onnxruntime 1.32's 1DS
+  telemetry is off (`ORT_DISABLE_TELEMETRY=1` in the Dockerfile and set before OCR loads).
+- **Licences:** rapidocr Apache-2.0 (models Apache-2.0), onnxruntime MIT; `check_licenses.sh`
+  ok. The opencv-python-headless wheel bundles FFmpeg (LGPL): flagged for the owner's review.
+- **Open (owner):** a fully scanned document is still kind unknown (the Extraction validator ties
+  `NO_TEXT_LAYER` to "every page scanned"); the web read-back (D-062) confirms printed words with
+  pdf.js, which has no text on a scanned page, so OCR facts show as couldn't confirm in the app
+  (fail-closed) until a rule for OCR evidence is decided.
