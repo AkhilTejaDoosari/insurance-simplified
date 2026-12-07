@@ -245,3 +245,13 @@ the production SBC number is not this one until the light-mode re-measure. SBC "
 counts verified facts the SBC key does not cover (the key holds 454 priority cells only).
 D-083 (several amounts) and the web read-back act after the engine and are not in these
 counts.
+
+**#44 pairing, measured 2026-12-07 (evaluation account, public SBC b4bd2d27, 10 pages):** Claude
+Haiku 5.5 (effort low) reads, Gemini 3.8 Flash (thinking low) judges, through the product's
+`extract_pdf`: 134 facts, 14 verified + 8 not covered, 112 couldn't confirm; all 22 hand-checked
+against the page, 0 wrong. 13 model calls, $0.051 (reader $0.010, judge $0.040, plain words
+$0.001), 123 s. Gemini refuses more than the free Groq judge (53 refusals, mostly a reading that
+leaves out the printed tier, basis or conditions; Groq verified 62 on the same document): fewer
+verified, never a wrong one seen. Two verified lines are "Why this matters" sentences, printed
+but not a benefit value (open quality item). Production is not yet measured: it needs the
+owner's direct keys (D-085).
