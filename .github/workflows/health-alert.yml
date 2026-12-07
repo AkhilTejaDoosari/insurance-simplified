@@ -1,0 +1,74 @@
+# Health alert (sprint item 8, owner 2026-12-07). Every 15 minutes: the deployed web app's
+# /api/health and /api/ready (which includes the engine's /ready) must answer 200
+# (infra/ops/health-alert.mjs). A failure fails the run and opens one GitHub issue titled
+# HEALTH_ISSUE_TITLE (or comments on the open one): GitHub e-mails the owner. The first
+# passing run after that closes the issue. No document, no model call, nothing spent.
+#
+# Configuration (repository settings, names only):
+#   variable APP_BASE_URL     the deployed app's https origin (shared with the other jobs)
+#   secret   OPS_CHECK_TOKEN  optional: the Vercel firewall bypass for ops scripts
+# APP_BASE_URL missing -> the job skips with a notice.
+name: Health alert
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *" # every 15 minutes, UTC; off the quarter hours
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: health-alert
+  cancel-in-progress: false
+
+env:
+  HEALTH_ISSUE_TITLE: "[ops] Production health check failing"
+
+jobs:
+  health:
+    name: Web and engine answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Check the deployed app and engine
+        id: check
+        env:
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+          OPS_CHECK_TOKEN: ${{ secrets.OPS_CHECK_TOKEN }}
+        run: node infra/ops/health-alert.mjs | tee health.txt
+        shell: bash -o pipefail {0}
+      - name: Open or update the alert issue
+        if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n="$(gh issue list --state open --limit 50 --json number,title \
+            --jq "map(select(.title == env.HEALTH_ISSUE_TITLE)) | .[0].number // empty")"
+          body="$(printf 'Health check failed at %s UTC.\n\n```\n%s\n```\n\nRun: %s' \
+            "$(date -u +'%Y-%m-%d %H:%M')" "$(grep -v '^::' health.txt || true)" "$RUN_URL")"
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "$body"
+          else
+            gh issue create --title "$HEALTH_ISSUE_TITLE" --body "$body"
+          fi
+      - name: Close the alert issue after recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          n="$(gh issue list --state open --limit 50 --json number,title \
+            --jq "map(select(.title == env.HEALTH_ISSUE_TITLE)) | .[0].number // empty")"
+          if [ -n "$n" ]; then
+            gh issue close "$n" --comment "Recovered: health check passed at $(date -u +'%Y-%m-%d %H:%M') UTC."
+          fi

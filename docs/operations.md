@@ -286,6 +286,14 @@ Cloud Run text above describes the V1 single-service deployment.
   Supabase stack (synchronous path): upload, read, result (2 pages, 3 open items), close —
   exit 0, no spend counter written. The jobs path (202 + polling) is proven against the
   fake app only.
+- **Health alert.** `.github/workflows/health-alert.yml` (every 15 minutes) runs
+  `infra/ops/health-alert.mjs`: the deployed app's `/api/health` and `/api/ready` (which
+  includes the engine's `/ready`; the engine publishes no port) must answer 200, with one
+  retry. A failure fails the run and opens one GitHub issue "[ops] Production health check
+  failing" (or comments on the open one), which e-mails the owner; the next passing run
+  closes it. Prints routes, statuses and ready check states only. Evidence: fake-app tests
+  (`web/tests/ops/health-alert.test.ts`); production answered 200 on both routes
+  2026-12-07.
 - **Budget alerts.** `.github/workflows/spend-alert.yml` (hourly at :47) runs
   `infra/ops/spend-alert.sh`: today's reservations (`ops_counters` key `spend:day:<UTC
   day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`)
