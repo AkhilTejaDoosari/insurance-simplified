@@ -121,9 +121,9 @@ describe("'in excess of' is not the deductible (sprint lane D, item 2)", () => {
 
   it("a printed 'Excess' row is still the deductible", () => {
     const EXCESS = doc("d-excess", "excess.pdf", [
-      fact({ id: "e1", label: "Excess", quote: "$75 per claim", page: 1, value: amount(75, "per_claim") }),
+      fact({ id: "e1", label: "Excess", quote: "$75 per incident", page: 1, value: amount(75, "per_incident") }),
     ]);
-    const r = ask("What is the deductible?", [EXCESS], { "d-excess": ["Excess $75 per claim"] });
+    const r = ask("What is the deductible?", [EXCESS], { "d-excess": ["Excess $75 per incident"] });
     expect(r.factIds).toEqual(["e1"]);
   });
 });
