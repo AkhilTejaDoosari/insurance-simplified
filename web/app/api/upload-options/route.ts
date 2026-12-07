@@ -10,8 +10,13 @@ import { uploadOptions } from "@/app/lib/engine/meta";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const options = await uploadOptions();
+  // { cloudUploads, uploadJudge } when an upload can reach a model (#44: the consent text
+  // names the judge); otherwise exactly { cloudUploads: false }, as before
   return NextResponse.json(
-    await uploadOptions(), // { cloudUploads, uploadJudge }: the consent text names the judge (#44)
-    { headers: { "cache-control": "no-store" } },
+    options.cloudUploads ? options : { cloudUploads: false },
+    {
+      headers: { "cache-control": "no-store" },
+    },
   );
 }
