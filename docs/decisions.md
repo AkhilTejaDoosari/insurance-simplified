@@ -1819,3 +1819,82 @@ validator change.
   `NO_TEXT_LAYER` to "every page scanned"); the web read-back (D-062) confirms printed words with
   pdf.js, which has no text on a scanned page, so OCR facts show as couldn't confirm in the app
   (fail-closed) until a rule for OCR evidence is decided.
+
+# D-090 — Four evaluation and safety patterns from the owner's course (plan only)
+
+**Status: Proposed, not built (owner order 2026-12-08: plan only what we lack).** D-089 is on
+branch `lane/cloud-ocr`. The reference is the owner's course (`.local/reference/`, read-only,
+never imported): UnderCover labs SECURE step 2, SWARM item 6, IMPROVE items 1 and 3;
+llm_engineering week 5 `evaluation/` and `pro_implementation/`.
+
+| # | Pattern | Here today | Verdict |
+| --- | --- | --- | --- |
+| 1 | Hidden-instruction check before any model | "Data, not instructions" framing in the proposer, judge and plain-words prompts; schema-checked replies; a value is verified only if it is printed at its cited place and a second company's judge agrees; the chat calls no model and refuses instruction-like questions (`chat/answer.ts` `INJECTION`). No check of the PDF text itself, and **invisible text is not detected**: white, tiny or off-page words are read like any other, and the verifier can match them | Partly |
+| 2 | Cost-of-mistakes metric | False verified is a hard 0 gate (`gates.py`, `compare_runs.py`), plus separate counts for recall, wrong basis and cost a document. No single weighted number to choose between two configurations that both keep 0 | Partly |
+| 3 | Keep or roll back on a held-out set with noise and tolerance | Merge criteria per lane (D-087: 0 false verified, cost ≤ $0.05 a document); frozen scorers. No written rule, no measured noise, no tolerances | Lacks |
+| 4 | Versioned prompt and model config on every run | Prompt version constants (`proposals.PROMPT_VERSION`, `TEXT_PROMPT_VERSION`, `JUDGE_*`, `PLAIN_PROMPT_VERSION`) key the saved replies; model ids are in each run's `model_usage`. A run report does not record the commit, the prompt versions, the engine switches or the corpus, and nothing stops a prompt being edited without a new version | Partly |
+| 5 | Retrieval evals, chunk headlines, rerank | No retrieval step: the chat is code over checked rows, and uploads stopped writing vectors on 2026-11-29 (`quality.md` §4 FILT-1) | Not applicable: nothing to build |
+
+**Plan, in the owner's order.** Build order differs: 4 before 3, since the rule compares
+recorded configurations.
+
+1. **Hidden instructions, fail-closed.**
+   - (a) *No model, every document:* the readers mark invisible words (render mode invisible,
+     fill colour matching the background behind it, under 2 pt, outside the page box). These
+     become unreadable, like doubtful OCR words: they never match a value, label or header,
+     and the page is flagged.
+   - (b) *Model check, consented path only:* before the first model call on a document, one
+     check reads exactly the page text that would be sent. It runs on a provider allowed for
+     customer documents (Haiku 5.5 or the paid Gemini, never the reader's own family) and
+     returns structured output: the reason first, then `instructions_found`.
+   - *Flagged:* no model sees the document, and every fact stays couldn't confirm with an
+     open condition `instructions_in_document` and the check's reason.
+   - *Check failure:* an answer that can't be read is retried, 3 attempts in all; still
+     unreadable, an error or a timeout counts as flagged.
+   - *Accounting:* each call counts in the document's model cost and spend cap. The check
+     sits outside any configuration an evaluation tunes.
+   - *Tests:* synthetic PDFs with visible, invisible and reworded instructions; a stub-model
+     test for flagged, passed and failed; 0 flags on the 30 public dev documents (false
+     positives). A keyword list alone is not enough (the course measured a reworded
+     instruction passing one).
+   - *Cost:* about $0.002 a document. Needs a contract field for the reason, so a contract
+     change.
+2. **Mistake cost.**
+   - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
+     weights in one frozen file the owner approves. Proposed weights:
+     - wrong verified: 100
+     - wrong "not covered": 100
+     - wrong basis on a shown value: 25
+     - a keyed value held back as couldn't confirm: 1
+   - It never replaces the 0 false verified gate; it only ranks configurations that pass it.
+     Shown in `compare_runs.py` and the scorecard.
+3. **Keep or roll back.**
+   - A change is kept only if:
+     - false verified stays 0 on dev and validation;
+     - `mistake_cost` improves by more than its noise;
+     - no measure worsens beyond its tolerance. Proposed tolerances:
+       - keyed values verified: -0
+       - cost a document: +$0.005
+       - p95 seconds: +10 %
+   - *Noise:* two fresh-call runs of main on the validation set give the spread per measure.
+     A saved-reply replay is deterministic, with 0 noise.
+   - *Which set:* the rule runs on validation (selection), **never on the blind sets**.
+     `quality.md` §4 says held-out is looked at once, because it backs the public 95 % claim.
+     This deliberately differs from the course, which reuses its held-out set every round.
+   - `evaluation/keep_or_rollback.py` reads two run reports and the noise file, prints the
+     verdict and why, and exits non-zero on a rollback.
+   - *Cost:* about $1.50 for the noise runs (15 documents × 2 × the measured $0.05).
+4. **Run manifest.**
+   - Every evaluation report gets a `config` block recording:
+     - the commit and whether the tree was dirty;
+     - each prompt version with a hash of its text;
+     - the model and reasoning setting per stage;
+     - the engine switches (`ENGINE_LIGHT_MODE`, `ENGINE_LOCAL_OCR`,
+       `ENGINE_TEXT_PAGE_IMAGES`, `ENGINE_CLOUD_OCR`);
+     - the reader versions, the frozen scorers' hashes and the corpus manifest's hash.
+   - A test fails when a prompt's text changes without a new version.
+   - Rule 3 refuses to compare two runs whose recorded config differs in anything other than
+     the change under test.
+
+**Owner decisions needed:** the weights in 2, the tolerances in 3, the model for the check in
+1(b), and the contract change for its reason.
