@@ -310,6 +310,18 @@ Cloud Run text above describes the V1 single-service deployment.
   the alert, and lower `OPS_DAILY_SPEND_CAP_USD` or set it to 0 (no paid call) if they
   disagree. KodeKloud describes KodeKey as "not production-grade" and limits it to
   non-commercial use (privacy draft); the owner decided (§4 #44): evaluation only.
+- **Instructions alert (D-090, owner 2026-12-08: alert, not silence).**
+  - *When:* the hidden-instruction check could not run on a consented read (no Gemini or GPT
+    checker, a spend cap, or every attempt failed). No AI reads that document.
+  - *Logged twice:* the engine logs `instructions_check_unrun` with the provider, the checker
+    and why. The web logs the same alert with a count and adds it to the durable counter
+    `alert:instructions_unrun:day:<UTC day>` (`web/app/lib/ops/instructions-alert.ts`). A
+    background job is counted once, however often it is polled.
+  - *Alert:* the second job of `spend-alert.yml` runs hourly. It runs
+    `infra/ops/instructions-alert.sh`, which fails when today's count is above 0. The output
+    gives counts only, never the document or its text.
+  - *After an alert:* check the engine's checker keys (`ENGINE_GEMINI_PAID_*`,
+    `ENGINE_OPENAI_*`), `ENGINE_SPEND_CAP_USD` and the engine logs.
 - **Keep-alive.** `.github/workflows/supabase-keepalive.yml` (daily, 06:23 UTC) reads one
   opaque key from `ops_counters` with a dedicated Supabase secret key (`SUPABASE_OPS_KEY`,
   revocable on its own). The spend alert reads the project every hour too.

@@ -3,6 +3,8 @@
 # scheduled run is GitHub's notification to the owner (it goes to the user who last changed
 # this cron line); no new service. Hourly, so the alert comes before the cap stops calls.
 # The hard stops are the app's own caps; this is only the warning.
+# A second job fails when the hidden-instruction check could not run on a consented read
+# today (infra/ops/instructions-alert.sh, D-090): no AI read that document.
 #
 # Configuration (repository settings, names only):
 #   secret   SUPABASE_OPS_KEY         (same as supabase-keepalive.yml)
@@ -38,3 +40,16 @@ jobs:
           SUPABASE_OPS_KEY: ${{ secrets.SUPABASE_OPS_KEY }}
           OPS_DAILY_SPEND_CAP_USD: ${{ vars.OPS_DAILY_SPEND_CAP_USD }}
         run: bash infra/ops/spend-alert.sh
+  instructions:
+    name: Hidden-instruction check ran on every consented read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Count today's reads the check could not run on
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_OPS_KEY: ${{ secrets.SUPABASE_OPS_KEY }}
+        run: bash infra/ops/instructions-alert.sh

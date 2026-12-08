@@ -42,6 +42,7 @@ import { extractContacts } from "@/app/lib/extraction/contacts";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { timeAsync, timeSync } from "@/app/lib/observability/timing";
+import { recordUnrunChecks } from "@/app/lib/ops/instructions-alert";
 import { proposeGroups, sanitizeGroups } from "@/app/lib/extraction/presentation-groups";
 import {
   documentFingerprint,
@@ -160,6 +161,7 @@ export async function POST(request: NextRequest) {
           );
           engineDocuments = registerEngineEvidence(session.sessionId, run.documents);
           engineExtractions = run.extractions;
+          await recordUnrunChecks(Object.values(run.extractions ?? {}).map((extraction) => ({ extraction }))); // D-090: alert, not silence
           return run.table;
         })
       : useLlm

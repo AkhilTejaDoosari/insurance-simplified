@@ -1912,8 +1912,20 @@ recorded configurations.
        it.
      - When the check passes, a hidden word can still reach a model inside a reader's
        table hint. It is never verified, because it is unreadable to the verifier.
-     - Not yet run: the paid false-positive check of the model on the 30 dev documents
-       (about $0.15).
+   - *False-flag check, run 2026-12-08* (owner-approved; `evaluation/instructions_eval.py`,
+     output in `.local/eval-out/d090-falseflag/`):
+     - Setup: the paid Gemini 3.8 Flash checked the 30 public dev documents through the
+       upload path.
+     - Result: 0 flagged. 23 passed.
+     - Not checked: 7 documents of 31–38 pages came back not run. The run's own $0.05 cap
+       per document refused their second part (a 3-attempt worst case of about $0.034 on
+       top of about $0.015 already spent). Production's cap is $1.00 per document.
+     - Spend: $0.265, against an estimate of about $0.15.
+     - One document had hidden words: a faint copyright footer on page 1 ("© 2022 Arthur
+       J. Gallagher & Co."). The check passed it, and those words hold no value.
+   - *Alert, not silence (owner 2026-12-08):* a consented read whose check could not run is
+     logged by the engine and counted by the web for the hourly ops alert
+     (`operations.md`, Instructions alert).
 2. **Mistake cost.**
    - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
      weights in one frozen file. Weights (approved by the owner 2026-12-08):

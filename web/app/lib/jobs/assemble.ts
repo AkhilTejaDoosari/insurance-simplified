@@ -8,6 +8,7 @@ import { evidenceIdFor } from "@/app/lib/evidence-ids";
 import { toComparisonTable, toV2Documents, type V2Document } from "@/app/lib/engine/client";
 import { documentFingerprint, resultFingerprintFor, saveComparisonResult } from "@/app/lib/comparison-result-db";
 import { FINAL, type Extraction, type Job } from "@/app/lib/jobs/store";
+import { recordUnrunChecks } from "@/app/lib/ops/instructions-alert";
 
 /** True when no job of the session is waiting or running. */
 export const allEnded = (jobs: Job[]) => jobs.length > 0 && jobs.every((j) => FINAL.includes(j.status));
@@ -20,6 +21,8 @@ export async function assembleAndSave(
 ): Promise<V2Document[]> {
   const extractions = new Map<string, Extraction>();
   for (const j of jobs) if (j.status === "completed" && j.result) extractions.set(j.documentId, j.result);
+  // D-090: alert, not silence; each job counted once however often its session is polled
+  await recordUnrunChecks(jobs.flatMap((j) => (j.status === "completed" && j.result ? [{ extraction: j.result, once: j.id }] : [])));
   return saveEngineResults(sessionId, documents, userContext, extractions);
 }
 

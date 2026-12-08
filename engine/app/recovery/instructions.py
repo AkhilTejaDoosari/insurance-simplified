@@ -153,6 +153,15 @@ def check(
     return Verdict(True, False, "", checker, hidden_pages)
 
 
+def unrun(verdict: Verdict | None) -> bool:
+    """The check could not give a verdict on a document a model was to read: no checker,
+    a cap refused it, or every attempt failed (an error, a timeout, an unreadable answer).
+    No model read the document; operations are alerted (D-090, owner 2026-12-08)."""
+    if verdict is None or verdict.cleared:
+        return False
+    return not verdict.flagged or verdict.reason == FAILED
+
+
 def hold(items: Sequence[Any]) -> int:
     """Open ``INSTRUCTIONS`` on every fact and clause: none can be shown as verified."""
     held = 0

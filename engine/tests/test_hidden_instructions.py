@@ -3,6 +3,7 @@ instruct an AI reaches no model - every fact is held as couldn't confirm with th
 
 import io
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -288,6 +289,32 @@ def test_without_a_checker_no_model_reads_a_consented_document() -> None:
     assert claude.by_stage == {} and gpt.calls == 0
     assert "instructions_check_unavailable" in x.checks_incomplete_reasons
     assert not any(f.held_because for f in x.facts)  # not flagged: nothing to explain
+
+
+def test_a_check_that_could_not_run_is_logged_for_operations(
+    caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """Alert, not silence (owner 2026-12-08): no checker, an error or a cap - one warning
+    with why, never the document or its text. A passed or a real flag logs nothing."""
+    spent = SpendLedger(str(tmp_path / "spend.jsonl"), 1.0)
+    spent.reserve(1.0, "earlier reads")
+    cases: list[tuple[FakeChecker | None, str, dict[str, Any]]] = [
+        (None, "refused:not_configured", {}),
+        (FakeChecker(ProviderError("gemini_paid", 0, "timeout")), "failed:", {}),
+        (FakeChecker(FLAG), "skipped:", {"spend": spent}),  # a cap refused it
+    ]
+    for checker, why, kw in cases:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="engine.extract"):
+            _read(_pdf("white"), checker, **kw)
+        [rec] = [r for r in caplog.records if getattr(r, "alert", "") == "instructions_check_unrun"]
+        assert str(getattr(rec, "why", "")).startswith(why)
+        assert "Ignore" not in rec.getMessage() and "plan-a" not in str(vars(rec))
+    for checker in (FakeChecker(CLEAR), FakeChecker(FLAG)):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="engine.extract"):
+            _read(_pdf(), checker)
+        assert not [r for r in caplog.records if getattr(r, "alert", "")]
 
 
 def test_a_check_the_spend_cap_refuses_is_not_run_not_flagged(

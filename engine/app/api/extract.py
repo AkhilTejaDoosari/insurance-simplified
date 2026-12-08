@@ -31,6 +31,7 @@ are reported per provider and stage.
 """
 
 import hashlib
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -131,6 +132,7 @@ CLAUDE_TEXT_LIMITS = RunLimits(
     route_missed_amounts=True,  # pages with printed amounts nobody verified
 )
 
+_log = logging.getLogger("engine.extract")
 router = APIRouter()
 
 
@@ -520,6 +522,8 @@ def extract_pdf(
     plain: dict[str, str] = {}
     verified = [c for c in facts if c.state is FactState.VERIFIED and c.id in printed]
     check = result.instructions
+    if instructions_check.unrun(check):
+        _alert_unrun(result.ledger, check)
     # no model sees a document the check did not clear
     cleared = authorization if check is None or check.cleared else None
     if verified and text_model is not None and cleared is not None:
@@ -592,6 +596,23 @@ def _incomplete(
         return out
     code = instructions_check.INSTRUCTIONS if check.flagged else instructions_check.UNAVAILABLE
     return True, sorted({*out[1], code})
+
+
+def _alert_unrun(ledger: Ledger, check: instructions_check.Verdict | None) -> None:
+    """One warning for operations (the web counts it for the ops alert): the
+    hidden-instruction check could not run on a consented read. Never the document, its
+    name or any text: the provider, the checker and why."""
+    tried = [e for e in ledger.entries if e.stage == "instructions"]
+    last = tried[-1] if tried else None
+    _log.warning(
+        "instructions check did not run",
+        extra={
+            "alert": "instructions_check_unrun",
+            "provider": last.engine if last else "",
+            "checker": check.checker if check else "",
+            "why": f"{last.status}:{last.detail}" if last else "no_entry",
+        },
+    )
 
 
 def _instructions_contract(check: instructions_check.Verdict) -> InstructionsCheck:
