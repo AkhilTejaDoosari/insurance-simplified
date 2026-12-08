@@ -26,6 +26,7 @@ Model replies stay in OUT_DIR/model-cache: derived document data, keep it out of
 """
 
 import argparse
+import dataclasses
 import json
 import os
 import shutil
@@ -39,6 +40,7 @@ from app.api.extract import claude_text_model, extract_pdf, spend_ledger
 from app.core.config import text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
+from app.providers.gemini_paid import GeminiPaidClient, GeminiPaidConfig
 from app.providers.groq import DEFAULT_MODEL as GROQ_MODEL
 from app.providers.groq import GroqClient, GroqConfig
 from app.recovery.budget import Ledger
@@ -117,16 +119,71 @@ def _summary(doc: dict[str, Any], first: dict[Any, dict[str, Any]]) -> dict[str,
     }
 
 
-def _setup(no_calls: bool) -> tuple[TextModel, tuple[TextModel, str], str]:
+def _setup(
+    no_calls: bool, judge_name: str = "groq"
+) -> tuple[TextModel, tuple[TextModel, str], str]:
     claude = os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE_MODEL
     groq = os.environ.get("ENGINE_GROQ_MODEL") or GROQ_MODEL
     if no_calls:
         return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), ""
     reader = claude_text_model()
+    if judge_name == "gemini_paid":
+        gemini = _gemini_judge()
+        if reader is None or gemini is None:
+            return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), "missing"
+        return reader, (gemini, "gemini_paid"), ""
     judge = GroqConfig.from_env()
     if reader is None or judge is None:
         return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), "missing"
     return reader, (GroqClient(judge), "groq"), ""
+
+
+def _gemini_judge() -> TextModel | None:
+    """The paid Gemini judge (the uploads' judge, #44). ``EVAL_GEMINI_PAID_BASE_URL``
+    (evaluation only, public documents) routes it through the evaluation gateway."""
+    config = GeminiPaidConfig.from_env()
+    if config is None:
+        return None
+    base = os.environ.get("EVAL_GEMINI_PAID_BASE_URL", "").strip()
+    if base:
+        config = dataclasses.replace(config, base_url=base)
+    return GeminiPaidClient(config)
+
+
+def _brochure_scores(
+    extractions: dict[str, Any], types: dict[str, str], keys_path: Path, out: Path
+) -> dict[str, Any]:
+    """The frozen brochure scorer (``score_brochures``) on this run's own readings, in
+    process: per document, per type and all, as its command line prints them. Per-line
+    and per-fact outcomes go to OUT/brochure-lines.json (derived data, outside git)."""
+    from evaluation import score_brochures as sb  # noqa: PLC0415 - frozen scorer
+
+    keys = sb.load_keys(keys_path)
+    scores = []
+    for sha, x in sorted(extractions.items()):
+        doc_type = next((v for k, v in types.items() if sha.startswith(k)), "")
+        doc_keys = [k for k in keys if sha.startswith(k.doc)]
+        if doc_type in ("student", "travel") and doc_keys:
+            scores.append(sb.score_document(sha[:6], doc_type, doc_keys, sb.shown_facts(x)))
+    if not scores:
+        return {}
+    rows = {
+        "facts": [r for s in scores for r in s.facts],
+        "lines": [r for s in scores for r in s.lines],
+    }
+    (out / "brochure-lines.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
+    return {
+        s.doc: {
+            **dict(sorted(s.counts.items())),
+            "core_recall": s.core_recall,
+            "core_old": [s.core_hit, s.core_total],
+            "core_owner": [s.owner_hit, s.owner_total],
+            "documents": sum(1 for d in scores if d.type == s.type)
+            if s.doc.startswith("all")
+            else 1,
+        }
+        for s in sb.scorecard(scores)
+    }
 
 
 def _sbc_scores(results: dict[str, RecoveryResult], keys_path: Path) -> dict[str, Any]:
@@ -149,6 +206,8 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     ap.add_argument("--sbc-keys", type=Path)
     ap.add_argument("--saved", type=Path)
     ap.add_argument("--no-calls", action="store_true")
+    ap.add_argument("--judge", choices=("groq", "gemini_paid"), default="groq")
+    ap.add_argument("--brochure-keys", type=Path, help="score student/travel docs in process")
     args = ap.parse_args(argv)
     granted_by = os.environ.get("ENGINE_EVAL_GRANTED_BY", "")
     if not granted_by:
@@ -158,7 +217,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     if refusal:
         print(f"model allowance: {refusal}")
         return 2
-    reader, judge, missing = _setup(args.no_calls)
+    reader, judge, missing = _setup(args.no_calls, args.judge)
     if missing:
         print("missing the Claude configuration (evaluation.eval_env) or GROQ_API_KEY")
         return 2
@@ -172,9 +231,9 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
         for p in os.environ.get("ENGINE_CLOUD_RETENTION_REVIEWED", "").split(",")
         if p.strip()
     )
-    providers = frozenset({"anthropic", "groq"})
+    providers = frozenset({"anthropic", args.judge})
     if not args.no_calls and not providers | {"kodekey"} <= retention:
-        print("the retention record must name anthropic, groq and kodekey")
+        print(f"the retention record must name anthropic, {args.judge} and kodekey")
         return 2
     policy = CloudPolicy(enabled_providers=providers, retention_reviewed=retention | providers)
     types = dict(t.split("=", 1) for t in args.type)
@@ -186,6 +245,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     cache = Cache(args.out / "model-cache")
     docs: list[dict[str, Any]] = []
     results: dict[str, RecoveryResult] = {}
+    extractions: dict[str, Any] = {}
     stopped = False
     for path in pdfs:
         pdf = path.read_bytes()
@@ -211,6 +271,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
             on_result=found.append,
         )
         results[sha] = found[0]
+        extractions[sha] = x
         doc_type = next((v for k, v in types.items() if sha.startswith(k)), "")
         calls = _calls(ledgers[0])
         doc: dict[str, Any] = {
@@ -242,6 +303,10 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     sbc = {s: r for s, r in results.items() if types.get(s[:8]) == "sbc"}
     if args.sbc_keys and sbc:
         report["sbc_scores"] = _sbc_scores(sbc, args.sbc_keys)
+    if args.brochure_keys:
+        report["brochure_scores"] = _brochure_scores(
+            extractions, types, args.brochure_keys, args.out
+        )
     report["config"] = run_config(  # D-090 item 4
         script="image_arms",
         argv=argv,
