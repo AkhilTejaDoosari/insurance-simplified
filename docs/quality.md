@@ -234,6 +234,10 @@ only; the blind batches were not opened. "Core recall (old)" counts every core k
 | **Brochures, all** | 5 | 543 | 105 + 10 not covered | 99 | **0** | **0** | 16 | 81/532 (15%) | 96/460 (21%) |
 | **SBCs** | 17 | 454 | — | 399 (88%; 353 table cells + 46 clauses) | **0** | **0** (95 correct, 176 not stated) | 1,174 | — | — |
 
+Mistake cost (D-090; wrong verified 100, wrong "not covered" 100, wrong basis 25, held back 1;
+ranks runs that keep 0 false verified, never a gate), computed from these outputs: SBCs 55
+(3.24 a document), student 263, travel 188, all from held-back values.
+
 Also on this commit: false "not mentioned" 0 and false "unique" 0 (mentions scorer, SBC and
 brochures); grouping on final lines 226 correct of 308, 23 errors (12 false merge, 4 false
 unique, 4 wrong section, 2 missing marker, 1 split; 59 not shown). The contacts scorer

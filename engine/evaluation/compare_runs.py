@@ -3,7 +3,8 @@
     uv run python -m evaluation.compare_runs OUT_DIR local text text_visual judged
 
 Each stage name is a report ``OUT_DIR/<name>.json``; an optional ``<name>.wall`` holds the
-stage's wall-clock seconds. Exit 1 when any stage shows a false verified fact - keyed
+stage's wall-clock seconds. "mistake cost" (D-090 item 2) ranks stages that keep 0 false
+verified; the basis is not scored here. Exit 1 when any stage shows a false verified fact - keyed
 facts or facts a user would be shown as verified - so a script can stop there.
 """
 
@@ -11,6 +12,8 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+
+from evaluation import mistake_cost
 
 
 def _row(name: str, d: dict[str, Any], wall: str) -> list[str]:
@@ -25,6 +28,7 @@ def _row(name: str, d: dict[str, Any], wall: str) -> list[str]:
         str(contract.get("verified", 0) + contract.get("not_covered", 0)),
         str(contract.get("couldnt_confirm", 0)),
         f"{d.get('model_cost_usd') or 0:.4f}",
+        mistake_cost.shown(mistake_cost.cost(mistake_cost.from_sbc(d), d.get("documents"))),
         wall,
         ", ".join(f"{k} {v}s" for k, v in d.get("stage_seconds", {}).items() if v) or "-",
     ]
@@ -39,6 +43,7 @@ HEADER = [
     "contract verified",
     "couldn't confirm",
     "new spend $",
+    "mistake cost",
     "wall s",
     "model seconds",
 ]

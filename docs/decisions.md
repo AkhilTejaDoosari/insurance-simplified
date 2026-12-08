@@ -1884,6 +1884,15 @@ recorded configurations.
      - a keyed value held back as couldn't confirm: 1
    - It never replaces the 0 false verified gate; it only ranks configurations that pass it.
      Shown in `compare_runs.py` and the scorecard.
+   - **Built 2026-12-08:** `engine/evaluation/mistake_cost.py`, with the weights frozen in
+     `engine/evaluation/mistake_weights.json` (a test pins them to the approved values).
+     Inputs: `gates collect` (a `mistakes` block per type, next to the counts) and
+     `compare_runs.py` (a column). The scorers are unchanged. Brochures' `false_verified`
+     already includes the wrong "not covered" (`wrong_state`) and wrong-basis facts, so
+     those two are taken out and weighed once each. SBCs count a wrong "not covered" as a
+     wrong value, at the same 100. A part not measured is listed, never counted as 0.
+     On main's scorecard outputs (`a624d78`): SBC 55 (3.24 a document), student 263,
+     travel 188. All of it is held-back values; there are 0 wrong.
 3. **Keep or roll back.**
    - A change is kept only if:
      - false verified stays 0 on dev and validation;

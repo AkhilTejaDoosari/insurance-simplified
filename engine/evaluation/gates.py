@@ -36,6 +36,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from evaluation import mistake_cost
+
 TYPES = ("sbc", "student", "travel")
 TYPE_NAMES = {
     "sbc": "Benefits summaries (SBC)",
@@ -301,6 +303,13 @@ def scorecard(m: Mapping[str, Any]) -> str:
     body = [
         f"| {name} | " + " | ".join(cell(t, k) for t in TYPES) + " |" for k, name in SCORECARD_ROWS
     ]
+    mistakes = m.get("mistakes") or {}
+    cost_row = [
+        "| Mistake cost (wrong verified 100, wrong not covered 100, wrong basis 25,"
+        " held back 1; ranks runs, never a gate) | "
+        + " | ".join(mistake_cost.shown(mistakes.get(t)) for t in TYPES)
+        + " |"
+    ]
     recall = [
         "| Core recall (benefits stated and shown as Verified) | "
         + " | ".join(_show_ratio("core_hit", "core_total")(types.get(t) or {}) for t in TYPES)
@@ -341,6 +350,7 @@ def scorecard(m: Mapping[str, Any]) -> str:
             *head,
             *body,
             *recall,
+            *cost_row,
             "",
             "## Chat (fixed question set, written before the run)",
             "",
@@ -377,10 +387,14 @@ def collect(
       ``false_unique``; a false unique it finds adds to the one ``score_mentions`` found).
     """
     types: dict[str, dict[str, Any]] = {}
+    mistakes: dict[str, dict[str, Any]] = {}  # D-090 item 2: ranks runs, never a gate
     for t in ("student", "travel"):
         b = (brochures or {}).get(f"all {t}")
         if not b:
             continue
+        mistakes[t] = mistake_cost.cost(
+            mistake_cost.from_brochures(b), _int_or_none(b, "documents")
+        )
         c: dict[str, Any] = {k: int(b.get(k, 0)) for k in BROCHURE_COUNTED}
         c["basis_errors"] = c.pop("wrong_basis")
         c["core_hit"], c["core_total"] = b["core_old"]
@@ -396,6 +410,9 @@ def collect(
         }
         if sbc_basis and "false_verified_wrong_basis" in sbc_basis:
             types["sbc"]["basis_errors"] = sbc_basis["false_verified_wrong_basis"]
+        mistakes["sbc"] = mistake_cost.cost(
+            mistake_cost.from_sbc(sbc, sbc_basis), _int_or_none(sbc, "documents")
+        )
     for t, mm in (mentions or {}).items():
         for k in ("false_not_mentioned", "false_unique"):
             if k in mm:
@@ -409,7 +426,18 @@ def collect(
             tt["matching_errors"] = g["matching_errors"]
         if "false_unique" in g:
             tt["false_unique"] = int(tt.get("false_unique") or 0) + int(g["false_unique"])
-    return {**(meta or {}), "types": types, "chat": dict(chat or {}), "ops": {}}
+    return {
+        **(meta or {}),
+        "types": types,
+        "chat": dict(chat or {}),
+        "ops": {},
+        "mistakes": mistakes,
+    }
+
+
+def _int_or_none(c: Mapping[str, Any], k: str) -> int | None:
+    v = c.get(k)
+    return None if isinstance(v, bool) or not isinstance(v, int) else v
 
 
 def _load(p: Path | None) -> Any:
