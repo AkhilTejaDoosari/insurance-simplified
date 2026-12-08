@@ -1822,7 +1822,8 @@ validator change.
 
 # D-090 — Four evaluation and safety patterns from the owner's course (plan only)
 
-**Status: Proposed, not built (owner order 2026-12-08: plan only what we lack).** D-089 is on
+**Status: Proposed, not built (owner order 2026-12-08: plan only what we lack; additions
+from the owner the same day are folded in below).** D-089 is on
 branch `lane/cloud-ocr`. The reference is the owner's course (`.local/reference/`, read-only,
 never imported): UnderCover labs SECURE step 2, SWARM item 6, IMPROVE items 1 and 3;
 llm_engineering week 5 `evaluation/` and `pro_implementation/`.
@@ -1839,26 +1840,37 @@ llm_engineering week 5 `evaluation/` and `pro_implementation/`.
 recorded configurations.
 
 1. **Hidden instructions, fail-closed.**
-   - (a) *No model, every document:* the readers mark invisible words (render mode invisible,
-     fill colour matching the background behind it, under 2 pt, outside the page box). These
-     become unreadable, like doubtful OCR words: they never match a value, label or header,
-     and the page is flagged.
-   - (b) *Model check, consented path only:* before the first model call on a document, one
-     check reads exactly the page text that would be sent. It runs on a provider allowed for
-     customer documents (Haiku 5.5 or the paid Gemini, never the reader's own family) and
-     returns structured output: the reason first, then `instructions_found`.
-   - *Flagged:* no model sees the document, and every fact stays couldn't confirm with an
-     open condition `instructions_in_document` and the check's reason.
+   - (a) *Hidden text found in code first, every document, no model:* the readers mark a word
+     **hidden** when its fill colour is white or within a small distance of the background
+     behind it, its font is under 2 pt, it lies off the page, it is clipped out of view, or
+     its render mode is invisible. A hidden word becomes unreadable, like a doubtful OCR
+     word: it never matches a value, label or header, so nothing a reader can't see is ever
+     verified. Its page is flagged.
+   - (b) *Model check, consented path only (owner 2026-12-08: Haiku 5.5):* before the first
+     model call on a document, Haiku 5.5 reads exactly the page text that would be sent
+     **plus every hidden word, marked as hidden with its page**. It returns structured
+     output: the reason first, then `instructions_found`. Note: Haiku is also the uploads'
+     reader (#44), so the check is the same family as the model it protects; the owner chose
+     this, and the code-level rule in (a) holds whatever the check says.
+   - *Flagged, including any flagged hidden text:* no model sees the document, and every
+     fact stays couldn't confirm with an open condition `instructions_in_document` and the
+     check's reason.
    - *Check failure:* an answer that can't be read is retried, 3 attempts in all; still
      unreadable, an error or a timeout counts as flagged.
    - *Accounting:* each call counts in the document's model cost and spend cap. The check
      sits outside any configuration an evaluation tunes.
-   - *Tests:* synthetic PDFs with visible, invisible and reworded instructions; a stub-model
-     test for flagged, passed and failed; 0 flags on the 30 public dev documents (false
-     positives). A keyword list alone is not enough (the course measured a reworded
-     instruction passing one).
-   - *Cost:* about $0.002 a document. Needs a contract field for the reason, so a contract
-     change.
+   - *Tests:* a synthetic test PDF with a **white-text instruction** (the owner's case) and
+     variants: near-background colour, a 1 pt font, off-page, clipped, and a visible reworded
+     instruction. Each hidden word is marked hidden and never matches; with a stub model, a
+     flagged check holds every fact as couldn't confirm with the reason, and no reader or
+     judge call is made. Passed and failed checks are tested too; 0 flags on the 30 public
+     dev documents (false positives). A keyword list alone is not enough (the course
+     measured a reworded instruction passing one).
+   - *Contract (approved by the owner 2026-12-08):* the check's reason is added to the
+     engine–web contract (`contracts/openapi.json`, regenerated web types) and the app shows
+     it on each held value, under couldn't confirm. UI change: desktop and mobile
+     screenshots.
+   - *Cost:* about $0.002 a document.
 2. **Mistake cost.**
    - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
      weights in one frozen file the owner approves. Proposed weights:
@@ -1872,18 +1884,21 @@ recorded configurations.
    - A change is kept only if:
      - false verified stays 0 on dev and validation;
      - `mistake_cost` improves by more than its noise;
-     - no measure worsens beyond its tolerance. Proposed tolerances:
-       - keyed values verified: -0
-       - cost a document: +$0.005
-       - p95 seconds: +10 %
-   - *Noise:* two fresh-call runs of main on the validation set give the spread per measure.
-     A saved-reply replay is deterministic, with 0 noise.
+     - no measure worsens beyond its tolerance:
+       - keyed values verified (owner 2026-12-08): may drop by no more than the measured
+         run-to-run noise, not 0;
+       - cost a document: +$0.005 (proposed);
+       - p95 seconds: +10 % (proposed).
+   - *Noise (owner 2026-12-08):* the same version run 3 times with fresh model calls on the
+     validation set; a measure's noise is its spread (highest minus lowest) across the 3
+     runs. Measured again when a model or provider changes. A saved-reply replay is
+     deterministic, with 0 noise.
    - *Which set:* the rule runs on validation (selection), **never on the blind sets**.
      `quality.md` §4 says held-out is looked at once, because it backs the public 95 % claim.
      This deliberately differs from the course, which reuses its held-out set every round.
    - `evaluation/keep_or_rollback.py` reads two run reports and the noise file, prints the
      verdict and why, and exits non-zero on a rollback.
-   - *Cost:* about $1.50 for the noise runs (15 documents × 2 × the measured $0.05).
+   - *Cost:* about $2.25 for the noise runs (15 documents × 3 runs × the measured $0.05).
 4. **Run manifest.**
    - Every evaluation report gets a `config` block recording:
      - the commit and whether the tree was dirty;
@@ -1896,5 +1911,6 @@ recorded configurations.
    - Rule 3 refuses to compare two runs whose recorded config differs in anything other than
      the change under test.
 
-**Owner decisions needed:** the weights in 2, the tolerances in 3, the model for the check in
-1(b), and the contract change for its reason.
+**Decided by the owner 2026-12-08:** the contract change for the check's reason (shown in the
+app); Haiku 5.5 for the check, with hidden text included; the verified-value tolerance is the
+measured noise of 3 runs. **Still open:** the weights in 2, and the cost and p95 tolerances in 3.
