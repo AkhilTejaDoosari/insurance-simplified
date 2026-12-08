@@ -1951,6 +1951,28 @@ recorded configurations.
    - `evaluation/keep_or_rollback.py` reads two run reports and the noise file, prints the
      verdict and why, and exits non-zero on a rollback.
    - *Cost:* about $2.25 for the noise runs (15 documents × 3 runs × the measured $0.05).
+   - **Built 2026-12-08:**
+     - *Code:* `engine/evaluation/keep_or_rollback.py`.
+       - `noise RUN RUN RUN` writes the spread and the mean. It reports any run with a
+         cached reply, an incomplete run, or a configuration that differs.
+       - `decide --current --candidate --noise --change` prints keep, rollback or refused,
+         with each reason. Exit codes: 0 keep, 1 rollback, 2 refused.
+       - A comparison is refused when the configurations differ in anything other than the
+         change, or when the scorers or corpus change.
+       - Tests: `engine/tests/test_keep_or_rollback.py`.
+       - `image_arms` gained `--judge gemini_paid` and `--brochure-keys`.
+     - *Noise, measured 2026-12-08* (`main` `ec49b4b`; `.local/eval-out/d090-noise/`):
+       - Setup: Claude Haiku 5.5 (effort low) reads, Gemini 3.8 Flash (thinking low)
+         judges, in light mode with text page images off. The set is the 15 validation
+         documents (10 SBCs, 2 student brochures, 3 travel brochures). It ran 3 times
+         with fresh calls: 0 cached replies, each run complete, configurations identical.
+       - Results:
+         - false verified: 0 in every run;
+         - keyed values verified: 301, 291, 299 (noise 10);
+         - mistake cost: 505, 515, 507 (noise 10);
+         - cost a document: $0.0251–$0.0254 (noise $0.00025);
+         - p95 seconds: 136.4, 142.4, 142.2 (noise 6.0).
+       - Spend: $1.13 of the approved $2.25.
 4. **Run manifest.**
    - Every evaluation report gets a `config` block recording:
      - the commit and whether the tree was dirty;
@@ -1993,6 +2015,9 @@ keyed values. The run made 0 model calls.
 | --- | --- | --- |
 | Student | 35 / 298 | 11.7 % |
 | Travel | 46 / 245 | 18.8 % |
+
+Travel's 245 includes 11 lines keyed "conflicting". `quality.md` §7's old core recall leaves
+those out (46 / 234 = 19.7 %).
 
 The run held back 462 keyed lines (student 263, travel 199). Grouped by the first reason
 the pipeline recorded:

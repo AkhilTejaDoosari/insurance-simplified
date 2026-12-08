@@ -238,6 +238,17 @@ Mistake cost (D-090; wrong verified 100, wrong "not covered" 100, wrong basis 25
 ranks runs that keep 0 false verified, never a gate), computed from these outputs: SBCs 55
 (3.24 a document), student 263, travel 188, all from held-back values.
 
+Run-to-run noise (D-090 item 3; measured 2026-12-08 on `ec49b4b`):
+- Setup: the 15 validation documents, 3 runs with fresh model calls (Haiku 5.5 reads,
+  Gemini 3.8 Flash judges, light mode), 0 cached replies.
+- Keyed values verified: 291–301 (noise 10).
+- Mistake cost: 505–515 (noise 10).
+- Cost a document: $0.0251–$0.0254.
+- p95 seconds: 136–142 (noise 6).
+- False verified: 0 in every run.
+- A change is kept only by `evaluation/keep_or_rollback.py decide` against these noise
+  figures. Re-measure when a model or provider changes.
+
 Also on this commit: false "not mentioned" 0 and false "unique" 0 (mentions scorer, SBC and
 brochures); grouping on final lines 226 correct of 308, 23 errors (12 false merge, 4 false
 unique, 4 wrong section, 2 missing marker, 1 split; 59 not shown). The contacts scorer
