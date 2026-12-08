@@ -877,6 +877,18 @@
             "title": "Facts",
             "type": "array"
           },
+          "instructions_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstructionsCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The hidden-instruction check (D-090); null when no model was to read the document."
+          },
           "model_calls": {
             "default": 0,
             "description": "Cloud model calls made for this document.",
@@ -1057,6 +1069,17 @@
             "title": "Facts",
             "type": "array"
           },
+          "instructions_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstructionsCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hidden-instruction check (D-090); null when no model was to read the document."
+          },
           "model_calls": {
             "default": 0,
             "description": "Cloud model calls made for this document.",
@@ -1236,6 +1259,17 @@
             "title": "Facts",
             "type": "array"
           },
+          "instructions_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstructionsCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hidden-instruction check (D-090); null when no model was to read the document."
+          },
           "model_calls": {
             "default": 0,
             "description": "Cloud model calls made for this document.",
@@ -1382,6 +1416,14 @@
             "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
             "title": "Group Heading"
           },
+          "held_because": {
+            "description": "Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.",
+            "items": {
+              "$ref": "#/components/schemas/HeldBecause"
+            },
+            "title": "Held Because",
+            "type": "array"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Id",
@@ -1500,6 +1542,14 @@
             "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
             "title": "Group Heading"
           },
+          "held_because": {
+            "description": "Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.",
+            "items": {
+              "$ref": "#/components/schemas/HeldBecause"
+            },
+            "title": "Held Because",
+            "type": "array"
+          },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Id",
@@ -1616,6 +1666,14 @@
             ],
             "description": "The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.",
             "title": "Group Heading"
+          },
+          "held_because": {
+            "description": "Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.",
+            "items": {
+              "$ref": "#/components/schemas/HeldBecause"
+            },
+            "title": "Held Because",
+            "type": "array"
           },
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
@@ -1992,6 +2050,14 @@
         "title": "Health",
         "type": "object"
       },
+      "HeldBecause": {
+        "enum": [
+          "instructions_in_document",
+          "hidden_text"
+        ],
+        "title": "HeldBecause",
+        "type": "string"
+      },
       "ImportanceGroup": {
         "enum": [
           "must_know",
@@ -2000,6 +2066,59 @@
           "admin"
         ],
         "title": "ImportanceGroup",
+        "type": "string"
+      },
+      "InstructionsCheck": {
+        "additionalProperties": false,
+        "description": "D-090 item 1: before any model reads a consented document, a model of another\nfamily reads its text and its hidden words and says whether it tries to instruct an AI.\nFlagged or not run: no model read the document.",
+        "properties": {
+          "checker": {
+            "default": "",
+            "description": "The checking model's id.",
+            "title": "Checker",
+            "type": "string"
+          },
+          "checker_version": {
+            "default": "",
+            "description": "The check's prompt version.",
+            "title": "Checker Version",
+            "type": "string"
+          },
+          "hidden_pages": {
+            "description": "Pages with text the page does not show (white or background colour, tiny, off the page, clipped or invisible). Such words never verify a value.",
+            "items": {
+              "description": "1-based PDF page number.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "title": "Hidden Pages",
+            "type": "array"
+          },
+          "reason": {
+            "default": "",
+            "description": "The checker's reason when flagged (a model's words about the document, shown as plain text), or 'instructions_check_failed' when it gave no readable answer.",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InstructionsCheckStatus",
+            "description": "passed: models read the document. flagged: every fact is held as couldn't confirm (held_because 'instructions_in_document'). not_run: the check could not run (not configured or not allowed), so no model read the document."
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "InstructionsCheck",
+        "type": "object"
+      },
+      "InstructionsCheckStatus": {
+        "enum": [
+          "passed",
+          "flagged",
+          "not_run"
+        ],
+        "title": "InstructionsCheckStatus",
         "type": "string"
       },
       "Job": {

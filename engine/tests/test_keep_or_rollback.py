@@ -157,3 +157,15 @@ def test_cli(tmp_path: Path) -> None:
         )
         == 0
     )
+
+
+def test_brochure_rows_count_their_documents() -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from evaluation.image_arms import _documents  # noqa: PLC0415
+
+    scores = [SimpleNamespace(type=t) for t in ("student", "student", "travel")]
+    assert _documents("all", scores) == 3
+    assert _documents("all student", scores) == 2
+    assert _documents("all travel", scores) == 1
+    assert _documents("4f437c", scores) == 1

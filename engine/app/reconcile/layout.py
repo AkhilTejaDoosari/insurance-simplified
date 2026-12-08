@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 import pdfplumber
 
+from app.parsing.hidden import TINY, HiddenChar, hidden_chars
+
 if TYPE_CHECKING:
     from app.parsing.ocr import OcrPage
 
@@ -59,6 +61,10 @@ class Word:
     # OCR words only (a scanned page read by app.parsing.ocr): the lowest probability the
     # recogniser gave any of the word's characters. None for a printed text-layer word.
     confidence: float | None = None
+    # D-090 item 1a: why the renderer would not show the word ("near_background",
+    # "tiny_font", ...; app.parsing.hidden), "" for a visible word. A hidden word is kept
+    # as UNREADABLE, like a doubtful OCR word: nothing it says is ever matched.
+    hidden: str = ""
 
     @property
     def doubtful(self) -> bool:
@@ -99,6 +105,9 @@ class PageLayout:
     # "" for a page read from its text layer; the OCR engine and version for a scanned page
     # whose words come from local OCR (ocr_layout): its words carry a confidence each.
     ocr: str = ""
+    # D-090 item 1a: the hidden words (their own text, why hidden), for the instructions
+    # check only (app.recovery.instructions); in ``words`` they are UNREADABLE
+    hidden: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def ruled(self) -> bool:
@@ -233,18 +242,39 @@ def _image_cover(page: Any) -> float:
     return min(1.0, area / (width * height))
 
 
+def _hidden_reason(w: dict[str, Any], page: Any, hidden: "list[HiddenChar]") -> str:
+    """Why a text-layer word cannot be seen (any of its characters), or "" (D-090 1a)."""
+    x_lo, y_lo, x_hi, y_hi = (float(v) for v in page.bbox)
+    for ch in w.get("chars", []):
+        # the glyph box, not "size": a rotated character's size reads near 0
+        if max(float(ch["x1"]) - float(ch["x0"]), float(ch["bottom"]) - float(ch["top"])) < TINY:
+            return "tiny_font"
+        cx = (float(ch["x0"]) + float(ch["x1"])) / 2
+        cy = (float(ch["top"]) + float(ch["bottom"])) / 2
+        if not (x_lo <= cx <= x_hi and y_lo <= cy <= y_hi):
+            return "off_page"
+        ux, uy = cx, (float(ch["y0"]) + float(ch["y1"])) / 2  # PDF user space, as pdfium
+        for h in hidden:
+            if h.holds(ux, uy):
+                return h.reason
+    return ""
+
+
 def read_layouts(pdf: bytes) -> list[PageLayout]:
     layouts = []
+    hidden_by_page = hidden_chars(pdf)
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         for number, page in enumerate(doc.pages, start=1):
-            printed = [
-                Word(
-                    w["text"],
-                    norm(w["text"]),
-                    Box(float(w["x0"]), float(w["top"]), float(w["x1"]), float(w["bottom"])),
-                )
-                for w in page.extract_words(use_text_flow=False)
-            ]
+            printed: list[Word] = []
+            hidden: list[tuple[str, str]] = []
+            for w in page.extract_words(use_text_flow=False, return_chars=True):
+                box = Box(float(w["x0"]), float(w["top"]), float(w["x1"]), float(w["bottom"]))
+                why = _hidden_reason(w, page, hidden_by_page.get(number, []))
+                if why:
+                    hidden.append((w["text"], why))
+                    printed.append(Word(UNREADABLE, UNREADABLE, box, hidden=why))
+                else:
+                    printed.append(Word(w["text"], norm(w["text"]), box))
             bullets = [w.box for w in printed if w.text and set(w.text) <= BULLETS]
             words = [w for w in printed if w.key]
             h, v = _rules(page, words)
@@ -260,6 +290,7 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                     _image_cover(page),
                     [w for w in printed if not w.key],
                     bullets,
+                    hidden=hidden,
                 )
             )
     return layouts

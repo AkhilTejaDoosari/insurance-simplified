@@ -51,7 +51,7 @@ from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from evaluation.brochure_run import STOPPING, SavedReplies
 from evaluation.run_config import models_used, run_config
 
-MODEL_STAGES = ("text", "visual", "judge", "plain")
+MODEL_STAGES = ("instructions", "text", "visual", "judge", "plain")
 
 
 def _calls(ledger: Ledger) -> list[dict[str, Any]]:
@@ -178,12 +178,20 @@ def _brochure_scores(
             "core_recall": s.core_recall,
             "core_old": [s.core_hit, s.core_total],
             "core_owner": [s.owner_hit, s.owner_total],
-            "documents": sum(1 for d in scores if d.type == s.type)
-            if s.doc.startswith("all")
-            else 1,
+            "documents": _documents(s.doc, scores),
         }
         for s in sb.scorecard(scores)
     }
+
+
+def _documents(row: str, scores: list[Any]) -> int:
+    """How many documents a scorecard row adds up: "all" every one, "all <type>" that
+    type's, any other row its one document."""
+    if row == "all":
+        return len(scores)
+    if row.startswith("all "):
+        return sum(1 for d in scores if d.type == row.removeprefix("all "))
+    return 1
 
 
 def _sbc_scores(results: dict[str, RecoveryResult], keys_path: Path) -> dict[str, Any]:

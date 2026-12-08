@@ -92,6 +92,7 @@ export function Cell({ id, k }: { id: string; k: string }) {
     <>
       <StateBadge state={c.s} />
       <div className={s.val}>{c.d}</div>
+      {c.h && <div className={s.ex}>{c.h}</div>}
       {c.pl && <div className={s.pl}>{c.pl}</div>}
       {c.w && (
         <div className={s.q}>

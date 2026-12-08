@@ -144,9 +144,57 @@ def hold_doubtful(
     return held
 
 
+HIDDEN_TEXT = "hidden_text"  # D-090 item 1a: a fact's printed words include a hidden word
+
+
+def _hidden(layout: PageLayout | None, box: Box4 | None) -> bool:
+    """Any hidden word (app.parsing.hidden) inside ``box``, as ``_doubtful`` reads it."""
+    if layout is None or not layout.hidden or box is None:
+        return False
+    x0, top, x1, bottom = box
+    return any(
+        w.hidden
+        for w in layout.words
+        if x0 - 1 <= w.box.cx <= x1 + 1 and top - 1 <= (w.box.top + w.box.bottom) / 2 <= bottom + 1
+    )
+
+
+def hold_hidden(
+    facts: Sequence[VerifiedFact], clauses: Sequence[ClauseFact], layouts: Mapping[int, PageLayout]
+) -> int:
+    """Open ``hidden_text`` on every fact whose printed words (its boxes, or its texts on a
+    page with hidden words) include a word the page does not show; returns how many."""
+    held = 0
+    hidden = {n for n, lay in layouts.items() if lay.hidden}
+    if not hidden:
+        return 0
+    items: list[tuple[VerifiedFact | ClauseFact, list[tuple[int, Box4 | None]], Iterable[str]]] = [
+        *((vf, list(_fact_boxes(vf)), _fact_texts(vf)) for vf in facts),
+        *((cf, list(_clause_boxes(cf)), _clause_texts(cf)) for cf in clauses),
+    ]
+    for item, boxes, texts in items:
+        on_hidden = any(page in hidden for page, _ in boxes)
+        if any(_hidden(layouts.get(page), box) for page, box in boxes) or (
+            on_hidden and any(UNREADABLE in t for t in texts)
+        ):
+            if HIDDEN_TEXT not in item.open_conditions:
+                item.open_conditions.append(HIDDEN_TEXT)
+                held += 1
+    return held
+
+
 def ocr_pages(layouts: Iterable[PageLayout]) -> list[int]:
     """The pages whose words come from OCR."""
     return sorted(lay.number for lay in layouts if lay.ocr)
 
 
-__all__ = ["OCR_DOUBT", "OcrRead", "PageOcr", "SandboxOcr", "hold_doubtful", "ocr_pages"]
+__all__ = [
+    "HIDDEN_TEXT",
+    "OCR_DOUBT",
+    "OcrRead",
+    "PageOcr",
+    "SandboxOcr",
+    "hold_doubtful",
+    "hold_hidden",
+    "ocr_pages",
+]

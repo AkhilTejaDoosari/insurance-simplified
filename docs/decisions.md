@@ -1820,10 +1820,11 @@ validator change.
   pdf.js, which has no text on a scanned page, so OCR facts show as couldn't confirm in the app
   (fail-closed) until a rule for OCR evidence is decided.
 
-# D-090 — Four evaluation and safety patterns from the owner's course (plan only)
+# D-090 — Four evaluation and safety patterns from the owner's course
 
-**Status: Proposed, not built (owner order 2026-12-08: plan only what we lack; additions
-from the owner the same day are folded in below).** D-089 is on
+**Status: Built 2026-12-08, items 4, 2, 3 and 1, each with a built note below (owner order
+2026-12-08: plan only what we lack; the owner's additions the same day are folded in, and
+building was approved the same day).** D-089 is on
 branch `lane/cloud-ocr`. The reference is the owner's course (`.local/reference/`, read-only,
 never imported): UnderCover labs SECURE step 2, SWARM item 6, IMPROVE items 1 and 3;
 llm_engineering week 5 `evaluation/` and `pro_implementation/`.
@@ -1875,6 +1876,44 @@ recorded configurations.
    - *Cost:* about $0.004 a document at Gemini 3.8 Flash's introductory price ($0.75 / $3.75
      per million tokens, through 2026-12-31), about $0.007 after ($1.50 / $7.50), for roughly
      4,000 tokens in and 200 out.
+   - **Built 2026-12-08:**
+     - *(a) Hidden text:* `engine/app/parsing/hidden.py` reads each character's render
+       mode, clip, fill and stroke colour from pdfium. The candidates are invisible render
+       mode, clipped out of view, and near the background colour (the last filled shape
+       drawn behind it, else white). A candidate counts only if its box is also flat on the
+       rendered page (pixel check). `reconcile/layout.py` adds tiny (glyph under 2 pt) and
+       off-page. A hidden word becomes unreadable (`Word.hidden` keeps why), and its page is
+       listed in `PageLayout.hidden`. `recovery/ocr.py` `hold_hidden` holds any fact or
+       clause whose printed words include one, as couldn't confirm (`hidden_text`).
+       Local corpus result: 0 false positives on 67 documents.
+     - *(b) Model check:* `engine/app/recovery/instructions.py` (`instructions-1`, in the
+       prompt lock). It runs once per document, before any other model, through the
+       pipeline's normal policy, cap, ledger and cache (stage `instructions`).
+     - *Shown:* `Fact.held_because` and `Extraction.instructions_check` (status, reason ≤
+       300 characters, checker, hidden pages) are in the contract. The web shows "Held back:
+       …" under couldn't confirm, with the checker's reason as plain text
+       (`demo-adapter.ts` `heldLine`). Read-back keeps the reason on held values only.
+     - *Tests:* `engine/tests/test_hidden_instructions.py` (20) and
+       `web/tests/unit/held-reason.test.tsx` (6). There is also an e2e case in
+       `live.spec.ts`. Screenshots are in `.local/review/d090-held-2026-12-08/`.
+   - *Where the build differs from the plan:*
+     - The checker is the paid Gemini when the user consented to it and it is configured,
+       else GPT (also a different family from Claude). On a consented read with neither,
+       the check is unavailable, so no model reads the document and the local readers'
+       results stand (`instructions_check_unavailable`). Before this, such a read used
+       Claude.
+     - A check that a spend or document cap refused was never sent. It is "not run", not
+       "flagged", and no model reads the document either.
+     - Evaluations (`image_arms`, `recovery_eval`) configure no checker, so their numbers
+       are unchanged. The check runs on the upload path.
+   - *Known limits:*
+     - Text drawn invisibly over a picture, or clipped by a non-rectangular shape, is not
+       found. The pixel check then keeps the word readable, and the model check still sees
+       it.
+     - When the check passes, a hidden word can still reach a model inside a reader's
+       table hint. It is never verified, because it is unreadable to the verifier.
+     - Not yet run: the paid false-positive check of the model on the 30 dev documents
+       (about $0.15).
 2. **Mistake cost.**
    - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
      weights in one frozen file. Weights (approved by the owner 2026-12-08):
@@ -1940,3 +1979,41 @@ Haiku 5.5, so the checker and the reader are different families); the verified-v
 measured noise of 3 runs. The mistake weights in 2 (wrong verified 100, wrong "not covered" 100, wrong basis 25, held
 back 1) and the tolerances in 3 (+$0.005 a document, +10 % p95 seconds, keyed values verified
 down only within the measured noise). **Nothing open.** Build order: 4, then 2, 3, 1.
+
+# D-091 — Why brochures hold back most keyed values (measured, nothing fixed)
+
+**Status: Recorded 2026-12-08 (owner order: report recall as a percentage and the top
+reasons values are held back; fix nothing yet).**
+
+*Measured on* main `a624d78`'s saved replies for the student and travel validation
+brochures. The frozen scorer `score_brochure` gave recall as keyed values confirmed ÷ all
+keyed values. The run made 0 model calls.
+
+| Set | Confirmed / keyed | Recall |
+| --- | --- | --- |
+| Student | 35 / 298 | 11.7 % |
+| Travel | 46 / 245 | 18.8 % |
+
+The run held back 462 keyed lines (student 263, travel 199). Grouped by the first reason
+the pipeline recorded:
+
+| # | Reason held back | All | Student | Travel |
+| --- | --- | --- | --- | --- |
+| 1 | The table-position check can't prove the column header. The header is part of a longer cell, isn't above the value's column, or isn't in the header row. | 147 | 93 | 54 |
+| 2 | The reader read the page but never proposed the value. | 94 | 61 | 33 |
+| 3 | The row has several amounts, and this one wasn't confirmed. Often another amount on the same row was. | 86 | 53 | 33 |
+| 4 | A fact exists, but for another plan, person or label. | 42 | 28 | 14 |
+| 5 | Nothing was read on that page. | 32 | 7 | 25 |
+
+The rest: the row label and value positions fail the check (30), the judge rejected or
+answered off-schema (15), the key expects "conflicting" (11), and no reason was recorded (5).
+
+*What this means:* none of these is a wrong value; each one costs 1 in D-090's mistake cost.
+Reasons 1 and 3 are fail-closed checks that brochure layouts trip: headers that span
+columns, and rows that hold several amounts. Loosening either would weaken a trust rule (the
+proven column header; several amounts, owner 2026-12-05 / 2026-12-07), so any fix needs the owner's decision and has to
+pass D-090's keep-or-rollback rule on validation. Reason 2 is reader coverage, and reason 5
+is pages the readers can't read (scans, images).
+
+The analysis script and its per-line output stay outside git, under
+`.local/eval-out/d091/`.

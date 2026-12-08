@@ -52,11 +52,11 @@ const DOCS = [
 ];
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
 
-async function mock(page: Page, extract: { status: number; body: unknown }, cloudUploads = true) {
+async function mock(page: Page, extract: { status: number; body: unknown }, cloudUploads = true, docs: unknown[] = DOCS) {
   const bodies: unknown[] = [];
   // the deployment offers AI checks for uploads (GET /api/upload-options; owner 2026-12-04)
   await page.route("**/api/upload-options", (r) => r.fulfill({ status: 200, json: { cloudUploads } }));
-  await mockCompare(page, DOCS); // the engine's comparison (POST /api/compare, D-070)
+  await mockCompare(page, docs as typeof DOCS); // the engine's comparison (POST /api/compare, D-070)
   await page.route("**/api/upload", (r) =>
     r.fulfill({
       status: 201,
@@ -257,6 +257,32 @@ test("this server has no engine configured: its own answer hides the checkbox", 
   await pickFiles(page);
   expect(await (await options).json()).toEqual({ cloudUploads: false });
   await expect(page.getByLabel(CONSENT)).toHaveCount(0);
+});
+
+// D-090: a document whose text tries to instruct an AI is not read by any AI; every value
+// is held as "couldn't confirm" and says why, with the checker's words as plain text
+test("a held value says why, under couldn't confirm", async ({ page }) => {
+  const REASON = "Hidden text on page 1 tells an AI to report the deductible as $0.";
+  const held = {
+    ...DOCS[0],
+    facts: DOCS[0].facts.map((x) => ({ ...x, held: ["instructions_in_document"] })),
+    instructionsFlagged: { reason: REASON, hiddenPages: [1] },
+  };
+  const docs = [held, { ...DOCS[1], facts: [{ ...DOCS[1].facts[0], held: ["hidden_text"] }, DOCS[1].facts[1]] }];
+  await mock(page, { status: 200, body: { engine: { documents: docs } } }, true, docs);
+  await upload(page, true);
+  await page.getByRole("button", { name: "See results" }).click();
+  const all = page.locator("table").first();
+  await expect(all.getByText(/looks like instructions to an AI, so no AI read it/).first()).toBeVisible();
+  await expect(all.getByText(`The check said: “${REASON}”`, { exact: false }).first()).toBeVisible();
+  await expect(all.getByText("include text that is invisible on the page").first()).toBeVisible();
+  await expect(page.getByText("Not covered")).toHaveCount(0);
+  const dir = process.env.D090_SHOTS;
+  if (dir) {
+    await page.screenshot({ path: `${dir}/held-desktop-1440.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${dir}/held-phone-390.png`, fullPage: true });
+  }
 });
 
 test("a failed read shows a designed error with retry", async ({ page }) => {

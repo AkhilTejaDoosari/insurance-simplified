@@ -59,6 +59,9 @@ export interface DemoFact {
    *  ...), else "". Absent in the demo's own data. Scoring compares a number only when
    *  the kind says it is one (see NEED_DEFS). */
   k?: string;
+  /** Uploaded documents only: why a couldn't-confirm value is held, in words (D-090).
+   *  Absent when there is nothing to explain. */
+  h?: string;
 }
 
 /** [kind, value, label, page] */
@@ -219,6 +222,7 @@ export function parseDemoBundle(input: unknown): DemoBundle {
       if (!BASES.has(f.b as string)) fail(`${at}.b`, "has an unknown basis");
       for (const x of ["d", "w", "pl", "look"]) str(f[x], `${at}.${x}`);
       if (f.k !== undefined) str(f.k, `${at}.k`);
+      if (f.h !== undefined) str(f.h, `${at}.h`);
       num(f.n, `${at}.n`);
       num(f.p, `${at}.p`);
     }
@@ -299,7 +303,23 @@ export function plainLine(f: V2Fact): string {
   return `For ${f.label}${column ? ` (${column})` : ""}, the document states ${shown}.`;
 }
 
-function factOf(f: V2Fact, s: DemoState): DemoFact {
+/** Why a couldn't-confirm value is held, in words (D-090), or "" when the engine gave no
+ *  reason to show. The checker's reason is a model's words about the document: shown as
+ *  plain text, quoted, never as an instruction or a value. */
+export function heldLine(f: Pick<V2Fact, "held">, flagged?: V2Document["instructionsFlagged"]): string {
+  const held = f.held ?? [];
+  if (held.includes("instructions_in_document")) {
+    const why = flagged?.reason && flagged.reason !== "instructions_check_failed"
+      ? ` The check said: “${flagged.reason}”`
+      : " The check couldn't finish, so we held everything to be safe.";
+    return `Held back: this document contains text that looks like instructions to an AI, so no AI read it.${why}`;
+  }
+  if (held.includes("hidden_text"))
+    return "Held back: the printed words here include text that is invisible on the page.";
+  return "";
+}
+
+function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagged"]): DemoFact {
   const column = columnsOf(f);
   const look = column ? `Row ${f.label} · Column ${column}` : `Row ${f.label}`;
   if (s === "v" && f.value) {
@@ -318,6 +338,7 @@ function factOf(f: V2Fact, s: DemoState): DemoFact {
       k: f.value.kind,
     };
   }
+  const h = s === "u" ? heldLine(f, flagged) : "";
   return {
     s,
     d: s === "x" ? "Not covered" : `Check page ${f.page}`,
@@ -328,6 +349,7 @@ function factOf(f: V2Fact, s: DemoState): DemoFact {
     pl: "",
     look,
     k: "",
+    ...(h ? { h } : {}),
   };
 }
 
@@ -426,7 +448,7 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       for (const x of here) {
         const key = x.f.categoryKey;
         if (key && dictionary.has(key) && !mine[key] && !x.f.person) {
-          mine[key] = factOf(x.f, x.s);
+          mine[key] = factOf(x.f, x.s, doc.instructionsFlagged);
           used.add(key);
         } else extra.push(x);
       }
@@ -435,7 +457,7 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
         const key = `p:${id}:${i}`;
         const columns = [f.column, f.person].filter(Boolean).join(" · ");
         own.set(key, [3, columns ? `${f.label} (${columns})` : f.label, ""]);
-        mine[key] = factOf(f, s);
+        mine[key] = factOf(f, s, doc.instructionsFlagged);
       }
     }
   }
@@ -489,6 +511,11 @@ const GROUP_TIER: Record<ImportanceGroup, DemoTier> = { must_know: 1, important:
  * carrying each row's section and markers. Documents and plans are the session's own
  * (`bundleFromEngine`), so names, headers and contacts are the same as the base screen.
  */
+/** The hidden-instruction flag of the document a fact belongs to (D-090). */
+function flaggedOf(docs: V2Document[], factId: string): V2Document["instructionsFlagged"] {
+  return docs.find((d) => d.facts.some((f) => f.id === factId))?.instructionsFlagged;
+}
+
 export function bundleFromComparison(docs: V2Document[], view: CompareView): DemoBundle {
   const base = bundleFromEngine(docs);
   const cat: Record<string, DemoCategory> = {};
@@ -506,7 +533,7 @@ export function bundleFromComparison(docs: V2Document[], view: CompareView): Dem
       const page = cell.kind === "fact" ? cell.fact.page : cell.page;
       mine[row.key] =
         cell.kind === "fact" && s
-          ? factOf(cell.fact, s)
+          ? factOf(cell.fact, s, flaggedOf(docs, cell.fact.id))
           : { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
     }
   }

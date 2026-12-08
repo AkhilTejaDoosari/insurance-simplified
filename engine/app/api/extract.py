@@ -53,6 +53,7 @@ from app.providers.openai import FAMILY as GPT_FAMILY
 from app.providers.openai import PROVIDER as GPT_PROVIDER
 from app.providers.openai import OpenAIClient, OpenAIConfig
 from app.reconcile.layout import PageLayout, read_layouts
+from app.recovery import instructions as instructions_check
 from app.recovery.budget import (
     Ledger,
     RunLimits,
@@ -90,6 +91,8 @@ from app.schemas.extraction import (
     DocumentClassification,
     DocumentKind,
     Extraction,
+    InstructionsCheck,
+    InstructionsCheckStatus,
     KindRule,
     ModelUsage,
     OpenItem,
@@ -115,7 +118,7 @@ OPEN_STATES = (
 )
 
 MAX_DOCUMENT_COST_USD = 1.00  # owner decision 2026-11-27: never more per document
-MODEL_STAGES = ("text", "visual", "judge", "plain")
+MODEL_STAGES = ("instructions", "text", "visual", "judge", "plain")
 CONSENT_PROVIDERS = frozenset({"anthropic", GPT_PROVIDER, GEMINI_PAID_PROVIDER})
 CLAUDE_TEXT_LIMITS = RunLimits(
     max_cost_usd=MAX_DOCUMENT_COST_USD,
@@ -156,6 +159,9 @@ class ModelAccess:
     # #44 (owner 2026-12-07): a paid Gemini account judges every fact - the local readers'
     # and Claude's - being of neither family. Set: GPT is not used.
     judge: tuple[TextModel, str] | None = None
+    # D-090 item 1: the hidden-instruction checker (the paid Gemini, another family than
+    # Claude); a consented read never reaches a model without it
+    instructions: tuple[TextModel, str] | None = None
     tokens: SpendLedger | None = None
     spend: SpendLedger | None = None
     # why no model may run ("spend_cap_not_set", ...): reported in
@@ -176,11 +182,22 @@ def model_access(document_sha256: str, consent: frozenset[str] | None) -> ModelA
     if refusal or spend_refusal:
         return ModelAccess(authorization=auth, refusal=spend_refusal or refusal)
     gemini = gemini_judge_model() if GEMINI_PAID_PROVIDER in consent else None
+    gpt = gpt_judge_model() if GPT_PROVIDER in consent and gemini is None else None
+    # D-090 item 1: the checker is of another family than the reader (Claude): the paid
+    # Gemini, or GPT on a deployment whose judge is GPT
+    checker: tuple[TextModel, str] | None = (
+        (gemini, GEMINI_PAID_PROVIDER)
+        if gemini is not None
+        else (gpt, GPT_PROVIDER)
+        if gpt is not None
+        else None
+    )
     return ModelAccess(
         authorization=auth,
         text_model=claude_text_model(),
-        gpt_model=gpt_judge_model() if GPT_PROVIDER in consent and gemini is None else None,
+        gpt_model=gpt,
         judge=None if gemini is None else (gemini, GEMINI_PAID_PROVIDER),
+        instructions=checker,
         tokens=tokens,
         spend=spend,
     )
@@ -369,6 +386,32 @@ def _contract_facts(
     return facts, printed
 
 
+def _extra_models(
+    engines: Engines,
+    *,
+    gpt_model: TextModel | None,
+    fallback_text: tuple[TextModel, str] | None,
+    last_text: tuple[TextModel, str] | None,
+    backup_judge: tuple[TextModel, str] | None,
+    instructions: tuple[TextModel, str] | None,
+    instructions_required: bool,
+) -> None:
+    """The models besides the reader and its judge (``extract_pdf``)."""
+    if gpt_model is not None:
+        engines.alt_judge, engines.alt_judge_provider = gpt_model, GPT_PROVIDER
+        engines.alt_judge_family = GPT_FAMILY
+    if fallback_text is not None:
+        engines.fallback_text_model, engines.fallback_text_provider = fallback_text
+    if last_text is not None:
+        engines.last_text_model, engines.last_text_provider = last_text
+    if backup_judge is not None:
+        engines.backup_judge, engines.backup_judge_provider = backup_judge
+        engines.backup_judge_family = model_family(backup_judge[0].model)
+    if instructions is not None:
+        engines.instructions, engines.instructions_provider = instructions
+    engines.instructions_required = instructions_required
+
+
 def extract_pdf(
     pdf: bytes,
     plan_id: str,
@@ -389,6 +432,8 @@ def extract_pdf(
     fallback_text: tuple[TextModel, str] | None = None,
     last_text: tuple[TextModel, str] | None = None,
     on_result: Callable[[RecoveryResult], None] | None = None,
+    instructions: tuple[TextModel, str] | None = None,
+    instructions_required: bool = False,
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
     (or without a text model) no model is called.
@@ -400,7 +445,12 @@ def extract_pdf(
     batches that judge could not answer, and a ``fallback_text`` reader (model, provider)
     for the text batches the reader did not answer (e.g. Gemini behind Claude's saved
     replies), and a ``last_text`` reader for the batches neither answered (paid Claude
-    after the saved replies). Families always come from the model names."""
+    after the saved replies). Families always come from the model names.
+
+    ``instructions`` (model, provider) checks the document for hidden instructions before
+    any model reads it (D-090 item 1); ``instructions_required``: without a checker no
+    model reads it (the product: ``model_access`` sets both). Evaluation callers on public
+    documents leave it off."""
     primary = OpenDataLoaderPrimary()
     engines = Engines(
         primary, pdfplumber=PdfplumberTables(), ocr=SandboxOcr() if local_ocr() else None
@@ -419,16 +469,15 @@ def extract_pdf(
                 if text_provider == "anthropic"
                 else model_family(text_model.model)
             )
-        if gpt_model is not None:
-            engines.alt_judge, engines.alt_judge_provider = gpt_model, GPT_PROVIDER
-            engines.alt_judge_family = GPT_FAMILY
-        if fallback_text is not None:
-            engines.fallback_text_model, engines.fallback_text_provider = fallback_text
-        if last_text is not None:
-            engines.last_text_model, engines.last_text_provider = last_text
-        if backup_judge is not None:
-            engines.backup_judge, engines.backup_judge_provider = backup_judge
-            engines.backup_judge_family = model_family(backup_judge[0].model)
+        _extra_models(
+            engines,
+            gpt_model=gpt_model,
+            fallback_text=fallback_text,
+            last_text=last_text,
+            backup_judge=backup_judge,
+            instructions=instructions,
+            instructions_required=instructions_required,
+        )
         limits = RunLimits(
             **{
                 **CLAUDE_TEXT_LIMITS.__dict__,
@@ -470,20 +519,21 @@ def extract_pdf(
     facts, search = categorise(facts, layouts, document_class.kind)
     plain: dict[str, str] = {}
     verified = [c for c in facts if c.state is FactState.VERIFIED and c.id in printed]
-    if verified and text_model is not None and authorization is not None:
+    check = result.instructions
+    # no model sees a document the check did not clear
+    cleared = authorization if check is None or check.cleared else None
+    if verified and text_model is not None and cleared is not None:
         lines = pipeline.plain_words(
             sha,
             text_model,
             text_provider,
             [PlainItem(c.benefit_label, printed[c.id].text) for c in verified],
-            authorization,
+            cleared,
             result.ledger,
         )
         plain = {c.id: line for c, line in zip(verified, lines, strict=True) if line}
     open_items = _open_items(result, facts, printed)
-    incomplete = incomplete_checks(
-        result.ledger, authorization is not None, text_model is not None, models_refused
-    )
+    incomplete = _incomplete(result.ledger, authorization, text_model, models_refused, check)
     calls = sum(
         e.stage in MODEL_STAGES and e.status in ("ok", "failed", "invalid_output")
         for e in result.ledger.entries
@@ -509,6 +559,7 @@ def extract_pdf(
         model_usage=model_usage(result.ledger),
         checks_incomplete=incomplete[0],
         checks_incomplete_reasons=incomplete[1],
+        instructions_check=None if check is None else _instructions_contract(check),
         claude_tokens=None
         if tokens is None
         else TokenAllowance(
@@ -522,6 +573,41 @@ def extract_pdf(
             for c in CATEGORIES
         ],
         category_search=search,
+    )
+
+
+def _incomplete(
+    ledger: Ledger,
+    authorization: CloudAuthorization | None,
+    text_model: TextModel | None,
+    models_refused: str,
+    check: instructions_check.Verdict | None,
+) -> tuple[bool, list[str]]:
+    """``incomplete_checks``, plus the instructions check's code when it did not clear the
+    document (no model read it)."""
+    out = incomplete_checks(
+        ledger, authorization is not None, text_model is not None, models_refused
+    )
+    if check is None or check.cleared:
+        return out
+    code = instructions_check.INSTRUCTIONS if check.flagged else instructions_check.UNAVAILABLE
+    return True, sorted({*out[1], code})
+
+
+def _instructions_contract(check: instructions_check.Verdict) -> InstructionsCheck:
+    status = (
+        InstructionsCheckStatus.PASSED
+        if check.cleared
+        else InstructionsCheckStatus.FLAGGED
+        if check.flagged
+        else InstructionsCheckStatus.NOT_RUN
+    )
+    return InstructionsCheck(
+        status=status,
+        reason=check.reason,
+        checker=check.checker,
+        checker_version=instructions_check.PROMPT_VERSION if check.checker else "",
+        hidden_pages=check.hidden_pages,
     )
 
 
@@ -753,6 +839,8 @@ async def extract(
             text_model=access.text_model,
             gpt_model=access.gpt_model,
             judge=access.judge,
+            instructions=access.instructions,
+            instructions_required=access.authorization is not None,
             tokens=access.tokens,
             spend=access.spend,
             models_refused=access.refusal,

@@ -149,6 +149,23 @@ function claimsNoUnprintedCover(f: V2Fact): boolean {
 }
 
 function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
+  const out = confirmPrinted(saved, pages, levels);
+  // a held reason (D-090) explains a couldn't-confirm value only; never kept on another
+  if (out.state === "couldnt_confirm" || !out.held) return out;
+  const { held: _held, ...rest } = out;
+  return rest;
+}
+
+/** The saved instructions flag (D-090), its reason cut to the contract's 300 characters
+ *  (plain text; it never makes a value verified). */
+function confirmFlag(d: V2Document): Pick<V2Document, "instructionsFlagged"> {
+  const f = d.instructionsFlagged;
+  if (!f || typeof f.reason !== "string") return {};
+  const hiddenPages = Array.isArray(f.hiddenPages) ? f.hiddenPages.filter((p) => Number.isInteger(p) && p >= 1) : [];
+  return { instructionsFlagged: { reason: f.reason.slice(0, 300), hiddenPages } };
+}
+
+function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   // a stored plain-words line (older results, or an edit) is never passed on: surfaces
   // rebuild it from the verified value (owner #38-1, D-062)
   const { plain: _plain, ...f } = saved as V2Fact & { plain?: unknown };
@@ -254,9 +271,18 @@ export function confirmSavedEngineDocuments(
       const pages = byId.get(d.documentId)!;
       // a saved level is kept only when the document prints its name
       const levels = (d.levels ?? []).filter((l) => pages.some((p) => printedOn(l, p)));
-      const { family: _family, kind: _kind, scanned: _scanned, scannedPages: _scannedPages, contacts: _contacts, ...rest } = d;
+      const {
+        family: _family,
+        kind: _kind,
+        scanned: _scanned,
+        scannedPages: _scannedPages,
+        contacts: _contacts,
+        instructionsFlagged: _flagged,
+        ...rest
+      } = d;
       return {
         ...rest,
+        ...confirmFlag(d),
         ...confirmIdentity(d, pages),
         ...confirmContacts(d.contacts, pages),
         ...(d.levels ? { levels } : {}),

@@ -150,6 +150,11 @@ class Evidence(ContractModel):
         return self
 
 
+class HeldBecause(StrEnum):
+    INSTRUCTIONS_IN_DOCUMENT = "instructions_in_document"
+    HIDDEN_TEXT = "hidden_text"
+
+
 class CheckResult(ContractModel):
     passed: bool
     checker: str = Field(min_length=1, description="Code check name or model id.")
@@ -201,9 +206,18 @@ class Fact(ContractModel):
         default_factory=list,
         description="Other selected plans that state this benefit (not mentioned only).",
     )
+    held_because: list[HeldBecause] = Field(
+        default_factory=list,
+        description="Why a couldn't-confirm value is held, when the reason is shown to the "
+        "user (D-090): 'instructions_in_document' (the document's hidden-instruction check "
+        "flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its "
+        "printed words include text the page does not show). Couldn't confirm only.",
+    )
 
     @model_validator(mode="after")
     def _state_rules(self) -> Self:  # noqa: PLR0912 - one rule per state, kept together
+        if self.held_because and self.state is not FactState.COULDNT_CONFIRM:
+            raise ValueError("only a couldn't-confirm fact is held")
         match self.state:
             case FactState.VERIFIED:
                 if self.value is None or not self.evidence:

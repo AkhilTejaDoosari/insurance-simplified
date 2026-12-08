@@ -24,7 +24,7 @@ from typing import Any
 
 from app.providers import anthropic, gemini_paid, google, groq, nvidia
 from app.providers import openai as openai_provider
-from app.recovery import plain, proposals, semantic
+from app.recovery import instructions, plain, proposals, semantic
 
 EVALUATION = Path(__file__).resolve().parent
 ENGINE = EVALUATION.parent
@@ -41,6 +41,7 @@ PROMPTS: dict[str, tuple[str, str, Any]] = {
         semantic.JUDGE_SCHEMA,
     ),
     "plain": (plain.PLAIN_PROMPT_VERSION, plain.PLAIN_SYSTEM, plain.PLAIN_SCHEMA),
+    "instructions": (instructions.PROMPT_VERSION, instructions.SYSTEM, instructions.SCHEMA),
 }
 
 # engine settings that change what a run reads or calls. Names only from this list are
@@ -66,7 +67,7 @@ SETTINGS = (
 )
 PRICED = ("ANTHROPIC", "GEMINI_PAID", "GOOGLE", "GROQ", "NVIDIA", "OPENAI")
 PACKAGES = ("opendataloader-pdf", "pdfplumber", "pypdfium2", "rapidocr", "onnxruntime")
-MODEL_STAGES = frozenset({"text", "visual", "judge", "plain"})
+MODEL_STAGES = frozenset({"instructions", "text", "visual", "judge", "plain"})
 
 
 def _sha(data: bytes) -> str:

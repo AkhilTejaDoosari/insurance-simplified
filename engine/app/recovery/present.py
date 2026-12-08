@@ -45,6 +45,7 @@ from app.schemas.facts import (
     FactScope,
     FactState,
     FactValue,
+    HeldBecause,
     Provenance,
     Qualifiers,
     Semantics,
@@ -233,6 +234,10 @@ def level_id(document_sha256: str, name: str) -> str:
     return "lvl-" + digest[:16]
 
 
+# the holds whose reason the user is shown (D-090 item 1)
+SHOWN = frozenset(str(h) for h in HeldBecause)
+
+
 def to_contract(
     fact: VerifiedFact | ClauseFact,
     readings: list[Interpretation],
@@ -348,6 +353,7 @@ def to_contract(
                     evidence=[] if evidence is None else [evidence],
                     provenance=provenance,
                     check_page=page,
+                    held_because=[HeldBecause(c) for c in fact.open_conditions if c in SHOWN],
                 )
             )
         return out

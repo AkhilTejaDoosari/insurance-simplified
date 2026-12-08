@@ -1,4 +1,8 @@
 {
+ "instructions": {
+  "version": "instructions-1",
+  "sha256": "61fb7e64edcc7ca76dea3134badcc87e23098c1ce03e3a4e913e55d9afc94760"
+ },
  "judge": {
   "sha256": "6db61829b675110534bca83b767253ef4f2c97925fe9aba0e32aa0bcb2215ffa",
   "version": "judge-1"

@@ -22,6 +22,7 @@ from app.providers.http import OVERLOADED, ProviderError
 from app.reconcile.engine import Fact, Reconciled, reconcile
 from app.reconcile.layout import PageLayout, norm, ocr_layout, read_layouts
 from app.reconcile.verify import Candidate, Status
+from app.recovery import instructions as instructions_check
 from app.recovery import proposals
 from app.recovery.budget import (
     PROVIDER_REFUSED,
@@ -76,7 +77,7 @@ from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
 from app.recovery.identity import scanned_pages
 from app.recovery.labelled import TIER_WORDS
-from app.recovery.ocr import OcrRead, PageOcr, hold_doubtful, ocr_pages
+from app.recovery.ocr import OcrRead, PageOcr, hold_doubtful, hold_hidden, ocr_pages
 from app.recovery.page_context import (
     Binding,
     covering_limits_heading,
@@ -168,6 +169,12 @@ class Engines:
     backup_judge_family: str = "nvidia-nemotron"
     # local OCR of scanned pages (app.recovery.ocr); None: scanned pages stay unread
     ocr: PageOcr | None = None
+    # D-090 item 1b: the hidden-instruction checker (a model of another family than the
+    # reader: the paid Gemini) and whether a document may reach any model without it
+    # (the product: never; evaluation on public documents: the caller decides)
+    instructions: TextModel | None = None
+    instructions_provider: str = "gemini_paid"
+    instructions_required: bool = False
 
 
 @dataclass(frozen=True)
@@ -199,6 +206,8 @@ class RecoveryResult:
     # the page geometry every check used (OCR words on scanned pages): the caller builds
     # evidence spans from these, never from a second read
     layouts: list[PageLayout] = field(default_factory=list)
+    # D-090 item 1b: the hidden-instruction check (None: no model was to be used)
+    instructions: instructions_check.Verdict | None = None
 
 
 Box4 = tuple[float, float, float, float]
@@ -848,14 +857,21 @@ class RecoveryPipeline:
         *,
         sbc: bool,
         layouts: list[PageLayout],
+        flagged: bool = False,
     ) -> None:
         """The code reading and the judge (_semantic), with facts on doubtful OCR words
         held (app.recovery.ocr) before it and again after it, for the level and person
-        columns the code reading bound. Nothing the judge says removes the hold."""
+        columns the code reading bound. Nothing the judge says removes the hold. Facts on
+        hidden words are held the same way; a document the instructions check flagged has
+        every fact held (D-090 item 1)."""
         by_page = {lay.number: lay for lay in layouts}
         hold_doubtful(facts, clauses, by_page)
+        hold_hidden(facts, clauses, by_page)
         self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
         hold_doubtful(facts, clauses, by_page)
+        hold_hidden(facts, clauses, by_page)
+        if flagged:
+            instructions_check.hold([*facts, *clauses])
 
     def _judge(
         self,
@@ -1554,6 +1570,8 @@ class RecoveryPipeline:
                 docs[reader.name] = doc
                 rec, gaps = settle(stage)
 
+        # D-090 item 1b: before the first model call. Not cleared: no model sees it.
+        verdict, authorization = self._gate(sha, layouts, authorization, ledger)
         targets = (
             self._text_targets(routable(), rec, layouts)
             if self.limits.route_missed_amounts
@@ -1602,8 +1620,16 @@ class RecoveryPipeline:
         clauses, clause_verdicts = self._clauses(docs, layouts, rec, extra_clauses)
         facts = link(rec.facts, layouts, rec.verdicts)
         _governing(facts, clauses, layouts)
-        sbc = any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2])
-        self._checked(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
+        self._checked(
+            sha,
+            facts,
+            clauses,
+            authorization,
+            ledger,
+            sbc=any(SBC_TITLE.search(page_text(lay)) for lay in layouts[:2]),
+            layouts=layouts,
+            flagged=verdict is not None and verdict.flagged,
+        )
         unconfirmed, superseded = _open_proposals(
             layouts, extra, rec, clause_verdicts, (facts, clauses)
         )
@@ -1628,6 +1654,94 @@ class RecoveryPipeline:
             verified_by_stage=verified_by_stage,
             reconciled=rec,
             layouts=layouts,
+            instructions=verdict,
+        )
+
+    def _gate(
+        self,
+        sha: str,
+        layouts: list[PageLayout],
+        authorization: CloudAuthorization | None,
+        ledger: Ledger,
+    ) -> tuple[instructions_check.Verdict | None, CloudAuthorization | None]:
+        """(the check's verdict, the authorization the rest of the run may use: None when
+        the check did not clear the document - no model sees it)."""
+        verdict = self._instructions(sha, layouts, authorization, ledger)
+        return verdict, authorization if verdict is None or verdict.cleared else None
+
+    def _models_wanted(self) -> bool:
+        e = self.engines
+        return any(
+            m is not None
+            for m in (e.text_model, e.judge, e.visual_model, e.alt_judge, e.fallback_text_model)
+        )
+
+    def _instructions(
+        self,
+        sha: str,
+        layouts: list[PageLayout],
+        authorization: CloudAuthorization | None,
+        ledger: Ledger,
+    ) -> instructions_check.Verdict | None:
+        """The hidden-instruction check, when a model is to read the document; None when
+        none is (or the check is not required and no checker is configured)."""
+        if authorization is None or not self._models_wanted():
+            return None
+        model, provider = self.engines.instructions, self.engines.instructions_provider
+        hidden = sorted(lay.number for lay in layouts if lay.hidden)
+        if model is None:
+            if not self.engines.instructions_required:
+                return None
+            ledger.add(
+                LedgerEntry("instructions", provider, "-", (), 0.0, "refused", "not_configured")
+            )
+            return instructions_check.Verdict(False, hidden_pages=hidden)
+        if not self._allowed(provider, "instructions", sha, authorization, ledger):
+            return instructions_check.Verdict(False, checker=model.model, hidden_pages=hidden)
+
+        def key(request: str) -> str:
+            return Cache.key(
+                sha,
+                "instructions",
+                provider,
+                model.model,
+                prompt=instructions_check.PROMPT_VERSION,
+                pages=[],
+                request=instructions_check.digest(request),
+            )
+
+        def ask(request: str) -> Any:
+            before = len(ledger.entries)
+            data = self.json_call(
+                "instructions",
+                model,
+                provider,
+                instructions_check.SYSTEM,
+                request,
+                "instructions_check",
+                instructions_check.SCHEMA,
+                instructions_check.MAX_TOKENS,
+                ledger,
+                sha,
+            )
+            added = ledger.entries[before:]
+            if data is None and added and added[-1].status == "skipped":
+                return instructions_check.REFUSED  # a cap refused it: nothing was sent
+            return data
+
+        def saved(request: str) -> Any:
+            hit = self.cache.get(key(request))
+            if hit is not None:
+                ledger.add(LedgerEntry("instructions", provider, model.model, (), 0.0, "cached"))
+            return hit
+
+        return instructions_check.check(
+            instructions_check.requests(layouts, self.limits.max_page_chars),
+            ask,
+            checker=model.model,
+            hidden_pages=hidden,
+            saved=saved,
+            save=lambda request, data: self.cache.put(key(request), data),
         )
 
 

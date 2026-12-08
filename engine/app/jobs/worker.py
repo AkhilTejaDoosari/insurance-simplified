@@ -89,6 +89,8 @@ def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) 
         text_model=access.text_model,
         gpt_model=access.gpt_model,
         judge=access.judge,
+        instructions=access.instructions,
+        instructions_required=access.authorization is not None,
         tokens=access.tokens,
         spend=access.spend,
         progress=progress,

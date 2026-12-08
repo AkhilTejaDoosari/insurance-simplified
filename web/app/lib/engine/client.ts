@@ -174,6 +174,10 @@ export interface V2Fact {
   categoryKey: string | null;
   /** The engine's code reading of the value - present only when both keys passed. */
   value: EngineValue | null;
+  /** Why a couldn't-confirm value is held, when the user is told (D-090): the document's
+   *  hidden-instruction check flagged it, or its printed words include invisible text.
+   *  Absent otherwise. */
+  held?: EngineFact["held_because"];
   // No stored plain-words line (owner #38-1, D-062): the results screen rebuilds it from
   // `value` each time it is shown (demo-adapter `plainLine`); the engine's `plain` is not read.
   evidenceId?: string;
@@ -228,6 +232,9 @@ export interface V2Document {
   /** The insurer's and plan's contacts the document prints (D-070); empty when it prints
    *  none, absent in results saved before P5 (contacts were not read then). */
   contacts?: V2Contact[];
+  /** The hidden-instruction check (D-090) when it flagged the document: no AI read it and
+   *  every value is held; `reason` is the checker's words (plain text). Absent otherwise. */
+  instructionsFlagged?: { reason: string; hiddenPages: number[] };
 }
 
 /** Engine `checks_incomplete_reasons` that mean "no paid call allowed by the spend cap"
@@ -305,6 +312,7 @@ export function toV2Documents(
         page: ev.page,
         categoryKey: fact.category_key ?? null,
         value: state === "verified" && fact.value ? fact.value : null,
+        ...(state === "couldnt_confirm" && fact.held_because?.length ? { held: fact.held_because } : {}),
       });
     }
     return [
@@ -326,6 +334,14 @@ export function toV2Documents(
         ...(spendCapRefused(ex.checks_incomplete_reasons) ? { checksBusy: true } : {}),
         ...documentIdentity(ex),
         ...contactsOf(ex),
+        ...(ex.instructions_check?.status === "flagged"
+          ? {
+              instructionsFlagged: {
+                reason: ex.instructions_check.reason ?? "",
+                hiddenPages: ex.instructions_check.hidden_pages ?? [],
+              },
+            }
+          : {}),
       },
     ];
   });

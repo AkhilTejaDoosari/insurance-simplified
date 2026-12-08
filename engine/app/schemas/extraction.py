@@ -12,6 +12,38 @@ from app.schemas.facts import Evidence, Fact
 from app.schemas.plans import DocumentFamily, PlanLevel
 
 
+class InstructionsCheckStatus(StrEnum):
+    PASSED = "passed"
+    FLAGGED = "flagged"
+    NOT_RUN = "not_run"
+
+
+class InstructionsCheck(ContractModel):
+    """D-090 item 1: before any model reads a consented document, a model of another
+    family reads its text and its hidden words and says whether it tries to instruct an AI.
+    Flagged or not run: no model read the document."""
+
+    status: InstructionsCheckStatus = Field(
+        description="passed: models read the document. flagged: every fact is held as "
+        "couldn't confirm (held_because 'instructions_in_document'). not_run: the check "
+        "could not run (not configured or not allowed), so no model read the document."
+    )
+    reason: str = Field(
+        default="",
+        max_length=300,
+        description="The checker's reason when flagged (a model's words about the "
+        "document, shown as plain text), or 'instructions_check_failed' when it gave no "
+        "readable answer.",
+    )
+    checker: str = Field(default="", description="The checking model's id.")
+    checker_version: str = Field(default="", description="The check's prompt version.")
+    hidden_pages: list[PageNumber] = Field(
+        default_factory=list,
+        description="Pages with text the page does not show (white or background colour, "
+        "tiny, off the page, clipped or invisible). Such words never verify a value.",
+    )
+
+
 class OpenItem(ContractModel):
     """A printed line the engine could not settle: the user is sent to that page."""
 
@@ -197,6 +229,11 @@ class Extraction(ContractModel):
     )
     claude_tokens: TokenAllowance | None = Field(
         default=None, description="The cumulative Claude token allowance, when one is set."
+    )
+    instructions_check: InstructionsCheck | None = Field(
+        default=None,
+        description="The hidden-instruction check (D-090); null when no model was to read "
+        "the document.",
     )
     model_cost_usd: float | None = Field(
         default=0.0,

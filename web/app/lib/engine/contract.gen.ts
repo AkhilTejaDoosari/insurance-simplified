@@ -481,6 +481,11 @@ export interface components {
              */
             facts: components["schemas"]["Fact"][];
             /**
+             * @description The hidden-instruction check (D-090); null when no model was to read the document.
+             * @default null
+             */
+            instructions_check: components["schemas"]["InstructionsCheck"] | null;
+            /**
              * Model Calls
              * @description Cloud model calls made for this document.
              * @default 0
@@ -574,6 +579,8 @@ export interface components {
              * @description Verified facts (both keys) and couldn't-confirm facts with their page.
              */
             facts: components["schemas"]["Fact-Input"][];
+            /** @description The hidden-instruction check (D-090); null when no model was to read the document. */
+            instructions_check?: components["schemas"]["InstructionsCheck"] | null;
             /**
              * Model Calls
              * @description Cloud model calls made for this document.
@@ -665,6 +672,8 @@ export interface components {
              * @description Verified facts (both keys) and couldn't-confirm facts with their page.
              */
             facts: components["schemas"]["Fact-Output"][];
+            /** @description The hidden-instruction check (D-090); null when no model was to read the document. */
+            instructions_check?: components["schemas"]["InstructionsCheck"] | null;
             /**
              * Model Calls
              * @description Cloud model calls made for this document.
@@ -736,6 +745,11 @@ export interface components {
              * @default null
              */
             group_heading: string | null;
+            /**
+             * Held Because
+             * @description Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.
+             */
+            held_because?: components["schemas"]["HeldBecause"][];
             /** Id */
             id: string;
             /**
@@ -784,6 +798,11 @@ export interface components {
              * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
              */
             group_heading?: string | null;
+            /**
+             * Held Because
+             * @description Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.
+             */
+            held_because?: components["schemas"]["HeldBecause"][];
             /** Id */
             id: string;
             /**
@@ -831,6 +850,11 @@ export interface components {
              * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
              */
             group_heading?: string | null;
+            /**
+             * Held Because
+             * @description Why a couldn't-confirm value is held, when the reason is shown to the user (D-090): 'instructions_in_document' (the document's hidden-instruction check flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its printed words include text the page does not show). Couldn't confirm only.
+             */
+            held_because?: components["schemas"]["HeldBecause"][];
             /** Id */
             id: string;
             /**
@@ -970,10 +994,53 @@ export interface components {
             ok: true;
         };
         /**
+         * HeldBecause
+         * @enum {string}
+         */
+        HeldBecause: "instructions_in_document" | "hidden_text";
+        /**
          * ImportanceGroup
          * @enum {string}
          */
         ImportanceGroup: "must_know" | "important" | "good_to_know" | "admin";
+        /**
+         * InstructionsCheck
+         * @description D-090 item 1: before any model reads a consented document, a model of another
+         *     family reads its text and its hidden words and says whether it tries to instruct an AI.
+         *     Flagged or not run: no model read the document.
+         */
+        InstructionsCheck: {
+            /**
+             * Checker
+             * @description The checking model's id.
+             * @default
+             */
+            checker: string;
+            /**
+             * Checker Version
+             * @description The check's prompt version.
+             * @default
+             */
+            checker_version: string;
+            /**
+             * Hidden Pages
+             * @description Pages with text the page does not show (white or background colour, tiny, off the page, clipped or invisible). Such words never verify a value.
+             */
+            hidden_pages?: number[];
+            /**
+             * Reason
+             * @description The checker's reason when flagged (a model's words about the document, shown as plain text), or 'instructions_check_failed' when it gave no readable answer.
+             * @default
+             */
+            reason: string;
+            /** @description passed: models read the document. flagged: every fact is held as couldn't confirm (held_because 'instructions_in_document'). not_run: the check could not run (not configured or not allowed), so no model read the document. */
+            status: components["schemas"]["InstructionsCheckStatus"];
+        };
+        /**
+         * InstructionsCheckStatus
+         * @enum {string}
+         */
+        InstructionsCheckStatus: "passed" | "flagged" | "not_run";
         /** Job */
         Job: {
             /** Attempt */
