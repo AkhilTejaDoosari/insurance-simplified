@@ -1877,7 +1877,7 @@ recorded configurations.
      4,000 tokens in and 200 out.
 2. **Mistake cost.**
    - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
-     weights in one frozen file the owner approves. Proposed weights:
+     weights in one frozen file. Weights (approved by the owner 2026-12-08):
      - wrong verified: 100
      - wrong "not covered": 100
      - wrong basis on a shown value: 25
@@ -1891,8 +1891,8 @@ recorded configurations.
      - no measure worsens beyond its tolerance:
        - keyed values verified (owner 2026-12-08): may drop by no more than the measured
          run-to-run noise, not 0;
-       - cost a document: +$0.005 (proposed);
-       - p95 seconds: +10 % (proposed).
+       - cost a document: +$0.005 (owner 2026-12-08);
+       - p95 seconds: +10 % (owner 2026-12-08).
    - *Noise (owner 2026-12-08):* the same version run 3 times with fresh model calls on the
      validation set; a measure's noise is its spread (highest minus lowest) across the 3
      runs. Measured again when a model or provider changes. A saved-reply replay is
@@ -1918,4 +1918,6 @@ recorded configurations.
 **Decided by the owner 2026-12-08:** the contract change for the check's reason (shown in the
 app); the paid Gemini (Flash tier) for the check, with hidden text included (changed the same day from
 Haiku 5.5, so the checker and the reader are different families); the verified-value tolerance is the
-measured noise of 3 runs. **Still open:** the weights in 2, and the cost and p95 tolerances in 3.
+measured noise of 3 runs. The mistake weights in 2 (wrong verified 100, wrong "not covered" 100, wrong basis 25, held
+back 1) and the tolerances in 3 (+$0.005 a document, +10 % p95 seconds, keyed values verified
+down only within the measured noise). **Nothing open.** Build order: 4, then 2, 3, 1.
