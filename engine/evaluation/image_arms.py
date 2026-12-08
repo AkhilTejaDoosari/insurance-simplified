@@ -47,6 +47,7 @@ from app.recovery.engines import TextModel
 from app.recovery.pipeline import RecoveryResult
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from evaluation.brochure_run import STOPPING, SavedReplies
+from evaluation.run_config import models_used, run_config
 
 MODEL_STAGES = ("text", "visual", "judge", "plain")
 
@@ -241,6 +242,13 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     sbc = {s: r for s, r in results.items() if types.get(s[:8]) == "sbc"}
     if args.sbc_keys and sbc:
         report["sbc_scores"] = _sbc_scores(sbc, args.sbc_keys)
+    report["config"] = run_config(  # D-090 item 4
+        script="image_arms",
+        argv=argv,
+        pdfs=pdfs,
+        keys=args.sbc_keys,
+        models=models_used(e for r in results.values() for e in r.ledger.entries),
+    )
     (args.out / "run.json").write_text(json.dumps(report, indent=1))
     print(json.dumps({k: v for k, v in report.items() if k != "documents"}, indent=1))
     return 3 if stopped else 0

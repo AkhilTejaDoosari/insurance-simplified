@@ -91,6 +91,7 @@ from app.recovery.engines import TextModel
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import box_text, page_text
 from evaluation.corpus import PUBLIC_MANIFEST
+from evaluation.run_config import merge_models, models_used, run_config
 
 CATEGORIES: list[tuple[str, re.Pattern[str]]] = [
     ("out_of_pocket", re.compile(r"out[- ]?of[- ]?pocket|\boop\b", re.I)),
@@ -355,6 +356,7 @@ def run_one(  # noqa: PLR0917
         "categories_verified": dict(verified_cats),
         "plain_lines": len(x.plain),
         "usage": [u.model_dump(mode="json") for u in x.model_usage],
+        "models": models_used(ledger.entries),
         "categories_printed": sorted(printed_in_doc),
         "model_calls": x.model_calls,
         "cost_usd": x.model_cost_usd,
@@ -545,8 +547,17 @@ def main(argv: list[str]) -> int:  # noqa: PLR0911, PLR0912, PLR0915 - a linear 
         }
         for name, _ in CATEGORIES
     }
+    config = run_config(  # D-090 item 4
+        script="brochure_run",
+        argv=argv,
+        pdfs=[args.corpus / f"{d['sha256']}.pdf" for d, _ in pdfs],
+        models=merge_models(r["models"] for r in results),
+    )
     (args.out / "brochures.json").write_text(
-        json.dumps({"total": total, "categories": per_cat, "documents": results}, indent=1)
+        json.dumps(
+            {"total": total, "categories": per_cat, "documents": results, "config": config},
+            indent=1,
+        )
     )
     print(json.dumps({"total": total, "categories": per_cat}, indent=1))
     if stopped:

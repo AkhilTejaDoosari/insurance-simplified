@@ -1914,6 +1914,16 @@ recorded configurations.
    - A test fails when a prompt's text changes without a new version.
    - Rule 3 refuses to compare two runs whose recorded config differs in anything other than
      the change under test.
+   - **Built 2026-12-08:** `engine/evaluation/run_config.py` writes the `config` block into
+     the reports of `recovery_eval`, `image_arms` (`run.json`) and `brochure_run`
+     (`brochures.json`). It records: the commit and dirty flag; each prompt's version with a
+     hash of its system text and response schema; an allowlist of settings (never a key,
+     token, URL, ledger or credentials path); the provider default models; package versions;
+     the scorer and gate hashes; the corpus by file names and key hash; and the models each
+     stage called, sent and cached. `engine/evaluation/prompt_versions.json` pins each version
+     to its hash. `engine/tests/test_run_config.py` fails when a prompt changes without a new
+     version. A real run (one validation document, local readers, 0 model calls) wrote the
+     block.
 
 **Decided by the owner 2026-12-08:** the contract change for the check's reason (shown in the
 app); the paid Gemini (Flash tier) for the check, with hidden text included (changed the same day from

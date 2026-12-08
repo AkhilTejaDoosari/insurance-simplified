@@ -50,6 +50,7 @@ from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import to_contract
 from app.recovery.restrictions import VerifiedFact
 from app.schemas.document import Document, ParserInfo
+from evaluation.run_config import models_used, run_config
 from evaluation.score_keys import Key, judge, load_keys
 
 
@@ -612,6 +613,13 @@ def _main(argv: list[str]) -> int:
         | ({f"alt_judge:{args.alt_judge}"} if args.alt_judge != "none" else set())
     )
     _budget_report(report, results, max_cost, spend, tokens)
+    report["config"] = run_config(  # D-090 item 4
+        script="recovery_eval",
+        argv=argv,
+        pdfs=[next(args.pdfs.glob(f"{d}*.pdf")) for d in docs],
+        keys=args.keys,
+        models=models_used(e for r in results.values() for e in r.ledger.entries),
+    )
     print(json.dumps(report, indent=1))
     if args.out:
         args.out.write_text(json.dumps(report, indent=1))

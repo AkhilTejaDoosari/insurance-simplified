@@ -1,0 +1,22 @@
+{
+ "judge": {
+  "sha256": "6db61829b675110534bca83b767253ef4f2c97925fe9aba0e32aa0bcb2215ffa",
+  "version": "judge-1"
+ },
+ "judge_not_covered": {
+  "sha256": "fe9e8bd99b5b0901b07145cdf39d6fd807158dfdbf88879817e7b4c0851ed78a",
+  "version": "judge-2-not-covered"
+ },
+ "plain": {
+  "sha256": "ca6814d03ed3f8b88557d0bc1cdc6d6ebec656950039ec16d2940945f41f5020",
+  "version": "plain-1"
+ },
+ "text": {
+  "sha256": "32063b8c333e2c10b0c8bb5408ea0b884f4891ad478001ae75ca0658817ad423",
+  "version": "recovery-v5"
+ },
+ "visual": {
+  "sha256": "bbf782ecf94945fa1719ad50c86170fa88a915815cb0029e9e3d3be026bb6873",
+  "version": "recovery-v2"
+ }
+}
