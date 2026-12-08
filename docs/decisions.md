@@ -1846,12 +1846,14 @@ recorded configurations.
      its render mode is invisible. A hidden word becomes unreadable, like a doubtful OCR
      word: it never matches a value, label or header, so nothing a reader can't see is ever
      verified. Its page is flagged.
-   - (b) *Model check, consented path only (owner 2026-12-08: Haiku 5.5):* before the first
-     model call on a document, Haiku 5.5 reads exactly the page text that would be sent
-     **plus every hidden word, marked as hidden with its page**. It returns structured
-     output: the reason first, then `instructions_found`. Note: Haiku is also the uploads'
-     reader (#44), so the check is the same family as the model it protects; the owner chose
-     this, and the code-level rule in (a) holds whatever the check says.
+   - (b) *Model check, consented path only (owner 2026-12-08: the paid Gemini, Flash tier,
+     provider `gemini_paid`, replacing Haiku 5.5 so the checker and the uploads' reader,
+     Claude, are different model families):* before the first model call on a document, the
+     paid Gemini Flash reads exactly the page text that would be sent **plus every hidden
+     word, marked as hidden with its page**. It returns structured output: the reason first,
+     then `instructions_found`. It needs the same cloud policy as any provider for customer
+     documents (enabled, retention reviewed, customer documents approved, a price). The
+     code-level rule in (a) holds whatever the check says.
    - *Flagged, including any flagged hidden text:* no model sees the document, and every
      fact stays couldn't confirm with an open condition `instructions_in_document` and the
      check's reason.
@@ -1870,7 +1872,9 @@ recorded configurations.
      engine–web contract (`contracts/openapi.json`, regenerated web types) and the app shows
      it on each held value, under couldn't confirm. UI change: desktop and mobile
      screenshots.
-   - *Cost:* about $0.002 a document.
+   - *Cost:* about $0.004 a document at Gemini 3.8 Flash's introductory price ($0.75 / $3.75
+     per million tokens, through 2026-12-31), about $0.007 after ($1.50 / $7.50), for roughly
+     4,000 tokens in and 200 out.
 2. **Mistake cost.**
    - `mistake_cost` per document is computed from the frozen scorers' existing counts, with
      weights in one frozen file the owner approves. Proposed weights:
@@ -1912,5 +1916,6 @@ recorded configurations.
      the change under test.
 
 **Decided by the owner 2026-12-08:** the contract change for the check's reason (shown in the
-app); Haiku 5.5 for the check, with hidden text included; the verified-value tolerance is the
+app); the paid Gemini (Flash tier) for the check, with hidden text included (changed the same day from
+Haiku 5.5, so the checker and the reader are different families); the verified-value tolerance is the
 measured noise of 3 runs. **Still open:** the weights in 2, and the cost and p95 tolerances in 3.
