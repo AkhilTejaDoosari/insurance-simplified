@@ -2054,3 +2054,55 @@ is pages the readers can't read (scans, images).
 
 The analysis script and its per-line output stay outside git, under
 `.local/eval-out/d091/`.
+
+# D-092 — Latency and column-header geometry measured: both ROLLBACK under D-090 item 3
+
+**Status: Measured 2026-12-08; owner decision needed. Neither change is on main.**
+
+Every run below used fresh calls: the Claude Haiku 5.5 reader, the paid Gemini 3.8 Flash
+judge, and 0 cached replies. Every run had 0 false verified. Output is in
+`.local/eval-out/latency/`. The noise thresholds are D-090 item 3's.
+
+**Latency** (`lane/latency` `d78aede`: a document's model calls run side by side,
+`ENGINE_MODEL_CONCURRENCY`, default 4):
+
+| Set | p95, one at a time | p95, four at a time | Cost |
+| --- | --- | --- | --- |
+| 4 longest public dev documents (35–38 pages) | 310 s | 95 s | $0.321 → $0.316 |
+| 15 validation documents | 124 s | 69 s (mean 79 s → 40 s) | $0.381 → $0.374 |
+
+- *Where the time went*, per long document at one call at a time:
+  - Claude reader: 144–204 s.
+  - Gemini judge: 55–65 s.
+  - Plain words: 29–35 s.
+  - Local parsing and checks: 9–18 s.
+  - Queue: none in this path.
+- *Verdict:* **rollback**. Mistake cost went 510 → 519, a worsening of 9, within its noise
+  of 10.
+  - The rule keeps a change only when mistake cost *improves* by more than its noise.
+  - A change that only makes the same reading faster can never pass that test.
+- *Long documents:* still 5 s over the 90 s gate.
+
+**Column-header geometry** (`lane/header-geometry` `c9b4400`; measured as
+`lane/header-on-latency` `ba4416d` at one call at a time):
+- *What it does:* proves a value's column from OpenDataLoader's own cell boxes, where the
+  page's ruling lines cannot (D-091 reason 1). Nothing is loosened.
+- *Verdict:* **rollback**.
+  - Mistake cost went 510 → 505, an improvement of 5, not more than its noise of 10.
+  - Keyed values verified went 296 → 301.
+  - Brochure lines correct went 66 → 78, but most of that change is on pages the proof
+    cannot touch: the reader reading differently from run to run.
+- *Where it did fire, on e4a351:*
+  - Page 12 holds two rate tables with identical row labels and column headers (Child $95
+    and Child $71). Both now verify, so the existing same-label rule marks them conflicting
+    and neither shows (fail-closed).
+  - Page 8's spanning cells were already verified through the model's proposals.
+
+**For the owner:**
+1. *Should a change that doesn't aim at accuracy have a KEEP path?* For example: 0 false
+   verified, mistake cost not worse by more than its noise, cost within $0.005, and p95
+   better by more than its noise (6 s). Under that, the latency change would be KEEP. This
+   changes D-090 item 3, so it needs the owner.
+2. *Accuracy changes are hard to measure on this set.* A change that fixes one document's
+   layout moves fewer lines than one run's noise (10). Averaging several candidate runs
+   lowers the noise; the rule today compares against the noise of a single run.
