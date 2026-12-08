@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 RETRYABLE = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -137,12 +137,14 @@ def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
     base_delay_s: float = 1.5,
     limiter: RateLimiter | None = None,
     failed_attempts: list[int] | None = None,
+    form: bool = False,
 ) -> dict[str, Any]:
     """``failed_attempts`` (optional, out): the status of every attempt that failed, in
     order, whether or not a later attempt succeeded - the caller charges them to the
-    budget. The raised error carries the same list."""
+    budget. The raised error carries the same list. ``form``: the body is sent
+    form-encoded (an OAuth token endpoint), not as JSON; the reply is still JSON."""
     require_secure(url, provider)
-    data = json.dumps(body).encode()
+    data, content_type = _encoded(body, form=form)
     last: ProviderError | None = None
     failures = failed_attempts if failed_attempts is not None else []
     timeout_s, max_attempts, deadline_s = bounds(timeout_s, max_attempts)
@@ -158,7 +160,7 @@ def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
             failures.append(0)
             raise ProviderError(provider, 0, "deadline_exceeded", failed_attempts=tuple(failures))
         req = urllib.request.Request(  # noqa: S310 - scheme checked by require_secure
-            url, data=data, method="POST", headers={"content-type": "application/json", **headers}
+            url, data=data, method="POST", headers={"content-type": content_type, **headers}
         )
         try:
             status, parsed = _attempt(req, min(timeout_s, left()), left())
@@ -206,6 +208,12 @@ def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
             raise last or ProviderError(provider, 0, "deadline_exceeded")
         time.sleep(delay)
     raise last or ProviderError(provider, 0, "no_attempt")  # pragma: no cover
+
+
+def _encoded(body: dict[str, Any], *, form: bool) -> tuple[bytes, str]:
+    if form:
+        return urlencode(body).encode(), "application/x-www-form-urlencoded"
+    return json.dumps(body).encode(), "application/json"
 
 
 class _DeadlineError(Exception):

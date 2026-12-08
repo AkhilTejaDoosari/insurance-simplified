@@ -67,7 +67,7 @@ from app.recovery.contacts import contacts as read_contacts
 from app.recovery.coverage import ItemState
 from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
 from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pages
-from app.recovery.ocr import SandboxOcr
+from app.recovery.ocr import PageOcr, SandboxOcr, cloud_ocr_reader
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import PlainItem
@@ -402,9 +402,9 @@ def extract_pdf(
     replies), and a ``last_text`` reader for the batches neither answered (paid Claude
     after the saved replies). Families always come from the model names."""
     primary = OpenDataLoaderPrimary()
-    engines = Engines(
-        primary, pdfplumber=PdfplumberTables(), ocr=SandboxOcr() if local_ocr() else None
-    )
+    # scanned pages: Document AI when configured (D-089), else local OCR, else unread
+    ocr: PageOcr | None = cloud_ocr_reader() or (SandboxOcr() if local_ocr() else None)
+    engines = Engines(primary, pdfplumber=PdfplumberTables(), ocr=ocr)
     limits = None
     if authorization is not None and text_model is not None:
         engines.text_model, engines.text_provider = text_model, text_provider

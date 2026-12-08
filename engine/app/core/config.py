@@ -61,3 +61,37 @@ def local_ocr() -> bool:
     (unresolved, "check page N"), as before OCR existed."""
     value = os.environ.get(LOCAL_OCR_VAR)
     return value is None or value.strip().lower() not in _LIGHT_OFF - {""}
+
+
+CLOUD_OCR_VAR = "ENGINE_CLOUD_OCR"
+CLOUD_OCR_PAGES_VAR = "ENGINE_CLOUD_OCR_MONTHLY_PAGES"
+CLOUD_OCR_LEDGER_VAR = "ENGINE_CLOUD_OCR_LEDGER"
+# Document AI Enterprise Document OCR: the first 1,000 pages a month per billing account
+# are free (Google's pricing page, read 2026-12-08). A cap above it would be billed: the
+# owner decides that (owner order 2026-12-08: stop before anything is billed).
+CLOUD_OCR_FREE_PAGES = 1000
+
+
+def cloud_ocr() -> str | None:
+    """The cloud OCR backend for scanned pages (D-089), read at call time: ``google`` or
+    None (the default: scanned pages are read locally, or not at all)."""
+    value = os.environ.get(CLOUD_OCR_VAR, "").strip().lower()
+    return "google" if value == "google" else None
+
+
+def cloud_ocr_pages() -> tuple[int | None, str]:
+    """(the monthly page cap, the ledger file) or (None, why no cloud OCR may run). Both
+    are required; a cap outside 1..CLOUD_OCR_FREE_PAGES is refused (fail closed)."""
+    raw = os.environ.get(CLOUD_OCR_PAGES_VAR, "").strip()
+    ledger = os.environ.get(CLOUD_OCR_LEDGER_VAR, "").strip()
+    if not raw:
+        return None, "cloud_ocr_page_cap_not_configured"
+    try:
+        cap = int(raw)
+    except ValueError:
+        return None, "cloud_ocr_page_cap_invalid"
+    if not 1 <= cap <= CLOUD_OCR_FREE_PAGES:
+        return None, "cloud_ocr_page_cap_above_free_tier"
+    if not ledger:
+        return None, "cloud_ocr_ledger_not_configured"
+    return cap, ledger

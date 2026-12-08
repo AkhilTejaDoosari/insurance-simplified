@@ -25,7 +25,7 @@ its memory is returned when the child exits.
 import io
 import itertools
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -464,13 +464,20 @@ def _unread(
     return out
 
 
-def read_pages(pdf: bytes, pages: Sequence[int]) -> list[OcrPage]:
+# a cloud OCR service's words for one page image: (PNG bytes, page width and height in
+# points) -> words with boxes in points (app.parsing.cloud_ocr)
+CloudWords = Callable[[bytes, float, float], list[OcrWord]]
+
+
+def read_pages(pdf: bytes, pages: Sequence[int], cloud: CloudWords | None = None) -> list[OcrPage]:
     """OCR of the named pages (1-based). Runs in the caller's process: the engine calls it
-    through ``app.parsing.sandbox.ocr_isolated``."""
+    through ``app.parsing.sandbox.ocr_isolated``. With ``cloud``, the words come from that
+    service (it receives the page's rendered image only) instead of the local recogniser;
+    everything else - ruling lines, bars, shading, unread ink - is found here, the same way."""
     import cv2  # noqa: PLC0415
     import pypdfium2 as pdfium  # noqa: PLC0415
 
-    reader = _Reader()
+    reader = _Reader() if cloud is None else None
     doc = pdfium.PdfDocument(pdf)
     out: list[OcrPage] = []
     try:
@@ -481,6 +488,7 @@ def read_pages(pdf: bytes, pages: Sequence[int]) -> list[OcrPage]:
             rgb = np.ascontiguousarray(bitmap.to_numpy()[:, :, :3])
             page.close()
             px = rgb.shape[1] / width  # pixels per point
+            png = _png(rgb) if cloud is not None else b""  # the page as rendered, before edits
             gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
             bands = _bands(gray, px)
             tints = _tints(gray, px)
@@ -490,11 +498,14 @@ def read_pages(pdf: bytes, pages: Sequence[int]) -> list[OcrPage]:
             ink = np.where(gray < INK, 255, 0).astype(np.uint8)
             del gray
             h_rules, v_rules, rule_mask = _rules(ink, px)
-            raw = list(reader.read(rgb, reader.lines(rgb), cv2.subtract(ink, rule_mask)))
-            words = [
-                OcrWord(t, (b[0] / px, b[1] / px, b[2] / px, b[3] / px), c)
-                for t, b, c in reader.reread(rgb, raw)
-            ]
+            if cloud is not None:
+                words = cloud(png, float(width), float(height))
+            elif reader is not None:
+                raw = list(reader.read(rgb, reader.lines(rgb), cv2.subtract(ink, rule_mask)))
+                words = [
+                    OcrWord(t, (b[0] / px, b[1] / px, b[2] / px, b[3] / px), c)
+                    for t, b, c in reader.reread(rgb, raw)
+                ]
             del rgb
             pixel_boxes = [
                 (w.box[0] * px, w.box[1] * px, w.box[2] * px, w.box[3] * px) for w in words
@@ -518,6 +529,15 @@ def read_pages(pdf: bytes, pages: Sequence[int]) -> list[OcrPage]:
     finally:
         doc.close()
     return out
+
+
+def _png(rgb: np.ndarray) -> bytes:
+    import cv2  # noqa: PLC0415
+
+    ok, buf = cv2.imencode(".png", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+    if not ok:
+        raise ValueError("page image could not be encoded")
+    return bytes(buf)
 
 
 WORD_GAP_PT = 3.5  # the readers' word gap is 3 points (pdfplumber x_tolerance)

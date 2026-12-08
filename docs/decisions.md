@@ -1819,3 +1819,41 @@ validator change.
   `NO_TEXT_LAYER` to "every page scanned"); the web read-back (D-062) confirms printed words with
   pdf.js, which has no text on a scanned page, so OCR facts show as couldn't confirm in the app
   (fail-closed) until a rule for OCR evidence is decided.
+
+# D-089 — Cloud OCR of scanned pages (Google Document AI), and its disclosure
+
+**Status: Proposed — built on branch `lane/cloud-ocr`, not merged; owner order 2026-12-08
+(numbers first, then a merge decision)** · engine and web; no contract or validator change.
+- **What:** `ENGINE_CLOUD_OCR=google` (default off) reads scanned pages (identity rule
+  `scanned_pages`: no text layer) with Google Document AI's Enterprise Document OCR processor
+  instead of local RapidOCR (D-088). Only each scanned page's rendered image (PNG, 200 dpi) is
+  sent, one request a page; never the PDF and never a page with a text layer. No premium
+  features or add-ons are requested; the reply is cut to the words (`fieldMask`).
+  `app/providers/docai.py` (one provider module; service-account JWT → access token, no
+  Google SDK), `app/parsing/cloud_ocr.py` (in the parser sandbox), `app/recovery/ocr.py`
+  `CloudOcr`. Facts on those pages carry `parser.name = "ocr:docai"`.
+- **Same checks:** each Document AI token becomes an OCR word (text, box in points, the
+  token's own confidence). Ruling lines, dark bars, shading and unread ink are still found
+  locally from the same image; the doubt threshold (0.95), `ocr_low_confidence`, the text
+  twin, the verifier and the judge are unchanged. Document AI's confidence is per token, not
+  RapidOCR's lowest-character probability: same threshold, different calibration, measured
+  by the run below before any merge.
+- **Free tier, enforced:** every read first reserves its pages in a monthly page ledger
+  (`ENGINE_CLOUD_OCR_LEDGER`) against `ENGINE_CLOUD_OCR_MONTHLY_PAGES`, which must be 1-1000
+  (Google: the first 1,000 pages a month per billing account are free; a higher cap is
+  refused in code). A refused or failed read leaves the pages unread (couldn't confirm),
+  never read by a guess. The ledger counts only what this engine sends; Google counts per
+  billing account.
+- **Disclosure (owner's words):** privacy page section `/privacy#scanned-pages` and
+  `docs/privacy-notice-draft.md`: "Scanned pages of uploaded documents may be processed by
+  Google Cloud Document AI to read text. Extracted data is stored and personalised only on
+  our servers." Under the upload button: "Scanned documents may be read by a third-party OCR
+  service. Learn more" (links to that section). Tests: `web/tests/unit/scanned-ocr-disclosure.test.tsx`.
+- **Open (owner), before any merge:** (1) `operations.md` "Where an upload can go" allows
+  only the local readers and, with per-document consent, Claude and GPT: this sends scanned
+  page images without the consent checkbox, so that rule changes with this decision;
+  (2) the second policy sentence is not accurate while consented uploads go to
+  Anthropic/Google Gemini and data is stored at Supabase/Vercel; (3) the web quality gate
+  still rejects a fully scanned PDF, so only partly scanned uploads reach this; (4) the
+  upload screen still says "Scanned PDFs (pictures of pages) can't be read yet."
+

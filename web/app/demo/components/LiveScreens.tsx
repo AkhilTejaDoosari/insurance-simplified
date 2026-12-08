@@ -7,6 +7,7 @@ import { READING_STAGES, type DemoModel } from "../lib/demo-logic";
 import { LIMITS_LINE, type Rejected } from "../lib/pdf-check";
 import { cx } from "./shared";
 import { BUSY_MESSAGE } from "@/app/lib/ops/spend-cap";
+import { SCANNED_PAGES_HREF, SCANNED_UPLOAD_LINK, SCANNED_UPLOAD_NOTE } from "@/app/lib/privacy";
 
 export { checkFiles, type Rejected } from "../lib/pdf-check";
 
@@ -65,6 +66,7 @@ export function LiveUpload(p: {
           <span className={s.small}>{LIMITS_LINE}</span>
           <span className={s.small}>Scanned PDFs (pictures of pages) can&apos;t be read yet.</span>
         </button>
+        <ScannedOcrNote />
         <input
           ref={input}
           type="file"
@@ -362,5 +364,15 @@ export function LiveReading(p: {
         )}
       </div>
     </div>
+  );
+}
+
+/** D-089 (owner 2026-12-08): one line under the upload button, linking to the privacy
+ *  page's scanned-pages section. */
+export function ScannedOcrNote() {
+  return (
+    <p className={cx(s.muted, s.small)} style={{ margin: "var(--s2) 0 0" }}>
+      {SCANNED_UPLOAD_NOTE} <a href={SCANNED_PAGES_HREF}>{SCANNED_UPLOAD_LINK}</a>
+    </p>
   );
 }

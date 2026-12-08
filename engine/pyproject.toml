@@ -4,6 +4,7 @@ version = "2.0.0a0"
 description = "Document intelligence engine for Insurance Simplified V2: parse, extract, verify, compare, score, chat."
 requires-python = ">=3.12,<3.14"
 dependencies = [
+  "cryptography>=44",
   "fastapi>=0.115",
   "onnxruntime>=1.20",
   "opendataloader-pdf>=2.5.24,<2.6",

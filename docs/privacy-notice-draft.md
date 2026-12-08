@@ -62,6 +62,10 @@ What this does **not** cover:
 | **OpenAI** (GPT), reached through KodeKey | Checks facts Claude proposed | Facts and short quotes from those pages, through KodeKey |
 | **GitHub** (GitHub Actions) | Runs the scheduled jobs: the hourly deletion, a daily keep-alive read, an hourly spend check, and a daily test upload of a made-up sample document | No user data: the jobs send a secret to start the deletion, read a counter, or upload the made-up sample |
 
+<a id="scanned-pages"></a>**Scanned pages (D-089, proposed 2026-12-08, not in force):** Scanned pages of uploaded
+documents may be processed by Google Cloud Document AI to read text. Extracted data is
+stored and personalised only on our servers.
+
 Without your agreement to AI checks, your document is read only by the local reader on
 the owner's server, and no model provider sees it.
 

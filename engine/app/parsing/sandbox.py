@@ -80,6 +80,10 @@ def _reader(name: str) -> Any:
         from app.parsing.ocr import LocalOcr  # noqa: PLC0415
 
         return LocalOcr()
+    if name == "docai":  # cloud OCR of scanned pages' images (D-089, ENGINE_CLOUD_OCR=google)
+        from app.parsing.cloud_ocr import DocAiOcr  # noqa: PLC0415
+
+        return DocAiOcr()
     if name == "pymupdf":  # evaluation only
         from app.parsing.pymupdf_reader import PymupdfReader  # noqa: PLC0415
 
