@@ -32,6 +32,9 @@ class RunLimits:
     # layer goes to the readers, not only pages with a gap; table pages go to the table
     # reader (Engines.table_text_model) with their image, plain pages to the text model.
     read_all_pages: bool = False
+    # grid reading (app.recovery.grid_cells): every ruled value cell proposed from the
+    # page's own geometry, verified like any reader's proposal (open the tap)
+    grid_cells: bool = False
     max_judge_calls: int = 12  # semantic judge (key 2), facts batched per call
     judge_facts_per_call: int = 10
     judge_max_tokens: int = 4_000

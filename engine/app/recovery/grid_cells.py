@@ -1,0 +1,134 @@
+"""Grid reading (owner 2026-12-09, open the tap): every ruled table cell that prints a
+value, proposed as (row label, column header, value) straight from the page's geometry.
+
+A proposal is never proof. Each one goes through the same verifier as every reader's
+(label in the row, header above the value's column, the value the whole cell) and the
+same judge. The geometry here only decides what to propose:
+
+* a cell is the words between ruling lines (the verifier's own ``_cell_words``);
+* the row label is the leftmost cell to the value's left whose top and bottom rules are
+  the value's own; cells further left that span the row (merged over several rows, the
+  SBC "Common Medical Event") are its group labels; a value whose row has no such cell
+  (a merged value, a cell outside any row) is not proposed;
+* the column header is the topmost cell of the value's ruled column; on a table that
+  continues from the previous page, that column's header there;
+* only cells that print a value (an amount, a percentage, "No charge", "Not covered",
+  a copay) are proposed, and never the column's own header cell.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from app.parsing.grid import has_value
+from app.reconcile.layout import PageLayout, Word
+from app.reconcile.verify import (
+    Candidate,
+    _cell_words,
+    _continues_from,
+    _header_shaped,
+    _rules_across,
+    _strip_header,
+)
+
+READER = "grid"
+_EDGE = 1.5  # points: two rules closer than this are the same line
+
+
+@dataclass(frozen=True)
+class _Cell:
+    strip: tuple[float, float]
+    top: float
+    bottom: float
+    text: str
+
+    @property
+    def cx(self) -> float:
+        return (self.strip[0] + self.strip[1]) / 2
+
+
+def grid_candidates(layouts: Sequence[PageLayout]) -> list[Candidate]:
+    """Every value cell of every ruled page, with its row label and column header."""
+    out: list[Candidate] = []
+    previous: PageLayout | None = None
+    for layout in layouts:
+        if layout.ruled:
+            out += _page(layout, previous)
+        previous = layout
+    return out
+
+
+def _cells(layout: PageLayout) -> list[_Cell]:
+    seen: set[int] = set()
+    cells: list[_Cell] = []
+    for w in layout.words:
+        if id(w) in seen:
+            continue
+        words, bounded = _cell_words(layout, w)
+        seen.update(id(x) for x in words)
+        strip = layout.v_strip(w.box.cx, w.box.top + 1)
+        if not bounded or strip is None or not words:
+            continue
+        top, bottom = _row_rules(layout, words)
+        if top is None or bottom is None:
+            continue
+        cells.append(_Cell(strip, top, bottom, " ".join(x.text for x in words)))
+    return cells
+
+
+def _row_rules(layout: PageLayout, words: list[Word]) -> tuple[float | None, float | None]:
+    """The horizontal rules right above and below the cell's words, across its column."""
+    x = words[0].box.cx
+    rules = _rules_across(layout, x)
+    top_y, bottom_y = min(w.box.top for w in words), max(w.box.bottom for w in words)
+    above = [r for r in rules if r <= top_y + 0.5]
+    below = [r for r in rules if r >= bottom_y - 0.5]
+    return (max(above) if above else None), (min(below) if below else None)
+
+
+def _page(layout: PageLayout, previous: PageLayout | None) -> list[Candidate]:
+    cells = _cells(layout)
+    out: list[Candidate] = []
+    for c in cells:
+        if not has_value(c.text):
+            continue
+        # the cells to the value's left that hold its whole row
+        left = sorted(
+            (
+                o
+                for o in cells
+                if o.strip[1] <= c.strip[0] + _EDGE
+                and o.top <= c.top + _EDGE
+                and o.bottom >= c.bottom - _EDGE
+            ),
+            key=lambda o: o.strip[0],
+        )
+        own = [
+            o
+            for o in left
+            if abs(o.top - c.top) < _EDGE
+            and abs(o.bottom - c.bottom) < _EDGE
+            and not has_value(o.text)
+        ]
+        if not own:
+            continue
+        label = own[0]  # the leftmost cell with exactly the value's row rules
+        groups = tuple(o.text for o in left if o.strip[1] <= label.strip[0] + _EDGE)
+        header = _header(layout, previous, c)
+        if header:
+            out.append(Candidate(READER, layout.number, groups, label.text, (header,), c.text))
+    return out
+
+
+def _header(layout: PageLayout, previous: PageLayout | None, c: _Cell) -> str:
+    """The value's column header: the column's topmost cell on this page, or, on a table
+    continued from the previous page, that column's header there. "" when the topmost
+    cell is the value itself or is not shaped like a header."""
+    here = _strip_header(layout, c.cx, c.top + 1)
+    if previous is not None and _continues_from(previous, layout, c.cx, c.top + 1):
+        rules = _rules_across(previous, c.cx)
+        there = _strip_header(previous, c.cx, rules[-1] - 3) if rules else ""
+        if _header_shaped(there):
+            return there
+    if here == c.text or not _header_shaped(here):
+        return ""
+    return here

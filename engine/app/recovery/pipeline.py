@@ -75,6 +75,7 @@ from app.recovery.engines import (
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import exclusion_items, resolve, units
+from app.recovery.grid_cells import grid_candidates
 from app.recovery.identity import scanned_pages
 from app.recovery.labelled import TIER_WORDS
 from app.recovery.ocr import OcrRead, PageOcr, hold_doubtful, hold_hidden, ocr_pages
@@ -659,6 +660,33 @@ class RecoveryPipeline:
             stage, reader, twin, sha=sha, pages=scanned, ledger=ledger, twin=True
         )
         return _on_ocr_pages(doc, from_twin, layouts)
+
+    def _scanned_review(  # noqa: PLR0917 - one document's scanned pages
+        self,
+        pdf: bytes,
+        sha: str,
+        n_pages: int,
+        gaps: dict[int, PageGaps],
+        authorization: CloudAuthorization | None,
+        ledger: Ledger,
+    ) -> list[ReviewItem]:
+        """P0-03: image-only pages are read by the visual model, but nothing on them can
+        be checked against printed text - review-required, never verified."""
+        scanned = [p for p, g in gaps.items() if GapKind.NO_TEXT_LAYER in g.kinds]
+        if not (self.engines.visual_model and scanned):
+            return []
+        if not self._allowed("anthropic", "visual", sha, authorization, ledger):
+            return []
+        shown: dict[int, tuple[bytes, tuple[int, ...]]] = {}
+        proposed = self._visual_stage(
+            pdf, sha, n_pages, gaps=gaps, targets=scanned, ledger=ledger, shown=shown
+        )
+        return review_items(
+            proposed,
+            model=self.engines.visual_model.model,
+            prompt_version=proposals.PROMPT_VERSION,
+            shown=shown,
+        )
 
     def _readable(self, gaps: dict[int, PageGaps], layouts: list[PageLayout]) -> list[int]:
         """The readers' pages: every page with a text layer when the tap is open (owner
@@ -1664,8 +1692,10 @@ class RecoveryPipeline:
         extra_clauses: list[ClauseCandidate] = []  # model clause proposals
         verified_by_stage: dict[str, int] = {}
 
+        grid: list[Candidate] = []  # grid reading's cells (open the tap); not model cells
+
         def settle(stage: str) -> tuple[Reconciled, dict[int, PageGaps]]:
-            rec = reconcile(pdf, docs, candidates=extra, layouts=layouts)
+            rec = reconcile(pdf, docs, candidates=[*extra, *grid], layouts=layouts)
             verified_by_stage[stage] = len(rec.facts)
             return rec, find_gaps(rec, layouts, docs)
 
@@ -1705,6 +1735,10 @@ class RecoveryPipeline:
                 docs[reader.name] = doc
                 rec, gaps = settle(stage)
 
+        if self.limits.grid_cells:  # open the tap: every ruled value cell, by geometry
+            grid += grid_candidates(layouts)
+            rec, gaps = settle("grid")
+
         # D-090 item 1b: before the first model call. Not cleared: no model sees it.
         verdict, authorization = self._gate(sha, layouts, authorization, ledger)
         targets = self._targets(routable(), rec, layouts, gaps)
@@ -1722,22 +1756,7 @@ class RecoveryPipeline:
                 )
                 rec, gaps = settle("visual")
 
-        review: list[ReviewItem] = []
-        scanned = [p for p, g in gaps.items() if GapKind.NO_TEXT_LAYER in g.kinds]
-        if self.engines.visual_model and scanned:
-            # P0-03: image-only pages are read by the visual model, but nothing on them
-            # can be checked against printed text - review-required, never verified.
-            if self._allowed("anthropic", "visual", sha, authorization, ledger):
-                shown: dict[int, tuple[bytes, tuple[int, ...]]] = {}
-                proposed = self._visual_stage(
-                    pdf, sha, len(layouts), gaps=gaps, targets=scanned, ledger=ledger, shown=shown
-                )
-                review = review_items(
-                    proposed,
-                    model=self.engines.visual_model.model,
-                    prompt_version=proposals.PROMPT_VERSION,
-                    shown=shown,
-                )
+        review = self._scanned_review(pdf, sha, len(layouts), gaps, authorization, ledger)
 
         extra_clauses += _unruled_lines(extra, layouts, rec)
         clauses, clause_verdicts = self._clauses(docs, layouts, rec, extra_clauses)

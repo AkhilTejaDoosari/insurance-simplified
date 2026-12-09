@@ -1,0 +1,66 @@
+"""Grid reading (open the tap): ruled value cells proposed as (row label, header, value)
+from the page's geometry. Synthetic layouts only."""
+
+from app.reconcile.layout import Box, PageLayout, Rule, Word
+from app.recovery.grid_cells import grid_candidates
+
+# columns: group 0-100 | label 100-250 | network 250-400 | out-of-network 400-550
+COLS = [Rule(x, 0, 200) for x in (0, 100, 250, 400, 550)]
+# header row 0-40; rows 40-80, 80-120; the group cell (0-100) spans 40-120
+ROWS = [Rule(y, 0, 550) for y in (0, 40, 200)] + [Rule(y, 100, 550) for y in (80, 120)]
+ROWS += [Rule(120, 0, 100)]
+# row 120-200: a value cell merged over two label rows (label rule at 160 only)
+ROWS += [Rule(160, 0, 250)]
+
+
+def w(text: str, x0: float, top: float) -> Word:
+    return Word(text, text.lower(), Box(x0, top, x0 + 6 * len(text), top + 8))
+
+
+def page(number: int = 1, words: list[Word] | None = None) -> PageLayout:
+    base = [
+        w("Event", 5, 10),
+        w("Service", 105, 10),
+        w("Network", 255, 10),
+        w("Outside", 405, 10),
+        w("Visit", 5, 50),
+        w("Specialist", 105, 50),
+        w("$40", 255, 50),
+        w("Not", 405, 50),
+        w("covered", 430, 50),
+        w("Urgent", 105, 90),
+        w("$75", 255, 90),
+        w("50%", 405, 90),
+        w("Lab", 105, 130),
+        w("X-ray", 105, 170),
+        w("$10", 255, 140),  # one value merged over Lab and X-ray: no own row
+    ]
+    return PageLayout(number, 600, 800, words if words is not None else base, ROWS, COLS)
+
+
+def test_each_value_cell_with_its_row_label_group_and_header() -> None:
+    got = {(c.group_labels, c.label, c.header_path, c.value) for c in grid_candidates([page()])}
+    assert got == {
+        (("Visit",), "Specialist", ("Network",), "$40"),
+        (("Visit",), "Specialist", ("Outside",), "Not covered"),
+        (("Visit",), "Urgent", ("Network",), "$75"),
+        (("Visit",), "Urgent", ("Outside",), "50%"),
+    }
+
+
+def test_a_value_merged_over_two_rows_and_the_header_cells_are_not_proposed() -> None:
+    values = {c.value for c in grid_candidates([page()])}
+    assert "$10" not in values and "Network" not in values
+
+
+def test_a_table_continued_on_the_next_page_takes_the_header_printed_there() -> None:
+    nxt = [w("Clinic", 105, 10), w("$20", 255, 10), w("$90", 405, 10), w("Lab", 105, 50)]
+    cont = PageLayout(2, 600, 800, nxt, [Rule(y, 0, 550) for y in (0, 40, 80)], COLS)
+    got = {(c.page, c.label, c.header_path, c.value) for c in grid_candidates([page(), cont])}
+    assert (2, "Clinic", ("Network",), "$20") in got
+    assert (2, "Clinic", ("Outside",), "$90") in got
+
+
+def test_an_unruled_page_proposes_nothing() -> None:
+    flat = PageLayout(1, 600, 800, [w("Deductible", 10, 10), w("$500", 200, 10)], [], [])
+    assert grid_candidates([flat]) == []

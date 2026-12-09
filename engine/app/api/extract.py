@@ -144,6 +144,7 @@ CLAUDE_TEXT_LIMITS = RunLimits(
 # and time limits follow the page count; the per-document and spend caps still hold.
 OPEN_TAP_LIMITS: dict[str, Any] = {
     "read_all_pages": True,
+    "grid_cells": True,
     "max_text_calls": 400,
     "max_docling_pages": 400,
     "max_seconds": 3600.0,
