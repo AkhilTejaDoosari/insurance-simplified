@@ -89,6 +89,7 @@ one reason a line, the earliest stage wins).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | baseline `fb97ade` | 117.3 / 454 = 25.8 % | 8 | 0 | 1 | 4.3 | 5 | 30.7 | 19 | 116.7 | 155 | 5 |
 | + governing lines carried (kept) | 208.7 / 454 = 46.0 % | - | 0 | 1 | 5.3 | 4.7 | 30.3 | 19 | 115 | 65 | 5 |
+| + limitation cell read from the ruled page (kept, D-099) | 222.7 / 454 = 49.0 % | - | 0 | 1 | 4.3 | 4.7 | 30 | 19 | 104 | 63.3 | 5 |
 
 *Correction (D-097, same day):* this entry first gave SBC 396 / 454 = 87.2 %. That counted
 every key the code proved, including those the semantic check and the judge then held

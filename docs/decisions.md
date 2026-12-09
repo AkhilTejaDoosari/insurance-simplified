@@ -2385,3 +2385,27 @@ verified 0", steps 1-3)** · `engine/app/recovery/semantic.py` (`carry_governing
    therefore says "refused" on that one point; every other gate passes. Owner decision
    open: measure faithful rewrites (gateway top-up) before the charter's 100 % rule is
    claimed for this change.
+
+# D-099 — SBC push: a row's limitation cell read from the ruled page (KEPT)
+
+**Status: Accepted (lead, 2026-12-09; owner order "SBC >= 80 % shown", every fix through
+keep_or_rollback, false verified 0, never loosen a rule)** ·
+`engine/app/recovery/restrictions.py` (`_governing_cell`, `_cell`, `_words_in`); test
+`tests/test_governing_cell.py`.
+
+1. **Cause.** ~60 keyed values a run stayed `governing_text_unverified`: the row's
+   "Limitations, Exceptions" cell was never proven. Most such cells are merged over
+   several rows (the drug tiers, the pregnancy block) or were proposed under one row only;
+   the verifier rightly refuses a merged cell as one row's value.
+2. **The change.** On a ruled page only, a row with no proven limitation cell takes the
+   text of its own cell in the governing column, read from the page: the column is where a
+   verified limitation of the page sits or under the printed "Limitations/Exceptions"
+   header; the cell is that strip between the horizontal rules above and below the row's
+   values, and both rules must also be row boundaries of the label column. It stays open
+   (as before) when the row's values disagree on the cell, a word straddles its edge, a
+   word is hidden or doubtful OCR, the cell holds the column's own header (an unruled
+   column), or the cell is blank. The text is printed words only, attached as the row's
+   governing line: the judge checks the value against it (D-098 carries it).
+3. **Decision: KEEP.** Against D-098 (208.7): 225 / 219 / 224 (mean 222.7 = 49.0 %),
+   +14 against noise 8; false verified 0 in every run; mistake cost 245.3 -> 231.3; cost a
+   document $0.0333 -> $0.0350. Faithful rewrites not measured (as D-098).
