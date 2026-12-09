@@ -13,8 +13,11 @@ store and no new provider. Ranking only *finds* candidates; it is never evidence
 
 What it does to a verified fact (table or clause):
 
-* **cross-reference, in this document** ("See … section", "the chart on page N"): the
-  target heading or page is located by printed text; the section's first block is
+* **cross-reference, in this document** ("See … section", "the chart on page N", "See
+  the <Name> chart below"): the target heading or page is located by printed text (a
+  named chart/table/list: the one heading or table header cell that starts with the
+  whole name, in the stated direction; a header repeated on consecutive pages is one
+  chart, any other second match is ambiguous); the section's first block is
   attached as governing context and the open condition is replaced by
   ``cross_reference_located`` (the judge still reads the attached text). A target that
   cannot be located stays ``cross_reference_unresolved``.
@@ -51,6 +54,13 @@ _EXTERNAL = re.compile(
 )
 _SECTION_REF = re.compile(r"\bsee\s+(?:the\s+)?([A-Z][\w &/-]{2,60}?)\s+section\b", re.I)
 _PAGE_REF = re.compile(r"\bpage\s+(\d{1,3})\b", re.I)
+# A named chart/table/list ("See the Common Medical Events chart below"): the name is a
+# printed title, so it starts with a capital letter (no re.I on the name).
+_NAMED_REF = re.compile(
+    r"\b(?i:see|refer\s+to)\s+(?i:the\s+)?(?P<name>[A-Z][\w &/'\u2019-]{2,60}?)\s+"
+    r"(?i:chart|table|list|grid)\b"
+    r"(?:\s+(?P<where>(?i:below|above|(?:starting\s+)?on\s+page\s+(?P<page>\d{1,3}))))?"
+)
 _EXCLUSION_HEADING = re.compile(r"exclu|not cover|does not cover|doesn.t cover", re.I)
 _DEFINITION_HEADING = re.compile(r"definition|glossary|terms you should know", re.I)
 
@@ -242,16 +252,66 @@ def _distinctive(label: str) -> set[str]:
     return {t for t in _terms(label) if len(t) >= 5}
 
 
-def _cross_references(g: Governing, joined: str, all_units: Sequence[Unit], n_pages: int) -> None:
+def _singular(token: str) -> str:
+    return token[:-1] if len(token) > 3 and token.endswith("s") else token
+
+
+def _starts_with_phrase(text: str, name: str) -> bool:
+    """``text`` begins with the whole printed phrase ``name`` (word by word, a plural
+    printed as a singular or the reverse), never a word found somewhere inside it."""
+    printed = [_singular(t) for t in _TOKEN.findall(text.lower())]
+    wanted = [_singular(t) for t in _TOKEN.findall(name.lower())]
+    return bool(wanted) and printed[: len(wanted)] == wanted
+
+
+def _named_target(
+    all_units: Sequence[Unit], name: str, where: str, on_page: int | None, page: int | None
+) -> Unit | None:
+    """The one printed label (a heading, or a table's header cell) that starts with the
+    named phrase, where the reference says it is. A chart whose header repeats on each
+    of consecutive pages is one target (its first printing); any other second match is
+    ambiguous -> None (fail closed)."""
+    found = [u for u in all_units if _heading_like(u.text) and _starts_with_phrase(u.text, name)]
+    where = where.lower()
+    if on_page is None and where in ("below", "above"):
+        if page is None:
+            return None  # the direction cannot be checked without the reference's page
+        found = [u for u in found if (u.page >= page if where == "below" else u.page <= page)]
+    if not found:
+        return None
+    pages = [u.page for u in found]
+    one_run = len({norm(u.text) for u in found}) == 1 and pages == list(
+        range(pages[0], pages[0] + len(pages))
+    )
+    if not one_run or (on_page is not None and pages[0] != on_page):
+        return None
+    return found[0]
+
+
+def _attach(g: Governing, all_units: Sequence[Unit], target: Unit) -> None:
+    body = _section_body(all_units, target)
+    g.context.append((target.page, target.text))
+    if body is not None:
+        g.context.append((body.page, body.text))
+
+
+def _cross_references(
+    g: Governing, joined: str, all_units: Sequence[Unit], n_pages: int, page: int | None = None
+) -> None:
     located = False
     for ref in _SECTION_REF.finditer(joined):
         name = norm(ref.group(1))
         heads = [u for u in all_units if u.is_heading and name and name in norm(u.text)]
         if len(heads) == 1:  # one printed heading by that name; several -> ambiguous
-            body = _section_body(all_units, heads[0])
-            g.context.append((heads[0].page, heads[0].text))
-            if body is not None:
-                g.context.append((body.page, body.text))
+            _attach(g, all_units, heads[0])
+            located = True
+    for ref in _NAMED_REF.finditer(joined):
+        on_page = int(ref.group("page")) if ref.group("page") else None
+        target = _named_target(
+            all_units, ref.group("name"), ref.group("where") or "", on_page, page
+        )
+        if target is not None:
+            _attach(g, all_units, target)
             located = True
     if any(1 <= int(p.group(1)) <= n_pages for p in _PAGE_REF.finditer(joined)):
         located = True  # the referenced page is part of this document
@@ -313,11 +373,13 @@ def resolve(
     all_units: Sequence[Unit],
     n_pages: int,
     exclusions: Sequence[Unit] = (),
+    page: int | None = None,
 ) -> Governing:
     """Governing context for one fact. ``texts``: its printed value and attached text;
-    ``exclusions``: the document's exclusion list items (``exclusion_items``)."""
+    ``exclusions``: the document's exclusion list items (``exclusion_items``); ``page``:
+    the fact's page (a reference "below"/"above" is located only when it is known)."""
     g = Governing()
-    _cross_references(g, " ".join(texts), all_units, n_pages)
+    _cross_references(g, " ".join(texts), all_units, n_pages, page)
     _exclusions(g, label, exclusions)
     _definitions(g, set(_terms(" ".join((label, *texts)))), all_units)
     return g

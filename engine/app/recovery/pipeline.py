@@ -2027,6 +2027,7 @@ def _governing(
             all_units=all_units,
             n_pages=len(layouts),
             exclusions=excluded,
+            page=fact.page if isinstance(fact, ClauseFact) else fact.fact.page,
         )
         fact.context += [t for _p, t in g.context]
         fact.definitions += [t for _p, t in g.definitions]
