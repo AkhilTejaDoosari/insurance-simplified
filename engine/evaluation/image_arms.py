@@ -23,6 +23,9 @@ With ``--sbc-keys``, also the frozen SBC scorers on the SBC documents
 (``recovery_eval.score``, ``score_basis.score_basis``). Brochures are scored afterwards
 from OUT_DIR's model cache by ``evaluation.score_brochures`` (frozen, replay only).
 Model replies stay in OUT_DIR/model-cache: derived document data, keep it out of git.
+``--save-extractions`` also writes each document's ``Extraction`` (what ``/v1/extract``
+returns) to OUT_DIR/extractions/<sha256>.json, for the scorers that read extractions
+(``score_grouping --extractions``, ``faithful_rewrites``) - derived data, outside git.
 """
 
 import argparse
@@ -205,7 +208,7 @@ def _sbc_scores(results: dict[str, RecoveryResult], keys_path: Path) -> dict[str
     return {"recovery": score(results, keys), "basis": score_basis(results, keys, keys_path)}
 
 
-def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
+def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
     ap = argparse.ArgumentParser()
     ap.add_argument("pdfs", type=Path)
     ap.add_argument("out", type=Path)
@@ -216,6 +219,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
     ap.add_argument("--no-calls", action="store_true")
     ap.add_argument("--judge", choices=("groq", "gemini_paid"), default="groq")
     ap.add_argument("--brochure-keys", type=Path, help="score student/travel docs in process")
+    ap.add_argument("--save-extractions", action="store_true")
     args = ap.parse_args(argv)
     granted_by = os.environ.get("ENGINE_EVAL_GRANTED_BY", "")
     if not granted_by:
@@ -280,6 +284,9 @@ def main(argv: list[str]) -> int:  # noqa: PLR0915 - a linear script
         )
         results[sha] = found[0]
         extractions[sha] = x
+        if args.save_extractions:
+            (args.out / "extractions").mkdir(exist_ok=True)
+            (args.out / "extractions" / f"{sha}.json").write_text(x.model_dump_json())
         doc_type = next((v for k, v in types.items() if sha.startswith(k)), "")
         calls = _calls(ledgers[0])
         doc: dict[str, Any] = {
