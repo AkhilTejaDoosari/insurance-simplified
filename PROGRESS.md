@@ -7,11 +7,44 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 ---
 
+## 0. THE accuracy procedure (owner 2026-12-09)
+
+The only way accuracy work runs under the charter. Work strictly in this order: a stage
+starts only when the previous stage's exit criteria are met, unless the owner says so.
+Brochure goal: student and travel ≥ 80 % coverage each on DEV, then HOLDOUT; SBC kept
+≥ 87 % with light work only; always 0 false verified and 100 % faithful rewrites.
+
+| Stage | Steps | Exit |
+| --- | --- | --- |
+| **0 Measuring stick** | 0.1 keys for every student/travel PDF, owner-reviewed; DEV 80 % / HOLDOUT 20 % split by insurer · 0.2 noise per type on the full DEV (≥ 3 runs) · 0.3 evaluation uses the production models (Haiku 5.5 + paid Gemini) · 0.4 every missed keyed value labelled with ONE reason (not read / not proposed / column unproven / several amounts / wrong match / judge rejected / grouping), per type, in every report | all four in place |
+| **1 Reading** | 1.1 nothing read < 2 % (parser fallback, page image, OCR) · 1.2 table bake-off (vision grid Haiku / Sonnet, Docling, Document AI, union) · 1.3 grid reading so "not proposed" < 5 % | DEV coverage ≥ 50 % |
+| **2 Binding** | 2.1 geometry column proof · 2.2 section-title rule · 2.3 several amounts split, each with its own words · 2.4 proven plan family/level names | coverage ≥ 70 %, wrong binding 0 |
+| **3 Verification** (tune, never loosen) | 3.1 basis carried · 3.2 conditions carried · 3.3 review every judge rejection against the keys; fix evidence, not rules | DEV coverage ≥ 80 % |
+| **4 Grouping** | 4.1 brochure categories / synonyms · 4.2 false merges first, then false unique, then wrong sections | grouping errors 0 |
+| **5 Presentation** | 5.1 explaining plain lines + reviewed glossary, every line meaning-checked · 5.2 PDF highlight from cell boxes | faithful rewrites 100 % |
+| **6 Holdout** | run HOLDOUT once; publish "0 wrong in N" + coverage per type | — |
+
+**Rules.** One change at a time, through `keep_or_rollback` on DEV (beat the noise, 0 false
+verified). After each change, re-count the missing-reason table, so the owner sees how much
+of a later stage an earlier one solved. **Every report starts with:** per type (student,
+travel, SBC) coverage now vs baseline, noise, false verified, and the missing-reason counts.
+
+**Status (2026-12-09): Stage 0.**
+- 0.1 split done (student 21 / 5, travel 19 / 5, by family; private corpus
+  `splits/brochures-2026-12-09.json`; `docs/quality.md` §0). Keys: 5 DEV brochures final,
+  9 DEV drafted (568 lines, in the review tool), 36 to draft - drafting model waits for the
+  owner (KodeKey GPT is over its gateway budget). HOLDOUT keys are reviewed last.
+- 0.2 waits for 0.3 and the keys.
+- 0.3 waits for the owner's keys in the root `.env.local`: `ENGINE_ANTHROPIC_API_KEY`,
+  `ENGINE_GEMINI_PAID_API_KEY`; caps `ENGINE_SPEND_CAP_USD_ANTHROPIC=30`,
+  `ENGINE_SPEND_CAP_USD_GEMINI_PAID=4` (`af730ee`).
+- 0.4 being built (offline, on saved runs).
+
 ## 1. Board
 
 | Phase | Work | Lane | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| **CHARTER** | **The only open phase (owner 2026-12-09, D-093/D-094): engine accuracy** - coverage per type ≥ 95 %, 0 false verified, 100 % faithful rewrites (`docs/quality.md` §0). No UI, ops, agent, personalization or feature work, except fixing production if it breaks. Part B (align the repo) done 2026-12-09; Part C (baseline, grouping diagnostic, pending decisions, hold-back reasons, keys for the 45) waits for the owner's OK | A Engine | — | **Part B done**, Part C waits for owner OK |
+| **CHARTER** | **The only open phase (owner 2026-12-09, D-093/D-094): engine accuracy** - coverage per type ≥ 95 %, 0 false verified, 100 % faithful rewrites (`docs/quality.md` §0). No UI, ops, agent, personalization or feature work, except fixing production if it breaks. Part B (align the repo) done 2026-12-09. **The work is THE accuracy procedure (§0 below), stage by stage**; it replaces the Part C task list | A Engine | — | **Stage 0** (measuring stick) |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
@@ -23,7 +56,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `.local/review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | DEMO-FIRST | Live unlisted demo link for interviews (owner 2026-12-04) | All | — | **Done** 2026-12-05 (Vercel `9cebfa5`+, engine on Starkwolf; D-081–D-084) |
-| ACCURACY | The accuracy phase of 2026-12-05: D-083 narrowing, engine duplicate fact id, ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163, brochure recall, SBC light-mode re-measure, P4 / P9 / P10 below | A Engine, B Web | — | **Folded into CHARTER** 2026-12-09 |
+| ACCURACY | The accuracy phase of 2026-12-05 (task list) | A Engine, B Web | — | **Replaced** 2026-12-09 by the accuracy procedure (§0) |
 | SPRINT-8/10 | Owner order 2026-12-07: 3-day sprint (#44 Haiku + paid Gemini, scorecard, page images, D-083 narrowing, OCR, known misses, keys, ops, blind run) | All | — | **Closed** 2026-12-09 by the charter (board: D-092 report) |
 | P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Paused (charter: accuracy only) |
 | P10 | Blind run → V2.0 (WP14) | All | P9 | Paused (charter: no blind batches for now, `quality.md` §0) |
