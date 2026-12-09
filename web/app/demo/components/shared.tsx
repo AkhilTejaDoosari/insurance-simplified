@@ -95,8 +95,10 @@ function Term({ term, definition }: { term: string; definition: string }) {
   const id = useId();
   return (
     <span className={s.term} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button
-        type="button"
+      {/* a span, not a <button>: a term of several words wraps like the line around it */}
+      <span
+        role="button"
+        tabIndex={0}
         className={s.termBtn}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
@@ -105,10 +107,14 @@ function Term({ term, definition }: { term: string; definition: string }) {
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen(true);
+          }
         }}
       >
         {term}
-      </button>
+      </span>
       {open && (
         <span role="tooltip" id={id} className={s.termTip}>
           {definition}

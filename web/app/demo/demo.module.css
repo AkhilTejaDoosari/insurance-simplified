@@ -1195,11 +1195,6 @@
   display: inline;
 }
 .termBtn {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
   cursor: help;
   text-decoration: underline dotted var(--cobalt);
   text-underline-offset: 3px;
@@ -1225,6 +1220,19 @@
   border: 1px solid var(--cobalt-soft);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(20, 33, 61, 0.14);
+}
+@media (max-width: 640px) {
+  /* a narrow column has no room beside the term: the definition is a card at the bottom */
+  .termTip {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 16px;
+    width: auto;
+    max-width: none;
+    font-size: 14px;
+  }
 }
 
 .ex {
