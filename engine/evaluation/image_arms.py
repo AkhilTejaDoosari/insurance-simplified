@@ -26,6 +26,10 @@ Model replies stay in OUT_DIR/model-cache: derived document data, keep it out of
 ``--save-extractions`` also writes each document's ``Extraction`` (what ``/v1/extract``
 returns) to OUT_DIR/extractions/<sha256>.json, for the scorers that read extractions
 (``score_grouping --extractions``, ``faithful_rewrites``) - derived data, outside git.
+``--save-diagnostics`` writes OUT_DIR/diagnostics/<sha256>.json: what the pipeline did with
+every proposal (each candidate's verdict and reasons, each checked fact's code and judge
+reasons and column binding, the open items) - for ``evaluation.missing_reasons`` (owner
+2026-12-09, procedure 0.4). Derived data, outside git.
 """
 
 import argparse
@@ -43,6 +47,7 @@ from app.api.extract import claude_text_model, extract_pdf, spend_ledger
 from app.core.config import text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
+from app.providers.gemini_paid import DEFAULT_MODEL as GEMINI_PAID_MODEL
 from app.providers.gemini_paid import GeminiPaidClient, GeminiPaidConfig
 from app.providers.groq import DEFAULT_MODEL as GROQ_MODEL
 from app.providers.groq import GroqClient, GroqConfig
@@ -75,6 +80,83 @@ def _calls(ledger: Ledger) -> list[dict[str, Any]]:
         for e in ledger.entries
         if e.stage in MODEL_STAGES
     ]
+
+
+def diagnostics(r: RecoveryResult) -> dict[str, Any]:
+    """What the pipeline did with every proposal of one document (no model call)."""
+
+    def item(i: Any) -> dict[str, Any]:
+        return {
+            "page": i.page,
+            "state": str(i.state),
+            "line": getattr(i, "line", "") or getattr(i, "label", ""),
+            "reasons": list(i.reasons),
+        }
+
+    verdicts = r.reconciled.verdicts if r.reconciled is not None else []
+    return {
+        "candidates": [
+            {
+                "reader": v.candidate.reader,
+                "page": v.candidate.page,
+                "label": v.candidate.label,
+                "groups": list(v.candidate.group_labels),
+                "header": list(v.candidate.header_path),
+                "value": v.candidate.value,
+                "status": str(v.status),
+                "reasons": list(v.reasons),
+            }
+            for v in verdicts
+        ],
+        "facts": [
+            {
+                "page": vf.fact.page,
+                "label": vf.fact.label,
+                "groups": list(vf.fact.group_labels),
+                "header": vf.fact.header,
+                "value": vf.fact.value,
+                "proposed_by": sorted(vf.fact.proposed_by),
+                "semantic_confirmed": vf.semantic_confirmed,
+                "semantic_reasons": list(vf.semantic_reasons),
+                "judge": None
+                if vf.judge is None
+                else {"confirmed": vf.judge.confirmed, "reasons": list(vf.judge.reasons)},
+                "presentable": vf.presentable_as_verified,
+                "open_conditions": list(vf.open_conditions),
+                "binding_proven": vf.binding.proven,
+                "binding_reason": vf.binding.reason,
+            }
+            for vf in r.facts
+        ],
+        "clauses": [
+            {
+                "page": c.evidence.pages[0],
+                "label": c.evidence.anchor,
+                "groups": [],
+                "header": c.evidence.column,
+                "value": c.evidence.text,
+                "proposed_by": sorted(c.proposed_by),
+                "semantic_confirmed": c.semantic_confirmed,
+                "semantic_reasons": list(c.semantic_reasons),
+                "judge": None
+                if c.judge is None
+                else {"confirmed": c.judge.confirmed, "reasons": list(c.judge.reasons)},
+                "presentable": c.presentable_as_verified,
+                "open_conditions": list(c.open_conditions),
+                "binding_proven": True,
+                "binding_reason": "",
+            }
+            for c in r.clauses
+        ],
+        "unresolved": [item(u) for u in r.unresolved],
+        "unconfirmed": [item(u) for u in r.unconfirmed],
+        "superseded": [item(u) for u in r.superseded],
+        "coverage": [item(u) for u in (r.coverage.items if r.coverage else [])],
+        "review": [
+            {"page": i.page, "label": i.label, "value": i.value, "reasons": list(i.reasons)}
+            for i in r.review
+        ],
+    }
 
 
 def _first_costs(saved: Path | None) -> dict[tuple[str, str, str, tuple[int, ...]], dict[str, Any]]:
@@ -127,7 +209,10 @@ def _setup(
 ) -> tuple[TextModel, tuple[TextModel, str], str]:
     claude = os.environ.get("ENGINE_ANTHROPIC_MODEL") or CLAUDE_MODEL
     groq = os.environ.get("ENGINE_GROQ_MODEL") or GROQ_MODEL
-    if no_calls:
+    if no_calls:  # the saved replies of the judge the run names
+        if judge_name == "gemini_paid":
+            saved = os.environ.get("ENGINE_GEMINI_PAID_MODEL") or GEMINI_PAID_MODEL
+            return SavedReplies(claude), (SavedReplies(saved, "gemini_paid"), "gemini_paid"), ""
         return SavedReplies(claude), (SavedReplies(groq, "groq"), "groq"), ""
     reader = claude_text_model()
     if judge_name == "gemini_paid":
@@ -220,6 +305,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
     ap.add_argument("--judge", choices=("groq", "gemini_paid"), default="groq")
     ap.add_argument("--brochure-keys", type=Path, help="score student/travel docs in process")
     ap.add_argument("--save-extractions", action="store_true")
+    ap.add_argument("--save-diagnostics", action="store_true")
     args = ap.parse_args(argv)
     granted_by = os.environ.get("ENGINE_EVAL_GRANTED_BY", "")
     if not granted_by:
@@ -236,7 +322,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
     os.environ.setdefault("ENGINE_PRICE_GROQ_IN", "0")
     os.environ.setdefault("ENGINE_PRICE_GROQ_OUT", "0")
     if args.no_calls:  # nothing can be sent: replays cost nothing
-        for p in ("ANTHROPIC", "GROQ"):
+        for p in ("ANTHROPIC", "GROQ", "GEMINI_PAID"):
             os.environ[f"ENGINE_PRICE_{p}_IN"] = os.environ[f"ENGINE_PRICE_{p}_OUT"] = "0"
     retention = frozenset(
         p.strip()
@@ -287,6 +373,11 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
         if args.save_extractions:
             (args.out / "extractions").mkdir(exist_ok=True)
             (args.out / "extractions" / f"{sha}.json").write_text(x.model_dump_json())
+        if args.save_diagnostics:
+            (args.out / "diagnostics").mkdir(exist_ok=True)
+            (args.out / "diagnostics" / f"{sha}.json").write_text(
+                json.dumps(diagnostics(found[0]), indent=1, ensure_ascii=False)
+            )
         doc_type = next((v for k, v in types.items() if sha.startswith(k)), "")
         calls = _calls(ledgers[0])
         doc: dict[str, Any] = {

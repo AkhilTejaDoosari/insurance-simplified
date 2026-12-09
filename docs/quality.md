@@ -73,13 +73,23 @@ yet. Coverage is therefore measured on the 22 until those 15 get reviewed keys.
 **Baseline 2026-12-09 (C1) - PARTIAL: 1 of the 3 runs, noise and faithful rewrites not
 measured.** Main `31e4a25`, Haiku 5.5 reader, Gemini 3.8 Flash judge, the 22 keyed
 validation documents, frozen scorers (`keep_or_rollback summarize`, `score_mentions`,
-`score_grouping`), committed spend $0.91 of the $5 cap.
+`score_grouping`), committed spend $0.91 of the $5 cap. Coverage = keyed values **shown**
+verified and correct; missing reasons from procedure 0.4 (`evaluation.missing_reasons`,
+one reason a line, the earliest stage wins).
 
-| type | documents | coverage (keyed values verified and correct) | false verified |
-| --- | --- | --- | --- |
-| SBC | 17 | 396 / 454 = 87.2 % | 0 |
-| student | 2 | 41 / 298 = 13.8 % | 0 |
-| travel | 3 | 14 / 234 = 6.0 % | 0 |
+| type | coverage | false verified | not read | not proposed | wrong match | column unproven | several amounts | verification hold | judge rejected | grouping |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| student (2) | 41 / 298 = 13.8 % | 0 | 65 | 28 | 15 | 112 | 1 | 11 | 12 | 13 |
+| travel (3) | 14 / 234 = 6.0 % | 0 | 70 | 96 | 35 | 0 | 0 | 11 | 6 | 2 |
+| SBC (17) | 117 / 454 = 25.8 % | 0 | 1 | 5 | 4 | 30 | 19 | 115 | 145 | 18 |
+
+*Correction (D-097, same day):* this entry first gave SBC 396 / 454 = 87.2 %. That counted
+every key the code proved, including those the semantic check and the judge then held
+back; shown, SBC is 117 / 454. `keep_or_rollback`, the mistake cost and the scorecard now
+count the shown keys. "Verification hold" (code holds: basis unclear, open conditions,
+judge not run, ...) is kept apart from the owner's seven reasons rather than forced into
+one. "Not read" is almost all pages never sent to the reader or whose reply was refused
+(student e4a351 p14-17; travel f649df p11-13, ada8c8 p1-3 and p6).
 
 Other errors (run 2): false "not mentioned" 0 (brochures and SBCs), false "not covered" 0,
 wrong level/person/network binding 0, false "unique" 4 of 308 grouped benefits (6 SBC

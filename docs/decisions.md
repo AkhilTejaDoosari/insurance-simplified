@@ -2322,3 +2322,33 @@ glossary, and the e2e tap/Escape on a term.
    condition ("no insurer overlaps") is not met, so blind-c is not recorded as the fresh
    blind set; it stays sealed and unread. The 5 without a shared site could be a smaller
    blind set, but their insurers are unknown without opening them (owner decision).
+
+# D-097 — Coverage counts values shown, not values proven; one missing reason per keyed value
+
+**Status: Accepted (lead, 2026-12-09; owner procedure 0.4 and the charter's coverage
+definition)** · `engine/evaluation/{missing_reasons,keep_or_rollback,mistake_cost,gates,image_arms}.py`.
+
+1. **The SBC count was the wrong one.** The charter defines coverage as keyed values *shown*
+   VERIFIED and correct. For SBCs, `keep_or_rollback`, the mistake cost and the scorecard
+   counted `correct_keys_with_clauses`: every key the code proved, including those the
+   semantic check and the judge then held back (C1 run 2: 396 of 454). Shown, it is
+   `presentable_correct_keys` (117 of 454). All three now use the shown count; the
+   brochure count already was the shown one. The C1 baseline's "SBC 87.2 %" is corrected
+   to 25.8 % (`docs/quality.md` §0). Test changes: the fixtures of
+   `test_keep_or_rollback.py`, `test_mistake_cost.py` and `test_gates.py` gain the shown
+   count next to the proven one; no asserted value changed; new test
+   `test_sbc_keyed_values_are_the_ones_shown_not_the_ones_proven`. D-090's noise figures
+   used the old count; Stage 0.2 re-measures them.
+2. **Missing reasons (procedure 0.4).** `evaluation.missing_reasons` gives every keyed value
+   not shown verified and correct exactly one reason, from saved files only (no model
+   call): not read · not proposed · wrong match · column unproven · several amounts ·
+   verification hold · judge rejected · grouping. When several apply, the earliest stage
+   of the procedure wins. "Verification hold" (code holds: basis unclear, open
+   conditions, judge not run, ...) is added to the owner's seven, kept apart so nothing is
+   forced into a wrong reason. Inputs: `image_arms --save-diagnostics` (each candidate's
+   verdict and reasons; each checked fact's and clause's code and judge reasons, binding,
+   presentable flag and open items) and the run's calls (which pages a reader answered).
+   `image_arms --no-calls` now replays the judge the run names (it always replayed Groq).
+   Checked: the replay of C1 run 2 reproduces its scores exactly at $0; the reasons
+   account for every missed line; mutation checks (back to the proven count; drop the
+   several-amounts precedence) fail the new tests.

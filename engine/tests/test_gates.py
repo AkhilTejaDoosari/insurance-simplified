@@ -164,6 +164,7 @@ def test_collect_maps_scorer_outputs_and_leaves_the_rest_unmeasured() -> None:
         "documents": 17,
         "keys": 454,
         "correct_keys_with_clauses": 399,
+        "presentable_correct_keys": 399,
         "false_verified_with_clauses": 0,
     }
     m = gates.collect(

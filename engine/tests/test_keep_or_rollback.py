@@ -40,7 +40,8 @@ def run(  # noqa: PLR0917 - a test fixture's knobs
             "recovery": {
                 "documents": 2,
                 "keys": 50,
-                "correct_keys_with_clauses": keyed,
+                "correct_keys_with_clauses": keyed + 5,  # proven, not all shown
+                "presentable_correct_keys": keyed,
                 "false_verified_with_clauses": fv,
             },
             "basis": {"false_verified_wrong_basis": 0},
@@ -125,7 +126,7 @@ def test_a_verified_drop_within_the_noise_is_allowed_beyond_it_is_not() -> None:
     cur, cand = run(keyed=45), run(keyed=43)
     cand["sbc_scores"]["recovery"]["keys"] = 40  # fewer held back: a lower cost
     assert kr.decide([cur], [cand], n)[0] == "keep"
-    cand["sbc_scores"]["recovery"]["correct_keys_with_clauses"] = 42
+    cand["sbc_scores"]["recovery"]["presentable_correct_keys"] = 42
     verdict, why = kr.decide([cur], [cand], n)
     assert verdict == "rollback" and "keyed values verified drop" in why[0]
 
@@ -203,3 +204,10 @@ def test_a_speed_change_is_kept_when_faster_beyond_its_noise_and_no_worse() -> N
     assert kr.decide(cur, [run(secs=(30, 50), keyed=40)], n, kind="speed")[0] == "rollback"
     assert kr.decide(cur, [run(secs=(30, 50), fv=1)], n, kind="speed")[0] == "rollback"
     assert kr.decide(cur, [run(secs=(30, 50))], n, kind="other")[0] == "refused"
+
+
+def test_sbc_keyed_values_are_the_ones_shown_not_the_ones_proven() -> None:
+    """D-097: a key the code proved but the semantic check or judge held is not shown."""
+    r = run(keyed=45)
+    r["sbc_scores"]["recovery"]["correct_keys_with_clauses"] = 400
+    assert kr.summarize(r)["keyed_verified"] == 45

@@ -68,7 +68,9 @@ def summarize(run: Mapping[str, Any]) -> dict[str, Any]:
     false_verified = int(sbc.get("false_verified_with_clauses", 0)) + int(
         brochures.get("false_verified", 0)
     )
-    keyed = int(sbc.get("correct_keys_with_clauses", 0)) + int(
+    # SBC: keys shown as fully verified (the pipeline's presentable facts and clauses), not
+    # every key the code proved before the semantic check and judge held it (D-097)
+    keyed = int(sbc.get("presentable_correct_keys", 0)) + int(
         (brochures.get("core_old") or [0, 0])[0]
     )
     cost = 0

@@ -14,7 +14,7 @@ from a frozen scorer's existing output; the scorers are not changed:
   (a wrong "not covered" is a wrong value there, at the same weight); the basis is scored
   separately by ``score_basis`` (``false_verified_wrong_basis``), not measured without it;
 * held back: a keyed value not shown correctly (``core_total - core_hit``, SBC
-  ``keys - correct_keys_with_clauses``). A key line that carried a wrong value is counted
+  ``keys - presentable_correct_keys``, D-097). A key line that carried a wrong value is counted
   here too (1 on top of its 100: it is also missing for the reader).
 
 A part that was not measured is listed and left out of the sum, never counted as 0.
@@ -58,7 +58,9 @@ def from_brochures(b: Mapping[str, Any]) -> Parts:
 
 def from_sbc(sbc: Mapping[str, Any], sbc_basis: Mapping[str, Any] | None = None) -> Parts:
     """A ``recovery_eval`` report, and ``score_basis``'s output when it was run."""
-    keys, hit = _int(sbc.get("keys")), _int(sbc.get("correct_keys_with_clauses"))
+    # held back = not shown as fully verified (D-097): proven but held by the semantic check
+    # or the judge counts as held
+    keys, hit = _int(sbc.get("keys")), _int(sbc.get("presentable_correct_keys"))
     return {
         "wrong_verified": _int(sbc.get("false_verified_with_clauses")),
         "wrong_not_covered": 0,  # a wrong value there, already in wrong_verified

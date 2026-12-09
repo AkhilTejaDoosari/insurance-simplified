@@ -38,7 +38,10 @@ travel, SBC) coverage now vs baseline, noise, false verified, and the missing-re
 - 0.3 waits for the owner's keys in the root `.env.local`: `ENGINE_ANTHROPIC_API_KEY`,
   `ENGINE_GEMINI_PAID_API_KEY`; caps `ENGINE_SPEND_CAP_USD_ANTHROPIC=30`,
   `ENGINE_SPEND_CAP_USD_GEMINI_PAID=4` (`af730ee`).
-- 0.4 being built (offline, on saved runs).
+- 0.4 done (D-097): `evaluation.missing_reasons` labels every missed keyed value with one
+  reason, per type; first table on C1 run 2 in `docs/quality.md` §0. Found on the way: the
+  SBC "87.2 %" counted proven, not shown, values; shown it is 25.8 % (117 / 454). The
+  owner's "SBC ≥ 87 %, light work only" needs a new decision.
 
 ## 1. Board
 

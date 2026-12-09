@@ -43,6 +43,7 @@ def test_sbc_basis_is_not_measured_without_its_scorer_and_never_counted_as_zero(
         "documents": 2,
         "keys": 50,
         "correct_keys_with_clauses": 45,
+        "presentable_correct_keys": 45,
         "false_verified_with_clauses": 1,
     }
     c = mistake_cost.cost(mistake_cost.from_sbc(sbc), 2)
@@ -81,6 +82,7 @@ def test_the_scorecard_and_compare_runs_show_it(tmp_path: Path, capsys: object) 
         "documents": 2,
         "keys": 50,
         "correct_keys_with_clauses": 45,
+        "presentable_correct_keys": 45,
         "false_verified_with_clauses": 0,
     }
     text = gates.scorecard(gates.collect(sbc=sbc, sbc_basis={"false_verified_wrong_basis": 0}))

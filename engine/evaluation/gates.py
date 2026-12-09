@@ -403,9 +403,10 @@ def collect(
     if sbc:
         types["sbc"] = {
             "documents": sbc.get("documents"),
-            "verified": sbc.get("correct_keys_with_clauses"),
+            # shown as fully verified, not every key the code proved (D-097)
+            "verified": sbc.get("presentable_correct_keys"),
             "false_verified": sbc.get("false_verified_with_clauses"),
-            "core_hit": sbc.get("correct_keys_with_clauses"),
+            "core_hit": sbc.get("presentable_correct_keys"),
             "core_total": sbc.get("keys"),
         }
         if sbc_basis and "false_verified_wrong_basis" in sbc_basis:
