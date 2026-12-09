@@ -766,6 +766,23 @@ def _reading(r: Interpretation) -> dict[str, Any]:
     }
 
 
+def _shown_column(reading: dict[str, Any], header: str) -> dict[str, Any]:
+    """A value whose printed column names no network ("Indian Health Care Provider",
+    "Level 1 Pharmacy") is shown under that column, with no network claimed: the reading
+    says so, in the printed words, instead of a bare "unspecified" the judge reads as the
+    column being dropped (owner 2026-12-09, SBC push). The judge still checks it against
+    the printed header; a tier the code reads (in or out of network) is unchanged."""
+    column = " ".join(header.split())
+    if reading.get("network_tier") != str(NetworkTier.UNSPECIFIED) or not column:
+        return reading
+    if column.casefold() == "answers":  # never shown as a column (web client.ts)
+        return reading
+    return {
+        **reading,
+        "network_tier": f'no network tier claimed; shown under the printed column "{column}"',
+    }
+
+
 def judge_request(items: list[JudgeItem]) -> str:
     """Only printed text and the code's readings go to the judge."""
     return json.dumps(
@@ -780,7 +797,7 @@ def judge_request(items: list[JudgeItem]) -> str:
                         "governing_text_same_row_or_footnote": list(it.governing),
                         "possibly_relevant_text_elsewhere_in_document": list(it.elsewhere),
                     },
-                    "readings": [_reading(r) for r in it.readings],
+                    "readings": [_shown_column(_reading(r), it.header) for r in it.readings],
                 }
                 for i, it in enumerate(items)
             ]
