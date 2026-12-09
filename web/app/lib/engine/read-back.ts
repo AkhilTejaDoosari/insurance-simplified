@@ -18,6 +18,7 @@ import type { SessionDocument } from "@/app/lib/session";
 import type { RegisteredComparisonTable, RegisteredTableRow } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
 import { shownValue } from "@/app/lib/engine/shown-value";
+import { validBox } from "@/app/lib/pdf/evidence-box";
 import {
   DOCUMENT_KINDS,
   FAMILY_NOT_FROM_DOCUMENT,
@@ -168,9 +169,13 @@ function confirmFlag(d: V2Document): Pick<V2Document, "instructionsFlagged"> {
 function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   // a stored plain-words line (older results, or an edit) is never passed on: surfaces
   // rebuild it from the verified value (owner #38-1, D-062)
-  const { plain: _plain, ...f } = saved as V2Fact & { plain?: unknown };
-  const page = pages[f.page - 1];
-  const onPage = page !== undefined && printedLoosely(f.quote, page);
+  const { plain: _plain, box: savedBox, ...kept } = saved as V2Fact & { plain?: unknown };
+  const page = pages[kept.page - 1];
+  const onPage = page !== undefined && printedLoosely(kept.quote, page);
+  // the stored evidence box stays only with its printed words on its page, and only in
+  // the engine's shape: never repaired, never guessed (owner item 4)
+  const box = onPage ? validBox(savedBox) : undefined;
+  const f: V2Fact = box ? { ...kept, box } : kept;
   const valueOk =
     f.state !== "verified" ||
     (f.value !== null &&

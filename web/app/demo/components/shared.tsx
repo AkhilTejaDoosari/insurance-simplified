@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, Flag, TriangleAlert, type LucideIcon } from "lucide-react";
 import s from "../demo.module.css";
 import type { DemoState } from "../lib/demo-adapter";
+import type { EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { LB, type DemoModel } from "../lib/demo-logic";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -13,12 +14,13 @@ export interface DemoActions {
   /** Open the PDF viewer at a fact's page. */
   openSource: (planId: string, key: string, opener: HTMLElement | null) => void;
   /** Open the PDF viewer at a document page; `about` names what the user opened and what
-   *  to look for there (a comparison cell). */
+   *  to look for there (a comparison cell), with the engine's stored box of the printed
+   *  words when it sent one. */
   openPdf: (
     docId: string,
     page: number,
     opener: HTMLElement | null,
-    about?: { title: string; look: string | null },
+    about?: { title: string; look: string | null; box?: EvidenceBox },
   ) => void;
   /** URL of a document's PDF at a page (demo PDF, or the session's own document). */
   pdfUrl: (docId: string, page: number) => string;

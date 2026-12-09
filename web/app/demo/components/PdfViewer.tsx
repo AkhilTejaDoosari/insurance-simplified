@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
+import { viewerMode, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import s from "../demo.module.css";
+import { PdfBoxPage } from "./PdfBoxPage";
 import { cx, useDemo } from "./shared";
 
 export type ViewerTarget =
   | { kind: "src"; planId: string; key: string }
-  | { kind: "pdf"; docId: string; page: number; title?: string; look?: string | null };
+  | { kind: "pdf"; docId: string; page: number; title?: string; look?: string | null; box?: EvidenceBox };
 
 export const demoPdfUrl = (docId: string, page: number) => `/demo/pdf/${encodeURIComponent(docId)}#page=${page}`;
 export const DEMO_PDF_NOTE = "A demo PDF made for this demo, not a real insurance document.";
@@ -23,6 +25,8 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
   let title: string;
   let meta: string;
   let look: string | null = null;
+  // the engine's stored box of the printed words on `page`, when it sent one (item 4)
+  let box: EvidenceBox | undefined;
   if (target.kind == "src") {
     const c = M.F(target.planId, target.key)!;
     const d = M.docOf(target.planId);
@@ -31,6 +35,7 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
     title = `${M.nm(target.planId)}: ${M.CAT[target.key][1]}`;
     meta = `${d.file}, ${M.pageLabel(target.planId, c.p)}.`;
     look = c.look || c.w || null;
+    box = c.bx;
   } else {
     const d = M.docById(target.docId);
     docId = d.id;
@@ -38,8 +43,14 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
     title = target.title ?? d.family;
     meta = `${d.file}, page ${page} of ${d.pages}.`;
     look = target.look ?? null;
+    box = target.box;
   }
   const url = pdfUrl(docId, page);
+  // a box that could not be drawn on its page falls back to today's view, for this target only
+  const drawKey = box ? `${url}|${box.x0},${box.y0},${box.x1},${box.y1}` : "";
+  const [failed, setFailed] = useState<string | null>(null);
+  const onFail = useCallback(() => setFailed(drawKey), [drawKey]);
+  const mode = viewerMode(box, failed === drawKey);
 
   return (
     <div
@@ -54,6 +65,8 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
         role="dialog"
         aria-modal="true"
         aria-labelledby="demo-viewer-title"
+        data-testid="pdf-viewer"
+        data-viewer-mode={mode}
         onKeyDown={(e) => {
           if (e.key != "Tab") return;
           const f = panelRef.current?.querySelectorAll<HTMLElement>("a[href],button,iframe");
@@ -89,13 +102,31 @@ export function PdfViewer({ target, onClose }: { target: ViewerTarget; onClose: 
               </button>
             </div>
           </div>
-          {look && (
+          {mode == "box" ? (
             <div className={s.look}>
-              Look for <mark>{look}</mark>
+              Highlighted on the page{look ? ": " : "."}
+              {look && <mark>{look}</mark>}
             </div>
+          ) : (
+            look && (
+              <div className={s.look}>
+                Look for <mark>{look}</mark>
+              </div>
+            )
           )}
         </div>
-        <iframe key={url} className={s.vframe} src={url} title={`Demo PDF: ${title}, page ${page}`} />
+        {mode == "box" && box ? (
+          <PdfBoxPage
+            key={drawKey}
+            url={url.split("#")[0]}
+            page={page}
+            box={box}
+            label={`${title}, page ${page}, with the printed words highlighted`}
+            onFail={onFail}
+          />
+        ) : (
+          <iframe key={url} className={s.vframe} src={url} title={`Demo PDF: ${title}, page ${page}`} />
+        )}
       </div>
     </div>
   );
