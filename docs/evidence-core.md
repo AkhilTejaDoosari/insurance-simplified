@@ -164,6 +164,11 @@ network, plan level, person). The engine builds the same template
 pass go into the result's `plain` map. The web marks a fact `plainChecked` only when the
 engine's line equals its own rebuilt line, and carries no sentence. A line that failed or
 was never checked is not shown: the fact keeps its printed words and page link.
+**D-095 (2026-12-09, owner decision 3):** the line explains - a code sentence for the
+common categories, rebuilt by the web from the value, its printed conditions and column
+(both must still be printed on the fact's page at read-back, TB-3 attack 0b), else the
+template. A model-written line is checked and measured but not shown: it cannot be rebuilt,
+and a stored sentence still never reaches a surface (owner decision pending on a seal key).
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their
 components: AT-C4 / AT-AUTH-ORDER (authority cases, acyclic order per scope),

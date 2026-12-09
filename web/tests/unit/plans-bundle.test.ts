@@ -80,7 +80,7 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
     });
     expect(FACTS.b?.ded).toMatchObject({ s: "v", d: "$250 per year", n: 250, b: "year", w: "$250 per Policy Year" });
     // the line is rebuilt from the verified value by one template, never a stored sentence
-    expect(FACTS.b?.ded).toMatchObject({ pl: "For Deductible, the document states $250 per year.", k: "amount" });
+    expect(FACTS.b?.ded).toMatchObject({ pl: "You pay the first $250 of covered care each year before the plan starts paying.", k: "amount" }); // explains (D-095)
     expect(JSON.stringify(FACTS)).not.toContain(STORED);
     expect(FACTS.b?.coins).toMatchObject({ s: "u", pl: "" });
   });
@@ -92,10 +92,10 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
     expect(F.c?.coins?.pl).toBe('For Coinsurance, the document states "80% after Deductible".');
   });
 
-  it("shows a line only when the engine's judge confirmed that exact line (D-093)", () => {
+  it("shows a line only when the engine's judge confirmed that exact line (D-093, D-095)", () => {
     const v = B.facts[0];
     const shown = (o: Partial<V2Fact>) => bundleFromEngine([doc("d", [{ ...v, id: "d1", ...o }], {})]).FACTS.d?.ded?.pl;
-    expect(shown({})).toBe("For Deductible, the document states $250 per year.");
+    expect(shown({})).toBe("You pay the first $250 of covered care each year before the plan starts paying.");
     expect(shown({ plainChecked: undefined })).toBe(""); // never checked, or the check failed
     expect(shown({ plainChecked: true, state: "couldnt_confirm" })).toBe(""); // verified only
   });

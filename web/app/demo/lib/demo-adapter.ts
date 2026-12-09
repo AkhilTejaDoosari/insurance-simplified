@@ -10,7 +10,7 @@
  */
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
-import { columnsOf, templateLine } from "@/app/lib/engine/plain-line";
+import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
@@ -282,11 +282,12 @@ export { NOT_STATED_WORDS };
 /** The single plan "level" of an uploaded document that prints no plan levels. */
 export const ENGINE_LEVEL = "Plan";
 
-/** The line shown (owner charter 2026-12-09, D-093): the template, only when the engine's
- *  judge confirmed this exact line keeps the printed words' meaning. A line that failed,
+/** The line shown (owner charter 2026-12-09, D-093, D-095): the explaining sentence or the
+ *  template, only when the engine's judge confirmed this exact line keeps the printed
+ *  words' meaning. A line that failed,
  *  or was never checked, is never shown: the fact keeps its printed words and page link. */
 export function plainLine(f: V2Fact): string {
-  return f.plainChecked === true ? templateLine(f) : "";
+  return f.plainChecked === true ? shownLine(f) : "";
 }
 
 /** Why a couldn't-confirm value is held, in words (D-090), or "" when the engine gave no

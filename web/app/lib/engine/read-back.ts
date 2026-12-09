@@ -165,6 +165,18 @@ function confirmFlag(d: V2Document): Pick<V2Document, "instructionsFlagged"> {
   return { instructionsFlagged: { reason: f.reason.slice(0, 300), hiddenPages } };
 }
 
+/** The plain line is rebuilt from the saved fact (D-095), so the words it takes from the
+ *  fact besides the checked value - the network column heading (it can say who pays) and
+ *  the printed conditions - must still be printed on the fact's page; otherwise the fact
+ *  keeps its value and loses its line (never a line built from words the page lacks). */
+function lineWordsPrinted(f: V2Fact, page: string): V2Fact {
+  const words = [f.column, ...(Array.isArray(f.conditions) ? f.conditions : [])];
+  const printed = words.every((w) => typeof w === "string" && (!w || printedLoosely(w, page)));
+  if (printed) return f;
+  const { plainChecked: _checked, conditions: _conditions, ...rest } = f;
+  return rest;
+}
+
 function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
   // a stored plain-words line (older results, or an edit) is never passed on: surfaces
   // rebuild it from the verified value (owner #38-1, D-062)
@@ -184,7 +196,9 @@ function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fac
     // several amounts in its printed words and a shown value that doesn't carry them all:
     // couldn't confirm, in its proven column (owner 2026-12-05 / 2026-12-07; also for
     // results saved before the rule)
-    return shownState(f.state, f.quote, shownValue(f)) === f.state ? f : { ...f, state: "couldnt_confirm", value: null };
+    return shownState(f.state, f.quote, shownValue(f)) === f.state
+      ? lineWordsPrinted(f, page)
+      : { ...f, state: "couldnt_confirm", value: null };
   // never placed under a column it can't be shown to have: no level, no person
   const { planLevel: _level, person: _person, ...rest } = f;
   return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };

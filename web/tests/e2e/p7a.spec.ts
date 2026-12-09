@@ -25,7 +25,8 @@ const amount = (n: string, basis: string) => ({
   kind: "amount", number: n, currency: "USD", text: null, basis, year_kind: basis === "per_year" ? "policy" : null, counts_toward_deductible: null,
 });
 const verified = (id: string, label: string, quote: string, page: number, categoryKey: string, n: string, basis: string, plain: string) => ({
-  id, label, column: "", state: "verified", quote, page, categoryKey, value: amount(n, basis), plain,
+  // plainChecked: the engine's judge confirmed the line the screen rebuilds (D-093)
+  id, label, column: "", state: "verified", quote, page, categoryKey, value: amount(n, basis), plain, plainChecked: true,
 });
 const unsure = (id: string, label: string, quote: string, page: number, categoryKey: string) => ({
   id, label, column: "", state: "couldnt_confirm", quote, page, categoryKey, value: null,
@@ -229,10 +230,16 @@ test.describe("desktop 1440", () => {
     const explain = page.getByText("The amount you pay yourself before the plan starts paying its share.").first();
     await expect(explain).toBeVisible();
     // the plain line is rebuilt from the verified value; the saved sentence in the fixture
-    // never shows (owner #38-1, D-062)
-    const line = page.getByText("For Deductible, the document states $100 per year.").first();
+    // never shows (owner #38-1, D-062) - since D-095 the deductible's explaining sentence
+    const line = page.getByText("You pay the first $100 of covered care each year before the plan starts paying.").first();
     await expect(line).toBeVisible();
     await expect(page.getByText("You pay the first $100 of covered care each year.")).toHaveCount(0);
+    // a glossary term in the line: tap shows its general definition, Escape hides it (D-095)
+    const term = page.getByRole("button", { name: "covered care" }).first();
+    await term.click();
+    await expect(page.getByRole("tooltip")).toHaveText("Care the plan pays for under its terms. Care the plan excludes does not count.");
+    await term.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     const toggle = page.getByRole("button", { name: "Compact view" });
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await toggle.click();

@@ -201,7 +201,7 @@
     "b": "year",
     "w": "Deductible: $500 per Policy Year",
     "p": 3,
-    "pl": "You pay the first $500 of covered care each year, across all visits. Then the plan starts paying.",
+    "pl": "",
     "look": "Row “Deductible” · Column “Basic”"
    },
    "oop": {
@@ -211,7 +211,7 @@
     "b": "year",
     "w": "Out-of-Pocket Maximum: $7,500 per Policy Year",
     "p": 3,
-    "pl": "In a bad year, the most you pay for covered care is $7,500.",
+    "pl": "",
     "look": "Row “Out-of-Pocket Maximum” · Column “Basic”"
    },
    "coins": {
@@ -221,7 +221,7 @@
     "b": "",
     "w": "Coinsurance: Plan pays 80%",
     "p": 3,
-    "pl": "After your deductible, the plan pays 80% of each bill and you pay 20%.",
+    "pl": "",
     "look": "Row “Coinsurance” · Column “Basic”"
    },
    "max": {
@@ -231,7 +231,7 @@
     "b": "year",
     "w": "Overall Maximum: $100,000 per Policy Year",
     "p": 3,
-    "pl": "The plan pays up to $100,000 in total each policy year.",
+    "pl": "",
     "look": "Row “Overall Maximum” · Column “Basic”"
    },
    "er": {
@@ -241,7 +241,7 @@
     "b": "visit",
     "w": "Emergency Room – Illness or Injury: $250 copay per visit, then 100%",
     "p": 4,
-    "pl": "You pay $250 at each ER visit. The plan pays the rest.",
+    "pl": "",
     "look": "Row “Emergency Room – Illness or Injury” · Column “Basic”"
    },
    "doc": {
@@ -251,7 +251,7 @@
     "b": "visit",
     "w": "Physician Office Visit: $30 copay per visit",
     "p": 4,
-    "pl": "You pay $30 at each doctor visit.",
+    "pl": "",
     "look": "Row “Physician Office Visit” · Column “Basic”"
    },
    "mh": {
@@ -261,7 +261,7 @@
     "b": "",
     "w": "Outpatient Mental Health: Not covered",
     "p": 4,
-    "pl": "Not covered on this level.",
+    "pl": "",
     "look": "Row “Outpatient Mental Health” · Column “Basic”"
    },
    "pre": {
@@ -271,7 +271,7 @@
     "b": "",
     "w": "Pre-existing Conditions: Excluded for the first 12 months",
     "p": 7,
-    "pl": "Not covered during your first 12 months on the plan.",
+    "pl": "",
     "look": "Row “Pre-existing Conditions” · Column “Basic”"
    },
    "rx": {
@@ -281,7 +281,7 @@
     "b": "",
     "w": "Generic Drugs: $15 copay per prescription",
     "p": 5,
-    "pl": "You pay $15 for each generic prescription.",
+    "pl": "",
     "look": "Line “Generic Drugs” (all levels)"
    },
    "evac": {
@@ -291,7 +291,7 @@
     "b": "",
     "w": "Emergency Medical Evacuation: up to $500,000",
     "p": 8,
-    "pl": "The plan pays up to $500,000 to move you to proper care.",
+    "pl": "",
     "look": "Line “Emergency Medical Evacuation” (all levels)"
    },
    "dent": {
@@ -301,7 +301,7 @@
     "b": "year",
     "w": "Dental – Accidental Injury: up to $500 per Policy Year",
     "p": 9,
-    "pl": "Only dental care after an accident, up to $500 a year.",
+    "pl": "",
     "look": "Line “Dental – Accidental Injury” (all levels)"
    },
    "bedside": {
@@ -311,7 +311,7 @@
     "b": "",
     "w": "Bedside Visit: up to $1,500",
     "p": 10,
-    "pl": "Up to $1,500 for a family member to travel to you.",
+    "pl": "",
     "look": "Line “Bedside Visit” (all levels)"
    }
   },
@@ -323,7 +323,7 @@
     "b": "year",
     "w": "Deductible: $250 per Policy Year",
     "p": 3,
-    "pl": "You pay the first $250 of covered care each year, across all visits. Then the plan starts paying.",
+    "pl": "",
     "look": "Row “Deductible” · Column “Gold”"
    },
    "oop": {
@@ -333,7 +333,7 @@
     "b": "year",
     "w": "Out-of-Pocket Maximum: $5,000 per Policy Year",
     "p": 3,
-    "pl": "In a bad year, the most you pay for covered care is $5,000.",
+    "pl": "",
     "look": "Row “Out-of-Pocket Maximum” · Column “Gold”"
    },
    "coins": {
@@ -343,7 +343,7 @@
     "b": "",
     "w": "Coinsurance: Plan pays 90%",
     "p": 3,
-    "pl": "After your deductible, the plan pays 90% of each bill and you pay 10%.",
+    "pl": "",
     "look": "Row “Coinsurance” · Column “Gold”"
    },
    "max": {
@@ -353,7 +353,7 @@
     "b": "year",
     "w": "Overall Maximum: $250,000 per Policy Year",
     "p": 3,
-    "pl": "The plan pays up to $250,000 in total each policy year.",
+    "pl": "",
     "look": "Row “Overall Maximum” · Column “Gold”"
    },
    "er": {
@@ -363,7 +363,7 @@
     "b": "visit",
     "w": "Emergency Room – Illness or Injury: $250 copay per visit, then 100%",
     "p": 4,
-    "pl": "You pay $250 at each ER visit. The plan pays the rest.",
+    "pl": "",
     "look": "Row “Emergency Room – Illness or Injury” · Column “Gold”"
    },
    "doc": {
@@ -373,7 +373,7 @@
     "b": "visit",
     "w": "Physician Office Visit: $30 copay per visit",
     "p": 4,
-    "pl": "You pay $30 at each doctor visit.",
+    "pl": "",
     "look": "Row “Physician Office Visit” · Column “Gold”"
    },
    "mh": {
@@ -383,7 +383,7 @@
     "b": "visit",
     "w": "Outpatient Mental Health: $30 copay per visit",
     "p": 4,
-    "pl": "You pay $30 per visit, like a doctor visit.",
+    "pl": "",
     "look": "Row “Outpatient Mental Health” · Column “Gold”"
    },
    "pre": {
@@ -393,7 +393,7 @@
     "b": "",
     "w": "Pre-existing Conditions: Covered",
     "p": 7,
-    "pl": "Covered from day one, like any other condition.",
+    "pl": "",
     "look": "Row “Pre-existing Conditions” · Column “Gold”"
    },
    "rx": {
@@ -403,7 +403,7 @@
     "b": "",
     "w": "Generic Drugs: $15 copay per prescription",
     "p": 5,
-    "pl": "You pay $15 for each generic prescription.",
+    "pl": "",
     "look": "Line “Generic Drugs” (all levels)"
    },
    "evac": {
@@ -413,7 +413,7 @@
     "b": "",
     "w": "Emergency Medical Evacuation: up to $500,000",
     "p": 8,
-    "pl": "The plan pays up to $500,000 to move you to proper care.",
+    "pl": "",
     "look": "Line “Emergency Medical Evacuation” (all levels)"
    },
    "dent": {
@@ -423,7 +423,7 @@
     "b": "year",
     "w": "Dental – Accidental Injury: up to $500 per Policy Year",
     "p": 9,
-    "pl": "Only dental care after an accident, up to $500 a year.",
+    "pl": "",
     "look": "Line “Dental – Accidental Injury” (all levels)"
    },
    "bedside": {
@@ -433,7 +433,7 @@
     "b": "",
     "w": "Bedside Visit: up to $1,500",
     "p": 10,
-    "pl": "Up to $1,500 for a family member to travel to you.",
+    "pl": "",
     "look": "Line “Bedside Visit” (all levels)"
    }
   },
@@ -445,7 +445,7 @@
     "b": "year",
     "w": "Deductible: $0 per Policy Year",
     "p": 3,
-    "pl": "No deductible: the plan pays from your first visit.",
+    "pl": "",
     "look": "Row “Deductible” · Column “Platinum”"
    },
    "oop": {
@@ -455,7 +455,7 @@
     "b": "year",
     "w": "Out-of-Pocket Maximum: $3,000 per Policy Year",
     "p": 3,
-    "pl": "In a bad year, the most you pay for covered care is $3,000.",
+    "pl": "",
     "look": "Row “Out-of-Pocket Maximum” · Column “Platinum”"
    },
    "coins": {
@@ -465,7 +465,7 @@
     "b": "",
     "w": "Coinsurance: Plan pays 100%",
     "p": 3,
-    "pl": "The plan pays 100% of covered bills.",
+    "pl": "",
     "look": "Row “Coinsurance” · Column “Platinum”"
    },
    "max": {
@@ -475,7 +475,7 @@
     "b": "year",
     "w": "Overall Maximum: $500,000 per Policy Year",
     "p": 3,
-    "pl": "The plan pays up to $500,000 in total each policy year.",
+    "pl": "",
     "look": "Row “Overall Maximum” · Column “Platinum”"
    },
    "er": {
@@ -485,7 +485,7 @@
     "b": "visit",
     "w": "Emergency Room – Illness or Injury: $250 copay per visit, then 100%",
     "p": 4,
-    "pl": "You pay $250 at each ER visit. The plan pays the rest.",
+    "pl": "",
     "look": "Row “Emergency Room – Illness or Injury” · Column “Platinum”"
    },
    "doc": {
@@ -495,7 +495,7 @@
     "b": "visit",
     "w": "Physician Office Visit: $30 copay per visit",
     "p": 4,
-    "pl": "You pay $30 at each doctor visit.",
+    "pl": "",
     "look": "Row “Physician Office Visit” · Column “Platinum”"
    },
    "mh": {
@@ -505,7 +505,7 @@
     "b": "visit",
     "w": "Outpatient Mental Health: $30 copay per visit",
     "p": 4,
-    "pl": "You pay $30 per visit, like a doctor visit.",
+    "pl": "",
     "look": "Row “Outpatient Mental Health” · Column “Platinum”"
    },
    "pre": {
@@ -515,7 +515,7 @@
     "b": "",
     "w": "Pre-existing Conditions: Covered",
     "p": 7,
-    "pl": "Covered from day one, like any other condition.",
+    "pl": "",
     "look": "Row “Pre-existing Conditions” · Column “Platinum”"
    },
    "rx": {
@@ -525,7 +525,7 @@
     "b": "",
     "w": "Generic Drugs: $15 copay per prescription",
     "p": 5,
-    "pl": "You pay $15 for each generic prescription.",
+    "pl": "",
     "look": "Line “Generic Drugs” (all levels)"
    },
    "evac": {
@@ -535,7 +535,7 @@
     "b": "",
     "w": "Emergency Medical Evacuation: up to $500,000",
     "p": 8,
-    "pl": "The plan pays up to $500,000 to move you to proper care.",
+    "pl": "",
     "look": "Line “Emergency Medical Evacuation” (all levels)"
    },
    "dent": {
@@ -545,7 +545,7 @@
     "b": "year",
     "w": "Dental – Accidental Injury: up to $500 per Policy Year",
     "p": 9,
-    "pl": "Only dental care after an accident, up to $500 a year.",
+    "pl": "",
     "look": "Line “Dental – Accidental Injury” (all levels)"
    },
    "bedside": {
@@ -555,7 +555,7 @@
     "b": "",
     "w": "Bedside Visit: up to $1,500",
     "p": 10,
-    "pl": "Up to $1,500 for a family member to travel to you.",
+    "pl": "",
     "look": "Line “Bedside Visit” (all levels)"
    }
   },
@@ -567,7 +567,7 @@
     "b": "incident",
     "w": "Deductible: $250 per Injury or Sickness",
     "p": 2,
-    "pl": "You pay $250 for each new illness or injury. A second, separate illness means another $250.",
+    "pl": "",
     "look": ""
    },
    "coins": {
@@ -577,7 +577,7 @@
     "b": "",
     "w": "Coinsurance: 80% after Deductible",
     "p": 3,
-    "pl": "After your deductible, the plan pays 80% and you pay 20%.",
+    "pl": "",
     "look": ""
    },
    "oop": {
@@ -587,7 +587,7 @@
     "b": "year",
     "w": "Out of Pocket Maximum (PPO): $6,350 per Policy Year",
     "p": 4,
-    "pl": "In a bad year, the most you pay for covered care in-network is $6,350.",
+    "pl": "",
     "look": ""
    },
    "doc": {
@@ -597,7 +597,7 @@
     "b": "visit",
     "w": "Office Visit – PCP: $40 copay",
     "p": 5,
-    "pl": "You pay $40 at each doctor visit.",
+    "pl": "",
     "look": ""
    },
    "mh": {
@@ -607,7 +607,7 @@
     "b": "visit",
     "w": "Behavioral Health – Office: $40 copay",
     "p": 5,
-    "pl": "You pay $40 per visit.",
+    "pl": "",
     "look": ""
    },
    "er": {
@@ -617,7 +617,7 @@
     "b": "visit",
     "w": "Emergency Room: Covered up to $500 per visit",
     "p": 6,
-    "pl": "The plan pays at most $500 each ER visit. Anything above that is yours to pay.",
+    "pl": "",
     "look": ""
    },
    "rx": {
@@ -627,7 +627,7 @@
     "b": "",
     "w": "Rx Tier 1 … $15 | $40 (columns not labelled)",
     "p": 7,
-    "pl": "We found an amount on page 7 but could not tell which column it belongs to.",
+    "pl": "",
     "look": "Line “Rx Tier 1” — two amounts, no column headers"
    },
    "pre": {
@@ -637,7 +637,7 @@
     "b": "",
     "w": "Pre-existing conditions are excluded for the first 12 months of coverage.",
     "p": 9,
-    "pl": "Not covered during your first 12 months on the plan.",
+    "pl": "",
     "look": ""
    },
    "sports": {
@@ -647,7 +647,7 @@
     "b": "",
     "w": "Intercollegiate Sports Rider: covered up to $5,000",
     "p": 12,
-    "pl": "Injuries from school sports covered up to $5,000.",
+    "pl": "",
     "look": ""
    }
   },
@@ -659,7 +659,7 @@
     "b": "year",
     "w": "What is the overall deductible? $250 per year",
     "p": 1,
-    "pl": "You pay the first $250 of covered care each year, across all visits. Then the plan starts paying.",
+    "pl": "",
     "look": "Important Questions table"
    },
    "oop": {
@@ -669,7 +669,7 @@
     "b": "year",
     "w": "What is the out-of-pocket limit for this plan? $3,000 per year",
     "p": 1,
-    "pl": "In a bad year, the most you pay for covered care in-network is $3,000.",
+    "pl": "",
     "look": "Important Questions table"
    },
    "er": {
@@ -679,7 +679,7 @@
     "b": "visit",
     "w": "Emergency room care: $150 copay, then 20% coinsurance",
     "p": 2,
-    "pl": "You pay $150 at each ER visit. After your deductible, you also pay 20% of the rest.",
+    "pl": "",
     "look": ""
    },
    "coins": {
@@ -689,7 +689,7 @@
     "b": "",
     "w": "Coinsurance: 20%",
     "p": 2,
-    "pl": "After your deductible, the plan pays 80% and you pay 20%.",
+    "pl": "",
     "look": ""
    },
    "doc": {
@@ -699,7 +699,7 @@
     "b": "visit",
     "w": "Primary care visit: $25 copay",
     "p": 2,
-    "pl": "You pay $25 at each doctor visit.",
+    "pl": "",
     "look": ""
    },
    "rx": {
@@ -709,7 +709,7 @@
     "b": "",
     "w": "Generic drugs (Tier 1): $10 copay",
     "p": 2,
-    "pl": "You pay $10 for each generic prescription.",
+    "pl": "",
     "look": ""
    },
    "mh": {
@@ -719,7 +719,7 @@
     "b": "visit",
     "w": "Outpatient mental health: $25 copay",
     "p": 2,
-    "pl": "You pay $25 per visit.",
+    "pl": "",
     "look": ""
    },
    "max": {
@@ -729,7 +729,7 @@
     "b": "",
     "w": "p.2: Lifetime limit: None · p.4: Maximum benefit $1,000,000",
     "p": 2,
-    "pl": "The document says two different things. Check pages 2 and 4.",
+    "pl": "",
     "look": "Compare page 2 with page 4"
    },
    "pre": {
@@ -739,7 +739,7 @@
     "b": "",
     "w": "Pre-existing condition exclusion: None",
     "p": 3,
-    "pl": "Covered from day one.",
+    "pl": "",
     "look": ""
    },
    "chiro": {
@@ -749,7 +749,7 @@
     "b": "visit",
     "w": "Chiropractic care: $25 copay, 20 visits per year",
     "p": 3,
-    "pl": "You pay $25 per visit, up to 20 visits a year.",
+    "pl": "",
     "look": ""
    }
   },
@@ -761,7 +761,7 @@
     "b": "trip",
     "w": "Deductible per Period of Coverage: $100",
     "p": 2,
-    "pl": "You pay $100 once for the whole trip, however many illnesses.",
+    "pl": "",
     "look": ""
    },
    "er": {
@@ -771,7 +771,7 @@
     "b": "",
     "w": "Emergency Room: 100% after Deductible",
     "p": 2,
-    "pl": "After your $100 deductible, the plan pays the full ER bill.",
+    "pl": "",
     "look": ""
    },
    "max": {
@@ -781,7 +781,7 @@
     "b": "trip",
     "w": "Overall Maximum Limit: $250,000 per Period of Coverage",
     "p": 2,
-    "pl": "The plan pays up to $250,000 in total for the trip.",
+    "pl": "",
     "look": ""
    },
    "doc": {
@@ -791,7 +791,7 @@
     "b": "",
     "w": "Physician Visits: 100% after Deductible",
     "p": 2,
-    "pl": "After your deductible, the plan pays the full doctor bill.",
+    "pl": "",
     "look": ""
    },
    "evac": {
@@ -801,7 +801,7 @@
     "b": "",
     "w": "Emergency Evacuation: up to $1,000,000",
     "p": 3,
-    "pl": "The plan pays up to $1,000,000 to move you to proper care.",
+    "pl": "",
     "look": ""
    },
    "repat": {
@@ -811,7 +811,7 @@
     "b": "",
     "w": "Return of Remains / Return Home: up to $50,000",
     "p": 3,
-    "pl": "Up to $50,000 to bring you home after a serious illness.",
+    "pl": "",
     "look": ""
    },
    "dent": {
@@ -821,7 +821,7 @@
     "b": "",
     "w": "Emergency Dental: pain relief up to $250",
     "p": 3,
-    "pl": "Only emergency pain relief, up to $250.",
+    "pl": "",
     "look": ""
    },
    "pre": {
@@ -831,7 +831,7 @@
     "b": "",
     "w": "Exclusions: pre-existing conditions",
     "p": 5,
-    "pl": "Conditions you had before the trip are not covered.",
+    "pl": "",
     "look": ""
    },
    "mh": {
@@ -841,7 +841,7 @@
     "b": "",
     "w": "Exclusions: mental health care",
     "p": 5,
-    "pl": "Mental health care is not covered.",
+    "pl": "",
     "look": ""
    }
   }

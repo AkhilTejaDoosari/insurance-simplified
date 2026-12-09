@@ -17,8 +17,10 @@ validates, the original PDF is the source of truth.
   each line against the printed words: amount, basis, conditions, negation, network, plan
   level, person. The judge must come from a different company than the line's writer. A
   line that fails, or was never checked, is never shown. The fact then keeps its printed
-  words and its page link. (Today the line is D-062's template, built by code from the
-  verified value and checked by the fact judge; D-093.)
+  words and its page link. (Today: an explaining sentence written by code for the common
+  categories, else the neutral template, checked by the fact judge; terms carry a glossary
+  definition on tap or hover. Model-written lines are checked but not yet shown - D-093,
+  D-095.)
 - **Dynamic categories with their own names.** There is no fixed checklist of what a plan
   "should" contain, and benefits are never forced into a shared row. The category
   dictionary only matches wording; any other benefit stays a row in the plan's own words.

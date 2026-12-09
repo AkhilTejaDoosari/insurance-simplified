@@ -2229,3 +2229,68 @@ retired), `evidence-core.md` (D-062 note), `PROGRESS.md` (CHARTER the only open 
 - So 7 keyed SBCs were left out to save about $0.35 a run (about $1.05 over the three noise
   runs). It wasn't a rule, and no report said so. That was a mistake.
 - Part C1 measures on all 22.
+
+# D-095 — Plain lines explain (reverses D-062's "template only"); glossary; demo lines removed
+
+**Status: Accepted (owner decision 2026-12-09, items 3 and 6)** · engine `app/recovery/plain.py`,
+`app/api/extract.py`, `app/recovery/pipeline.py`; web `plain-line.ts`, `client.ts`,
+`read-back.ts`, `glossary.ts`, `shared.tsx`; contract description only (no field, no
+migration, no store, no new dependency).
+
+The owner's words: plain lines must explain. Common categories (deductible, out-of-pocket
+max, copay, coinsurance, yearly/lifetime max, ER, primary care, specialist, prescription
+tiers) get code-written sentences built from the verified value, basis and conditions; a
+reviewed glossary is shown as a tap/hover on the term; other categories get a model-written
+line from the printed words; every line goes through the meaning check; failing lines are
+never shown.
+
+1. **Code sentences** (`explain_line`, the categories `ded oop max coins er doc spec rx`;
+   copay and coinsurance are said inside them). Built only from the verified value, its
+   basis, its printed conditions and its printed column heading:
+   - deductible / most you pay / plan maximum only with a printed basis ("each year",
+     "over your lifetime", ...); without one, no code sentence;
+   - "you pay ..." only when the printed words or the column heading say who pays ("You will
+     pay" in an SBC heading, "you pay"), or for an amount printed as a copay. A bare
+     percentage ("10%", "80% after deductible") never says who pays (owner 2026-11-29);
+   - $0 / 0% read as "you pay nothing"; printed conditions are appended as printed, without
+     the copay/coinsurance word the sentence already says.
+   Examples (made-up values, `engine/tests/fixtures/explain_lines.json`, 17 cases shared by
+   the engine and web tests): "In-Network: you pay the first $100 of covered care each year
+   before the plan starts paying." · "Network Provider: you pay 20% of the cost (coinsurance)
+   for a primary care visit." · "Tier 1 Preferred Network Provider: you pay $40 per visit for
+   a specialist visit, deductible does not apply."
+2. **Other facts:** Claude writes a line from the printed label and quote (`PLAIN_SYSTEM`,
+   code-checked by `check_plain` as before); if none, the neutral template (D-093).
+3. **Meaning check, prompt `plain-check-2`:** the judge may accept a general definition of a
+   standard term, but every claim about the plan must match the printed words, now
+   including who pays (`differs: "payer"`). Writer and checker each have their own call cap
+   (`max_plain_calls`).
+4. **What the web shows, and the trust boundary (why model lines are not shown yet).** A
+   saved result is data at rest with no seal key (read-back re-derives it from page text).
+   D-062 made sure a stored sentence edited in storage never reaches a surface (TB-3 attack 0).
+   To keep that guarantee, the web still never carries the engine's sentence: it rebuilds the
+   line (`shownLine` = `explainLine`, else `templateLine`) and shows it only when it equals
+   the line the engine's judge checked (`plainChecked`, D-093). The words the sentence takes
+   from the saved fact besides the value - its column heading and its conditions - must
+   still be printed on the fact's page at read-back, else the line is dropped (new TB-3
+   attack 0b, `read-back.ts` `lineWordsPrinted`). **A model-written line cannot be rebuilt,
+   so it is not shown**: the engine writes and checks it and the evaluation measures it, but
+   showing it needs either a seal key (HMAC over the line; a new secret - owner approval) or
+   accepting a weaker read-back check (numbers, negation, payer words only). Owner decision
+   pending; until then those facts keep their printed words and page link.
+5. **Glossary** (`web/app/lib/glossary.ts`): 14 entries, general definitions only, marked on
+   the first appearance of each term in a shown line; the definition renders only while
+   open (hover, focus or tap; Escape closes). **DRAFT, awaiting the owner's review.**
+6. **/demo (item 6):** the 64 hand-written plain lines (`pl`) of the approved demo bundle are
+   removed when it is copied into the web app (`scripts/extract-demo-bundle.mjs`); nothing
+   else in the bundle changed (checked).
+
+**Assertions changed by the order** (the line's wording, not what is protected):
+`engine/tests/test_key2_extract.py` (the deductible's line), `web/tests/unit/plans-bundle.test.ts`
+(two: the deductible's line), `web/tests/integration/m7b-trust-boundary.ts` TB-3 (the
+expected line; the screen text now collapses whitespace because a marked term is its own
+element), `web/tests/e2e/p7a.spec.ts` (the expected line; its fixture now carries
+`plainChecked` - it had failed on main since D-093 because the fixture lacked the mark).
+Tests added: the shared explain fixture (engine and web), the read-back line gate, the
+client mark of an explaining sentence and the never-marked model line, TB-3 attack 0b, the
+glossary, and the e2e tap/Escape on a term.

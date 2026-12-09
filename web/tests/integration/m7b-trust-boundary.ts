@@ -166,7 +166,9 @@ async function v2Surfaces(sessionId: string, capability: string, table: Paramete
     createElement(DemoContext.Provider, { value: actions }, createElement(Cell, { id: DOC_ID, k: "ded" })),
   );
   // the text a person reads on the screen
-  const screen = html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  const screen = html
+    .replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&")
+    .replace(/\s+/g, " "); // as read: a term marked inside a line is one run of words
   const reply = demoChat(M).typed("What is the deductible?", [DOC_ID]);
   const chatText = reply.lines.flat().map((seg) => ("text" in seg ? seg.text : seg.label)).join("");
   const exported = await exportPdf(post("/api/export", { sessionId, selection: selectionFor(table) }, capability));
@@ -188,8 +190,9 @@ export async function runTb3(): Promise<void> {
     expect(before.screen).toContain("$500");
     expect(before.chat).toContain("$500");
     expect(before.exported).toContain("$500 per person");
-    // the plain-words line is rebuilt from the verified value (owner #38-1, D-062)
-    const LINE = "For Annual deductible, the document states $500 per year.";
+    // the plain-words line is rebuilt from the verified value (owner #38-1, D-062): since
+    // D-095 the deductible's explaining sentence
+    const LINE = "You pay the first $500 of covered care each year before the plan starts paying.";
     expect(before.screen).toContain(LINE);
 
     // Attack 0: only the stored plain-words line edited, the value left as issued (owner
@@ -203,6 +206,18 @@ export async function runTb3(): Promise<void> {
     for (const [surface, text] of Object.entries(after0)) expect(text, surface).not.toContain(EDITED);
     expect(after0.screen).toContain("Verified");
     expect(after0.screen).toContain(LINE);
+
+    // Attack 0b (D-095): conditions the sentence would name, added to the saved fact. They
+    // are not printed on the fact's page: the line is not shown and they never appear.
+    const ADDED = "only after 90 days of enrolment";
+    editSavedEngineResult(sessionId, (docs) => {
+      docs.splice(0, docs.length, ...issuedEngineResult());
+      docs[0].facts[0].conditions = [ADDED];
+    });
+    const after0b = await v2Surfaces(sessionId, capability, table);
+    for (const [surface, text] of Object.entries(after0b)) expect(text, surface).not.toContain(ADDED);
+    expect(after0b.screen).toContain("Verified");
+    expect(after0b.screen).not.toContain("You pay the first");
 
     // Attack 1: the saved value (and its plain words) altered after issue.
     editSavedEngineResult(sessionId, (docs) => {

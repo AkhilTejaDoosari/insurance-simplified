@@ -9,7 +9,7 @@ import type { ComparisonTable, TableRow, CellValue } from "@/app/lib/extraction/
 import type { Verdict } from "@/app/lib/verdicts";
 import type { components } from "@/app/lib/engine/contract.gen";
 import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/engine/http";
-import { templateLine } from "@/app/lib/engine/plain-line";
+import { shownLine } from "@/app/lib/engine/plain-line";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
 
 export type Extraction = components["schemas"]["Extraction"];
@@ -179,10 +179,13 @@ export interface V2Fact {
    *  hidden-instruction check flagged it, or its printed words include invisible text.
    *  Absent otherwise. */
   held?: EngineFact["held_because"];
-  /** The engine's judge confirmed that this fact's plain line - the template the screen
-   *  rebuilds from `value` (D-062, `plain-line.ts`) - keeps the printed words' meaning
-   *  (D-093). Absent: no line is shown (the fact keeps its printed words and page link).
-   *  The engine's sentence itself is never carried. */
+  /** The printed conditions the engine read with the value ("after deductible"); the
+   *  explaining sentence names them (D-095). */
+  conditions?: string[];
+  /** The engine's judge confirmed that this fact's plain line - the line the screen
+   *  rebuilds from `value` (`plain-line.ts` `shownLine`, D-093/D-095) - keeps the printed
+   *  words' meaning. Absent: no line is shown (the fact keeps its printed words and page
+   *  link). The engine's sentence itself is never carried. */
   plainChecked?: true;
   evidenceId?: string;
 }
@@ -316,10 +319,11 @@ export function toV2Documents(
         page: ev.page,
         categoryKey: fact.category_key ?? null,
         value: state === "verified" && fact.value ? fact.value : null,
+        ...(state === "verified" && fact.semantics?.conditions?.length ? { conditions: fact.semantics.conditions } : {}),
         ...(state === "couldnt_confirm" && fact.held_because?.length ? { held: fact.held_because } : {}),
       };
-      // the judge checked this very line (D-093): the engine's line equals the rebuilt one
-      const line = templateLine(shown);
+      // the judge checked this very line (D-093, D-095): the engine's line equals the rebuilt one
+      const line = shownLine(shown);
       facts.push(line && ex.plain?.[fact.id] === line ? { ...shown, plainChecked: true } : shown);
     }
     return [

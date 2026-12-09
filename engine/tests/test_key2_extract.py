@@ -165,8 +165,12 @@ def test_gpt_judges_claude_lines_and_they_become_verified() -> None:
         assert f.evidence and f.value is not None
     ded = next(f for f in verified if f.benefit_label == "Deductible")
     assert x.printed[ded.id].text == "$250 per Policy Year"
-    # the shown line is the template, kept because the judge confirmed it (D-093)
-    assert x.plain[ded.id] == "For Deductible, the document states $250 per year."
+    # the shown line explains (D-095): the deductible's code sentence, kept because the
+    # judge confirmed it; other lines are written by Claude from the printed words
+    assert x.plain[ded.id] == (
+        "You pay the first $250 of covered care each year before the plan starts paying."
+    )
+    assert claude.by_stage.get("plain_words") == 1
     assert set(x.plain) <= {f.id for f in verified}  # never for anything not verified
     stages = {(u.provider, u.stage) for u in x.model_usage}
     assert {("anthropic", "text"), ("openai", "judge"), ("anthropic", "plain")} <= stages

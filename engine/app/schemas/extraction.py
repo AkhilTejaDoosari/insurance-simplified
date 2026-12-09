@@ -210,9 +210,10 @@ class Extraction(ContractModel):
     )
     plain: dict[str, str] = Field(
         default_factory=dict,
-        description="Fact id -> one plain-words line, only for VERIFIED facts, written only "
-        "from the fact's printed label and quote and checked against them (explanation, "
-        "never evidence).",
+        description="Fact id -> the one plain-words line shown under a VERIFIED fact "
+        "(D-095): a code sentence for a common category or a line written from the fact's "
+        "printed label and quote, present only when a judge confirmed it keeps the printed "
+        "words' meaning (explanation, never evidence).",
     )
     checks_incomplete: bool = Field(
         default=False,

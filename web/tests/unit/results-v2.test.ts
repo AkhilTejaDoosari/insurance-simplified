@@ -85,6 +85,32 @@ describe("toV2Documents", () => {
     expect(JSON.stringify(facts({ v: LINE }))).not.toContain("the document states");
   });
 
+  it("marks an explaining sentence the engine checked, rebuilt with the conditions it read (D-095)", () => {
+    const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
+    const value = { kind: "amount", number: "50", currency: "USD", basis: "not_stated" };
+    const LINE = "In-Network: you pay $50 for emergency room care, after deductible.";
+    const ex = (plain: Record<string, string>) => ({
+      document_sha256: "a".repeat(64),
+      pages: 1,
+      parser: { name: "opendataloader", version: "t" },
+      facts: [
+        {
+          id: "v", benefit_label: "Emergency room", state: "verified", value, category_key: "er",
+          semantics: { negated: false, exceptions: [], conditions: ["after deductible"], limits: [] },
+          evidence: [{ page: 1 }],
+        },
+      ],
+      printed: { v: { text: "$50 copay after deductible", column_header: "In-Network" } },
+      plain,
+    });
+    const [f] = toV2Documents(docs, new Map([["d1", ex({ v: LINE }) as never]]))[0].facts;
+    expect(f).toMatchObject({ plainChecked: true, conditions: ["after deductible"] });
+    expect(JSON.stringify(f)).not.toContain("you pay"); // the sentence itself is never carried
+    // a model-written line can't be rebuilt here: never marked (D-095, pending the owner)
+    const [g] = toV2Documents(docs, new Map([["d1", ex({ v: "You pay a $50 copay at the ER." }) as never]]))[0].facts;
+    expect(g).not.toHaveProperty("plainChecked");
+  });
+
   it("carries the plan level and person columns the engine proved (WP6)", () => {
     const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
     const ex = {

@@ -21,15 +21,22 @@ def _amount(n: str, basis: Basis) -> FactValue:
     return FactValue(kind=ValueKind.AMOUNT, number=n, currency="USD", basis=basis)
 
 
-def test_shown_lines_are_the_engine_checked_template_lines() -> None:
+def test_shown_lines_are_the_engine_checked_lines() -> None:
     x = extract_pdf(PDF, "plan-a", BOTH, text_model=FakeClaude(), gpt_model=FakeGPT(), policy=ALLOW)
     shown, hidden = lines_of(x)
     ded = next(r for r in shown if r["label"] == "Deductible")
-    assert ded["line"] == "For Deductible, the document states $250 per year."
+    assert ded["line"] == (
+        "You pay the first $250 of covered care each year before the plan starts paying."
+    )
     assert ded["printed"] == "$250 per Policy Year" and ded["page"] >= 1
     # every engine-checked line is shown, except where the web shows the fact as couldn't
     # confirm (several amounts, D-083): "$250 per visit" from "$250 copay per visit, then 100%"
-    er = {fid for fid, line in x.plain.items() if line.endswith("$250 per visit.")}
+    er = {
+        fid
+        for fid in x.plain
+        if x.printed[fid].text.startswith("$250 copay per visit, then 100%")
+        and next(f for f in x.facts if f.id == fid).value.kind == "amount"  # type: ignore[union-attr]
+    }
     assert hidden == 0 and len(er) == 1
     assert {r["fact"] for r in shown} == set(x.plain) - er
 

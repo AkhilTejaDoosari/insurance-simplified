@@ -23,14 +23,16 @@ the local readers proposed; GPT (ENGINE_OPENAI_*, through KodeKey) judges the fa
 Claude proposed - never a judge of the proposer's own family (D-034). GPT is used only
 when the consent header also names ``openai`` and the cloud policy allows it. A fact
 becomes VERIFIED only with key 1, the code reading and that judge's confirmation.
-VERIFIED facts get one plain-words line: the template built from the verified value,
-kept only when the judge confirms it keeps the printed words' meaning (D-093,
-app.recovery.plain). Claude tokens count against a
+VERIFIED facts get one plain-words line that explains (D-095, app.recovery.plain): a code
+sentence for the owner's common categories, else Claude's line from the printed words,
+else the neutral template - kept only when the judge confirms it keeps the printed
+words' meaning (D-093). Claude tokens count against a
 cumulative allowance (ENGINE_CLAUDE_TOKEN_CAP, file-locked ledger at
 ENGINE_CLAUDE_TOKEN_LEDGER; a cap without a ledger runs no Claude call). Tokens and cost
 are reported per provider and stage.
 """
 
+import dataclasses
 import hashlib
 import logging
 import os
@@ -73,7 +75,7 @@ from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pag
 from app.recovery.ocr import SandboxOcr
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
-from app.recovery.plain import PlainCheckItem, template_line
+from app.recovery.plain import PlainCheckItem, PlainItem, explain_line, template_line
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import (
     box_text,
@@ -415,6 +417,54 @@ def _extra_models(
     engines.instructions_required = instructions_required
 
 
+def _plain_lines(  # noqa: PLR0917
+    pipeline: RecoveryPipeline,
+    sha: str,
+    verified: list[Fact],
+    printed: dict[str, Printed],
+    levels: list[PlanLevel],
+    writer: tuple[TextModel, str],
+    cleared: CloudAuthorization,
+    ledger: Ledger,
+) -> dict[str, str]:
+    """The shown line per VERIFIED fact (D-093, D-095): a code sentence for the owner's
+    common categories, else the writer's line from the printed words, else the neutral
+    template; kept only when the judge confirms it says what the printed words say - else
+    the fact keeps its printed words and page link."""
+    judge = pipeline.engines.judge
+    if not verified or judge is None:
+        return {}
+    names = {lvl.id: lvl.name or "" for lvl in levels}
+    lines: list[tuple[Fact, PlainCheckItem]] = []
+    for c in verified:
+        columns = (
+            printed[c.id].column_header,
+            names.get(c.qualifiers.plan_level_id or "", ""),
+            c.qualifiers.covered_person or "",
+        )
+        quote = printed[c.id].text
+        line = explain_line(c.category_key, list(columns), c.value, quote, c.semantics.conditions)
+        lines.append((c, PlainCheckItem(c.benefit_label, columns, quote, line)))
+    unwritten = [i for i, (_, it) in enumerate(lines) if not it.line]
+    written = pipeline.plain_words(
+        sha,
+        writer[0],
+        writer[1],
+        [PlainItem(lines[i][1].label, lines[i][1].quote) for i in unwritten],
+        cleared,
+        ledger,
+    )
+    for i, text in zip(unwritten, written, strict=True):
+        c, it = lines[i]
+        line = text or template_line(it.label, list(it.columns), c.value, it.quote)
+        lines[i] = (c, dataclasses.replace(it, line=line))
+    pairs = [(c.id, it) for c, it in lines if it.line]
+    kept = pipeline.plain_check(
+        sha, judge, pipeline.engines.judge_provider, [it for _, it in pairs], cleared, ledger
+    )
+    return {fid: it.line for (fid, it), ok in zip(pairs, kept, strict=True) if ok}
+
+
 def extract_pdf(
     pdf: bytes,
     plan_id: str,
@@ -527,28 +577,11 @@ def extract_pdf(
         _alert_unrun(result.ledger, check)
     # no model sees a document the check did not clear
     cleared = authorization if check is None or check.cleared else None
-    # the shown line (D-093): D-062's template from the verified value, kept only when the
-    # judge confirms it says what the printed words say; the web shows its own rebuilt line
-    # only when it equals one kept here - else the fact keeps its printed words and page
-    names = {lvl.id: lvl.name or "" for lvl in levels}
-    pairs: list[tuple[str, PlainCheckItem]] = []
-    for c in verified:
-        columns = (
-            printed[c.id].column_header,
-            names.get(c.qualifiers.plan_level_id or "", ""),
-            c.qualifiers.covered_person or "",
-        )
-        quote = printed[c.id].text
-        line = template_line(c.benefit_label, list(columns), c.value, quote)
-        if line:
-            pairs.append((c.id, PlainCheckItem(c.benefit_label, columns, quote, line)))
-    judge_model = pipeline.engines.judge
-    if pairs and text_model is not None and judge_model is not None and cleared is not None:
-        items_ = [it for _, it in pairs]
-        kept = pipeline.plain_check(
-            sha, judge_model, pipeline.engines.judge_provider, items_, cleared, result.ledger
-        )
-        plain = {fid: it.line for (fid, it), ok in zip(pairs, kept, strict=True) if ok}
+    if text_model is not None and cleared is not None:
+        plain = _plain_lines(
+            pipeline, sha, verified, printed, levels, (text_model, text_provider), cleared,
+            result.ledger,
+        )  # fmt: skip
     open_items = _open_items(result, facts, printed)
     incomplete = _incomplete(result.ledger, authorization, text_model, models_refused, check)
     calls = sum(

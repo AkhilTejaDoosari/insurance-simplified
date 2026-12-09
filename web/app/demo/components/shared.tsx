@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, Flag, TriangleAlert, type LucideIcon } from "lucide-react";
 import s from "../demo.module.css";
 import type { DemoState } from "../lib/demo-adapter";
 import { LB, type DemoModel } from "../lib/demo-logic";
+import { glossaryPieces } from "@/app/lib/glossary";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -76,6 +77,45 @@ export function PdfButton({ docId, page, label }: { docId: string; page: number;
 }
 
 /** One plan's value for one benefit (the demo's `cell`). */
+/** A checked plain line, its glossary terms marked: hover, focus or tap shows the general
+ *  definition (D-095), rendered only while open so the line reads as itself. The
+ *  definition is general info, never a claim about the plan. */
+export function PlainLine({ text }: { text: string }) {
+  return (
+    <div className={s.pl}>
+      {glossaryPieces(text).map((p, i) => ("text" in p ? p.text : <Term key={i} term={p.term} definition={p.definition} />))}
+    </div>
+  );
+}
+
+function Term({ term, definition }: { term: string; definition: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <span className={s.term} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button
+        type="button"
+        className={s.termBtn}
+        aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        onClick={() => setOpen(true)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+      >
+        {term}
+      </button>
+      {open && (
+        <span role="tooltip" id={id} className={s.termTip}>
+          {definition}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function Cell({ id, k }: { id: string; k: string }) {
   const { M } = useDemo();
   const c = M.F(id, k);
@@ -93,7 +133,7 @@ export function Cell({ id, k }: { id: string; k: string }) {
       <StateBadge state={c.s} />
       <div className={s.val}>{c.d}</div>
       {c.h && <div className={s.ex}>{c.h}</div>}
-      {c.pl && <div className={s.pl}>{c.pl}</div>}
+      {c.pl && <PlainLine text={c.pl} />}
       {c.w && (
         <div className={s.q}>
           In the document: <mark>{c.w}</mark>

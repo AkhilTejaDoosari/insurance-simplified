@@ -96,9 +96,15 @@ from app.recovery.plain import (
     PLAIN_CHECK_PROMPT_VERSION,
     PLAIN_CHECK_SCHEMA,
     PLAIN_CHECK_SYSTEM,
+    PLAIN_PROMPT_VERSION,
+    PLAIN_SCHEMA,
+    PLAIN_SYSTEM,
     PlainCheckItem,
+    PlainItem,
+    parse_plain,
     parse_plain_check,
     plain_check_request,
+    plain_request,
 )
 from app.recovery.policy import CloudAuthorization, CloudPolicy
 from app.recovery.present import page_text
@@ -1068,6 +1074,59 @@ class RecoveryPipeline:
 
     # ---------------------------------------------------------------- plain words
 
+    def plain_words(  # noqa: PLR0917
+        self,
+        sha: str,
+        model: TextModel,
+        provider: str,
+        items: list[PlainItem],
+        authorization: CloudAuthorization | None,
+        ledger: Ledger,
+    ) -> list[str]:
+        """One plain-words line per item, written from its printed words only and checked
+        by code (``check_plain``); "" when refused, failed or dropped. The line is shown
+        only if ``plain_check`` then confirms it (D-095). Same policy, cap, reservation
+        and cache rules as every other model call; at most ``max_plain_calls`` calls."""
+        out = [""] * len(items)
+        if not items or not self._allowed(provider, "plain", sha, authorization, ledger):
+            return out
+        size = max(1, self.limits.plain_items_per_call)
+        for n, start in enumerate(range(0, len(items), size)):
+            batch = items[start : start + size]
+            if n >= self.limits.max_plain_calls or self._exhausted(ledger):
+                ledger.add(LedgerEntry("plain", provider, model.model, (), 0.0, "skipped", "limit"))
+                break
+            request = plain_request(batch)
+            key = Cache.key(
+                sha,
+                "plain",
+                provider,
+                model.model,
+                prompt=PLAIN_PROMPT_VERSION,
+                pages=[],
+                request=hashlib.sha256(request.encode()).hexdigest(),
+            )
+            data = self.cache.get(key)
+            if data is not None:
+                ledger.add(LedgerEntry("plain", provider, model.model, (), 0.0, "cached"))
+            else:
+                data = self.json_call(
+                    "plain",
+                    model,
+                    provider,
+                    PLAIN_SYSTEM,
+                    request,
+                    "plain_words",
+                    PLAIN_SCHEMA,
+                    self.limits.plain_max_tokens,
+                    ledger,
+                    sha,
+                )
+                if data is not None:
+                    self.cache.put(key, data)
+            out[start : start + len(batch)] = parse_plain(data, batch)
+        return out
+
     def plain_check(  # noqa: PLR0917
         self,
         sha: str,
@@ -1084,9 +1143,9 @@ class RecoveryPipeline:
         if not items or not self._allowed(provider, "plain", sha, authorization, ledger):
             return out
         size = max(1, self.limits.plain_items_per_call)
-        for start in range(0, len(items), size):
+        for n, start in enumerate(range(0, len(items), size)):
             batch = items[start : start + size]
-            if ledger.calls("plain") >= self.limits.max_plain_calls or self._exhausted(ledger):
+            if n >= self.limits.max_plain_calls or self._exhausted(ledger):
                 ledger.add(LedgerEntry("plain", provider, model.model, (), 0.0, "skipped", "limit"))
                 break
             request = plain_check_request(batch)

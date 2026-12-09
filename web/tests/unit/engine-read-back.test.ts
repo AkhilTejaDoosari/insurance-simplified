@@ -41,6 +41,18 @@ describe("saved engine results are re-checked before a reload shows them (TB-3 f
     expect(JSON.stringify(d)).not.toContain(EDITED);
   });
 
+  it("keeps a line only while the column and conditions it names are printed on the page (D-095)", () => {
+    const checked = { plainChecked: true as const };
+    const keep = (o: Partial<V2Fact>) => confirmSavedEngineDocuments([doc([fact({ ...checked, ...o })])], SESSION)[0].facts[0];
+    expect(keep({ column: "", conditions: ["Policy Year"] })).toMatchObject({ plainChecked: true, conditions: ["Policy Year"] });
+    for (const o of [{ conditions: ["after 90 days"] }, { column: "In-Network (You will pay the least)" }]) {
+      const f = keep(o);
+      expect(f.state).toBe("verified"); // the value stays; only the line goes
+      expect(f).not.toHaveProperty("plainChecked");
+      expect(f).not.toHaveProperty("conditions");
+    }
+  });
+
   it("a quote that is not printed on its page is no longer verified", () => {
     for (const altered of [fact({ quote: "$0 per Policy Year", value: value("0") }), fact({ page: 1 })]) {
       const [d] = confirmSavedEngineDocuments([doc([altered])], SESSION);

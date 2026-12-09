@@ -1190,6 +1190,43 @@
   color: var(--ink);
   margin-top: 2px;
 }
+.term {
+  position: relative;
+  display: inline;
+}
+.termBtn {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: help;
+  text-decoration: underline dotted var(--cobalt);
+  text-underline-offset: 3px;
+}
+.termBtn:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.termTip {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--cobalt-soft);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(20, 33, 61, 0.14);
+}
+
 .ex {
   font-size: 13.5px;
   color: var(--ink2);

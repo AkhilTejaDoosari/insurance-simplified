@@ -5,17 +5,17 @@ matches the printed words / plain lines shown.
         --cache FILE [--sample 50 --sample-out FILE --seed N]
 
 Reads each run's saved extractions (``image_arms --save-extractions``). A line is *shown*
-when the web would show it: a VERIFIED fact whose engine-checked line (``Extraction.plain``)
-equals the template (``app.recovery.plain.template_line``) and that the web's several-
-amounts rule (``shown-value.ts``, evidence-core §6) leaves verified. Each distinct shown
-line is judged once by an independent judge from another company than both the line's
-writer (code) and the engine's checker: GPT through the evaluation gateway (ENGINE_OPENAI_*;
-public documents only), with the engine's check prompt. Verdicts are cached in ``--cache``
+when the web would show it: the engine-checked line (``Extraction.plain``) of a VERIFIED
+fact that the web's several-amounts rule (``shown-value.ts``, evidence-core §6) leaves
+verified (D-095). Each distinct shown line is judged once by an independent judge from
+another company than both the line's writer (code or Claude) and the engine's checker
+(Gemini): GPT through the evaluation gateway (ENGINE_OPENAI_*; public documents only),
+with the engine's check prompt. Verdicts are cached in ``--cache``
 so later runs only pay for new lines.
 
 Adds ``faithful_rewrites`` to each RUN_DIR/run.json (``keep_or_rollback`` reads it):
 shown, faithful, unfaithful, unjudged, by type, what differed, and the verified facts with
-a line that is not shown (the engine's check failed, was capped or did not run). Writes
+no line shown (none written, or the engine's check failed, was capped or did not run). Writes
 RUN_DIR/rewrites.json (one row per line: derived document data, keep it out of git).
 ``--sample`` writes N random shown lines with their page and evidence box for the owner's
 review tool (``evaluation.review_tool``). Every call is reserved against the evaluation
@@ -44,7 +44,6 @@ from app.recovery.plain import (
     PlainCheckItem,
     display,
     plain_check_request,
-    template_line,
 )
 from app.schemas.extraction import Extraction
 from app.schemas.facts import FactState, FactValue
@@ -78,7 +77,8 @@ def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
 
 
 def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
-    """(shown lines, verified facts with a line that is not shown)."""
+    """(shown lines, verified facts shown with no line). The web shows a fact's
+    ``Extraction.plain`` line under a fact it shows as VERIFIED (D-095)."""
     levels = {lvl.id: lvl.name or "" for lvl in x.plan_levels or []}
     shown: list[dict[str, Any]] = []
     hidden = 0
@@ -88,17 +88,15 @@ def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
             continue
         if not web_keeps_verified(printed.text, f.value):
             continue
+        line = (x.plain or {}).get(f.id)
+        if not line:
+            hidden += 1
+            continue
         columns = (
             printed.column_header,
             levels.get(f.qualifiers.plan_level_id or "", ""),
             f.qualifiers.covered_person or "",
         )
-        line = template_line(f.benefit_label, list(columns), f.value, printed.text)
-        if not line:
-            continue
-        if (x.plain or {}).get(f.id) != line:
-            hidden += 1
-            continue
         ev = f.evidence[0]
         box = ev.bbox
         shown.append(

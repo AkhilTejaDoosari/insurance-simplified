@@ -9,7 +9,9 @@ import pytest
 
 from app.recovery.plain import (
     PLAIN_CHECK_DIFFERS,
+    PLAIN_CHECK_SYSTEM,
     PlainCheckItem,
+    explain_line,
     parse_plain_check,
     plain_check_request,
     template_line,
@@ -77,3 +79,23 @@ def test_the_judge_sees_the_printed_words_columns_and_line_only() -> None:
         ]
     }
     assert "none" in PLAIN_CHECK_DIFFERS
+
+
+# ---------------------------------------------------------------- D-095: lines explain
+
+
+EXPLAIN = json.loads((Path(__file__).parent / "fixtures" / "explain_lines.json").read_text())[
+    "cases"
+]
+
+
+@pytest.mark.parametrize("case", EXPLAIN, ids=[c["line"] or c["quote"] for c in EXPLAIN])
+def test_the_engine_explains_as_the_web_rebuilds(case: dict[str, Any]) -> None:
+    value = FactValue.model_validate(case["value"])
+    line = explain_line(case["category"], case["columns"], value, case["quote"], case["conditions"])
+    assert line == case["line"]
+
+
+def test_the_check_names_who_pays_and_allows_general_definitions() -> None:
+    assert "payer" in PLAIN_CHECK_DIFFERS
+    assert "who pays" in PLAIN_CHECK_SYSTEM and "in general" in PLAIN_CHECK_SYSTEM
