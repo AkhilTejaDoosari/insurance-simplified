@@ -56,6 +56,7 @@ from app.recovery.cache import Cache
 from app.recovery.engines import TextModel
 from app.recovery.pipeline import RecoveryResult
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
+from app.recovery.semantic import JudgeItem, judge_request, judged_as_not_covered
 from evaluation.brochure_run import STOPPING, SavedReplies
 from evaluation.run_config import models_used, run_config
 
@@ -93,6 +94,16 @@ def diagnostics(r: RecoveryResult) -> dict[str, Any]:
             "reasons": list(i.reasons),
         }
 
+    def asked(label: str, header: str, value: str, f: Any) -> dict[str, Any]:
+        """The judge's view of the fact: its printed text, governing lines and readings
+        (the row checks' heading lines and the shown label aside)."""
+        governing = (*f.restrictions, *f.footnotes, *f.context)
+        it = JudgeItem(label, header, value, governing, tuple(f.readings),
+                       tuple(f.possible_exclusions))  # fmt: skip
+        out: dict[str, Any] = json.loads(judge_request([it]))["facts"][0]
+        out["prompt"] = "not_covered" if judged_as_not_covered(it) else "covered"
+        return out
+
     verdicts = r.reconciled.verdicts if r.reconciled is not None else []
     return {
         "candidates": [
@@ -125,6 +136,13 @@ def diagnostics(r: RecoveryResult) -> dict[str, Any]:
                 "open_conditions": list(vf.open_conditions),
                 "binding_proven": vf.binding.proven,
                 "binding_reason": vf.binding.reason,
+                "judge_model": None if vf.judge is None else vf.judge.model,
+                "asked": asked(
+                    " ".join((*vf.fact.group_labels, vf.fact.label)),
+                    vf.fact.header,
+                    vf.fact.value,
+                    vf,
+                ),
             }
             for vf in r.facts
         ],
@@ -143,6 +161,8 @@ def diagnostics(r: RecoveryResult) -> dict[str, Any]:
                 else {"confirmed": c.judge.confirmed, "reasons": list(c.judge.reasons)},
                 "presentable": c.presentable_as_verified,
                 "open_conditions": list(c.open_conditions),
+                "judge_model": None if c.judge is None else c.judge.model,
+                "asked": asked(c.evidence.label, c.evidence.column, c.evidence.text, c),
                 "binding_proven": True,
                 "binding_reason": "",
             }

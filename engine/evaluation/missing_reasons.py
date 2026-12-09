@@ -47,6 +47,7 @@ from typing import Any
 
 import pdfplumber
 
+from app.reconcile.layout import norm
 from app.schemas.extraction import Extraction
 from evaluation import score_keys
 from evaluation.score_brochures import (
@@ -163,6 +164,20 @@ def candidate_reason(key: KeyLine, cand: dict[str, Any]) -> tuple[str, str]:
     return "not proposed", (reasons[0] if reasons else cand["status"])
 
 
+def held_fact(key: KeyLine, diag: dict[str, Any]) -> dict[str, Any] | None:
+    """The checked fact or clause that holds the key's value under its label (one under
+    the key's column first), or None."""
+    labelled = [
+        f
+        for f in [*diag["facts"], *diag.get("clauses", [])]
+        if f["page"] == key.page and holds_value(key, f["value"]) and label_matches(key, f["label"])
+    ]
+    labelled.sort(
+        key=lambda f: not (key.network and norm(key.network) in norm(f.get("header") or ""))
+    )
+    return labelled[0] if labelled else None
+
+
 def missed_reason(  # noqa: PLR0911 - one return per reason, in stage order
     key: KeyLine, diag: dict[str, Any], page_text: str, read: set[int] | None = None
 ) -> tuple[str, str]:
@@ -170,9 +185,8 @@ def missed_reason(  # noqa: PLR0911 - one return per reason, in stage order
     the pages a reader answered or a parser proposed on (None: not known, all read)."""
     proven = [*diag["facts"], *diag.get("clauses", [])]
     on_page = [f for f in proven if f["page"] == key.page and holds_value(key, f["value"])]
-    labelled = [f for f in on_page if label_matches(key, f["label"])]
-    if labelled:
-        f = labelled[0]
+    f = held_fact(key, diag)
+    if f is not None:
         if f.get("presentable"):
             return "grouping", "proven_not_shown"
         return held_reason(f)
