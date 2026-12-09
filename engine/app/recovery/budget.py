@@ -71,6 +71,18 @@ def price_from_env(provider: str, model: str = "") -> Price | None:
     return None
 
 
+def page_price_from_env(provider: str) -> float | None:
+    """USD per page for a provider billed by the page (Document AI Layout Parser:
+    ENGINE_PRICE_DOCUMENTAI_PER_PAGE). Unset, unparsable, negative or not finite: unknown
+    (None), so a capped run never calls it."""
+    raw = os.environ.get(f"ENGINE_PRICE_{provider.upper()}_PER_PAGE", "").strip()
+    try:
+        price = float(raw)
+    except ValueError:
+        return None
+    return price if math.isfinite(price) and price >= 0 else None
+
+
 SPEND_CAP_VAR = "ENGINE_SPEND_CAP_USD"
 
 

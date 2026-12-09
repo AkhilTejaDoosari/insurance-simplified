@@ -870,13 +870,21 @@ def model_family(model: str) -> str:
     return UNKNOWN_FAMILY
 
 
+# Readers that are themselves models: their proposals count the model's family, so a
+# judge of that family never confirms them (lead 2026-12-09: Document AI Layout Parser
+# is a Google model; the paid judge is Gemini).
+READER_FAMILIES: dict[str, str] = {"documentai": "google-gemini"}
+
+
 def proposer_families(proposed_by: set[str]) -> set[str]:
-    """Model families among a fact's proposers. A proposer is a reader name (no family)
-    or "<stage>:<model>" for a model; the family comes from the model's name, never
-    from the stage (the text stage may run Nemotron or Claude)."""
-    return {
+    """Model families among a fact's proposers. A proposer is a reader name or
+    "<stage>:<model>" for a model; the family comes from the model's name, never
+    from the stage (the text stage may run Nemotron or Claude). A reader has no family
+    unless it is a model itself (``READER_FAMILIES``)."""
+    models = {
         model_family(p.split(":", 1)[1]) for p in proposed_by if p.startswith(("text:", "visual:"))
     }
+    return models | {READER_FAMILIES[p] for p in proposed_by if p in READER_FAMILIES}
 
 
 def confirmed(
@@ -904,6 +912,7 @@ __all__ = [
     "JUDGE_NOT_COVERED_SYSTEM",
     "JUDGE_SCHEMA",
     "JUDGE_SYSTEM",
+    "READER_FAMILIES",
     "SBC_TITLE",
     "UNKNOWN_FAMILY",
     "CodeCheck",

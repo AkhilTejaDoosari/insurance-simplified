@@ -7,9 +7,12 @@ None of them decides what is verified.
 from collections.abc import Iterable, Sequence
 from typing import Any, Protocol, runtime_checkable
 
+from app.parsing.layout_parser import document_from_layout_parser
 from app.parsing.opendataloader import document_from_odl, odl_version, run_opendataloader
 from app.parsing.sandbox import ParseResult, parse_isolated
 from app.providers.base import ModelReply
+from app.providers.documentai import DocumentAIClient, DocumentAIConfig
+from app.recovery.context import page_subset_pdf
 from app.schemas.document import Document
 
 
@@ -132,3 +135,52 @@ class PdfplumberTables:
 
     def read_pages(self, pdf: bytes, sha: str, pages: list[int]) -> Document:
         return restrict(_unwrap(parse_isolated(pdf, "pdfplumber"), self.name), pages)
+
+
+class DocumentAILayoutReader:
+    """Google Document AI Layout Parser on chosen pages: one more reader, never proof.
+
+    Only a page-subset PDF of the chosen pages leaves the engine (built from scratch, the
+    source's metadata not carried over); its page i maps back to ``pages[i - 1]``. The
+    pipeline admits the call first (cloud policy, spend cap, per-page price). Layout
+    Parser is a Google model: facts it proposes count the family ``google-gemini`` in the
+    judge rule (``app.recovery.semantic.READER_FAMILIES``)."""
+
+    name = "documentai"
+
+    def __init__(self, client: DocumentAIClient) -> None:
+        self.client = client
+        self.version = f"layout-parser-{client.version}"
+
+    @property
+    def config(self) -> DocumentAIConfig:
+        """The retry budget the pipeline reserves for (``max_attempts``)."""
+        return self.client.config
+
+    def read_pages(self, pdf: bytes, sha: str, pages: list[int]) -> Document:
+        sizes = page_sizes(pdf)
+        chosen = sorted({p for p in pages if 1 <= p <= len(sizes)})
+        if not chosen:
+            raise ReaderFailedError(f"{self.name}: no page to read")
+        response = self.client.process(page_subset_pdf(pdf, chosen))
+        doc = document_from_layout_parser(
+            response,
+            sha,
+            len(sizes),
+            page_map=chosen,
+            page_sizes=sizes,
+            reader=self.name,
+            reader_version=self.version,
+        )
+        return restrict(doc, chosen)
+
+
+def page_sizes(pdf: bytes) -> list[tuple[float, float]]:
+    """(width, height) in PDF points of every page."""
+    import pypdfium2 as pdfium  # noqa: PLC0415 - pdfplumber's own renderer
+
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        return [(float(w), float(h)) for w, h in (doc[i].get_size() for i in range(len(doc)))]
+    finally:
+        doc.close()

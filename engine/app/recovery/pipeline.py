@@ -35,6 +35,7 @@ from app.recovery.budget import (
     estimate_text_tokens,
     estimate_visual_tokens,
     is_free,
+    page_price_from_env,
     price_from_env,
     retry_charge_usd,
     spend_cap,
@@ -149,6 +150,10 @@ class Engines:
     primary: DocumentReader
     docling: PageReader | None = None
     pdfplumber: PageReader | None = None
+    # Google Document AI Layout Parser (owner 2026-12-09): one more reader on the same
+    # pages, after the hidden-instruction check (it is a model) and only as the cloud
+    # policy, spend cap and per-page price allow; never proof
+    documentai: PageReader | None = None
     text_model: TextModel | None = None
     text_provider: str = "nvidia"  # cloud-policy and price name of text_model
     # "open the tap" (owner 2026-12-09): reads the pages that have a table, with their
@@ -548,17 +553,28 @@ class RecoveryPipeline:
         pages: list[int],
         ledger: Ledger,
         twin: bool = False,
+        cloud: bool = False,
     ) -> Document | None:
+        """``cloud``: the reader sends the pages off the engine (a page-subset PDF) and is
+        billed per page: the ledger records its cost and the bytes disclosed."""
         key = Cache.key(
             sha, stage, reader.name, reader.version, pages=pages, **({"twin": 1} if twin else {})
         )
         if (hit := self.cache.get(key)) is not None:
             ledger.add(LedgerEntry(stage, reader.name, reader.version, tuple(pages), 0.0, "cached"))
             return Document.model_validate(hit)
+        price = page_price_from_env(reader.name) if cloud else 0.0
+        one = None if price is None else price * len(pages)
+        disclosed = len(page_subset_pdf(pdf, pages)) if cloud else 0
         t = ledger.elapsed()
         try:
             doc = reader.read_pages(pdf, sha, pages)
         except Exception as exc:
+            charged = one
+            if cloud:
+                _mark_unavailable(ledger, reader.name, exc)
+                if one is not None and isinstance(exc, ProviderError):
+                    charged = retry_charge_usd(exc.failed_attempts, one)
             ledger.add(
                 LedgerEntry(
                     stage,
@@ -567,14 +583,23 @@ class RecoveryPipeline:
                     tuple(pages),
                     ledger.elapsed() - t,
                     "failed",
-                    type(exc).__name__,
+                    getattr(exc, "reason", type(exc).__name__) if cloud else type(exc).__name__,
+                    cost_usd=charged,
+                    bytes_disclosed=disclosed,
                 )
             )
             return None
         self.cache.put(key, doc.model_dump(mode="json"))
         ledger.add(
             LedgerEntry(
-                stage, reader.name, reader.version, tuple(pages), ledger.elapsed() - t, "ok"
+                stage,
+                reader.name,
+                reader.version,
+                tuple(pages),
+                ledger.elapsed() - t,
+                "ok",
+                cost_usd=one,
+                bytes_disclosed=disclosed,
             )
         )
         return doc
@@ -644,20 +669,21 @@ class RecoveryPipeline:
         pages: list[int],
         ledger: Ledger,
         layouts: list[PageLayout],
+        cloud: bool = False,
     ) -> Document | None:
         """A page reader on the PDF's text-layer pages and on the text twin's OCR pages."""
         ocr = set(ocr_pages(layouts))
         native = [p for p in pages if p not in ocr]
         scanned = [p for p in pages if p in ocr]
         doc = (
-            self._read_pages(stage, reader, pdf, sha=sha, pages=native, ledger=ledger)
+            self._read_pages(stage, reader, pdf, sha=sha, pages=native, ledger=ledger, cloud=cloud)
             if native
             else None
         )
         if twin is None or not scanned:
             return doc
         from_twin = self._read_pages(
-            stage, reader, twin, sha=sha, pages=scanned, ledger=ledger, twin=True
+            stage, reader, twin, sha=sha, pages=scanned, ledger=ledger, twin=True, cloud=cloud
         )
         return _on_ocr_pages(doc, from_twin, layouts)
 
@@ -710,6 +736,72 @@ class RecoveryPipeline:
         if self.limits.route_missed_amounts:
             return self._text_targets(routable, rec, layouts)
         return routable
+
+    def _reader_stage(  # noqa: PLR0917 - one reader stage's reader, sources and pages
+        self,
+        stage: str,
+        reader: PageReader | None,
+        pdf: bytes,
+        twin: bytes | None,
+        sha: str,
+        pages: list[int],
+        ledger: Ledger,
+        layouts: list[PageLayout],
+        authorization: CloudAuthorization | None,
+    ) -> Document | None:
+        """One reader stage on the routed pages. Document AI sends pages off the engine:
+        it is admitted like a model call first (``_cloud_stage_read``)."""
+        if reader is None or not pages or self._light_skip(stage, reader, pages, ledger):
+            return None
+        if self._exhausted(ledger):
+            ledger.add(
+                LedgerEntry(
+                    stage, reader.name, reader.version, tuple(pages), 0.0, "skipped", "time_budget"
+                )
+            )
+            return None
+        if stage == "documentai":
+            return self._cloud_stage_read(
+                stage, reader, pdf, twin, sha, pages, ledger, layouts, authorization
+            )
+        return self._stage_read(stage, reader, pdf, twin, sha, pages, ledger, layouts)
+
+    def _cloud_stage_read(  # noqa: PLR0917 - one cloud reader's admission and read
+        self,
+        stage: str,
+        reader: PageReader,
+        pdf: bytes,
+        twin: bytes | None,
+        sha: str,
+        pages: list[int],
+        ledger: Ledger,
+        layouts: list[PageLayout],
+        authorization: CloudAuthorization | None,
+    ) -> Document | None:
+        """A reader that sends pages off the engine, billed per page (Document AI): the
+        same cloud policy, spend cap, document cap and reservation as a model call; the
+        reservation (price x pages x attempts) is settled with what the reads recorded."""
+        provider = reader.name
+        if not self._allowed(provider, stage, sha, authorization, ledger, per_page=True):
+            return None
+        price = page_price_from_env(provider)
+        worst = None if price is None else price * len(pages) * _attempts(reader)
+        refusal, rid, _ = self._admit(provider, worst, 0, ledger, f"{sha[:12]}:{stage}")
+        if refusal:
+            ledger.add(
+                LedgerEntry(stage, provider, reader.version, tuple(pages), 0.0, "skipped", refusal)
+            )
+            return None
+        before = len(ledger.entries)
+        try:
+            return self._stage_read(
+                stage, reader, pdf, twin, sha, pages, ledger, layouts, cloud=True
+            )
+        finally:
+            if rid is not None and self.spend is not None:
+                costs = [e.cost_usd for e in ledger.entries[before:]]
+                charged = worst if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
+                self.spend.settle(rid, charged or 0.0)
 
     @staticmethod
     def _text_targets(routable: list[int], rec: Reconciled, layouts: list[PageLayout]) -> list[int]:
@@ -1238,24 +1330,35 @@ class RecoveryPipeline:
 
     # ---------------------------------------------------------------- models
 
-    def _allowed(
-        self, provider: str, stage: str, sha: str, auth: CloudAuthorization | None, ledger: Ledger
+    def _allowed(  # noqa: PLR0917
+        self,
+        provider: str,
+        stage: str,
+        sha: str,
+        auth: CloudAuthorization | None,
+        ledger: Ledger,
+        per_page: bool = False,
     ) -> bool:
+        """``per_page``: the provider is billed by the page (its price is
+        ``page_price_from_env``), not by the token; every other rule is the same."""
         # the engine's spend cap first (owner 2026-11-29): unset or invalid refuses every
         # model call; 0 admits only providers priced 0 - before any provider is contacted
         cap, refusal_reason = spend_cap()
         refusal = refusal_reason or self.policy.refusal(provider, sha, auth)
-        price = price_from_env(provider)
-        if refusal is None and cap == 0 and not is_free(price):
+        if per_page:
+            page_price = page_price_from_env(provider)
+            known = page_price is not None
+            free = costs_nothing = page_price == 0.0
+        else:
+            price = price_from_env(provider)
+            known, free = price is not None, is_free(price)
+            costs_nothing = price is not None and price.input_per_mtok + price.output_per_mtok <= 0
+        if refusal is None and cap == 0 and not free:
             refusal = "spend_cap_zero_paid_call"
         capped = self.limits.max_cost_usd is not None or self.spend is not None
-        if refusal is None and capped and price is None:
+        if refusal is None and capped and not known:
             refusal = "price_not_configured_under_cost_cap"
-        if (
-            refusal is None
-            and not capped
-            and (price is None or price.input_per_mtok + price.output_per_mtok > 0)
-        ):
+        if refusal is None and not capped and not costs_nothing:
             # P0-05: never an uncapped call that may cost money. Only a provider with a
             # configured price of zero (a free development tier) may run without a cap.
             refusal = "uncapped_paid_call_refused"
@@ -1708,39 +1811,28 @@ class RecoveryPipeline:
             pages = [p for p, g in gaps.items() if g.verifiable and g.kinds & ROUTABLE]
             return pages[:limit] if limit is not None else pages
 
-        for stage, reader in (
-            ("docling", self.engines.docling),
-            ("pdfplumber", self.engines.pdfplumber),
-        ):
+        def read_stage(
+            stage: str, reader: PageReader | None, auth: CloudAuthorization | None = None
+        ) -> None:
+            nonlocal rec, gaps
             pages = _with_ocr_pages(
                 self._readable(gaps, layouts)[: self.limits.max_docling_pages], layouts, twin
             )
-            if reader is None or not pages or self._light_skip(stage, reader, pages, ledger):
-                continue
-            if self._exhausted(ledger):
-                ledger.add(
-                    LedgerEntry(
-                        stage,
-                        reader.name,
-                        reader.version,
-                        tuple(pages),
-                        0.0,
-                        "skipped",
-                        "time_budget",
-                    )
-                )
-                continue
-            doc = self._stage_read(stage, reader, pdf, twin, sha, pages, ledger, layouts)
-            if doc is not None:
+            doc = self._reader_stage(stage, reader, pdf, twin, sha, pages, ledger, layouts, auth)
+            if reader is not None and doc is not None:
                 docs[reader.name] = doc
                 rec, gaps = settle(stage)
 
+        read_stage("docling", self.engines.docling)
+        read_stage("pdfplumber", self.engines.pdfplumber)
         if self.limits.grid_cells:  # open the tap: every ruled value cell, by geometry
             grid += grid_candidates(layouts)
             rec, gaps = settle("grid")
 
         # D-090 item 1b: before the first model call. Not cleared: no model sees it.
         verdict, authorization = self._gate(sha, layouts, authorization, ledger)
+        # Document AI Layout Parser is a model: it reads only a cleared document
+        read_stage("documentai", self.engines.documentai, authorization)
         targets = self._targets(routable(), rec, layouts, gaps)
         if self.engines.text_model and (pages := targets):
             if self._allowed(self.engines.text_provider, "text", sha, authorization, ledger):
@@ -1815,7 +1907,14 @@ class RecoveryPipeline:
         e = self.engines
         return any(
             m is not None
-            for m in (e.text_model, e.judge, e.visual_model, e.alt_judge, e.fallback_text_model)
+            for m in (
+                e.text_model,
+                e.judge,
+                e.visual_model,
+                e.alt_judge,
+                e.fallback_text_model,
+                e.documentai,  # Layout Parser is a Google model
+            )
         )
 
     def _instructions(
