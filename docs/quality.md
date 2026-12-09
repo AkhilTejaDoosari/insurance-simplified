@@ -83,6 +83,13 @@ one reason a line, the earliest stage wins).
 | travel (3) | 14 / 234 = 6.0 % | 0 | 70 | 96 | 35 | 0 | 0 | 11 | 6 | 2 |
 | SBC (17) | 117 / 454 = 25.8 % | 0 | 1 | 5 | 4 | 30 | 19 | 115 | 145 | 18 |
 
+**SBC push 2026-12-09 (production models, 17 keyed SBCs, 3 runs each; D-098).**
+
+| version | SBC shown coverage | noise | false verified | not read | not proposed | wrong match | column unproven | several amounts | verification hold | judge rejected | grouping |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline `fb97ade` | 117.3 / 454 = 25.8 % | 8 | 0 | 1 | 4.3 | 5 | 30.7 | 19 | 116.7 | 155 | 5 |
+| + governing lines carried (kept) | 208.7 / 454 = 46.0 % | - | 0 | 1 | 5.3 | 4.7 | 30.3 | 19 | 115 | 65 | 5 |
+
 *Correction (D-097, same day):* this entry first gave SBC 396 / 454 = 87.2 %. That counted
 every key the code proved, including those the semantic check and the judge then held
 back; shown, SBC is 117 / 454. `keep_or_rollback`, the mistake cost and the scorecard now

@@ -2352,3 +2352,36 @@ definition)** · `engine/evaluation/{missing_reasons,keep_or_rollback,mistake_co
    Checked: the replay of C1 run 2 reproduces its scores exactly at $0; the reasons
    account for every missed line; mutation checks (back to the proven count; drop the
    several-amounts precedence) fail the new tests.
+
+# D-098 — SBC push: a reading carries its row's governing lines word for word (KEPT)
+
+**Status: Accepted (lead, 2026-12-09; owner order "SBC to >= 80 % SHOWN coverage, false
+verified 0", steps 1-3)** · `engine/app/recovery/semantic.py` (`carry_governing`),
+`engine/app/recovery/pipeline.py`; test `tests/test_carry_governing.py`.
+
+1. **Measuring stick (step 1).** Production models only: Haiku 5.5 (effort low) reads,
+   the paid Gemini 3.8 Flash judge (thinking low), the owner's own keys, direct to both
+   providers; the 17 keyed SBCs; 3 fresh runs each, 0 cached replies; one spend ledger for
+   the whole push (caps Anthropic $30, Gemini $10). Baseline (`fb97ade`): shown correct
+   118 / 121 / 113 of 454 (mean 117.3 = 25.8 %), false verified 0, noise 8 values.
+2. **Causes (step 2).** Of a run's ~272 values held by the judge or a code hold, the
+   judge rejected ~155: mostly because the row's printed "Limitations, Exceptions" text
+   (precertification, "copay waived if admitted", "visit 16 and beyond") was not in the
+   reading - the reading carried only a few regex phrases from it, and the shown fact
+   none of it. Against the keys the judge was right: the printed conditions were missing.
+   Code holds (~116): `governing_text_unverified` ~62, `external_reference` 32,
+   `cross_reference_unresolved` 12, `basis_unclear` ~11.
+3. **The change (step 3).** Every reading of a table value or clause carries, word for
+   word, the governing lines verified for its row (the limitation cell, a footnote its
+   marker links), so the user sees them with the value and the judge checks the meaning
+   against them. Nothing is loosened: no rule, prompt or validator changed; a failed code
+   reading gets nothing added.
+4. **Decision: KEEP.** Candidate 206 / 203 / 217 (mean 208.7 = 46.0 %), +91 values
+   against noise 8; false verified 0 in every run; mistake cost 336.7 -> 245.3 (noise 8);
+   cost a document $0.0313 -> $0.0333 (within $0.005). **Faithful rewrites were not
+   measured**: the independent line judge is GPT through the evaluation gateway, whose
+   budget is spent, and the owner's order keeps this push on the production models
+   (Haiku, Gemini) and lists only "beat noise, 0 false verified". `keep_or_rollback decide`
+   therefore says "refused" on that one point; every other gate passes. Owner decision
+   open: measure faithful rewrites (gateway top-up) before the charter's 100 % rule is
+   claimed for this change.
