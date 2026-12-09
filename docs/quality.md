@@ -90,6 +90,10 @@ one reason a line, the earliest stage wins).
 | baseline `fb97ade` | 117.3 / 454 = 25.8 % | 8 | 0 | 1 | 4.3 | 5 | 30.7 | 19 | 116.7 | 155 | 5 |
 | + governing lines carried (kept) | 208.7 / 454 = 46.0 % | - | 0 | 1 | 5.3 | 4.7 | 30.3 | 19 | 115 | 65 | 5 |
 | + limitation cell read from the ruled page (kept, D-099) | 222.7 / 454 = 49.0 % | - | 0 | 1 | 4.3 | 4.7 | 30 | 19 | 104 | 63.3 | 5 |
+| + SBC answer read amount by amount (rolled back: within noise) | 220.3 / 454 = 48.5 % | - | 0 | 1 | 4.7 | 3.7 | 32 | 19 | 103 | 58.7 | 11.7 |
+| + limitation column found by its header pair only (rolled back: +6.3 < noise 8) | 229.0 / 454 = 50.4 % | - | 0 | 1 | 5 | 4.7 | 30.3 | 19 | 100.3 | 59.7 | 5 |
+| + header band on ruled columns, rule shift up to 3 pt (rolled back: +6.3 < noise 8) | 229.0 / 454 = 50.4 % | - | 0 | 1 | 4.3 | 5 | 20 | 19 | 110 | 60.3 | 5.3 |
+| + judged under the printed column (kept, D-100) | 253.7 / 454 = 55.9 % | - | 0 | 1 | 4.3 | 5 | 30.3 | 19 | 104.7 | 31 | 5 |
 
 *Correction (D-097, same day):* this entry first gave SBC 396 / 454 = 87.2 %. That counted
 every key the code proved, including those the semantic check and the judge then held

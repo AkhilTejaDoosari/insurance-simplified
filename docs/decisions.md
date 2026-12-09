@@ -2409,3 +2409,29 @@ keep_or_rollback, false verified 0, never loosen a rule)** ·
 3. **Decision: KEEP.** Against D-098 (208.7): 225 / 219 / 224 (mean 222.7 = 49.0 %),
    +14 against noise 8; false verified 0 in every run; mistake cost 245.3 -> 231.3; cost a
    document $0.0333 -> $0.0350. Faithful rewrites not measured (as D-098).
+
+# D-100 — SBC push: a value under a column that names no network is judged under that column (KEPT)
+
+**Status: Accepted (lead, 2026-12-09; owner order "SBC >= 80 % shown", every fix through
+keep_or_rollback, false verified 0, never loosen a rule)** ·
+`engine/app/recovery/semantic.py` (`_shown_column` in `judge_request`); test
+`tests/test_shown_column.py`.
+
+1. **Cause.** ~31 keyed values a run were rejected by the judge on `network_tier`: their
+   column names no network ("Indian Health Care Provider", "Level 1 Pharmacy", "Tier 1
+   Preferred"), the reading said a bare `unspecified`, and the judge read that as the
+   printed column being dropped.
+2. **The change.** Only the judge's input changes: such a reading's network tier is sent
+   as `no network tier claimed; shown under the printed column "<header>"`. The stored
+   fact keeps `unspecified`, the web shows the printed column (client.ts), and the judge
+   still checks the value against the printed header. A tier the code reads (in or out of
+   network), no column, and the "Answers" column (never shown) are unchanged. No rule and
+   no contract changed.
+3. **Decision: KEEP.** Against D-099 (222.7): 251 / 255 / 255 (mean 253.7 = 55.9 %), +31
+   against noise 8; false verified 0 in every run; judge rejections 63.3 -> 31; mistake
+   cost 231.3 -> 200.3; cost a document $0.0350 -> $0.0358. Faithful rewrites not
+   measured (as D-098).
+4. **Rolled back on the way (each 3 runs, false verified 0):** an SBC answer read amount
+   by amount (220.3, within noise); the limitation column found by its header pair only
+   (229.0, +6.3 < noise 8); a header band on ruled columns with a rule shift up to 3 pt
+   (229.0, +6.3 < noise 8).
