@@ -11,6 +11,7 @@ import type { components } from "@/app/lib/engine/contract.gen";
 import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/engine/http";
 import { shownLine } from "@/app/lib/engine/plain-line";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
+import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 
 export type Extraction = components["schemas"]["Extraction"];
 type EngineContact = components["schemas"]["Contact"];
@@ -171,6 +172,11 @@ export interface V2Fact {
   state: EngineFact["state"];
   quote: string;
   page: number;
+  /** Where the printed words sit on `page` (owner item 4, 2026-12-09): the engine's stored
+   *  evidence box of the same evidence item that gives `page`, in PDF points, top-left
+   *  origin. Absent when the engine sent none: the viewer then says "Look for ...". Never
+   *  computed by the web. */
+  box?: EvidenceBox;
   /** Dictionary category (synonym match in the engine), or null: a plan-specific row. */
   categoryKey: string | null;
   /** The engine's code reading of the value - present only when both keys passed. */
@@ -308,6 +314,8 @@ export function toV2Documents(
       const planLevel = levelName(ex, fact);
       const person = fact.qualifiers?.covered_person ?? "";
       const state = shownState(fact.state, printed.text, shownValue({ quote: printed.text, value: fact.value ?? null }));
+      // the box of the very evidence item that gives the page (never another item's)
+      const box = validBox(ev.bbox);
       const shown: V2Fact = {
         id: fact.id,
         label: fact.benefit_label,
@@ -317,6 +325,7 @@ export function toV2Documents(
         state,
         quote: printed.text,
         page: ev.page,
+        ...(box ? { box } : {}),
         categoryKey: fact.category_key ?? null,
         value: state === "verified" && fact.value ? fact.value : null,
         ...(state === "verified" && fact.semantics?.conditions?.length ? { conditions: fact.semantics.conditions } : {}),

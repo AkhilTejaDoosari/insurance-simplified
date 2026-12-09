@@ -545,6 +545,7 @@ export function ResultsMain({
           actions.openPdf(CM.docOf(planId).id, c.p, opener, {
             title: `${CM.nm(planId)}: ${CM.CAT[k][1]}`,
             look: c.look || c.w || null,
+            ...(c.bx ? { box: c.bx } : {}),
           });
         },
       }

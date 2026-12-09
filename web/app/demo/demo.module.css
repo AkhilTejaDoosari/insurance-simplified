@@ -1903,3 +1903,33 @@
   margin-top: 2px;
   flex: none;
 }
+
+/* ---------- viewer: page with the engine's stored evidence box (owner item 4) ---------- */
+.vbox {
+  flex: 1;
+  overflow: auto;
+  background: #4a4f59;
+  padding: var(--s4);
+}
+.vboxNote {
+  color: #ffffff;
+  margin: 0 0 var(--s3);
+  font-size: 15px;
+}
+.vboxPage {
+  position: relative;
+  width: 100%;
+}
+.vboxPage canvas {
+  display: block;
+  background: var(--paper);
+  box-shadow: var(--lift);
+}
+.vboxMark {
+  position: absolute;
+  background: var(--marker);
+  mix-blend-mode: multiply;
+  outline: 2px solid var(--marker-line);
+  border-radius: 2px;
+  pointer-events: none;
+}

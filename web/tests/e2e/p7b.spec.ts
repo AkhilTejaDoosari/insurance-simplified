@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { mockCompare } from "./compare-mock";
 
@@ -55,6 +57,14 @@ const DOCS = [
 ];
 
 const STUB_PDF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+/** The demo's made-up Globe PDF (docs/v2/demo; invented, not an insurance document) and
+ *  where its page 3 prints "$250 per Policy Year" in the Gold column, in PDF points from
+ *  the top-left (measured with pdf.js on that made-up page) - a fixture for the engine's box. */
+const GLOBE_PDF = Buffer.from(
+  (JSON.parse(readFileSync(join(__dirname, "../../app/demo/data/demo-pdfs.json"), "utf8")) as Record<string, string>).globe,
+  "base64",
+);
+const GOLD_BOX = { x0: 362, y0: 190.5, x1: 450.2, y1: 200 };
 
 async function toResults(page: Page, docs: typeof DOCS = DOCS, compare: Parameters<typeof mockCompare>[2] = {}) {
   await page.route("**/api/upload", (r) =>
@@ -227,5 +237,40 @@ test.describe("P7b-2 engine comparison at 1440", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog.locator("iframe")).toHaveAttribute("src", /#page=2$/);
     await expect(dialog.getByText("Look for")).toBeVisible();
+    await expect(dialog).toHaveAttribute("data-viewer-mode", "look-for"); // no stored box: the fallback
+  });
+
+  test("a fact with the engine's stored box opens its page with those printed words highlighted", async ({ page }) => {
+    // the made-up demo PDF stands in for the upload; GOLD_BOX was measured on its page 3
+    await page.route("**/api/document/**", (r) => r.fulfill({ status: 200, contentType: "application/pdf", body: GLOBE_PDF }));
+    const boxed = [
+      { ...DOCS[0], facts: DOCS[0].facts.map((f) => (f.id === "a" ? { ...f, page: 3, box: GOLD_BOX } : f)) },
+      DOCS[1],
+    ];
+    await toResults(page, boxed as typeof DOCS);
+    await rowOf(page, /^Deductible/).getByRole("button", { name: "Page 3" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAttribute("data-viewer-mode", "box");
+    await expect(dialog.getByTestId("pdf-box-page")).toHaveAttribute("data-box-state", "ready");
+    await expect(dialog.getByTestId("evidence-box")).toBeVisible();
+    await expect(dialog.getByText("Highlighted on the page")).toBeVisible();
+    await expect(dialog.locator("iframe")).toHaveCount(0);
+    // the original PDF stays one click away
+    await expect(dialog.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", /\/api\/document\/s1\/d1\/[^#]+#page=3$/);
+  });
+
+  test("a stored box whose PDF can't be drawn falls back to the original PDF with Look for", async ({ page }) => {
+    await page.route("**/api/document/**", (r) => r.fulfill({ status: 200, contentType: "application/pdf", body: STUB_PDF }));
+    const boxed = [
+      { ...DOCS[0], facts: DOCS[0].facts.map((f) => (f.id === "a" ? { ...f, page: 3, box: GOLD_BOX } : f)) },
+      DOCS[1],
+    ];
+    await toResults(page, boxed as typeof DOCS);
+    await rowOf(page, /^Deductible/).getByRole("button", { name: "Page 3" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAttribute("data-viewer-mode", "look-for");
+    await expect(dialog.locator("iframe")).toHaveAttribute("src", /#page=3$/);
+    await expect(dialog.getByText("Look for")).toBeVisible();
+    await expect(dialog.getByTestId("evidence-box")).toHaveCount(0);
   });
 });

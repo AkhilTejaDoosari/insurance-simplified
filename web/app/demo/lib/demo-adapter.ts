@@ -12,6 +12,7 @@ import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
+import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
 
@@ -56,6 +57,10 @@ export interface DemoFact {
   pl: string;
   /** where to look on the page */
   look: string;
+  /** Uploaded documents only: the engine's stored evidence box on page `p` (PDF points,
+   *  top-left origin), when it sent one. The viewer highlights it; absent: "Look for ...".
+   *  Never computed by the web, never in the demo's own data. */
+  bx?: EvidenceBox;
   /** Uploaded documents only: the engine's value kind when VERIFIED ("amount", "percent",
    *  ...), else "". Absent in the demo's own data. Scoring compares a number only when
    *  the kind says it is one (see NEED_DEFS). */
@@ -224,6 +229,7 @@ export function parseDemoBundle(input: unknown): DemoBundle {
       for (const x of ["d", "w", "pl", "look"]) str(f[x], `${at}.${x}`);
       if (f.k !== undefined) str(f.k, `${at}.k`);
       if (f.h !== undefined) str(f.h, `${at}.h`);
+      if (f.bx !== undefined && !validBox(f.bx)) fail(`${at}.bx`, "must be an ordered box {x0,y0,x1,y1}");
       num(f.n, `${at}.n`);
       num(f.p, `${at}.p`);
     }
@@ -309,6 +315,9 @@ export function heldLine(f: Pick<V2Fact, "held">, flagged?: V2Document["instruct
 function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagged"]): DemoFact {
   const column = columnsOf(f);
   const look = column ? `Row ${f.label} · Column ${column}` : `Row ${f.label}`;
+  // the engine's box of these printed words on this page, only when it sent one
+  const box = validBox(f.box);
+  const bx = box ? { bx: box } : {};
   if (s === "v" && f.value) {
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
     // deductible"), then the note - never a guessed basis (shown-value.ts)
@@ -322,6 +331,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
       // rebuilt from the verified value now, never a saved sentence (owner #38-1)
       pl: plainLine(f),
       look,
+      ...bx,
       k: f.value.kind,
     };
   }
@@ -335,6 +345,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
     p: f.page,
     pl: "",
     look,
+    ...bx,
     k: "",
     ...(h ? { h } : {}),
   };
