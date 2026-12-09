@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from app.api.extract import spend_ledger
+from app.providers.http import STOPPING_RUN
 from app.providers.openai import OpenAIClient, OpenAIConfig
 from app.recovery.budget import BudgetExceededError, price_from_env
 from app.recovery.plain import (
@@ -163,8 +164,12 @@ def gpt_judge(client: OpenAIClient) -> Judge:
             reply = client.complete_json(
                 PLAIN_CHECK_SYSTEM, request, "plain_check", PLAIN_CHECK_SCHEMA, MAX_TOKENS
             )
-        except Exception:
+        except Exception as exc:  # any failure leaves the batch unjudged
             spend.settle(rid, 0.0)
+            if getattr(exc, "reason", "") in STOPPING_RUN:
+                raise SystemExit(f"stopped ({exc}); verdicts so far are cached") from None
+            print(f"judge call failed: {exc}",
+                  file=sys.stderr)  # fmt: skip
             return [None] * len(rows)
         usd = (
             reply.usage.input_tokens * price.input_per_mtok

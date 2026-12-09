@@ -258,6 +258,37 @@ def test_a_daily_cap_stops_at_once(
     assert "TPD" not in str(err.value) and "quota" not in str(err.value)  # body never kept
 
 
+@pytest.mark.parametrize(
+    ("code", "body"),
+    [
+        (422, b'{"error":{"message":"ExceededBudget: over budget.","type":"budget_exceeded"}}'),
+        (402, b"{}"),
+        (429, b'{"error":{"code":"insufficient_quota"}}'),
+    ],
+)
+def test_an_account_over_its_budget_stops_the_run(
+    code: int, body: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A gateway or provider account out of money: one attempt, no retry, and an evaluation
+    run stops (STOPPING_RUN) instead of scoring documents no model read."""
+    err_ = urllib.error.HTTPError("https://x", code, "no", Message(), io.BytesIO(body))
+    sleeps = _serve(monkeypatch, [err_] * 3)
+    failed: list[int] = []
+    with pytest.raises(ProviderError) as err:
+        http.post_json("openai", "https://x", {}, {}, timeout_s=1, failed_attempts=failed)
+    assert err.value.reason == "account_budget" and err.value.reason in http.STOPPING_RUN
+    assert failed == [code] and sleeps == []
+    assert "ExceededBudget" not in str(err.value)  # body never kept
+
+
+def test_an_ordinary_client_error_is_not_a_budget_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    err_ = urllib.error.HTTPError("https://x", 422, "no", Message(), io.BytesIO(b'{"error":"bad"}'))
+    _serve(monkeypatch, [err_])
+    with pytest.raises(ProviderError) as err:
+        http.post_json("openai", "https://x", {}, {}, timeout_s=1)
+    assert err.value.reason == "http_error" and err.value.reason not in http.STOPPING_RUN
+
+
 def test_a_short_rate_limit_is_waited_out_then_retried(monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps = _serve(monkeypatch, [_http_429({"retry-after": "7"}, b"{}")])
     failed: list[int] = []

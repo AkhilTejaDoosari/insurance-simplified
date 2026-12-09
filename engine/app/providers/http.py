@@ -12,7 +12,8 @@ wall-clock time (default 600 s). A socket timeout alone does not bound a call (a
 that trickles bytes, a slow name lookup), so each attempt runs on a worker thread that
 the call stops waiting for at its deadline: the call then fails with
 ``deadline_exceeded`` (status 0, no response). A provider that gave no response, stayed
-overloaded (503/529) or hit a daily cap is not called again for the document (pipeline),
+overloaded (503/529), hit a daily cap or whose account is over its budget (402, a gateway's
+``budget_exceeded``) is not called again for the document (pipeline),
 and an evaluation run stops cleanly on it (``STOPPING_RUN``: exit 3, resumable from the
 saved replies).
 """
@@ -51,8 +52,11 @@ NO_RESPONSE = frozenset(
         "OSError",
     }
 )
+# the account behind the key is out of money or over its own budget (402, or a gateway's
+# 4xx "budget_exceeded", e.g. 422): no later call can succeed until the owner raises it
+_ACCOUNT_SPENT_MARKERS = ("budget_exceeded", "exceededbudget", "over budget", "insufficient_quota")
 # a failure after which an evaluation run stops (and resumes later from its saved replies)
-STOPPING_RUN = STOPPING_429 | {"overloaded"} | NO_RESPONSE
+STOPPING_RUN = STOPPING_429 | {"overloaded", "account_budget"} | NO_RESPONSE
 
 DEFAULT_TIMEOUT_S = 300.0
 DEFAULT_MAX_ATTEMPTS = 3
@@ -126,7 +130,7 @@ class RateLimiter:
             self._last = time.monotonic()
 
 
-def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
+def post_json(  # noqa: PLR0912, PLR0915 - one branch per failure kind, kept together
     provider: str,
     url: str,
     headers: dict[str, str],
@@ -173,6 +177,10 @@ def post_json(  # noqa: PLR0912 - one branch per failure kind, kept together
         except urllib.error.HTTPError as exc:
             failures.append(exc.code)
             retry_after = exc.headers.get("retry-after") if exc.headers else None
+            if exc.code == 402 or (400 <= exc.code < 500 and _account_spent(exc)):
+                raise ProviderError(
+                    provider, exc.code, "account_budget", failed_attempts=tuple(failures)
+                ) from None
             if exc.code == 429 and (stop := _rate_limit_stop(provider, exc, retry_after)):
                 raise ProviderError(provider, 429, stop, failed_attempts=tuple(failures)) from None
             if exc.code == 400 and _output_off_schema(exc):
@@ -253,10 +261,20 @@ def get_json(provider: str, url: str, headers: dict[str, str], timeout_s: float)
 def _head(exc: urllib.error.HTTPError) -> str:
     """The start of an error body, lower-cased, for classification only: never kept,
     logged or put in an error."""
+    cached = getattr(exc, "_head_text", None)
+    if isinstance(cached, str):
+        return cached
     try:
-        return (exc.read(4096) or b"").decode("utf-8", "replace").lower()
+        text = (exc.read(4096) or b"").decode("utf-8", "replace").lower()
     except (OSError, ValueError, AttributeError):
-        return ""
+        text = ""
+    exc._head_text = text  # type: ignore[attr-defined]  # read once, several checks
+    return text
+
+
+def _account_spent(exc: urllib.error.HTTPError) -> bool:
+    head = _head(exc)
+    return any(m in head for m in _ACCOUNT_SPENT_MARKERS)
 
 
 def _output_off_schema(exc: urllib.error.HTTPError) -> bool:
