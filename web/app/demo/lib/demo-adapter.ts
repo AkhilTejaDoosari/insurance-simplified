@@ -10,6 +10,7 @@
  */
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
+import { columnsOf, templateLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
@@ -281,26 +282,11 @@ export { NOT_STATED_WORDS };
 /** The single plan "level" of an uploaded document that prints no plan levels. */
 export const ENGINE_LEVEL = "Plan";
 
-/** The printed columns a fact sits under: network tier, plan level, person (WP6). */
-const columnsOf = (f: V2Fact) => [f.column, f.planLevel, f.person].filter(Boolean).join(" · ");
-
-/**
- * The plain-words line under a VERIFIED value, rebuilt from that value each time it is
- * shown (owner #38-1, D-062): one template, never a stored sentence, so an edited saved
- * line can't reach the screen. It says only what the cell's value says - the printed
- * label and columns, the number and the basis the engine verified - with no word about
- * who pays and no negation. A basis not stated (or unclear) is never named: the line then
- * repeats the printed words as they stand, like the cell. "" when the value has nothing to
- * say in words (a cover reading is never verified, D-061).
- */
+/** The line shown (owner charter 2026-12-09, D-093): the template, only when the engine's
+ *  judge confirmed this exact line keeps the printed words' meaning. A line that failed,
+ *  or was never checked, is never shown: the fact keeps its printed words and page link. */
 export function plainLine(f: V2Fact): string {
-  const v = f.value;
-  if (f.state !== "verified" || !v || v.kind === "covered") return "";
-  const named = v.basis !== "not_stated" && v.basis !== "unclear";
-  const shown = named ? display(v) : f.quote ? `"${f.quote}"` : "";
-  if (!shown) return "";
-  const column = columnsOf(f);
-  return `For ${f.label}${column ? ` (${column})` : ""}, the document states ${shown}.`;
+  return f.plainChecked === true ? templateLine(f) : "";
 }
 
 /** Why a couldn't-confirm value is held, in words (D-090), or "" when the engine gave no

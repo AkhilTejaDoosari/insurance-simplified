@@ -86,7 +86,7 @@ export function demoChat(M: DemoModel) {
     [
       "What does coinsurance mean?",
       () => ({
-        tag: "General info, not from your documents",
+        tag: "General info",
         lines: [
           [
             t(

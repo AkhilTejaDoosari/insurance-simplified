@@ -135,10 +135,17 @@ export interface Score {
   miss: string[];
   li: BreakdownLine[];
 }
+/** How many needs turned on were scored for a plan (met or missed from a verified value),
+ *  and the must-haves that could not be scored there (owner charter 2026-12-09). */
+export interface NeedsScored {
+  asked: number;
+  scored: number;
+  mustUnchecked: string[];
+}
 /** True when no need could be scored for this plan: every need on is unknown (not
  *  mentioned, couldn't confirm) or not comparable. The gauge then shows "—", never 0%: 0%
  *  only when needs were scored and missed (owner 2026-12-05). */
-export const nothingScored = (s: Score): boolean => !s.li.some((l) => l.mark === "met" || l.mark === "missed");
+export const nothingScored = (s: Pick<Score, "li">): boolean => !s.li.some((l) => l.mark === "met" || l.mark === "missed");
 
 export interface FamilyGroup {
   f: string;
@@ -269,6 +276,19 @@ export function demoModel(B: DemoBundle) {
       }
     });
     return { p: tot ? Math.round((got / tot) * 100) : 0, unk: unk.length, miss, li };
+  }
+
+  /** Each need on, scored alone: scored when its one line is met or missed. */
+  function needsScored(id: string, ids: string[], needs: NeedState[]): NeedsScored {
+    const out: NeedsScored = { asked: 0, scored: 0, mustUnchecked: [] };
+    NEED_DEFS.forEach((nd, i) => {
+      if (!needs[i].on) return;
+      out.asked += 1;
+      const alone = needs.map((n, j) => (j === i ? n : { ...n, on: false }));
+      if (!nothingScored(score(id, ids, alone))) out.scored += 1;
+      else if (needs[i].must) out.mustUnchecked.push(nd.l);
+    });
+    return out;
   }
 
   /** green ≥ 80% and no missed must-have; amber 50–79%; red below 50% or any missed must-have. */
@@ -537,6 +557,7 @@ export function demoModel(B: DemoBundle) {
     selectedPlans,
     mentioned,
     score,
+    needsScored,
     gaugeTone,
     unscoredNeeds,
     unconfirmedNeeds,

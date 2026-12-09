@@ -1367,6 +1367,17 @@
   font-weight: 700;
   color: var(--ink2);
   margin-bottom: var(--s1);
+  padding: 1px var(--s2);
+  border-radius: 999px;
+}
+/* "General info" (what a term means) vs anything from the documents (owner 2026-12-09) */
+.tagGeneral {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.tagDocs {
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
 }
 .chIn {
   padding: var(--s4) var(--s5);

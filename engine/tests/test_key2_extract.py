@@ -74,21 +74,26 @@ def _confirm_all(user: str) -> dict[str, Any]:
 
 
 class FakeClaude:
-    """Proposes brochure lines; judges (when asked) and writes plain words."""
+    """Proposes brochure lines; judges (when asked), including the shown lines (D-093)."""
 
     model = "claude-opus-5-5"
 
-    def __init__(self, plain: str = "You pay the first $250 yourself each policy year.") -> None:
+    def __init__(self, faithful: bool = True) -> None:
         self.by_stage: dict[str, int] = {}
-        self.plain = plain
+        self.faithful = faithful
 
     def complete_json(self, system: str, user: str, name: str, *_: Any) -> ModelReply:
         self.by_stage[name] = self.by_stage.get(name, 0) + 1
         if name == "judge":
             data: Any = _confirm_all(user)
-        elif name == "plain_words":
+        elif name == "plain_check":
             items = json.loads(user)["items"]
-            data = {"lines": [{"id": it["id"], "text": self.plain} for it in items]}
+            differs = "none" if self.faithful else "condition"
+            data = {
+                "checks": [
+                    {"id": it["id"], "faithful": self.faithful, "differs": differs} for it in items
+                ]
+            }
         else:
             data = PROPOSALS
         return ModelReply("anthropic", self.model, data, Usage(2_000, 500), 0.01)
@@ -160,7 +165,8 @@ def test_gpt_judges_claude_lines_and_they_become_verified() -> None:
         assert f.evidence and f.value is not None
     ded = next(f for f in verified if f.benefit_label == "Deductible")
     assert x.printed[ded.id].text == "$250 per Policy Year"
-    assert x.plain[ded.id] == "You pay the first $250 yourself each policy year."
+    # the shown line is the template, kept because the judge confirmed it (D-093)
+    assert x.plain[ded.id] == "For Deductible, the document states $250 per year."
     assert set(x.plain) <= {f.id for f in verified}  # never for anything not verified
     stages = {(u.provider, u.stage) for u in x.model_usage}
     assert {("anthropic", "text"), ("openai", "judge"), ("anthropic", "plain")} <= stages
@@ -202,10 +208,10 @@ def test_gpt_needs_its_own_consent_and_policy() -> None:
     assert gpt.calls == 0
 
 
-def test_a_plain_line_with_an_unprinted_number_is_dropped() -> None:
-    claude = FakeClaude(plain="You pay the first $500 yourself each year.")
+def test_a_line_the_judge_rejects_is_never_kept() -> None:
+    claude = FakeClaude(faithful=False)
     x = extract_pdf(PDF, "plan-a", BOTH, text_model=claude, gpt_model=FakeGPT(), policy=ALLOW)
-    assert claude.by_stage.get("plain_words") == 1 and not x.plain
+    assert claude.by_stage.get("plain_check") == 1 and not x.plain
 
 
 def test_claude_token_allowance_is_cumulative(tmp_path: Path) -> None:

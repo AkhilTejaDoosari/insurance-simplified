@@ -2,6 +2,7 @@
 
 ## Claude Code notes
 
+- Owner charter (2026-12-09): accuracy only, see `PROGRESS.md` and `docs/quality.md` §0.
 - V2 is the current plan: `docs/roadmap.md` §0 and `docs/v2/`; begin there.
 - Two services: npm commands run in `web/`, uv commands in `engine/`.
 - Keep the task list to the current work package's acceptance criteria.

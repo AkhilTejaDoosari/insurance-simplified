@@ -5,6 +5,48 @@ Status: Authoritative · Consolidated 2026-11-15 from `PRODUCT`, `USER_FLOWS`,
 git history `79be9a5:docs/archive/superseded/`). Requirement IDs `A-0xx` and `UX-xx` are unchanged
 so existing tests and commits still resolve.
 
+## 0. Owner vision (charter 2026-12-09, D-093) — wins over the older sections below
+
+**Purpose.** Insurance Simplified makes health-plan documents understandable to people
+who don't know insurance vocabulary (deductible, out-of-pocket maximum, ...).
+Simplification is the core value; trust is what makes it usable. AI proposes, code
+validates, the original PDF is the source of truth.
+
+**The connected pieces** (each depends on the others):
+- **Plain-language line for every shown fact, keeping the exact meaning.** A judge checks
+  each line against the printed words: amount, basis, conditions, negation, network, plan
+  level, person. The judge must come from a different company than the line's writer. A
+  line that fails, or was never checked, is never shown. The fact then keeps its printed
+  words and its page link. (Today the line is D-062's template, built by code from the
+  verified value and checked by the fact judge; D-093.)
+- **Dynamic categories with their own names.** There is no fixed checklist of what a plan
+  "should" contain, and benefits are never forced into a shared row. The category
+  dictionary only matches wording; any other benefit stays a row in the plan's own words.
+- **Click to verify.** Clicking any shown sentence opens the original PDF on that page,
+  with the source lines highlighted. This is how users verify the line.
+- **Comparison** groups benefits as in all plans, in some plans, or only here. Plan levels
+  are columns. Four bindings must be right for every value: family, level (tier), person
+  and network/location.
+- **% match** is built only from verified facts. It shows "—" when nothing could be
+  scored. It also says how many of the needs were scored and names any must-have that
+  could not be checked.
+- **Chat** labels every answer either "General info" (what a term means) or as coming
+  from your documents (what this plan says), set apart by a short tag and colour, not a
+  long title. Document answers quote only checked facts. When nothing is confirmed, chat
+  says what related passage it found and links the page ("check page N"); it never
+  guesses.
+- **States:** Verified, Couldn't confirm, Not covered, Conflicting, Not mentioned. NOT
+  STATED is not NO.
+
+**Document types.** SBC (a fixed government form), student plans (free-form) and travel
+medical (free-form, with tiers side by side). The same pipeline handles all three. Type
+differences exist only where they were measured (e.g. SBC row-name categories).
+
+Accuracy is defined and measured in `quality.md` §0; the only open work is accuracy
+(`PROGRESS.md`). Retired by this section: A-042 and A-043 below (a "core" fact checklist
+contradicts "no fixed checklist"), and the five fixed containers of the V1.1 workspace
+(§2); the V2 screens follow `experience.md` and `docs/v2/`.
+
 ## 1. What the product is
 
 An evidence-grounded decision-support tool for **health insurance documents**.
@@ -159,7 +201,7 @@ Each criterion is observable behaviour. Status lives in `roadmap.md`.
 
 **Verify & contacts**
 - A-041 Verify & Contact is reachable in the workspace (inside Evidence & Actions).
-- A-042 A CORE fact silent in every plan stays visible as NOT STATED. A-043 A COMPARATIVE row silent everywhere is hidden. A-044 A COMPARATIVE row with any evidence is shown. A-045 Unsupported HIGHLIGHT rows are not rendered (D-023).
+- ~~A-042 A CORE fact silent in every plan stays visible as NOT STATED. A-043 A COMPARATIVE row silent everywhere is hidden.~~ Retired 2026-12-09 (§0: no fixed checklist; a row exists only because a plan states it). A-044 A COMPARATIVE row with any evidence is shown. A-045 Unsupported HIGHLIGHT rows are not rendered (D-023).
 - A-046 NOT STATED core facts, NEEDS VERIFICATION and true conflicts become verify-before-enrolling actions.
 - A-047 Contacts are grouped by logical plan. A-048 Every contact resolves to uploaded evidence; no postal address; no lookup. A-049 No contact found → "Contact information not verified"; nothing invented.
 

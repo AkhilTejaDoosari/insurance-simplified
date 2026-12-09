@@ -9,6 +9,7 @@ import type { ComparisonTable, TableRow, CellValue } from "@/app/lib/extraction/
 import type { Verdict } from "@/app/lib/verdicts";
 import type { components } from "@/app/lib/engine/contract.gen";
 import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/engine/http";
+import { templateLine } from "@/app/lib/engine/plain-line";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
 
 export type Extraction = components["schemas"]["Extraction"];
@@ -178,8 +179,11 @@ export interface V2Fact {
    *  hidden-instruction check flagged it, or its printed words include invisible text.
    *  Absent otherwise. */
   held?: EngineFact["held_because"];
-  // No stored plain-words line (owner #38-1, D-062): the results screen rebuilds it from
-  // `value` each time it is shown (demo-adapter `plainLine`); the engine's `plain` is not read.
+  /** The engine's judge confirmed that this fact's plain line - the template the screen
+   *  rebuilds from `value` (D-062, `plain-line.ts`) - keeps the printed words' meaning
+   *  (D-093). Absent: no line is shown (the fact keeps its printed words and page link).
+   *  The engine's sentence itself is never carried. */
+  plainChecked?: true;
   evidenceId?: string;
 }
 
@@ -301,7 +305,7 @@ export function toV2Documents(
       const planLevel = levelName(ex, fact);
       const person = fact.qualifiers?.covered_person ?? "";
       const state = shownState(fact.state, printed.text, shownValue({ quote: printed.text, value: fact.value ?? null }));
-      facts.push({
+      const shown: V2Fact = {
         id: fact.id,
         label: fact.benefit_label,
         column: printed.column_header ?? "",
@@ -313,7 +317,10 @@ export function toV2Documents(
         categoryKey: fact.category_key ?? null,
         value: state === "verified" && fact.value ? fact.value : null,
         ...(state === "couldnt_confirm" && fact.held_because?.length ? { held: fact.held_because } : {}),
-      });
+      };
+      // the judge checked this very line (D-093): the engine's line equals the rebuilt one
+      const line = templateLine(shown);
+      facts.push(line && ex.plain?.[fact.id] === line ? { ...shown, plainChecked: true } : shown);
     }
     return [
       {

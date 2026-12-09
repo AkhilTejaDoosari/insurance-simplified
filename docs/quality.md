@@ -5,6 +5,60 @@ Status: Authoritative · Consolidated 2026-11-15 from `ACCEPTANCE` (gate run),
 contract) and the 2026-11-15 feasibility review §§11–12 (all in
 git history `79be9a5:docs/archive/`).
 
+## 0. Accuracy: definition, test sets, measurement (owner charter 2026-12-09, D-094)
+
+This section wins over §4–§7 where they differ.
+
+**Three metrics, reported per document type (SBC, student, travel):**
+
+1. **COVERAGE** = keyed values shown VERIFIED and correct ÷ all keyed values. This is the
+   number we raise. Target ≥ 95 %.
+2. **FALSE VERIFIED** = wrong values shown as verified. It must stay 0.
+3. **FAITHFUL REWRITES** = plain lines whose meaning matches the printed words ÷ plain
+   lines shown. It must stay 100 %.
+
+Also counted as errors: a false "not mentioned", a false "not covered", a wrong
+level/person/network binding, and a false "unique" (the same benefit shown as two items).
+
+**How we know:**
+- reviewed answer keys (the only real measure);
+- repeat runs (noise);
+- the read-back gate;
+- spot audits;
+- the report button;
+- a fresh blind test at the end.
+
+The public claim format is "0 wrong in N, verifies X % per type", never "100 % accurate".
+
+**Faithful rewrites, measured:**
+- The line judge must come from a different company than the line's writer (D-093).
+- The owner checks a random sample of 50 lines in a review tool. Each row shows the line,
+  the printed words and a highlighted page crop side by side.
+
+**Test sets:**
+- There are no blind batches for now. All 82 PDFs of corpus v2 are the development set:
+  validation 37, batch A 27, batch B 18.
+- Validation is the accuracy set.
+- The 45 of batches A and B get DRAFT keys. They count toward accuracy only after the
+  owner reviews them; until then they get only crash, latency and false-flag checks.
+- A fresh blind set is sourced later, chosen BEFORE any run, from insurers not in the 82.
+
+*Keyed today (measured 2026-12-09):* 22 of the 37 validation PDFs have final value keys:
+17 SBCs (`sbc_cells.tsv`, 454 lines) and 5 brochures (2 student, 3 travel;
+`brochure_cells.tsv`, 543 lines). The other 15 validation PDFs have no keys of any kind
+yet. Coverage is therefore measured on the 22 until those 15 get reviewed keys.
+
+**Measurement rules:**
+- `keep_or_rollback` runs on every keyed validation document by default.
+- An accuracy change is KEEP only if it beats the measured noise, with 0 false verified
+  and 100 % faithful rewrites. A run that did not measure faithful rewrites cannot be
+  kept.
+- A change that does not aim at accuracy uses D-092's KEEP path (`--kind speed`):
+  - 0 false verified and 100 % faithful rewrites;
+  - mistakes no worse than their noise;
+  - cost within $0.005 a document;
+  - p95 better than its noise.
+
 ## 1. Evidence levels
 
 Every status claim in `roadmap.md` uses exactly one of these, with evidence:
@@ -73,7 +127,8 @@ full source lines.
 No technology changes without one of these runs on the labelled corpus, using
 the same inputs, labels and limits for every option, compared **end-to-end**
 (verified cells, S1, chat claims). Dev tunes, validation selects once,
-held-out is looked at once.
+held-out is looked at once. (Charter 2026-12-09, §0: no blind batches for now; the 82
+corpus-v2 PDFs are the development set and validation is the accuracy set.)
 
 | ID | Compares | Primary metrics | Decides |
 | --- | --- | --- | --- |
@@ -201,7 +256,7 @@ bound on the per-document S1 rate is `1 − 0.05^(1/n)`.
 | Gate | Limited pilot | General release |
 | --- | --- | --- |
 | Held-out documents | ≥30 (≥10 per supported family) | ≥60 (≥10 per family) |
-| S1 errors on held-out | 0 → public claim "no incorrect verified claims in 30 unseen documents; 95 % bound ≤ 9.5 %" | 0 → 95 % bound ≤ 5 % |
+| S1 errors on held-out | 0 → public claim "0 wrong in N, verifies X % per type" (§0; 95 % bound ≤ 9.5 % at N = 30) | 0 → 95 % bound ≤ 5 % |
 | Verified recall of priority concepts | ≥80 % overall, no family <70 % | same |
 | False "not found" where the document states the concept | ≤2 % of priority cells | same |
 | Plan-grouping accuracy (multi-document sessions) | 100 % | 100 % |

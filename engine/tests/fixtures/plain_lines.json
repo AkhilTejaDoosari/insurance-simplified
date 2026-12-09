@@ -1,0 +1,32 @@
+{
+  "note": "D-093: the shown plain line. engine app/recovery/plain.py template_line and web demo-adapter plainLine must give these exact lines (both test this file). Made-up values, no real document.",
+  "cases": [
+    {"label": "Deductible", "columns": [], "quote": "$250 per Policy Year",
+     "value": {"kind": "amount", "number": "250", "currency": "USD", "basis": "per_year", "year_kind": "policy"},
+     "line": "For Deductible, the document states $250 per year."},
+    {"label": "Deductible", "columns": ["In-Network", "Gold", "Student"], "quote": "$1,000.50 per illness or injury",
+     "value": {"kind": "amount", "number": "1000.50", "currency": "USD", "basis": "per_incident"},
+     "line": "For Deductible (In-Network · Gold · Student), the document states $1,000.5 per illness or injury."},
+    {"label": "Specialist visit", "columns": ["", "", "Child"], "quote": "20.0% coinsurance per visit",
+     "value": {"kind": "percent", "number": "20.0", "basis": "per_visit"},
+     "line": "For Specialist visit (Child), the document states 20% per visit."},
+    {"label": "Physical therapy", "columns": [], "quote": "10 visits per year",
+     "value": {"kind": "count", "number": "10", "basis": "per_year", "year_kind": "unspecified"},
+     "line": "For Physical therapy, the document states 10 per year."},
+    {"label": "Hospital stay", "columns": [], "quote": "30 days",
+     "value": {"kind": "duration_days", "number": "30", "basis": "not_applicable"},
+     "line": "For Hospital stay, the document states 30 days."},
+    {"label": "Ambulance", "columns": ["Out-of-Network"], "quote": "$500",
+     "value": {"kind": "amount", "number": "500", "currency": "USD", "basis": "not_stated"},
+     "line": "For Ambulance (Out-of-Network), the document states \"$500\"."},
+    {"label": "Lab tests", "columns": [], "quote": "Covered in full",
+     "value": {"kind": "text", "text": "Covered in full", "basis": "not_applicable"},
+     "line": "For Lab tests, the document states Covered in full."},
+    {"label": "Vision", "columns": [], "quote": "Covered",
+     "value": {"kind": "covered", "basis": "not_applicable"},
+     "line": ""},
+    {"label": "Emergency room", "columns": [], "quote": "$0.125 per day",
+     "value": {"kind": "amount", "number": "0.125", "currency": "USD", "basis": "per_day"},
+     "line": "For Emergency room, the document states $0.13 per day."}
+  ]
+}

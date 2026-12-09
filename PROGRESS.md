@@ -1,6 +1,6 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-07 · **Goal now:** accuracy (DEMO-FIRST done 2026-12-05; live demo link up). Then V2-preview (published scorecard, 0 wrong Verified).
+**Updated:** 2026-12-09 · **Goal now:** the owner charter (below): engine accuracy only, measured by `docs/quality.md` §0.
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
@@ -11,6 +11,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 | Phase | Work | Lane | Depends on | Status |
 | --- | --- | --- | --- | --- |
+| **CHARTER** | **The only open phase (owner 2026-12-09, D-093/D-094): engine accuracy** - coverage per type ≥ 95 %, 0 false verified, 100 % faithful rewrites (`docs/quality.md` §0). No UI, ops, agent, personalization or feature work, except fixing production if it breaks. Part B (align the repo) done 2026-12-09; Part C (baseline, grouping diagnostic, pending decisions, hold-back reasons, keys for the 45) waits for the owner's OK | A Engine | — | **Part B done**, Part C waits for owner OK |
 | P0 | One branch: everything onto `main`, old branches archived | Repo | P1 pushed | **Done** 2026-11-29 |
 | P1 | Plan levels and person columns (WP6) | A Engine | — | **Done** 2026-11-30 (D-063: family names, document kind) |
 | P2 | Answer keys final (brochures + SBC basis) | C Keys | Owner decisions | **Done** 2026-11-29 (corpus `bab02f1`) |
@@ -22,10 +23,10 @@ This file is the only plan and status board. Every coding agent reads it first a
 | P7b | Web: plan-level headers, importance filter, match % | B Web | P1, P4, P5 | **Code done** 2026-12-02 (D-072: engine sections, markers, contacts; fail closed); owner screenshot sign-off `.local/review/p7b-2026-12-02/` |
 | P8 | Operations and hosting (WP12) | D Ops | P0 · owner decisions for deploy | **Code done** 2026-11-30 (D-064: VPS compose + deploy script, bot protection, schedules, 0010, privacy draft); owner: §4 #44–#48, deploy at P9 |
 | DEMO-FIRST | Live unlisted demo link for interviews (owner 2026-12-04) | All | — | **Done** 2026-12-05 (Vercel `9cebfa5`+, engine on Starkwolf; D-081–D-084) |
-| ACCURACY | **The only open phase** (owner 2026-12-05): D-083 narrowing, engine duplicate fact id, ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163, brochure recall, SBC light-mode re-measure, P4 / P9 / P10 below | A Engine, B Web | — | **Next** (not started) |
-| SPRINT-8/10 | Owner order 2026-12-07: 3-day sprint (#44 Haiku + paid Gemini, scorecard, page images, D-083 narrowing, OCR, known misses, keys, ops, blind run) | All | — | **Running** day 1: #44 code merged (D-085, waits for the owner's keys), scorecard in `quality.md` §7, D-083 narrowing merged (22 SBC facts back, 0 false verified); lanes A images, C OCR running |
-| P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Blocked |
-| P10 | Blind run → V2.0 (WP14) | All | P9 | Later |
+| ACCURACY | The accuracy phase of 2026-12-05: D-083 narrowing, engine duplicate fact id, ISI Standard $100 deductible missed, wrong page pointer (p15 vs p6), synonyms #78 / #163, brochure recall, SBC light-mode re-measure, P4 / P9 / P10 below | A Engine, B Web | — | **Folded into CHARTER** 2026-12-09 |
+| SPRINT-8/10 | Owner order 2026-12-07: 3-day sprint (#44 Haiku + paid Gemini, scorecard, page images, D-083 narrowing, OCR, known misses, keys, ops, blind run) | All | — | **Closed** 2026-12-09 by the charter (board: D-092 report) |
+| P9 | V2-preview: live link + scorecard (WP13) | All | P1–P8 | Paused (charter: accuracy only) |
+| P10 | Blind run → V2.0 (WP14) | All | P9 | Paused (charter: no blind batches for now, `quality.md` §0) |
 
 **Run at the same time (one lead, at most 3 subagents):**
 - **Now (2026-12-04, DEMO-FIRST MODE, owner):** goal = a live, unlisted demo link for interviews; accuracy
@@ -151,6 +152,42 @@ flowchart LR
   P7b --> P9
   P8 --> P9
 ```
+
+### Backlog (owner charter A8: record, do NOT build now)
+
+- **Agentic document fetching.**
+  - The agent finds and downloads the insurer's current PDF on demand.
+  - The cache is revalidated at most daily: ETag / Last-Modified first, then a comparison
+    of the extracted text. Re-verify only when the text changed.
+  - Verified results are shared across users; links go to the insurer.
+- **Personalization intake** (age, conditions, likely future needs). Health details are
+  sensitive:
+  - explicit consent, session-only;
+  - no medical advice;
+  - every recommendation tied to verified plan facts.
+- **"Learn this plan on its own".**
+  - When most of a document's categorized benefits match no other selected document, show
+    a note and a one-click switch to that document alone (understand mode).
+  - The threshold is chosen from data (the grouping diagnostic in charter Part C2).
+- **Requirement packs** (school waiver, visa rules), with every rule cited.
+- **Production AI keys for visitor uploads (#44)** are an owner item, not code.
+- **Presentation gaps against the vision, too big for the alignment pass** (D-093
+  mismatch table):
+  - *Highlighted source lines* (L, trust-related).
+    - Clicking a fact opens the original PDF on its page in the browser's viewer, with
+      "Look for <printed words>" above it; the page itself is not highlighted.
+    - The plain sentence is not clickable; the page button under it is.
+    - Needs a pdf.js page render with a text-layer highlight from the evidence span, about
+      200–300 lines plus tests.
+  - *Chat "couldn't confirm" names the related passage* (S–M).
+    - Today it says "Couldn't confirm - check page N" with the page link, without quoting
+      the passage it found.
+  - *A plain-language line that explains vocabulary* (M, owner decision).
+    - The shown line is D-062's template ("For Deductible (In-Network), the document states
+      $250 per year."); the term itself is explained only by the category's "General info"
+      line.
+    - A model-written line on screen would reverse D-062 (no stored sentence reaches a
+      surface) and needs its own judge from another company than the writer.
 
 ---
 

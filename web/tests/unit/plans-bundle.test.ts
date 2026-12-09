@@ -52,6 +52,8 @@ const B = doc(
       value: { kind: "amount", number: "250", currency: "USD", basis: "per_year", year_kind: "policy", text: null, counts_toward_deductible: null },
       // a stored sentence (older result or an edit) is never shown (owner #38-1, D-062)
       ...({ plain: STORED } as Partial<V2Fact>),
+      // the engine's judge confirmed this fact's line (D-093)
+      plainChecked: true,
     }),
     // an unverified fact never shows a plain line, even if one were sent
     fact({ id: "b4", label: "Coinsurance", quote: "80%", page: 2, categoryKey: "coins", ...({ plain: "You pay 80%." } as Partial<V2Fact>) }),
@@ -86,8 +88,16 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
   it("a basis not stated: the line repeats the printed words, never a number in other words", () => {
     // value kind deliberately "amount" for a printed percent: the line must not say "$80"
     const v = { kind: "amount", number: "80", currency: "USD", basis: "not_stated", year_kind: null, text: null, counts_toward_deductible: null } as V2Fact["value"];
-    const { FACTS: F } = bundleFromEngine([doc("c", [fact({ id: "c1", label: "Coinsurance", quote: "80% after Deductible", state: "verified", categoryKey: "coins", value: v })], {})]);
+    const { FACTS: F } = bundleFromEngine([doc("c", [fact({ id: "c1", label: "Coinsurance", quote: "80% after Deductible", state: "verified", categoryKey: "coins", value: v, plainChecked: true })], {})]);
     expect(F.c?.coins?.pl).toBe('For Coinsurance, the document states "80% after Deductible".');
+  });
+
+  it("shows a line only when the engine's judge confirmed that exact line (D-093)", () => {
+    const v = B.facts[0];
+    const shown = (o: Partial<V2Fact>) => bundleFromEngine([doc("d", [{ ...v, id: "d1", ...o }], {})]).FACTS.d?.ded?.pl;
+    expect(shown({})).toBe("For Deductible, the document states $250 per year.");
+    expect(shown({ plainChecked: undefined })).toBe(""); // never checked, or the check failed
+    expect(shown({ plainChecked: true, state: "couldnt_confirm" })).toBe(""); // verified only
   });
 
   it("never turns absence into Not covered", () => {
@@ -151,6 +161,18 @@ describe("bundleFromEngine (real engine results in the demo's shape)", () => {
     expect(sq.li.map((l) => l.mark)).toEqual(["unknown", "unknown", "unknown", "basis"]);
     expect(sq.p).toBe(0);
     expect(sq.li[3].text).toMatch(/different basis \(per illness or injury\), not scored/);
+    // owner charter 2026-12-09: how many needs were scored, and any must-have not checked
+    // evacuation is in no document: asked, not scored
+    expect(M.needsScored("p", ["p", "q"], needs)).toEqual({
+      asked: 5,
+      scored: 2,
+      mustUnchecked: ["ER with no per-visit cap", "Condition I had before covered"],
+    });
+    expect(M.needsScored("q", ["p", "q"], needs)).toEqual({
+      asked: 5,
+      scored: 0,
+      mustUnchecked: ["Yearly max at most", "ER with no per-visit cap", "Condition I had before covered"],
+    });
   });
 
   it("shows a basis not stated as printed, with the note, and never scores it (D-047)", () => {

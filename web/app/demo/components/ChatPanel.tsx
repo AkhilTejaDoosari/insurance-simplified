@@ -48,7 +48,8 @@ export function ChatPanel(p: ChatPanelProps) {
             <div key={i}>
               <div className={cx(s.msg, s.me)}>{m.question}</div>
               <div className={cx(s.msg, s.bot)}>
-                <span className={s.tag}>{m.tag}</span>
+                {/* what a term means vs what this plan says: set apart in colour (owner 2026-12-09) */}
+                <span className={cx(s.tag, m.tag === "General info" ? s.tagGeneral : /document|verified/i.test(m.tag) && s.tagDocs)}>{m.tag}</span>
                 <div>
                   {m.lines.map((line, j) => (
                     <div key={j}>

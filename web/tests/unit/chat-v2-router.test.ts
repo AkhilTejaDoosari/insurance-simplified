@@ -419,7 +419,7 @@ describe("general term", () => {
   it("explains a term as general info, with no document evidence", () => {
     const r = ask("What does coinsurance mean?");
     expect(r.route).toBe("general_term");
-    expect(r.tag).toBe("General info, not from your documents");
+    expect(r.tag).toBe("General info"); // owner charter 2026-12-09: a short tag, set apart in colour
     expect(r.citations).toEqual([]);
     expect(r.factIds).toEqual([]);
     expect(text(r)).toContain("coinsurance:");

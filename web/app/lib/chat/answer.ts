@@ -47,7 +47,7 @@ export const ROUTE_TAG: Record<ChatRoute, string> = {
   comparison: "Compared from verified values",
   document_fact: "From your documents",
   calculation: "Calculated from verified values",
-  general_term: "General info, not from your documents",
+  general_term: "General info", // short and set apart in colour (owner charter 2026-12-09)
   not_mentioned: "Not mentioned in your documents",
   refuse: "Can't answer that",
 };

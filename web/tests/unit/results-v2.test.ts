@@ -62,6 +62,29 @@ describe("toV2Documents", () => {
     expect(d.categorySearch).toEqual({ rx: 1, mat: null });
   });
 
+  it("marks a fact's line checked only when the engine checked that very line (D-093)", () => {
+    const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
+    const value = { kind: "amount", number: "250", currency: "USD", basis: "per_year", year_kind: "policy" };
+    const LINE = "For Deductible (In-Network), the document states $250 per year.";
+    const ex = (plain: Record<string, string>) => ({
+      document_sha256: "a".repeat(64),
+      pages: 1,
+      parser: { name: "opendataloader", version: "t" },
+      facts: [
+        { id: "v", benefit_label: "Deductible", state: "verified", value, evidence: [{ page: 1 }] },
+        { id: "u", benefit_label: "Deductible", state: "couldnt_confirm", value, evidence: [{ page: 1 }] },
+      ],
+      printed: { v: { text: "$250 per Policy Year", column_header: "In-Network" }, u: { text: "$250 per Policy Year", column_header: "In-Network" } },
+      plain,
+    });
+    const facts = (plain: Record<string, string>) => toV2Documents(docs, new Map([["d1", ex(plain) as never]]))[0].facts;
+    expect(facts({ v: LINE, u: LINE }).map((f) => f.plainChecked)).toEqual([true, undefined]);
+    expect(facts({})[0].plainChecked).toBeUndefined(); // not checked, or the check failed
+    // a line the engine checked that is not the one the screen rebuilds: never marked
+    expect(facts({ v: "For Deductible, the document states $250 per year." })[0].plainChecked).toBeUndefined();
+    expect(JSON.stringify(facts({ v: LINE }))).not.toContain("the document states");
+  });
+
   it("carries the plan level and person columns the engine proved (WP6)", () => {
     const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
     const ex = {

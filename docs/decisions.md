@@ -2106,3 +2106,126 @@ judge, and 0 cached replies. Every run had 0 false verified. Output is in
 2. *Accuracy changes are hard to measure on this set.* A change that fixes one document's
    layout moves fewer lines than one run's noise (10). Averaging several candidate runs
    lowers the noise; the rule today compares against the noise of a single run.
+
+# D-093 — Owner charter: product vision written down; the shown plain line is checked by a judge
+
+**Status: Accepted (owner order 2026-12-09, Part A/B)** · changes `product.md` (new §0; A-042/A-043
+retired), `evidence-core.md` (D-062 note), `PROGRESS.md` (CHARTER the only open phase, A8 backlog),
+`CLAUDE.md` (pointer). Contract unchanged: the engine's `Extraction.plain` map is reused.
+
+**Decision:**
+1. **The vision (A1–A3)** is `product.md` §0 and wins over the older sections. The charter
+   (A5) makes engine accuracy the only open work. A8 is recorded as backlog, not built.
+2. **Which line is shown** (owner answer 2026-12-09: "template line, judged"). The line under
+   a verified value stays D-062's template, rebuilt from the verified value, never a stored
+   sentence. It is shown only when a judge confirmed that very line keeps the printed
+   words' meaning: amount, basis, conditions, negation, network, plan level and person.
+   - **Engine.**
+     - `app/recovery/plain.py` `template_line` builds the same line the web builds. The
+       shared cases are `engine/tests/fixtures/plain_lines.json`, tested on both sides.
+     - `RecoveryPipeline.plain_check` asks the fact judge (`engines.judge`) under the same
+       policy, cap, reservation and cache as every call. The prompt is
+       `plain-check-1`.
+     - The parse is strict: a line passes only on a single `faithful=true, differs=none`
+       for its id.
+     - Only lines that pass go into `plain`.
+   - **Web.** `toV2Documents` marks a fact `plainChecked: true` only when the engine's line
+     equals the rebuilt one, and carries no sentence. `plainLine` shows the template only
+     on that mark.
+   - **No mark, no line.** A line with no mark (failed, never checked, older results, a
+     refused or capped judge) is not shown. The fact keeps its printed words and page link.
+   - **The writer stage is removed.** The Claude rewrite (`plain_words`) cost about $0.001
+     and up to 30 s a document, and its sentence was never shown since D-062. Its checking
+     functions (`check_plain`, `parse_plain`) stay, tested, for a future model-written line.
+   - **The writer of the shown line is code.** Any judge is therefore from another company
+     than its writer. A model-written line would need a judge of another family than the
+     writer, and would reverse D-062 (owner decision, backlog).
+3. **Small presentation fixes (Part B3).**
+   - **Chat tag.** The general-term tag is now "General info", shown amber. Tags drawn from
+     the documents are blue. The approved demo script `docs/v2/demo/template.html` carries
+     the same tag.
+   - **% match.** The gauge says "N of M needs scored" (`needsScored`: each need on, scored
+     alone) and names any must-have that could not be scored ("Must-have not checked: …").
+     The score itself is unchanged.
+
+**Effect on what users see.**
+- Until the engine with D-093 is deployed and a judge runs on an upload, no plain line is
+  shown on uploads.
+- The seeded sample shows no plain line either: its saved results carry no check.
+- Pushing to `main` does not deploy: Vercel deploys by hand (no GitHub deployments
+  recorded), and the engine on Starkwolf is redeployed by hand.
+
+**Tests changed, with the requirement (not to get green):**
+- `test_key2_extract` now expects the checked template line in `plain`, and "a line the
+  judge rejects is never kept".
+- `chat-v2-router` expects "General info".
+- Inputs that model a checked line gained `plainChecked: true`: `plans-bundle` and the
+  trust-boundary TB-3 fixture. Their assertions are unchanged.
+- New tests:
+  - `test_plain_check.py`: parity, the strict parse, and what the judge sees;
+  - `plain-line-parity.test.ts`;
+  - the `results-v2` marking test;
+  - the `plans-bundle` line and needs-scored tests.
+
+**Repo against the vision (Part B2), every row:**
+
+| # | Item | Part A says | Repo / code did | Fix | Size | Trust |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Line checked for meaning | A judge from another company checks each line; a failed line is never shown | Template shown with no meaning check (D-062); the engine paid Claude for a rewrite that was never shown, checked by code only | **Done** (2 above) | M | yes |
+| 2 | Line explains vocabulary | Plain language for people who don't know the words | The template repeats label + value; the term is explained only by the category's "General info" line | Backlog: owner decision (reverses D-062) | M | yes |
+| 3 | Click any sentence → page, lines highlighted | Opens the PDF page with the source lines highlighted | A page button opens the PDF page in the browser viewer with "Look for <printed words>"; no highlight; the sentence itself is not clickable | Backlog | L | yes |
+| 4 | Chat labels | "General info" vs from your documents, short tag or colour | Six route tags, "General info, not from your documents", all one grey style | **Done** (3 above) | S | no |
+| 5 | Chat when nothing is confirmed | Names the related passage and links its page | "Couldn't confirm - check page N" with the link; the passage is not quoted | Backlog | S–M | no |
+| 6 | States | Verified, Couldn't confirm, Not covered, Conflicting, Not mentioned; NOT STATED ≠ NO | The same five (`demo-logic` `LB`, badge `n`) | none | — | — |
+| 7 | % match | Verified facts only, "—", how many needs scored, any unchecked must-have | Verified only and "—" already; no needs-scored count; only a *failed* must-have was named | **Done** (3 above) | S | yes |
+| 8 | Comparison | All / some / only here; levels as columns; four bindings right | Engine sections all / some / only one, levels as columns, family / level / person / network carried | Wrong-binding count reported in the Part C baseline | S | yes |
+| 9 | Dynamic categories | No fixed checklist; never force a shared row | Code matches (`app/categories/dictionary.py`: the dictionary only matches wording; `app/compare.py`: a row exists only if a plan states it); `product.md` A-042/A-043 kept a "core" checklist | **Done**: retired in `product.md` | S | no |
+| 10 | Accuracy metrics | Coverage, false verified, faithful rewrites, per type | Scorecard: core recall, false verified, mistake cost; no faithful rewrites | **Done**: `quality.md` §0 (D-094); measured in Part C | S | yes |
+| 11 | Public claim | "0 wrong in N, verifies X % per type" | `quality.md` §6: "no incorrect verified claims in 30 unseen documents" | **Done** | S | no |
+| 12 | Test sets | 82 = development; 37 keyed accuracy set; 45 draft keys; no blind batches | Held-out / blind rules in `quality.md` §4–§6; batches never opened. **Only 22 of the 37 validation PDFs have keys** | **Done**: `quality.md` §0 records both | S | — |
+| 13 | KEEP rule | All 37; 100 % faithful rewrites; D-092 speed path | Runs used 15 documents; no faithful gate; no speed path | **Done** (D-094) | S | yes |
+| 14 | Charter | Accuracy is the only work | `PROGRESS.md`: ACCURACY, SPRINT, P9, P10 open | **Done**: CHARTER the only open phase | S | no |
+| 15 | A8 backlog | Recorded, not built | Not recorded | **Done**: `PROGRESS.md` backlog | S | no |
+| 16 | `CLAUDE.md` | Points to the charter | No pointer | **Done** | S | no |
+
+# D-094 — Accuracy defined: three metrics per type, test sets, KEEP rules
+
+**Status: Accepted (owner charter 2026-12-09, A4/A6/A7)** · `quality.md` §0 · code
+`engine/evaluation/keep_or_rollback.py`.
+
+**Decision:**
+1. **Three metrics per document type (SBC, student, travel):**
+   - coverage (keyed values verified and correct ÷ all keyed values; target ≥ 95 %);
+   - false verified (must stay 0);
+   - faithful rewrites (lines whose meaning matches ÷ lines shown; must stay 100 %).
+
+   Also counted as errors: a false "not mentioned", a false "not covered", a wrong binding,
+   and a false "unique". The public claim is "0 wrong in N, verifies X % per type".
+2. **Test sets.**
+   - All 82 corpus-v2 PDFs are the development set: validation 37, batch A 27, batch B 18.
+   - Validation is the accuracy set.
+   - Batches A and B get draft keys and count toward accuracy only after the owner's review.
+   - A fresh blind set is chosen before any run, from insurers not in the 82.
+   - *Measured:* 22 of the 37 have final value keys (17 SBC, 2 student, 3 travel). The other
+     15 have none. Coverage is measured on the 22 until those 15 are keyed.
+   - `corpus-v3` (dev 30, blind-c 10) is outside the 82. The owner decides whether blind-c
+     can be the fresh blind set.
+3. **KEEP rules in `keep_or_rollback decide`.**
+   - **Faithful rewrites.** Every candidate run must report `faithful_rewrites` (lines shown,
+     lines found faithful) at 100 %. A run that did not measure it is refused.
+   - **Speed changes** (`--kind speed`, D-092's path): 0 false verified, mistake cost no
+     worse than its noise, keyed values verified no lower than their noise, cost within
+     $0.005 a document, p95 better than its noise.
+   - **Accuracy changes** (`--kind accuracy`, the default) keep D-090's rule.
+   - Runs cover every keyed validation document by default.
+   - Tests: `test_keep_or_rollback.py`. The fixture's runs now carry `faithful_rewrites`.
+
+**Why the earlier runs used 15 documents, not 37** (owner question B5):
+- 15 validation PDFs have no keys at all, so 22 can be scored.
+- Of those 22, the D-090 noise script took the 5 brochures and only the first 10 of the 17
+  keyed SBCs (in hash order). This kept the three noise runs inside the $2.25 the owner
+  approved: 15 documents × 3 runs × ~$0.05. The latency and header runs then reused that
+  set so they compared against the same noise.
+- So 7 keyed SBCs were left out to save about $0.35 a run (about $1.05 over the three noise
+  runs). It wasn't a rule, and no report said so. That was a mistake.
+- Part C1 measures on all 22.

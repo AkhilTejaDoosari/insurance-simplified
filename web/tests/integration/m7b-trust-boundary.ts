@@ -132,6 +132,7 @@ function issuedEngineResult(): V2Document[] {
             kind: "amount", number: "500", currency: "USD", basis: "per_year", year_kind: null, text: null,
             counts_toward_deductible: null,
           } as V2Fact["value"],
+          plainChecked: true, // the engine's judge confirmed its line (D-093)
         },
       ],
       openItems: [],

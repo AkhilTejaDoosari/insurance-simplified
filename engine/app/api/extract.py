@@ -23,8 +23,9 @@ the local readers proposed; GPT (ENGINE_OPENAI_*, through KodeKey) judges the fa
 Claude proposed - never a judge of the proposer's own family (D-034). GPT is used only
 when the consent header also names ``openai`` and the cloud policy allows it. A fact
 becomes VERIFIED only with key 1, the code reading and that judge's confirmation.
-VERIFIED facts get one plain-words line written by Claude from their printed label and
-quote only (app.recovery.plain), checked by code. Claude tokens count against a
+VERIFIED facts get one plain-words line: the template built from the verified value,
+kept only when the judge confirms it keeps the printed words' meaning (D-093,
+app.recovery.plain). Claude tokens count against a
 cumulative allowance (ENGINE_CLAUDE_TOKEN_CAP, file-locked ledger at
 ENGINE_CLAUDE_TOKEN_LEDGER; a cap without a ledger runs no Claude call). Tokens and cost
 are reported per provider and stage.
@@ -72,7 +73,7 @@ from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pag
 from app.recovery.ocr import SandboxOcr
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
-from app.recovery.plain import PlainItem
+from app.recovery.plain import PlainCheckItem, template_line
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import (
     box_text,
@@ -526,16 +527,28 @@ def extract_pdf(
         _alert_unrun(result.ledger, check)
     # no model sees a document the check did not clear
     cleared = authorization if check is None or check.cleared else None
-    if verified and text_model is not None and cleared is not None:
-        lines = pipeline.plain_words(
-            sha,
-            text_model,
-            text_provider,
-            [PlainItem(c.benefit_label, printed[c.id].text) for c in verified],
-            cleared,
-            result.ledger,
+    # the shown line (D-093): D-062's template from the verified value, kept only when the
+    # judge confirms it says what the printed words say; the web shows its own rebuilt line
+    # only when it equals one kept here - else the fact keeps its printed words and page
+    names = {lvl.id: lvl.name or "" for lvl in levels}
+    pairs: list[tuple[str, PlainCheckItem]] = []
+    for c in verified:
+        columns = (
+            printed[c.id].column_header,
+            names.get(c.qualifiers.plan_level_id or "", ""),
+            c.qualifiers.covered_person or "",
         )
-        plain = {c.id: line for c, line in zip(verified, lines, strict=True) if line}
+        quote = printed[c.id].text
+        line = template_line(c.benefit_label, list(columns), c.value, quote)
+        if line:
+            pairs.append((c.id, PlainCheckItem(c.benefit_label, columns, quote, line)))
+    judge_model = pipeline.engines.judge
+    if pairs and text_model is not None and judge_model is not None and cleared is not None:
+        items_ = [it for _, it in pairs]
+        kept = pipeline.plain_check(
+            sha, judge_model, pipeline.engines.judge_provider, items_, cleared, result.ledger
+        )
+        plain = {fid: it.line for (fid, it), ok in zip(pairs, kept, strict=True) if ok}
     open_items = _open_items(result, facts, printed)
     incomplete = _incomplete(result.ledger, authorization, text_model, models_refused, check)
     calls = sum(

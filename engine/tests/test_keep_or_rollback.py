@@ -28,6 +28,7 @@ def run(  # noqa: PLR0917 - a test fixture's knobs
     secs: tuple[float, float] = (60.0, 80.0),
     cached: int = 0,
     config: dict[str, Any] | None = None,
+    rewrites: tuple[int, int] | None = (10, 10),
 ) -> dict[str, Any]:
     calls = [{"status": "ok"}] * 3 + [{"status": "cached"}] * cached
     return {
@@ -45,6 +46,12 @@ def run(  # noqa: PLR0917 - a test fixture's knobs
             "basis": {"false_verified_wrong_basis": 0},
         },
         "config": copy.deepcopy(config or CONFIG),
+        # plain lines shown, and how many the line judge found faithful (D-094)
+        **(
+            {"faithful_rewrites": {"shown": rewrites[0], "faithful": rewrites[1]}}
+            if rewrites
+            else {}
+        ),
     }
 
 
@@ -169,3 +176,30 @@ def test_brochure_rows_count_their_documents() -> None:
     assert _documents("all student", scores) == 2
     assert _documents("all travel", scores) == 1
     assert _documents("4f437c", scores) == 1
+
+
+# ------------------------------------------------------------ owner charter 2026-12-09 (D-094)
+
+
+def test_every_rewrite_must_be_faithful_and_measured() -> None:
+    n = noise_of(run(keyed=45), run(keyed=44), run(keyed=45))
+    better = run(keyed=60)
+    assert kr.decide([run(keyed=45)], [better], n)[0] == "keep"
+    verdict, why = kr.decide([run(keyed=45)], [run(keyed=60, rewrites=(10, 9))], n)
+    assert verdict == "rollback" and any("faithful rewrites 9/10" in w for w in why)
+    assert kr.decide([run(keyed=45)], [run(keyed=60, rewrites=None)], n)[0] == "refused"
+
+
+def test_a_speed_change_is_kept_when_faster_beyond_its_noise_and_no_worse() -> None:
+    n = noise_of(run(secs=(60, 80)), run(secs=(60, 82)), run(secs=(60, 84)))  # p95 noise 4
+    cur = [run(secs=(60, 80))]
+    assert kr.decide(cur, [run(secs=(30, 50))], n, kind="speed")[0] == "keep"
+    # the accuracy rule never keeps it: no mistake-cost gain
+    assert kr.decide(cur, [run(secs=(30, 50))], n)[0] == "rollback"
+    # faster only within the noise
+    verdict, why = kr.decide(cur, [run(secs=(60, 77))], n, kind="speed")
+    assert verdict == "rollback" and any("p95 improves" in w for w in why)
+    # faster but worse beyond the noise, or a false verified: never kept
+    assert kr.decide(cur, [run(secs=(30, 50), keyed=40)], n, kind="speed")[0] == "rollback"
+    assert kr.decide(cur, [run(secs=(30, 50), fv=1)], n, kind="speed")[0] == "rollback"
+    assert kr.decide(cur, [run(secs=(30, 50))], n, kind="other")[0] == "refused"

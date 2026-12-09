@@ -156,6 +156,14 @@ verified value (TB-3 attack 0: a saved line edited alone appears nowhere). Befor
 mentioned" the chat checks the plan's facts whose printed words name every benefit word
 asked: a not-covered one is said as the exclusion, any other sends the reader to its page.
 An unconfirmed model proposal is an open item on its page (EC-9).
+**D-093 (2026-12-09, owner charter):** the rebuilt line is shown only when a judge confirmed
+that very line keeps the printed words' meaning (amount, basis, conditions, negation,
+network, plan level, person). The engine builds the same template
+(`app/recovery/plain.py` `template_line`; shared cases in
+`engine/tests/fixtures/plain_lines.json`) and the fact judge checks it. Only lines that
+pass go into the result's `plain` map. The web marks a fact `plainChecked` only when the
+engine's line equals its own rebuilt line, and carries no sentence. A line that failed or
+was never checked is not shown: the fact keeps its printed words and page link.
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their
 components: AT-C4 / AT-AUTH-ORDER (authority cases, acyclic order per scope),

@@ -136,6 +136,7 @@ const MARK: Record<BreakdownMark, [LucideIcon, string]> = {
 function Gauge({ id, ids, needs, animate }: { id: string; ids: string[]; needs: NeedState[]; animate: boolean }) {
   const { M } = useDemo();
   const sc = M.score(id, ids, needs);
+  const ns = M.needsScored(id, ids, needs);
   const tone = M.gaugeTone(sc);
   const none = nothingScored(sc);
   const said = none ? "No match score: not enough checked info" : `${sc.p} percent match`;
@@ -166,7 +167,13 @@ function Gauge({ id, ids, needs, animate }: { id: string; ids: string[]; needs: 
         {none ? "Not enough checked info to score" : "match to your needs"}
       </div>
       <div>
+        <div className={s.small}>
+          {ns.scored} of {ns.asked} needs scored
+        </div>
         {sc.miss.length > 0 && <div className={s.gaugeMiss}>Misses a must-have: {sc.miss.join(", ")}</div>}
+        {ns.mustUnchecked.length > 0 && (
+          <div className={s.gaugeUnk}>Must-have not checked: {ns.mustUnchecked.join(", ")}</div>
+        )}
         {sc.unk > 0 && <div className={s.gaugeUnk}>{sc.unk} couldn&apos;t be confirmed</div>}
         <details>
           <summary>Breakdown</summary>
