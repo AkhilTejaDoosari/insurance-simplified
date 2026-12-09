@@ -52,6 +52,25 @@ def text_page_images() -> bool:
     return os.environ.get(TEXT_PAGE_IMAGES_VAR, "").strip().lower() not in _LIGHT_OFF
 
 
+READ_ALL_PAGES_VAR = "ENGINE_READ_ALL_PAGES"
+DOCLING_URL_VAR = "ENGINE_DOCLING_URL"
+
+
+def read_all_pages() -> bool:
+    """Open the tap (owner, 2026-12-09): every page with a text layer goes to the readers,
+    not only pages with a gap. Off unless set to a value other than ``""``, ``0``,
+    ``false``, ``no`` or ``off``. More proposals, never more trust: every one is still
+    checked by the same verifier and judge."""
+    return os.environ.get(READ_ALL_PAGES_VAR, "").strip().lower() not in _LIGHT_OFF
+
+
+def docling_url() -> str:
+    """A running Docling (OpenDataLoader hybrid) backend on 127.0.0.1 (evaluation, owner
+    2026-12-09): "" (unset) or light mode leaves Docling out."""
+    url = os.environ.get(DOCLING_URL_VAR, "").strip()
+    return "" if light_mode() else url
+
+
 LOCAL_OCR_VAR = "ENGINE_LOCAL_OCR"
 
 

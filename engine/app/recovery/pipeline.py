@@ -150,6 +150,9 @@ class Engines:
     pdfplumber: PageReader | None = None
     text_model: TextModel | None = None
     text_provider: str = "nvidia"  # cloud-policy and price name of text_model
+    # "open the tap" (owner 2026-12-09): reads the pages that have a table, with their
+    # images, when limits.read_all_pages; same provider as text_model (its own price)
+    table_text_model: TextModel | None = None
     # evaluation (D-045): reads the text batches text_model did not answer (no saved
     # reply, a refusal) - e.g. the free Gemini reader behind Claude's saved replies
     fallback_text_model: TextModel | None = None
@@ -657,6 +660,29 @@ class RecoveryPipeline:
         )
         return _on_ocr_pages(doc, from_twin, layouts)
 
+    def _readable(self, gaps: dict[int, PageGaps], layouts: list[PageLayout]) -> list[int]:
+        """The readers' pages: every page with a text layer when the tap is open (owner
+        2026-12-09, ``read_all_pages``), else the pages with a routable gap."""
+        if self.limits.read_all_pages:
+            return [lay.number for lay in layouts if gaps.get(lay.number, PageGaps(0)).verifiable]
+        return [p for p, g in gaps.items() if g.verifiable and g.kinds & ROUTABLE]
+
+    def _targets(
+        self,
+        routable: list[int],
+        rec: Reconciled,
+        layouts: list[PageLayout],
+        gaps: dict[int, PageGaps],
+    ) -> list[int]:
+        """The text reader's pages: every page with a text layer when ``read_all_pages``
+        (owner 2026-12-09, open the tap), else the gap pages (plus pages with amounts
+        nobody proposed when ``route_missed_amounts``)."""
+        if self.limits.read_all_pages:
+            return self._readable(gaps, layouts)
+        if self.limits.route_missed_amounts:
+            return self._text_targets(routable, rec, layouts)
+        return routable
+
     @staticmethod
     def _text_targets(routable: list[int], rec: Reconciled, layouts: list[PageLayout]) -> list[int]:
         """Gap pages, plus pages where printed amounts were proposed by nobody (P0-02
@@ -1011,7 +1037,7 @@ class RecoveryPipeline:
     ) -> Any:
         """One capped, reserved, ledgered JSON call (the caller checked the cloud policy).
         Returns the parsed reply, or None on refusal or failure (fail-closed)."""
-        price = price_from_env(provider)
+        price = price_from_env(provider, judge.model)
         est = estimate_text_tokens(system, request, json.dumps(schema))
         worst = worst_case_usd(price, est, max_tokens) if price else None
         reserved = None if worst is None else worst * _attempts(judge)
@@ -1243,7 +1269,7 @@ class RecoveryPipeline:
             if parsed and clauses_out is not None:
                 clauses_out += proposals.to_clauses(source, parsed, set(targets))
             return proposals.to_candidates(source, parsed, set(targets)) if parsed else []
-        price = price_from_env(provider)
+        price = price_from_env(provider, model)
         worst = worst_case_usd(price, estimate_in, max_out) if price is not None else None
         reserved = None if worst is None else worst * max(1, max_attempts)
         one_tokens = estimate_in + max_out
@@ -1377,6 +1403,48 @@ class RecoveryPipeline:
         except BudgetExceededError:
             return "evaluation_budget_reservation", None
 
+    def _read_text(  # noqa: PLR0917 - the text stage's whole input
+        self,
+        sha: str,
+        layouts: list[PageLayout],
+        docs: dict[str, Document],
+        gaps: dict[int, PageGaps],
+        pages: list[int],
+        ledger: Ledger,
+        clauses_out: list[ClauseCandidate],
+        authorization: CloudAuthorization | None,
+        pdf: bytes,
+    ) -> list[Candidate]:
+        """With a table reader and ``read_all_pages``, the pages that have a table go to
+        the table reader (with their images), the rest to the text model; otherwise every
+        page goes to the text model (owner 2026-12-09, open the tap)."""
+        by_page = {lay.number: lay for lay in layouts}
+        table = self.engines.table_text_model
+        tabled = (
+            [p for p in pages if _has_table(by_page[p], docs)]
+            if self.limits.read_all_pages and table is not None
+            else []
+        )
+        out: list[Candidate] = []
+        for use, chosen in (
+            (None if table is None else (table, self.engines.text_provider), tabled),
+            (None, [p for p in pages if p not in tabled]),
+        ):
+            if chosen:
+                out += self._text_stage(
+                    sha,
+                    layouts,
+                    docs,
+                    gaps=gaps,
+                    targets=chosen,
+                    ledger=ledger,
+                    clauses_out=clauses_out,
+                    authorization=authorization,
+                    pdf=pdf,
+                    use=use,
+                )
+        return out
+
     def _text_stage(
         self,
         sha: str,
@@ -1389,6 +1457,7 @@ class RecoveryPipeline:
         clauses_out: list[ClauseCandidate] | None = None,
         authorization: CloudAuthorization | None = None,
         pdf: bytes | None = None,
+        use: tuple[TextModel, str] | None = None,
     ) -> list[Candidate]:
         """The text reader's proposals for the target pages, a batch at a time. A batch
         the reader did not answer goes to the fallback reader when there is one and the
@@ -1398,9 +1467,8 @@ class RecoveryPipeline:
         table also carries that page's rendered image for a reader that takes images
         (owner 2026-12-07). The image only helps the reader propose: the reply is the
         same proposal set, checked by the same verifier and judge as a text-only one."""
-        model = self.engines.text_model
+        model, provider = use or (self.engines.text_model, self.engines.text_provider)
         assert model is not None  # noqa: S101 - checked by caller
-        provider = self.engines.text_provider
         fallback = self.engines.fallback_text_model
         fallback_provider = self.engines.fallback_text_provider
         by_page = {lay.number: lay for lay in layouts}
@@ -1614,7 +1682,9 @@ class RecoveryPipeline:
             ("docling", self.engines.docling),
             ("pdfplumber", self.engines.pdfplumber),
         ):
-            pages = _with_ocr_pages(routable(self.limits.max_docling_pages), layouts, twin)
+            pages = _with_ocr_pages(
+                self._readable(gaps, layouts)[: self.limits.max_docling_pages], layouts, twin
+            )
             if reader is None or not pages or self._light_skip(stage, reader, pages, ledger):
                 continue
             if self._exhausted(ledger):
@@ -1637,23 +1707,11 @@ class RecoveryPipeline:
 
         # D-090 item 1b: before the first model call. Not cleared: no model sees it.
         verdict, authorization = self._gate(sha, layouts, authorization, ledger)
-        targets = (
-            self._text_targets(routable(), rec, layouts)
-            if self.limits.route_missed_amounts
-            else routable()
-        )
+        targets = self._targets(routable(), rec, layouts, gaps)
         if self.engines.text_model and (pages := targets):
             if self._allowed(self.engines.text_provider, "text", sha, authorization, ledger):
-                extra += self._text_stage(
-                    sha,
-                    layouts,
-                    docs,
-                    gaps=gaps,
-                    targets=pages,
-                    ledger=ledger,
-                    clauses_out=extra_clauses,
-                    authorization=authorization,
-                    pdf=pdf,
+                extra += self._read_text(
+                    sha, layouts, docs, gaps, pages, ledger, extra_clauses, authorization, pdf
                 )
                 rec, gaps = settle("text")
 

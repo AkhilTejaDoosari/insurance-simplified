@@ -47,6 +47,7 @@ from app.api.extract import claude_text_model, extract_pdf, spend_ledger
 from app.core.config import text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import DEFAULT_MODEL as CLAUDE_MODEL
+from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.gemini_paid import DEFAULT_MODEL as GEMINI_PAID_MODEL
 from app.providers.gemini_paid import GeminiPaidClient, GeminiPaidConfig
 from app.providers.groq import DEFAULT_MODEL as GROQ_MODEL
@@ -246,6 +247,25 @@ def _setup(
     return reader, (GroqClient(judge), "groq"), ""
 
 
+def _table_reader(no_calls: bool) -> TextModel | None:
+    """The table pages' reader (owner 2026-12-09, open the tap): ENGINE_ANTHROPIC_TABLE_MODEL
+    (e.g. claude-sonnet-5-5) at ENGINE_ANTHROPIC_TABLE_EFFORT (default: the reader's);
+    unset, every page goes to the reader. Its price is the model's own
+    (ENGINE_PRICE_ANTHROPIC_<MODEL>_IN/_OUT, app.recovery.budget.price_from_env)."""
+    model = os.environ.get("ENGINE_ANTHROPIC_TABLE_MODEL", "").strip()
+    if not model:
+        return None
+    if no_calls:
+        return SavedReplies(model)
+    config = AnthropicConfig.from_env()
+    if config is None:
+        return None
+    effort = (os.environ.get("ENGINE_ANTHROPIC_TABLE_EFFORT") or config.effort).strip().lower()
+    return AnthropicClient(
+        AnthropicConfig(**{**config.__dict__, "model": model, "effort": effort, "max_attempts": 2})
+    )
+
+
 def _gemini_judge() -> TextModel | None:
     """The paid Gemini judge (the uploads' judge, #44). ``EVAL_GEMINI_PAID_BASE_URL``
     (evaluation only, public documents) routes it through the evaluation gateway."""
@@ -336,6 +356,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
         print(f"model allowance: {refusal}")
         return 2
     reader, judge, missing = _setup(args.no_calls, args.judge)
+    table = _table_reader(args.no_calls)
     if missing:
         print("missing the Claude configuration (evaluation.eval_env) or GROQ_API_KEY")
         return 2
@@ -387,6 +408,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
             text_provider="anthropic",
             judge=judge,
             on_result=found.append,
+            table_text=table,
         )
         results[sha] = found[0]
         extractions[sha] = x
@@ -423,6 +445,7 @@ def main(argv: list[str]) -> int:  # noqa: PLR0912, PLR0915 - a linear script
     report: dict[str, Any] = {
         "arm": "text+images" if text_page_images() else "text-only",
         "reader_model": reader.model,
+        "table_reader_model": table.model if table is not None else None,
         "documents": docs,
         "spend_committed_usd": None if spend is None else spend.committed_usd(),
     }

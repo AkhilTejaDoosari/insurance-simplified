@@ -39,7 +39,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
@@ -48,7 +48,7 @@ from app.categories.dictionary import CATEGORIES, DICTIONARY_VERSION, comparison
 from app.categories.mapping import Method, map_labels
 from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
-from app.core.config import local_ocr, text_page_images
+from app.core.config import docling_url, local_ocr, read_all_pages, text_page_images
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.gemini_paid import PROVIDER as GEMINI_PAID_PROVIDER
@@ -70,7 +70,12 @@ from app.recovery.cache import Cache
 from app.recovery.clauses import ClauseFact
 from app.recovery.contacts import contacts as read_contacts
 from app.recovery.coverage import ItemState
-from app.recovery.engines import OpenDataLoaderPrimary, PdfplumberTables, TextModel
+from app.recovery.engines import (
+    DoclingViaOpenDataLoader,
+    OpenDataLoaderPrimary,
+    PdfplumberTables,
+    TextModel,
+)
 from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pages
 from app.recovery.ocr import SandboxOcr
 from app.recovery.page_context import level_key, plan_levels
@@ -134,6 +139,15 @@ CLAUDE_TEXT_LIMITS = RunLimits(
     max_text_pages_per_call=2,
     route_missed_amounts=True,  # pages with printed amounts nobody verified
 )
+
+# Open the tap (owner 2026-12-09, ENGINE_READ_ALL_PAGES): every page is read, so the call
+# and time limits follow the page count; the per-document and spend caps still hold.
+OPEN_TAP_LIMITS: dict[str, Any] = {
+    "read_all_pages": True,
+    "max_text_calls": 400,
+    "max_docling_pages": 400,
+    "max_seconds": 3600.0,
+}
 
 _log = logging.getLogger("engine.extract")
 router = APIRouter()
@@ -503,6 +517,7 @@ def extract_pdf(
     on_result: Callable[[RecoveryResult], None] | None = None,
     instructions: tuple[TextModel, str] | None = None,
     instructions_required: bool = False,
+    table_text: TextModel | None = None,
 ) -> Extraction:
     """The whole read, synchronous (called off the event loop). Without an authorization
     (or without a text model) no model is called.
@@ -522,11 +537,15 @@ def extract_pdf(
     documents leave it off."""
     primary = OpenDataLoaderPrimary()
     engines = Engines(
-        primary, pdfplumber=PdfplumberTables(), ocr=SandboxOcr() if local_ocr() else None
+        primary,
+        docling=DoclingViaOpenDataLoader(docling_url()) if docling_url() else None,
+        pdfplumber=PdfplumberTables(),
+        ocr=SandboxOcr() if local_ocr() else None,
     )
     limits = None
     if authorization is not None and text_model is not None:
         engines.text_model, engines.text_provider = text_model, text_provider
+        engines.table_text_model = table_text
         if judge is not None:
             engines.judge, engines.judge_provider = judge
             engines.judge_family = model_family(judge[0].model)
@@ -552,6 +571,7 @@ def extract_pdf(
                 **CLAUDE_TEXT_LIMITS.__dict__,
                 "max_cost_usd": document_cost_cap(),
                 "text_page_images": text_page_images(),
+                **(OPEN_TAP_LIMITS if read_all_pages() else {}),
             }
         )
     pipeline = RecoveryPipeline(

@@ -3,6 +3,7 @@
 import io
 import math
 import os
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -27,6 +28,10 @@ class RunLimits:
     # US Letter page measured 1,953 input tokens on Claude Haiku 5.5 (about w*h/750).
     text_page_images: bool = False
     text_image_long_side: int = 1400
+    # "Open the tap" (owner 2026-12-09, ENGINE_READ_ALL_PAGES): every page with a text
+    # layer goes to the readers, not only pages with a gap; table pages go to the table
+    # reader (Engines.table_text_model) with their image, plain pages to the text model.
+    read_all_pages: bool = False
     max_judge_calls: int = 12  # semantic judge (key 2), facts batched per call
     judge_facts_per_call: int = 10
     judge_max_tokens: int = 4_000
@@ -47,12 +52,20 @@ class Price:
     output_per_mtok: float
 
 
-def price_from_env(provider: str) -> Price | None:
+def price_from_env(provider: str, model: str = "") -> Price | None:
+    """USD per million tokens from ``ENGINE_PRICE_<PROVIDER>_IN/_OUT``. One provider may
+    serve models at different prices (Haiku reads plain pages, Sonnet table pages): a
+    model's own ``ENGINE_PRICE_<PROVIDER>_<MODEL>_IN/_OUT`` (model id upper-cased, every
+    other character an underscore) wins over the provider's."""
     p = provider.upper()
-    i, o = os.environ.get(f"ENGINE_PRICE_{p}_IN"), os.environ.get(f"ENGINE_PRICE_{p}_OUT")
-    if i is None or o is None:
-        return None
-    return Price(float(i), float(o))
+    names = [p]
+    if model:
+        names.insert(0, f"{p}_{re.sub(r'[^A-Z0-9]', '_', model.upper())}")
+    for n in names:
+        i, o = os.environ.get(f"ENGINE_PRICE_{n}_IN"), os.environ.get(f"ENGINE_PRICE_{n}_OUT")
+        if i is not None and o is not None:
+            return Price(float(i), float(o))
+    return None
 
 
 SPEND_CAP_VAR = "ENGINE_SPEND_CAP_USD"
