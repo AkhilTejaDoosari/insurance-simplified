@@ -59,7 +59,8 @@ CROSS_REFERENCE = re.compile(
     r"(?:list|chart|page|section|below|above|plan document|policy|certificate|summary|"
     r"evidence of coverage|benefit booklet|booklet|document|glossary|appendix|schedule|"
     r"www\.|https?:|[\w.-]+\.(?:com|gov|org|net)\b)|"
-    r"\brefer(?:s|red)? to\b|\bpage \d|\bsection\b|\bplan document|"
+    # "section" as a part of the document - never the hyphenated "C-section" (a delivery)
+    r"\brefer(?:s|red)? to\b|\bpage \d|(?<![\w-])section\b|\bplan document|"
     r"\bpolicy (?:document|certificate)|\bcertificate of coverage|\bsummary plan description"
     r"|\bevidence of coverage|\bfor more information\b|\bdetails? (?:in|at)\b"
     r"|\bcall\s+(?:us\s+)?(?:at\s+)?(?:1[-\s.])?\(?\d{3}",

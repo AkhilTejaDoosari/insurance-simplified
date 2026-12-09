@@ -148,6 +148,10 @@ OPEN_TAP_LIMITS: dict[str, Any] = {
     "max_text_calls": 400,
     "max_docling_pages": 400,
     "max_seconds": 3600.0,
+    # more pages read, more facts: the judge and the plain-words lines follow (the judge's
+    # per-fact cache, D-047, keeps a re-run from asking again)
+    "max_judge_calls": 80,
+    "max_plain_calls": 40,
 }
 
 _log = logging.getLogger("engine.extract")

@@ -138,3 +138,11 @@ def test_the_table_reader_is_charged_at_its_own_price(monkeypatch: pytest.Monkey
     # Usage(6_000, 1_500) at $2/$10 vs Usage(4_000, 1_500) at $0.10/$0.50 per MTok
     assert cost["claude-sonnet-5-5"] == pytest.approx(6_000 * 2e-6 + 1_500 * 10e-6)
     assert cost["claude-haiku-5-5"] == pytest.approx(4_000 * 0.1e-6 + 1_500 * 0.5e-6)
+
+
+def test_a_c_section_is_not_a_cross_reference() -> None:
+    from app.recovery.restrictions import CROSS_REFERENCE  # noqa: PLC0415
+
+    assert not CROSS_REFERENCE.search("Includes C-section and vaginal delivery")
+    assert CROSS_REFERENCE.search("See the Excluded Services section")
+    assert CROSS_REFERENCE.search("Benefits are listed in section 4")
