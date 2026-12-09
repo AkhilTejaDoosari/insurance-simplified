@@ -1,0 +1,276 @@
+"""Metric 3, FAITHFUL REWRITES (owner charter 2026-12-09, D-094): plain lines whose meaning
+matches the printed words / plain lines shown.
+
+    uv run python -m evaluation.faithful_rewrites RUN_DIR [RUN_DIR ...] --type PREFIX=sbc ... \\
+        --cache FILE [--sample 50 --sample-out FILE --seed N]
+
+Reads each run's saved extractions (``image_arms --save-extractions``). A line is *shown*
+when the web would show it: a VERIFIED fact whose engine-checked line (``Extraction.plain``)
+equals the template (``app.recovery.plain.template_line``) and that the web's several-
+amounts rule (``shown-value.ts``, evidence-core §6) leaves verified. Each distinct shown
+line is judged once by an independent judge from another company than both the line's
+writer (code) and the engine's checker: GPT through the evaluation gateway (ENGINE_OPENAI_*;
+public documents only), with the engine's check prompt. Verdicts are cached in ``--cache``
+so later runs only pay for new lines.
+
+Adds ``faithful_rewrites`` to each RUN_DIR/run.json (``keep_or_rollback`` reads it):
+shown, faithful, unfaithful, unjudged, by type, what differed, and the verified facts with
+a line that is not shown (the engine's check failed, was capped or did not run). Writes
+RUN_DIR/rewrites.json (one row per line: derived document data, keep it out of git).
+``--sample`` writes N random shown lines with their page and evidence box for the owner's
+review tool (``evaluation.review_tool``). Every call is reserved against the evaluation
+spend ledger first (ENGINE_SPEND_CAP_USD, ENGINE_SPEND_LEDGER).
+"""
+
+import argparse
+import hashlib
+import json
+import random
+import re
+import sys
+from collections import Counter
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+from app.api.extract import spend_ledger
+from app.providers.openai import OpenAIClient, OpenAIConfig
+from app.recovery.budget import BudgetExceededError, price_from_env
+from app.recovery.plain import (
+    PLAIN_CHECK_DIFFERS,
+    PLAIN_CHECK_PROMPT_VERSION,
+    PLAIN_CHECK_SCHEMA,
+    PLAIN_CHECK_SYSTEM,
+    PlainCheckItem,
+    display,
+    plain_check_request,
+    template_line,
+)
+from app.schemas.extraction import Extraction
+from app.schemas.facts import FactState, FactValue
+
+BATCH = 25
+MAX_TOKENS = 3_000
+NOT_STATED_WORDS = "basis not stated in document"
+# shown-value.ts PRINTED_AMOUNT
+_PRINTED_AMOUNT = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:\.\d+)?\s?%")
+
+
+def _plain_words(s: str) -> str:
+    return " ".join(s.split()).lower()
+
+
+def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
+    """shown-value.ts ``shownValue`` + client.ts ``shownState``: a verified value whose
+    printed words hold several amounts stays verified only when the shown value carries
+    them all, in printed order."""
+    if value is None:
+        return False
+    if len(_PRINTED_AMOUNT.findall(quote)) <= 1:
+        return True
+    shown = (
+        f"{quote or display(value)} ({NOT_STATED_WORDS})"
+        if value.basis.value == "not_stated"
+        else display(value)
+    )
+    printed = _plain_words(quote)
+    return printed != "" and printed in _plain_words(shown)
+
+
+def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
+    """(shown lines, verified facts with a line that is not shown)."""
+    levels = {lvl.id: lvl.name or "" for lvl in x.plan_levels or []}
+    shown: list[dict[str, Any]] = []
+    hidden = 0
+    for f in x.facts:
+        printed = (x.printed or {}).get(f.id)
+        if f.state is not FactState.VERIFIED or printed is None or not f.evidence:
+            continue
+        if not web_keeps_verified(printed.text, f.value):
+            continue
+        columns = (
+            printed.column_header,
+            levels.get(f.qualifiers.plan_level_id or "", ""),
+            f.qualifiers.covered_person or "",
+        )
+        line = template_line(f.benefit_label, list(columns), f.value, printed.text)
+        if not line:
+            continue
+        if (x.plain or {}).get(f.id) != line:
+            hidden += 1
+            continue
+        ev = f.evidence[0]
+        box = ev.bbox
+        shown.append(
+            {
+                "doc": x.document_sha256,
+                "fact": f.id,
+                "page": ev.page,
+                "bbox": None if box is None else [box.x0, box.y0, box.x1, box.y1],
+                "label": f.benefit_label,
+                "columns": [c for c in columns if c],
+                "printed": printed.text,
+                "line": line,
+            }
+        )
+    return shown, hidden
+
+
+def _key(row: dict[str, Any], model: str) -> str:
+    item = [row["label"], row["columns"], row["printed"], row["line"], model]
+    blob = json.dumps([*item, PLAIN_CHECK_PROMPT_VERSION], ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def parse_verdicts(data: Any, n: int) -> list[tuple[bool, str] | None]:
+    """Per id: (faithful, what differs), or None when not answered exactly once."""
+    out: list[tuple[bool, str] | None] = [None] * n
+    seen: Counter[int] = Counter()
+    checks = data.get("checks") if isinstance(data, dict) else None
+    for c in checks if isinstance(checks, list) else []:
+        if (
+            isinstance(c, dict)
+            and isinstance(c.get("id"), int)
+            and 0 <= c["id"] < n
+            and isinstance(c.get("faithful"), bool)
+            and c.get("differs") in PLAIN_CHECK_DIFFERS
+        ):
+            seen[c["id"]] += 1
+            out[c["id"]] = (c["faithful"] and c["differs"] == "none", c["differs"])
+    return [v if seen[i] == 1 else None for i, v in enumerate(out)]
+
+
+Judge = Callable[[list[dict[str, Any]]], list[tuple[bool, str] | None]]
+
+
+def gpt_judge(client: OpenAIClient) -> Judge:
+    """GPT judges a batch of lines, each call reserved against the spend ledger first."""
+    spend, refusal = spend_ledger()
+    price = price_from_env("openai")
+    if refusal or spend is None or price is None:
+        raise SystemExit(f"no spend ledger or OpenAI price: {refusal or 'ENGINE_PRICE_OPENAI_*'}")
+
+    def judge(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
+        items = [
+            PlainCheckItem(r["label"], tuple(r["columns"]), r["printed"], r["line"]) for r in rows
+        ]
+        request = plain_check_request(items)
+        worst = ((len(PLAIN_CHECK_SYSTEM) + len(request)) / 3 * price.input_per_mtok
+                 + MAX_TOKENS * price.output_per_mtok) / 1e6  # fmt: skip
+        try:
+            rid = spend.reserve(worst, "faithful_rewrites")
+        except BudgetExceededError:
+            raise SystemExit("spend cap reached: stopping (verdicts so far are cached)") from None
+        try:
+            reply = client.complete_json(
+                PLAIN_CHECK_SYSTEM, request, "plain_check", PLAIN_CHECK_SCHEMA, MAX_TOKENS
+            )
+        except Exception:
+            spend.settle(rid, 0.0)
+            return [None] * len(rows)
+        usd = (
+            reply.usage.input_tokens * price.input_per_mtok
+            + reply.usage.output_tokens * price.output_per_mtok
+        ) / 1e6
+        spend.settle(rid, usd)
+        return parse_verdicts(reply.data, len(rows))
+
+    return judge
+
+
+def judge_all(
+    rows: Sequence[dict[str, Any]], judge: Judge, cache: dict[str, Any], model: str
+) -> None:
+    """Fills ``cache`` with a verdict for every distinct row not yet judged (one retry)."""
+    for _ in range(2):
+        todo = {_key(r, model): r for r in rows if _key(r, model) not in cache}
+        pending = list(todo.items())
+        for start in range(0, len(pending), BATCH):
+            batch = pending[start : start + BATCH]
+            for (k, _row), v in zip(batch, judge([r for _, r in batch]), strict=True):
+                if v is not None:
+                    cache[k] = {"faithful": v[0], "differs": v[1]}
+
+
+def score(
+    rows: Sequence[dict[str, Any]], hidden: int, types: dict[str, str], cache: dict[str, Any],
+    model: str,
+) -> dict[str, Any]:  # fmt: skip
+    by_type: dict[str, Counter[str]] = {}
+    differs: Counter[str] = Counter()
+    for r in rows:
+        v = cache.get(_key(r, model))
+        r["verdict"] = v
+        t = next((t for p, t in types.items() if r["doc"].startswith(p)), "")
+        c = by_type.setdefault(t, Counter())
+        c["shown"] += 1
+        if v is None:
+            c["unjudged"] += 1
+        elif v["faithful"]:
+            c["faithful"] += 1
+        else:
+            c["unfaithful"] += 1
+            differs[v["differs"]] += 1
+    total = sum(by_type.values(), Counter())
+    return {
+        "judge": model,
+        "prompt": PLAIN_CHECK_PROMPT_VERSION,
+        "shown": total["shown"],
+        "faithful": total["faithful"],
+        "unfaithful": total["unfaithful"],
+        "unjudged": total["unjudged"],
+        "verified_lines_not_shown": hidden,
+        "by_type": {t: dict(c) for t, c in sorted(by_type.items())},
+        "differs": dict(differs),
+    }
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("runs", type=Path, nargs="+")
+    ap.add_argument("--type", action="append", default=[], help="PREFIX=sbc|student|travel")
+    ap.add_argument("--cache", type=Path, required=True)
+    ap.add_argument("--sample", type=int, default=0)
+    ap.add_argument("--sample-out", type=Path)
+    ap.add_argument("--seed", type=int, default=20261209)
+    args = ap.parse_args(argv)
+    config = OpenAIConfig.from_env()
+    if config is None:
+        print("missing ENGINE_OPENAI_API_KEY (the evaluation gateway)")
+        return 2
+    types = dict(t.split("=", 1) for t in args.type)
+    cache: dict[str, Any] = json.loads(args.cache.read_text()) if args.cache.is_file() else {}
+    per_run: dict[Path, tuple[list[dict[str, Any]], int]] = {}
+    for run in args.runs:
+        rows: list[dict[str, Any]] = []
+        hidden = 0
+        for path in sorted((run / "extractions").glob("*.json")):
+            shown, h = lines_of(Extraction.model_validate_json(path.read_text()))
+            rows += shown
+            hidden += h
+        per_run[run] = (rows, hidden)
+    every = [r for rows, _ in per_run.values() for r in rows]
+    try:
+        judge_all(every, gpt_judge(OpenAIClient(config)), cache, config.model)
+    finally:
+        args.cache.write_text(json.dumps(cache))
+    for run, (rows, hidden) in per_run.items():
+        result = score(rows, hidden, types, cache, config.model)
+        report = json.loads((run / "run.json").read_text())
+        report["faithful_rewrites"] = result
+        (run / "run.json").write_text(json.dumps(report, indent=1))
+        (run / "rewrites.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
+        print(run.name, json.dumps({k: v for k, v in result.items() if k != "by_type"}))
+        print("  by type", json.dumps(result["by_type"]))
+    if args.sample and args.sample_out:
+        unique = list({_key(r, config.model): r for r in every}.values())
+        picked = random.Random(args.seed).sample(  # noqa: S311 - a reproducible review sample
+            unique, min(args.sample, len(unique))
+        )
+        args.sample_out.write_text(json.dumps(picked, indent=1, ensure_ascii=False))
+        print(f"sample: {len(picked)} lines -> {args.sample_out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
