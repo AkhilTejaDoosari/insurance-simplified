@@ -36,8 +36,15 @@ The public claim format is "0 wrong in N, verifies X % per type", never "100 % a
   the printed words and a highlighted page crop side by side.
 
 **Test sets:**
-- There are no blind batches for now. All 82 PDFs of corpus v2 are the development set:
-  validation 37, batch A 27, batch B 18.
+- *Brochures (owner 2026-12-09):* every student and travel brochure of corpus v2
+  (validation + batches A/B, 50) is split per type into DEV (tuned on) and HOLDOUT (never
+  looked at or tuned on; measured once, at the end): student 21 / 5, travel 19 / 5. The
+  holdout is whole families from batches A/B that share no insurer or administrator with
+  any DEV document. The split is recorded by hash in the private corpus
+  (`splits/brochures-2026-12-09.json`). Brochure goals: coverage ≥ 80 % per type on DEV
+  and then HOLDOUT, 0 false verified, 100 % faithful rewrites; SBC stays ≥ 87 %.
+- Otherwise there are no blind batches for now. All 82 PDFs of corpus v2 are the
+  development set: validation 37, batch A 27, batch B 18.
 - Validation is the accuracy set.
 - The 45 of batches A and B get DRAFT keys. They count toward accuracy only after the
   owner reviews them; until then they get only crash, latency and false-flag checks.
