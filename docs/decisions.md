@@ -2294,3 +2294,31 @@ element), `web/tests/e2e/p7a.spec.ts` (the expected line; its fixture now carrie
 Tests added: the shared explain fixture (engine and web), the read-back line gate, the
 client mark of an explaining sentence and the never-marked model line, TB-3 attack 0b, the
 glossary, and the e2e tap/Escape on a term.
+
+# D-096 — Chat quotes a short passage when it can't confirm; blind-c is not the fresh blind set
+
+**Status: Accepted (owner decisions 2026-12-09, items 5 and 7)** · web `app/lib/chat/answer.ts`;
+`docs/quality.md` test sets. No rule loosened.
+
+1. **Item 5 - the related passage.** Every "Couldn't confirm" line keeps its words and page
+   link, then quotes what the document says, word for word, at most 140 characters, whole
+   words, "…" where cut: a fact's printed words (` - it prints: "..."`), or, when only a
+   page prints the question's words, the page line holding most of them (` - page N says:
+   "..."`). Two existing rules limit it, and they win:
+   - the label-match guard: a neighbouring row held back for a question about another row is
+     never quoted ("No." under "Do you need a referral...?" must not read as an answer);
+   - a value is stated only as a quoted checked row (`enforceQuotedRows`): a passage with a
+     digit, $ or % would turn the line into a bare "check page N", so it is not added.
+   **Owner question:** most related passages hold an amount ("$40 copay after deductible"), so
+   under these rules they are not quoted. Quoting them under "Couldn't confirm" would loosen
+   the chat's value rule (a printed amount shown next to "couldn't confirm"). Not done
+   without the owner's decision.
+   Tests: `web/tests/unit/chat-v2-passages.test.ts` (quoted words, no amount, page line,
+   short form); every existing chat guard test unchanged and passing.
+2. **Item 7 - blind-c.** The manifest (`corpus-v3/manifest.json`: kind, url, sha256, pages)
+   names no insurer; overlap was checked on the document's website against the 82's
+   (`fixtures/corpus-v2/private-mapping.json`), no PDF opened: 5 of 10 overlap
+   (berkeley.edu, gallagherstudent.com, universityhealthplans.com ×2, uky.edu). The owner's
+   condition ("no insurer overlaps") is not met, so blind-c is not recorded as the fresh
+   blind set; it stays sealed and unread. The 5 without a shared site could be a smaller
+   blind set, but their insurers are unknown without opening them (owner decision).

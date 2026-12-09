@@ -548,10 +548,16 @@ function guarded(topic: Topic, x: Indexed): V2Fact {
   return labelMatches(topic, x) ? x.f : held(x.f);
 }
 
+/** Facts the label-match guard held back: their printed words are never quoted (they may
+ *  read as an answer to a question about another row - "No." under a referral row). */
+const HELD = new WeakSet<V2Fact>();
+
 /** The fact as couldn't confirm: its label, printed words and page, no value. */
 function held(f: V2Fact): V2Fact {
   const { planLevel, person, ...rest } = f;
-  return { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null };
+  const out: V2Fact = { ...rest, ...(planLevel ? { planLevel } : {}), ...(person ? { person } : {}), state: "couldnt_confirm", value: null };
+  HELD.add(out);
+  return out;
 }
 
 /** First page whose words hold every benefit word of the question (search before "not
@@ -742,7 +748,7 @@ function factLine(r: Reply, f: V2Fact, plan: ChatPlan) {
   const head = cols ? `${f.label} (${cols}): ` : `${f.label}: `;
   const cite = r.cite(plan.documentId, f.page, f.quote);
   if (f.state === "conflicting") r.add([r.name(plan), { text: head + `Conflicting - the document gives different values. Check page ${f.page} ` }, cite]);
-  else r.add([r.name(plan), { text: head + `Couldn't confirm - check page ${f.page} ` }, cite]);
+  else addWithPassage(r, [r.name(plan), { text: head + `Couldn't confirm - check page ${f.page} ` }, cite], printedPassage(f));
 }
 /** The screen's state letter of a checked fact (demo-adapter's own mapping). */
 const STATE_OF: Partial<Record<V2Fact["state"], string>> = { verified: "v", not_covered: "x" };
@@ -757,6 +763,75 @@ function distinct(facts: V2Fact[]): V2Fact[] {
     return true;
   });
 }
+
+/** At most this many characters of a document's words are quoted when the chat can't
+ *  confirm (owner decision 2026-12-09, item 5). */
+const PASSAGE_MAX = 140;
+
+/**
+ * A short passage of the document's words, word for word (spacing aside): whole words, at
+ * most PASSAGE_MAX characters around character `at`, "…" where cut. Never a value: it is
+ * quoted under "Couldn't confirm" with its page.
+ */
+export function shortPassage(text: string, at = 0): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= PASSAGE_MAX) return flat;
+  let start = Math.max(0, Math.min(at - 40, flat.length - PASSAGE_MAX));
+  if (start > 0) {
+    const sp = flat.indexOf(" ", start - 1);
+    start = sp < 0 || sp >= flat.length - 1 ? start : sp + 1;
+  }
+  let end = Math.min(flat.length, start + PASSAGE_MAX);
+  if (end < flat.length) {
+    const sp = flat.lastIndexOf(" ", end);
+    if (sp > start) end = sp;
+  }
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
+}
+
+/** The line of a page that holds the most of the question's benefit words, as a short
+ *  passage around the first of them; "" when no line holds any. */
+export function pagePassage(topic: Topic, page: string): string {
+  const want = new Set(wanted(topic).map(root));
+  if (!want.size) return "";
+  let best = "";
+  let bestCount = 0;
+  for (const line of page.split(/\n+/)) {
+    const got = new Set(words(line).map(root));
+    const count = [...want].filter((w) => got.has(w)).length;
+    if (count > bestCount) [best, bestCount] = [line, count];
+  }
+  if (!best) return "";
+  const flat = best.replace(/\s+/g, " ").trim();
+  let at = 0;
+  for (const m of flat.matchAll(/\S+/g))
+    if (words(m[0]).some((w) => want.has(root(w)))) {
+      at = m.index;
+      break;
+    }
+  return shortPassage(flat, at);
+}
+
+/** After the page link, what the fact's printed words say (owner item 5), unless they only
+ *  repeat its label. */
+function printedPassage(f: V2Fact): ChatPiece[] {
+  if (HELD.has(f)) return [];
+  const quote = f.quote.replace(/\s+/g, " ").trim();
+  if (!quote || quote.toLowerCase() === f.label.replace(/\s+/g, " ").trim().toLowerCase()) return [];
+  return [{ text: ` - it prints: "${shortPassage(quote)}"` }];
+}
+
+/** Adds a couldn't-confirm line with its passage, or without it when the passage would
+ *  make the line state a value: a value is stated only as a quoted checked row
+ *  (`enforceQuotedRows`), so a passage with an amount is not quoted. */
+function addWithPassage(r: Reply, line: ChatPiece[], passage: ChatPiece[]) {
+  const full = [...line, ...passage];
+  r.add(passage.length && !statesValue(full, r.planNames) ? full : line);
+}
+
+/** After the page link, the page's words that hold the question's benefit words. */
+const pageSays = (page: number, passage: string): ChatPiece[] =>
+  passage ? [{ text: ` - page ${page} says: "${passage}"` }] : [];
 
 /** Lines for one plan: its quoted rows, or "couldn't confirm, check page N" when only a
  *  page prints the words, or that this document can't confirm it (no page to cite).
@@ -790,11 +865,11 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
   }
   if (printed.length) {
     const p = printed[0].page;
-    r.add([
-      name,
-      { text: `Couldn't confirm - page ${p} prints these words, but no checked value answers the question. Check page ${p} ` },
-      r.cite(plan.documentId, p, ""),
-    ]);
+    addWithPassage(
+      r,
+      [name, { text: `Couldn't confirm - page ${p} prints these words, but no checked value answers the question. Check page ${p} ` }, r.cite(plan.documentId, p, "")],
+      printedPassage(printed[0]),
+    );
     return "page";
   }
   // a printed item the question names with more words than it prints (namesPrinted b)
@@ -821,20 +896,20 @@ function planLines(r: Reply, t: Target, topic: Topic): "facts" | "page" | "none"
   }
   const page = pageMentioning(topic, pages);
   if (page != null) {
-    r.add([
-      name,
-      { text: `Couldn't confirm - page ${page} uses these words, but no checked value answers the question. Check page ${page} ` },
-      r.cite(plan.documentId, page, ""),
-    ]);
+    addWithPassage(
+      r,
+      [name, { text: `Couldn't confirm - page ${page} uses these words, but no checked value answers the question. Check page ${page} ` }, r.cite(plan.documentId, page, "")],
+      pageSays(page, pagePassage(topic, pages?.[page - 1] ?? "")),
+    );
     return "page";
   }
   if (narrowed?.page != null) {
     const p = narrowed.page;
-    r.add([
-      name,
-      { text: `Couldn't confirm - page ${p} prints the words for the ${narrowed.name}, but no checked value answers the question. Check page ${p} ` },
-      r.cite(plan.documentId, p, ""),
-    ]);
+    addWithPassage(
+      r,
+      [name, { text: `Couldn't confirm - page ${p} prints the words for the ${narrowed.name}, but no checked value answers the question. Check page ${p} ` }, r.cite(plan.documentId, p, "")],
+      pageSays(p, pagePassage(topic, pages?.[p - 1] ?? "")),
+    );
     extraNote(r, t);
     return "page";
   }

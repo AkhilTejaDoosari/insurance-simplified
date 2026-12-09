@@ -42,6 +42,10 @@ The public claim format is "0 wrong in N, verifies X % per type", never "100 % a
 - The 45 of batches A and B get DRAFT keys. They count toward accuracy only after the
   owner reviews them; until then they get only crash, latency and false-flag checks.
 - A fresh blind set is sourced later, chosen BEFORE any run, from insurers not in the 82.
+  *Checked 2026-12-09 (owner item 7, D-096):* `corpus-v3` blind-c (10) is **not** it. Its
+  manifest names no insurer, so the check used each document's website (registrable
+  domain; no PDF opened): 5 of the 10 share a site with the 82 (berkeley.edu,
+  gallagherstudent.com, universityhealthplans.com ×2, uky.edu); none is the same file.
 
 *Keyed today (measured 2026-12-09):* 22 of the 37 validation PDFs have final value keys:
 17 SBCs (`sbc_cells.tsv`, 454 lines) and 5 brochures (2 student, 3 travel;
