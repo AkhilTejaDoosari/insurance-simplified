@@ -274,7 +274,23 @@ def spend_ledger() -> tuple[SpendLedger | None, str]:
     path = os.environ.get("ENGINE_SPEND_LEDGER", "").strip()
     if not path:
         return None, "spend_ledger_not_configured"
-    return SpendLedger(path, cap, daily=True), ""
+    caps: dict[str, float] = {}
+    for provider in PROVIDER_CAP_NAMES:
+        raw = os.environ.get(f"ENGINE_SPEND_CAP_USD_{provider.upper()}", "").strip()
+        if not raw:
+            continue
+        try:
+            caps[provider] = float(raw)
+        except ValueError:
+            return None, "spend_cap_invalid"
+        if not caps[provider] > 0:
+            return None, "spend_cap_invalid"
+    return SpendLedger(path, cap, daily=True, provider_caps=caps), ""
+
+
+# providers that may carry their own TOTAL cap in the ledger (an evaluation push's budget,
+# owner 2026-12-09): ENGINE_SPEND_CAP_USD_ANTHROPIC, ENGINE_SPEND_CAP_USD_GEMINI_PAID, ...
+PROVIDER_CAP_NAMES = ("anthropic", "gemini_paid", "openai")
 
 
 def cloud_uploads_available(policy: CloudPolicy | None = None) -> bool:

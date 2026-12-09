@@ -4,7 +4,7 @@ import io
 import math
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 
@@ -237,13 +237,19 @@ class SpendLedger:
         *,
         daily: bool = False,
         today: Callable[[], str] = utc_day,
+        provider_caps: "Mapping[str, float] | None" = None,
     ) -> None:
         from pathlib import Path  # noqa: PLC0415
 
         if cap_usd <= 0:
             raise ValueError("cap_usd must be positive")
+        if any(c <= 0 for c in (provider_caps or {}).values()):
+            raise ValueError("a provider cap must be positive")
         self.path = Path(path)
         self.cap_usd = cap_usd
+        # a provider's TOTAL across every day in this file (an evaluation push's budget per
+        # provider, owner 2026-12-09), on top of ``cap_usd``
+        self.provider_caps = dict(provider_caps or {})
         self.daily = daily
         self.today = today
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -273,24 +279,59 @@ class SpendLedger:
             usd for usd, day in calls.values() if today is None or day is None or day == today
         )
 
+    def _provider_committed(self, lines: list[str], provider: str) -> float:
+        """All days' spend of ``provider``; a reservation that names no provider counts for
+        every provider (fail closed)."""
+        import json  # noqa: PLC0415
+
+        calls: dict[str, tuple[float, str | None]] = {}
+        for line in lines:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            rid, usd = row["id"], float(row["usd"])
+            if row["kind"] == "reserve":
+                settled = calls.get(rid)
+                calls[rid] = (settled[0] if settled else usd, row.get("provider"))
+            else:
+                calls[rid] = (usd, calls[rid][1] if rid in calls else None)
+        return sum(usd for usd, p in calls.values() if p in (None, provider))
+
+    def provider_committed_usd(self, provider: str) -> float:
+        with self._locked() as f:
+            return round(self._provider_committed(f.read().splitlines(), provider), 6)
+
     def committed_usd(self) -> float:
         """What counts against the cap now: everything, or today's with ``daily``."""
         with self._locked() as f:
             return round(self._committed(f.read().splitlines()), 6)
 
-    def reserve(self, usd: float, label: str) -> str:
-        """Reserve ``usd`` or raise BudgetExceededError; returns the reservation id."""
+    def reserve(self, usd: float, label: str, provider: str | None = None) -> str:
+        """Reserve ``usd`` or raise BudgetExceededError; returns the reservation id. A
+        provider with its own cap needs its name here: unnamed, its call is refused."""
         import json  # noqa: PLC0415
         import uuid  # noqa: PLC0415
 
         with self._locked() as f:
-            committed = self._committed(f.read().splitlines())
+            lines = f.read().splitlines()
+            committed = self._committed(lines)
             if committed + usd > self.cap_usd:
                 raise BudgetExceededError(
                     f"evaluation budget: {committed:.4f} committed + {usd:.4f} > {self.cap_usd}"
                 )
+            if self.provider_caps and provider is None:
+                raise BudgetExceededError("provider caps set: a reservation must name its provider")
+            if provider is not None and provider in self.provider_caps:
+                spent = self._provider_committed(lines, provider)
+                if spent + usd > self.provider_caps[provider]:
+                    raise BudgetExceededError(
+                        f"{provider} budget: {spent:.4f} committed + {usd:.4f} > "
+                        f"{self.provider_caps[provider]}"
+                    )
             rid = uuid.uuid4().hex
             row: dict[str, object] = {"kind": "reserve", "id": rid, "usd": usd, "label": label}
+            if provider is not None:
+                row["provider"] = provider
             if self.daily:
                 row["day"] = self.today()
             f.write(json.dumps(row) + "\n")

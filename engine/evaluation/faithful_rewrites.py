@@ -157,7 +157,7 @@ def gpt_judge(client: OpenAIClient) -> Judge:
         worst = ((len(PLAIN_CHECK_SYSTEM) + len(request)) / 3 * price.input_per_mtok
                  + MAX_TOKENS * price.output_per_mtok) / 1e6  # fmt: skip
         try:
-            rid = spend.reserve(worst, "faithful_rewrites")
+            rid = spend.reserve(worst, "faithful_rewrites", "openai")
         except BudgetExceededError:
             raise SystemExit("spend cap reached: stopping (verdicts so far are cached)") from None
         try:

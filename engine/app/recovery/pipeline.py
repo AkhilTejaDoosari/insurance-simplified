@@ -1323,7 +1323,7 @@ class RecoveryPipeline:
         """Both reservations or neither: (refusal reason or "", spend id, token id)."""
         if provider in ledger.unavailable:  # refused or timed out earlier in this run
             return "provider_unavailable", None, None
-        refusal, rid = self._reserve(usd, ledger, label)
+        refusal, rid = self._reserve(usd, ledger, label, provider)
         if refusal:
             return refusal, None, None
         refusal, tid = self._reserve_tokens(provider, tokens, label)
@@ -1357,7 +1357,9 @@ class RecoveryPipeline:
             used += retry_charge_usd(outcome.failed_attempts, float(one_call))
         self.tokens.settle(tid, used)
 
-    def _reserve(self, usd: float | None, ledger: Ledger, label: str) -> tuple[str, str | None]:
+    def _reserve(
+        self, usd: float | None, ledger: Ledger, label: str, provider: str | None = None
+    ) -> tuple[str, str | None]:
         """P0-05: admit a call only if its worst case fits the document cap and the
         spend ledger (per UTC day, #46). Returns (refusal reason or "", reservation id)."""
         if usd is None:  # no price and no cap: _allowed already decided this is free
@@ -1368,7 +1370,7 @@ class RecoveryPipeline:
         if self.spend is None:
             return "", None
         try:
-            return "", self.spend.reserve(usd, label)
+            return "", self.spend.reserve(usd, label, provider)
         except BudgetExceededError:
             return "evaluation_budget_reservation", None
 
