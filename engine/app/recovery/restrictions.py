@@ -158,7 +158,7 @@ def link(
     verdicts: Sequence[Verdict] = (),
 ) -> list[VerifiedFact]:
     out = [VerifiedFact(f) for f in facts]
-    _link_rows(out, verdicts)
+    _link_rows(out, verdicts, layouts)
     _link_footnotes(out, layouts)
     for vf in out:
         if any(CROSS_REFERENCE.search(t) for t in (vf.fact.value, *vf.restrictions, *vf.footnotes)):
@@ -169,7 +169,9 @@ def link(
     return out
 
 
-def _link_rows(out: list[VerifiedFact], verdicts: Sequence[Verdict]) -> None:
+def _link_rows(
+    out: list[VerifiedFact], verdicts: Sequence[Verdict], layouts: Sequence[PageLayout] = ()
+) -> None:
     rows: dict[tuple[int, str, str], list[VerifiedFact]] = defaultdict(list)
     for vf in out:
         f = vf.fact
@@ -185,6 +187,7 @@ def _link_rows(out: list[VerifiedFact], verdicts: Sequence[Verdict]) -> None:
             if v.status is not Status.VERIFIED:
                 proposed_governing.add((c.page, norm(c.label)))
 
+    by_page = {lay.number: lay for lay in layouts}
     for (page, _group, label), members in rows.items():
         governing = [m for m in members if m.is_governing_text]
         values = [m for m in members if not m.is_governing_text]
@@ -194,14 +197,114 @@ def _link_rows(out: list[VerifiedFact], verdicts: Sequence[Verdict]) -> None:
             continue
         if not governing:
             if page in governing_pages or (page, label) in proposed_governing:
-                for m in values:
-                    m._open(OpenCondition.GOVERNING_UNVERIFIED)
+                _attach_cell(values, _governing_cell(by_page.get(page), values, out))
             continue
         if norm(governing[0].fact.value) in _EMPTY:
             continue  # verified "None": resolved, nothing to attach
         text = governing[0].fact.value
         for m in values:
             m.restrictions.append(text)
+
+
+def _attach_cell(values: Sequence[VerifiedFact], cell: str | None) -> None:
+    """A row whose governing cell no reader proved: its cell as read from the page, or
+    open when that cannot be read (None)."""
+    for m in values:
+        if cell is None:
+            m._open(OpenCondition.GOVERNING_UNVERIFIED)
+        elif norm(cell) not in _EMPTY:
+            m.restrictions.append(cell)
+
+
+def _governing_cell(
+    layout: PageLayout | None, values: Sequence[VerifiedFact], out: Sequence[VerifiedFact]
+) -> str | None:
+    """The printed text of the row's own governing-column cell, read from the ruled page
+    (procedure 3.3, owner 2026-12-09): a limitation cell merged over several rows, or one
+    no reader proposed, is still the cell the row's rules bound. The column is found where
+    a verified governing cell of the page sits or under the page's printed governing
+    header ("Limitations, Exceptions ..."); the cell is that column's strip between the
+    horizontal rules above and below the row's values (_cell), and every word in it lies
+    wholly inside. None (the row stays open) unless all of that holds for every value of
+    the row with one cell, and the cell prints something readable."""
+    if layout is None or not layout.ruled or not values:
+        return None
+    xs = [
+        _cx(g.fact.value_box) for g in out if g.is_governing_text and g.fact.page == layout.number
+    ]
+    heads = [w for w in layout.words if _GOVERNING_HEADER.match(w.text)]
+    xs += [h.box.cx for h in heads]
+    cells = set()
+    for v in values:
+        y = v.fact.value_box[1] + 1
+        strips = {layout.v_strip(x, y) for x in xs}
+        strips.discard(None)
+        if len(strips) != 1:
+            return None
+        cells.add(_cell(layout, strips.pop() or (0.0, 0.0), y, v.fact.label_box))
+    if len(cells) != 1 or (box := cells.pop()) is None:
+        return None
+    x0, top, x1, bottom = box
+    if any(x0 <= h.box.cx <= x1 and top <= h.box.top <= bottom for h in heads):
+        return None  # the "cell" holds the column's header: an unruled column, not a cell
+    words = _words_in(layout, box)
+    if not words:
+        return None  # a blank cell or one a word straddles: nothing proven to attach
+    return " ".join(" ".join(w.text for w in line) for line in _lines(words))
+
+
+_GOVERNING_HEADER = re.compile(r"limitations?\b|exceptions?\b", re.I)
+
+
+def _words_in(layout: PageLayout, box: tuple[float, float, float, float]) -> list[Word]:
+    """The cell's words; [] when a word straddles its edges or one is unreadable."""
+    x0, top, x1, bottom = box
+    inside = []
+    for w in layout.words:
+        b = w.box
+        if b.x1 < x0 or b.x0 > x1 or b.bottom < top or b.top > bottom:
+            continue
+        if not (b.x0 >= x0 - 1 and b.x1 <= x1 + 1 and b.top >= top - 1 and b.bottom <= bottom + 1):
+            return []
+        if w.hidden or w.doubtful:
+            return []
+        inside.append(w)
+    return inside
+
+
+def _cx(box: tuple[float, float, float, float]) -> float:
+    return (box[0] + box[2]) / 2
+
+
+def _cell(
+    layout: PageLayout,
+    strip: tuple[float, float],
+    y: float,
+    label_box: tuple[float, float, float, float] | None,
+) -> tuple[float, float, float, float] | None:
+    """The cell of ``strip`` around height ``y``: between the nearest horizontal rules
+    across the strip above and below ``y``. Each of those rules must also be a row
+    boundary of the label column (a rule there at the same height): the cell is a table
+    cell, never a whole unruled column."""
+    if label_box is None:
+        return None
+    x0, x1 = strip
+    cx, lx = (x0 + x1) / 2, _cx(label_box)
+
+    def across(x: float) -> list[float]:
+        return [r.at for r in layout.h_rules if r.a - 1 <= x <= r.b + 1]
+
+    above = [at for at in across(cx) if at <= y]
+    below = [at for at in across(cx) if at > y]
+    if not above or not below:
+        return None
+    top, bottom = max(above), min(below)
+    rows = across(lx)
+    if not any(abs(at - top) < 2 for at in rows) or not any(abs(at - bottom) < 2 for at in rows):
+        return None
+    if bottom - top > 0.4 * layout.height:
+        return None
+    return (x0, top, x1, bottom)
 
 
 def _link_footnotes(out: list[VerifiedFact], layouts: Sequence[PageLayout]) -> None:
