@@ -122,6 +122,7 @@ from app.recovery.semantic import (
     JudgeItem,
     JudgeVerdict,
     amount_role,
+    carry_governing,
     confirmed,
     interpret,
     is_column_header,
@@ -741,6 +742,7 @@ class RecoveryPipeline:
                 (f.label, header),
                 vf,
             )
+            code = carry_governing(code, [*vf.restrictions, *vf.footnotes])
             item = JudgeItem(
                 label,
                 header,
@@ -782,6 +784,7 @@ class RecoveryPipeline:
             checked, taken = around.row_checks(
                 code, cf.page, e.text_boxes[0], e.label, (e.label, column), cf
             )
+            checked = carry_governing(checked, [*cf.restrictions, *cf.footnotes])
             # the readings the judge sees are the code's after the row checks (they only
             # fail it, or give it a heading's person level, whose line the judge sees)
             item = JudgeItem(

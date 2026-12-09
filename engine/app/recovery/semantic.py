@@ -23,7 +23,7 @@ a different family. Anything else leaves the fact "couldn't confirm" for the use
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from itertools import pairwise
 from typing import Any
@@ -219,6 +219,23 @@ class CodeCheck:
     @property
     def passed(self) -> bool:
         return bool(self.interpretations) and not self.problems
+
+
+def carry_governing(check: CodeCheck, lines: Sequence[str]) -> CodeCheck:
+    """Every reading carries, word for word, the governing lines printed for its row (the
+    row's verified limitation cell, a footnote its marker links): what the user is shown
+    with the value, and what the judge checks the meaning against (procedure 3.2,
+    owner 2026-12-09). A phrase already taken from those lines is kept once, inside its
+    whole line. Nothing is added to a failed reading."""
+    whole = list(dict.fromkeys(" ".join(t.split()) for t in lines if t.strip()))
+    if not whole or not check.passed:
+        return check
+    readings = []
+    for r in check.interpretations:
+        inside = [c for c in r.conditions if any(c.lower() in w.lower() for w in whole)]
+        kept = tuple(c for c in r.conditions if c not in inside)
+        readings.append(replace(r, conditions=tuple(dict.fromkeys((*kept, *whole)))))
+    return CodeCheck(readings, list(check.problems))
 
 
 # A negation that holds only for a while or with an exception: "excluded until …",
@@ -877,6 +894,7 @@ __all__ = [
     "JudgeItem",
     "JudgeVerdict",
     "amount_role",
+    "carry_governing",
     "confirmed",
     "interpret",
     "is_not_covered",
