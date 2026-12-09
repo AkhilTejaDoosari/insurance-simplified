@@ -63,6 +63,26 @@ yet. Coverage is therefore measured on the 22 until those 15 get reviewed keys.
   - cost within $0.005 a document;
   - p95 better than its noise.
 
+**Baseline 2026-12-09 (C1) - PARTIAL: 1 of the 3 runs, noise and faithful rewrites not
+measured.** Main `31e4a25`, Haiku 5.5 reader, Gemini 3.8 Flash judge, the 22 keyed
+validation documents, frozen scorers (`keep_or_rollback summarize`, `score_mentions`,
+`score_grouping`), committed spend $0.91 of the $5 cap.
+
+| type | documents | coverage (keyed values verified and correct) | false verified |
+| --- | --- | --- | --- |
+| SBC | 17 | 396 / 454 = 87.2 % | 0 |
+| student | 2 | 41 / 298 = 13.8 % | 0 |
+| travel | 3 | 14 / 234 = 6.0 % | 0 |
+
+Other errors (run 2): false "not mentioned" 0 (brochures and SBCs), false "not covered" 0,
+wrong level/person/network binding 0, false "unique" 4 of 308 grouped benefits (6 SBC
+pairs; plus 9 false merges, 6 wrong sections, 1 split, 1 missing marker).
+Why partial: the evaluation gateway's own account limit ($15) was reached during run 3
+(HTTP 422 `budget_exceeded`); run 3 read 1 of 22 documents and is void, run 1 stopped
+after 7 (gateway unreachable). Since `46dfb4f` such a refusal stops a run instead of
+scoring unread documents. Still to measure when the gateway has budget again: two more
+full runs (noise) and faithful rewrites (GPT judge, 198 distinct shown lines in run 2).
+
 ## 1. Evidence levels
 
 Every status claim in `roadmap.md` uses exactly one of these, with evidence:
