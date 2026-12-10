@@ -103,3 +103,48 @@ def test_a_continued_table_takes_no_header_when_a_text_cell_ends_the_column_befo
     nxt = [w("Clinic", 105, 10), w("$20", 255, 10)]
     cont = PageLayout(2, 600, 800, nxt, [Rule(y, 0, 550) for y in (0, 40, 80)], COLS)
     assert [c for c in grid_candidates([first, cont]) if c.value == "$20"] == []
+
+
+def test_a_value_merged_over_two_columns_is_not_proposed() -> None:
+    # the network | outside rule stops above the last row: its "$75" spans both columns
+    # and has no one column header
+    cols = [Rule(x, 0, 120) for x in (0, 100, 250, 550)] + [Rule(400, 0, 80)]
+    rows = [Rule(y, 0, 550) for y in (0, 40, 80, 120)]
+    words = [
+        w("Network", 255, 10),
+        w("Outside", 405, 10),
+        w("Specialist", 105, 50),
+        w("$40", 255, 50),
+        w("50%", 405, 50),
+        w("Urgent", 105, 90),
+        w("$75", 300, 90),
+    ]
+    got = {
+        (c.label, c.value) for c in grid_candidates([PageLayout(1, 600, 800, words, rows, cols)])
+    }
+    assert ("Specialist", "$40") in got
+    assert ("Urgent", "$75") not in got
+
+
+def test_a_merged_value_on_a_continued_page_takes_no_merged_cell_as_its_header() -> None:
+    # page 1 ends with a row merged over both value columns ("Same as Office"); page 2
+    # starts with a value merged over the same two columns: no column heads it
+    cols1 = [Rule(x, 0, 120) for x in (0, 100, 250, 550)] + [Rule(400, 0, 80)]
+    rows = [Rule(y, 0, 550) for y in (0, 40, 80, 120)]
+    words1 = [
+        w("Network", 255, 10),
+        w("Outside", 405, 10),
+        w("Specialist", 105, 50),
+        w("$40", 255, 50),
+        w("50%", 405, 50),
+        w("Therapy", 105, 90),
+        w("Same", 300, 90),
+        w("as", 330, 90),
+        w("Office", 345, 90),
+    ]
+    first = PageLayout(1, 600, 800, words1, rows, cols1)
+    cols2 = [Rule(x, 0, 80) for x in (0, 100, 250, 550)] + [Rule(400, 40, 80)]
+    words2 = [w("Clinic", 105, 10), w("$75", 300, 10), w("Lab", 105, 50), w("$5", 255, 50)]
+    cont = PageLayout(2, 600, 800, words2, [Rule(y, 0, 550) for y in (0, 40, 80)], cols2)
+    got = [c for c in grid_candidates([first, cont]) if c.value == "$75"]
+    assert got == []

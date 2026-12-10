@@ -15,7 +15,9 @@ same judge. The geometry here only decides what to propose:
   band: whose header it is is not proven, so nothing is proposed); on a table that
   continues from earlier pages, that column's header on the page the table starts on;
 * only cells that print a value (an amount, a percentage, "No charge", "Not covered",
-  a copay) are proposed, and never the column's own header cell.
+  a copay) are proposed, and never the column's own header cell;
+* a cell spread over several columns (narrower cells of the page sit inside its width)
+  has no one column header: it is not proposed, and never carried as a header.
 """
 
 from collections.abc import Sequence
@@ -89,7 +91,7 @@ def _page(layout: PageLayout, before: list[PageLayout]) -> list[Candidate]:
     cells = _cells(layout)
     out: list[Candidate] = []
     for c in cells:
-        if not has_value(c.text):
+        if not has_value(c.text) or _spans_columns(cells, c.strip):
             continue
         # the cells to the value's left that hold its whole row
         left = sorted(
@@ -119,6 +121,17 @@ def _page(layout: PageLayout, before: list[PageLayout]) -> list[Candidate]:
     return out
 
 
+def _spans_columns(cells: list[_Cell], strip: tuple[float, float]) -> bool:
+    """Narrower cells of the page sit inside ``strip``: it is several columns merged."""
+    width = strip[1] - strip[0]
+    return any(
+        o.strip[0] >= strip[0] - _EDGE
+        and o.strip[1] <= strip[1] + _EDGE
+        and o.strip[1] - o.strip[0] < width - _EDGE
+        for o in cells
+    )
+
+
 def _carried(layout: PageLayout, before: list[PageLayout], x: float, y: float) -> str:
     """On a table continued from earlier pages, the column's header on the page the table
     starts on (a middle page's topmost cell is data); "" when it does not continue, or
@@ -137,11 +150,13 @@ def _carried(layout: PageLayout, before: list[PageLayout], x: float, y: float) -
         return ""
     head = _strip_header(start, x, rules[-1] - 3)
     strip = start.v_strip(x, rules[-1] - 3)
+    cells = _cells(start)
+    if strip is None or _spans_columns(cells, strip):
+        return ""
     texts = [
         o
-        for o in _cells(start)
-        if strip is not None
-        and abs(o.strip[0] - strip[0]) < _EDGE
+        for o in cells
+        if abs(o.strip[0] - strip[0]) < _EDGE
         and abs(o.strip[1] - strip[1]) < _EDGE
         and not has_value(o.text)
     ]
