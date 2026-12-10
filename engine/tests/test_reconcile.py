@@ -183,14 +183,21 @@ def test_headers_stacked_in_one_column_are_one_place_not_a_conflict() -> None:
     assert fact.proposed_by == {"reader", "text:model"}
 
 
-def test_headers_no_proposer_shares_stay_a_conflict() -> None:
-    """Two headers of one column that the proposers do not both name ("Basic" alone,
-    the first row's text alone) stay a conflict: nothing ties them together (fail closed)."""
+def test_a_header_repeated_across_its_row_is_data_not_a_column() -> None:
+    """Formerly test_headers_no_proposer_shares_stay_a_conflict. Owner 2026-12-10 (rule 2,
+    D-101): a "header" whose text is printed again in another column of its row ("12
+    Months Maximum Limit" under both plans) is a data cell, never a column header; that
+    proposal is not verified (fail closed). The printed header above the value's column
+    ("Basic") verifies alone, so nothing conflicts and $100 is shown under "Basic"."""
     pdf = _stacked_pdf()
     row = "Deductible"
     one = Candidate("reader", 1, (), row, ("12 Months Maximum Limit",), "$100")
     other = Candidate("text:model", 1, (), row, ("Basic",), "$100")
     result = reconcile(pdf, {}, candidates=[one, other])
-    assert all(v.status is Status.VERIFIED for v in result.verdicts)
-    assert result.conflicts
-    assert not any(f.label == row and f.value == "$100" for f in result.facts)
+    by = {v.candidate.reader: v for v in result.verdicts}
+    assert by["reader"].status is not Status.VERIFIED
+    assert "header_repeats_in_its_row" in by["reader"].reasons
+    assert by["text:model"].status is Status.VERIFIED
+    assert not result.conflicts
+    shown = [f for f in result.facts if f.label == row and f.value == "$100"]
+    assert [(f.header, f.proposed_by) for f in shown] == [("Basic", {"text:model"})]

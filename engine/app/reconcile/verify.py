@@ -356,6 +356,17 @@ def _column_refusal(
     return ""
 
 
+def _repeats_in_row(layout: PageLayout, head: Occurrence, element: str) -> bool:
+    """The header's text is printed again in another column of its row: two columns are
+    never named alike, so the cell is data (audit 2026-12-10, rule 2)."""
+    strip = layout.v_strip(head.box.cx, head.box.top + 1)
+    return any(
+        abs(o.box.top - head.box.top) < 2
+        and not _same_strip(layout.v_strip(o.box.cx, o.box.top + 1), strip)
+        for o in locate(layout, element)
+    )
+
+
 def _column_is_a_list(layout: PageLayout, val: Occurrence) -> bool:
     """A column of names: four or more cells, none printing a value, none repeated. A
     text beside a name in such a column is a list entry, not that name's value."""
@@ -486,6 +497,19 @@ def _rest_of_cell(val: Occurrence, lab: Occurrence, head: Occurrence, same_page:
     return norm(" ".join(w.text for w in words))
 
 
+def _head_refusal(page_layout: PageLayout, head: Occurrence, element: str, *, single: bool) -> str:
+    """Why the printed ``head`` cannot be a column header, whatever value it heads."""
+    if len(norm(element)) < 0.6 * len(norm(head.cell_text)):
+        return "header_is_part_of_a_longer_cell"
+    if not _identifies_column(page_layout, head):
+        return "header_spans_several_columns"
+    if _finer_row_above(page_layout, head):
+        return "header_not_in_header_row"
+    if single and _repeats_in_row(page_layout, head, element):
+        return "header_repeats_in_its_row"  # rule 2 (D-101): a data cell, not a header
+    return ""
+
+
 def _match_header(
     candidate: Candidate,
     layout: PageLayout,
@@ -504,14 +528,9 @@ def _match_header(
     reasons: list[str] = []
     for page_layout in (p for p in (layout, previous) if p is not None):
         for head in locate(page_layout, element):
-            if len(norm(element)) < 0.6 * len(norm(head.cell_text)):
-                reasons.append("header_is_part_of_a_longer_cell")
-                continue
-            if not _identifies_column(page_layout, head):
-                reasons.append("header_spans_several_columns")
-                continue
-            if _finer_row_above(page_layout, head):
-                reasons.append("header_not_in_header_row")
+            refusal = _head_refusal(page_layout, head, element, single=len(elements) == 1)
+            if refusal:
+                reasons.append(refusal)
                 continue
             if page_layout is layout and _header_is_continued_data(layout, previous, head):
                 reasons.append("header_is_first_row_of_continued_table")

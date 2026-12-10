@@ -4,9 +4,9 @@ each test fails with its rule off.
 
 1. a header printed on the previous page, carried to a page that prints its own header
    row ("Policy Caps" for a "Insured Member" table);
-2. (parked for the owner: a data cell repeated across its row taken for a header,
-   "Worldwide excluding Home Country" for "Scholar" - its rule changes what
-   tests/test_reconcile.py::test_headers_no_proposer_shares_stay_a_conflict asserts);
+2. a data cell repeated across its row taken for a column header (the plan names sit in
+   an unruled band above; "the same coverage area" printed under both plans was shown as
+   the column of a plan's maximum; owner-approved rule 2, D-101);
 3. a two-column list read as label | value: a column of names, no value in any cell,
    none repeated (a covered sport "paired" with an excluded one).
 """
@@ -123,6 +123,36 @@ def test_a_table_that_starts_on_this_page_shows_its_own_header() -> None:
     v = verify(own, second, previous=first)
     assert v.status is Status.VERIFIED
     assert (v.header_text, v.header_page) == ("Insured Member", 2)
+
+
+# --- 2. a data cell repeated across its row is never a column header --------------------
+
+V3 = [(50, 90, 700), (200, 90, 700), (350, 90, 700), (500, 90, 700)]
+
+
+def _repeated_cell_page() -> bytes:
+    words = [
+        (205, 75, "Learner Plan"),  # the plan names: an unruled band above the table
+        (355, 75, "Mentor Plan"),
+        (55, 105, "Area of cover"),
+        (205, 105, "Everywhere but home"),
+        (355, 105, "Everywhere but home"),
+        (55, 135, "Limit per illness"),
+        (205, 135, "$250,000"),
+        (355, 135, "$500,000"),
+        (55, 165, "Prior conditions"),
+        (205, 165, "Learners: Yes"),
+        (355, 165, "Mentors: No"),
+    ]
+    return _pdf([(_rows([90, 120, 150, 180, 700]), V3, words)])
+
+
+def test_a_data_cell_repeated_across_its_row_never_becomes_a_column_header() -> None:
+    (page,) = read_layouts(_repeated_cell_page())
+    for label, value in (("Limit per illness", "$250,000"), ("Prior conditions", "Learners: Yes")):
+        v = verify(Candidate("opendataloader", 1, (), label, ("Everywhere but home",), value), page)
+        assert v.status is not Status.VERIFIED, (label, v.reasons)
+        assert "header_repeats_in_its_row" in v.reasons
 
 
 # --- 3. a two-column list is not label | value ------------------------------------------
