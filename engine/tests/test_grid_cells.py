@@ -93,3 +93,13 @@ def test_a_table_over_three_pages_takes_the_header_of_the_page_it_starts_on() ->
     got = {(c.page, c.header_path, c.value) for c in grid_candidates([page(), p2, p3])}
     assert (3, ("Network",), "$20") in got
     assert not any(c[0] == 3 and c[1] != ("Network",) for c in got)
+
+
+def test_a_continued_table_takes_no_header_when_a_text_cell_ends_the_column_before() -> None:
+    # page 1's network column ends with a text cell ("Same as Office") below its header:
+    # which of the two heads page 2's value is not proven, so nothing is proposed for it
+    words = [*page().words[:-1], w("Same", 255, 130), w("as", 285, 130), w("Office", 300, 130)]
+    first = PageLayout(1, 600, 800, words, ROWS, COLS)
+    nxt = [w("Clinic", 105, 10), w("$20", 255, 10)]
+    cont = PageLayout(2, 600, 800, nxt, [Rule(y, 0, 550) for y in (0, 40, 80)], COLS)
+    assert [c for c in grid_candidates([first, cont]) if c.value == "$20"] == []

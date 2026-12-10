@@ -121,7 +121,8 @@ def _page(layout: PageLayout, before: list[PageLayout]) -> list[Candidate]:
 
 def _carried(layout: PageLayout, before: list[PageLayout], x: float, y: float) -> str:
     """On a table continued from earlier pages, the column's header on the page the table
-    starts on (a middle page's topmost cell is data); "" when it does not continue."""
+    starts on (a middle page's topmost cell is data); "" when it does not continue, or
+    when another text cell stands below that header in the column there."""
     page, start, y_here = layout, None, y
     for previous in reversed(before):
         if not _continues_from(previous, page, x, y_here):
@@ -132,7 +133,22 @@ def _carried(layout: PageLayout, before: list[PageLayout], x: float, y: float) -
     if start is None:
         return ""
     rules = _rules_across(start, x)
-    return _strip_header(start, x, rules[-1] - 3) if rules else ""
+    if not rules:
+        return ""
+    head = _strip_header(start, x, rules[-1] - 3)
+    strip = start.v_strip(x, rules[-1] - 3)
+    texts = [
+        o
+        for o in _cells(start)
+        if strip is not None
+        and abs(o.strip[0] - strip[0]) < _EDGE
+        and abs(o.strip[1] - strip[1]) < _EDGE
+        and not has_value(o.text)
+    ]
+    # the header only when no other text cell ends the column below it
+    if not texts or max(texts, key=lambda o: o.bottom).text != head:
+        return ""
+    return head
 
 
 def _header(layout: PageLayout, before: list[PageLayout], c: _Cell, cells: list[_Cell]) -> str:
