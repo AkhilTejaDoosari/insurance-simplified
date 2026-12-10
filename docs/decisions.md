@@ -2435,3 +2435,62 @@ keep_or_rollback, false verified 0, never loosen a rule)** ·
    by amount (220.3, within noise); the limitation column found by its header pair only
    (229.0, +6.3 < noise 8); a header band on ruled columns with a rule shift up to 3 pt
    (229.0, +6.3 < noise 8).
+
+# D-101 — Draft-key audit: header traps closed (rule 2 approved), 2-of-3 judge vote, the brochure tap off
+
+**Status: Accepted (owner, 2026-12-10)** · lane `lane/tap-merge` (local, not merged) ·
+`engine/app/reconcile/verify.py`, `engine/app/recovery/clauses.py`,
+`engine/app/recovery/pipeline.py` (`_judge`), `engine/app/recovery/budget.py`
+(`judge_votes`), `engine/app/api/extract.py`; tests `tests/test_verify_header_traps.py`,
+`tests/test_judge_vote.py`, `tests/test_reconcile.py`, `tests/test_open_tap.py`,
+`tests/test_one_fact_per_cell.py`.
+
+1. **Audit.** The 107 false verified on the travel drafts (owner order 2026-12-10) were
+   classified one by one: 98 were draft-key or scorer artefacts (a printed plan column
+   the scorer could not map, short values, garbled key plans), 9 were engine errors, each
+   a value shown under a column that is not its own; the re-check after the fixes found 2
+   more (a list read through the clause path). The 2 on the student drafts were not
+   classified. Fixed:
+   - a header carried from the previous page onto a page that prints its own header row,
+     and a table that starts on its page taken for a continued one (rule 1);
+   - a two-column list read as label | value, in the table verifier and in the clause
+     path (rule 3; on the clause path only for columns of names, so answer columns of
+     distinct sentences keep their clauses);
+   - grid reading: stacked tables, merged cells, a line running past a cell's edge;
+   - **rule 2 (owner-approved):** a single header whose text is printed again in another
+     column of its row is a data cell, never a column header (`header_repeats_in_its_row`;
+     #25/#26: a coverage-area cell printed under both plans taken for a plan's column).
+     `test_headers_no_proposer_shares_stay_a_conflict` asserted that such a header
+     verifies; with the owner's approval it now asserts the refusal
+     (`test_a_header_repeated_across_its_row_is_data_not_a_column`). A header printed
+     once on an unruled row is not its own repeat.
+2. **Draft keys made comparable without touching the engine.** Draft key lines only:
+   a fact with no plan level matches the plan its printed column names, and a short text
+   matches when equal (score_brochures rule 9). Final keys score as before. Drafts key
+   prose (exclusion items 27 %, conditions 18 %) that the engine shows as clauses.
+3. **SBC keeps main's path.** The open tap lowered SBC (55.9 % -> 51.1 %); an SBC
+   (identity.classify, before any model) is read as on main: no every-page read, no grid,
+   no table reader, no Docling, no page images. Verified facts shown identically from one
+   cell are one fact with every evidence span.
+4. **2-of-3 judge vote.** Gemini 3 has no deterministic setting (Google keeps temperature
+   at 1.0; no seed on the OpenAI-compatible endpoint); fresh single calls flipped 7-10 %
+   of verdicts between runs on identical input. A verdict that would make a fact VERIFIED
+   now counts only when at least 2 of 3 fresh calls confirm (the judge cache is bypassed;
+   a first-call rejection stands; a failed vote is no confirmation; votes stop once
+   decided; the call limit scales with the votes). `RunLimits.judge_votes` = 3 in the
+   product limits; 1 keeps D-047's per-fact cache for replays.
+5. **The brochure tap is off** (cost up, no gain): `ENGINE_READ_ALL_PAGES` stays unset, no
+   table reader is passed in the product path; the code stays behind the switch.
+6. **Measured (official keys, tap off, readers replayed from main's runs, fresh votes;
+   `.local/eval-out/d101/`):**
+   - false verified 0 in every run (SBC, student, travel; basis 0);
+   - SBC lines shown: 256, 251, 261 of 454 (main: 251, 255, 255); critical recall 0.8018
+     (main 0.7952);
+   - student 42/298 key lines (main 44; 2 lost to split votes), travel 30/245 (main 25);
+   - rule 2 refused 8 SBC proposals, none shown on main: 0 previously correct key lines
+     removed;
+   - judge flip rate between two runs on identical input: 2.7 % of verdicts (25/928; was
+     7-10 % with one call);
+   - judge cost a document: SBC $0.0216 -> $0.041 (11.4 calls), brochures $0.0084 ->
+     $0.014. An SBC now costs about $0.055, above D-087's $0.05 merge criterion: an
+     owner decision before merging.
