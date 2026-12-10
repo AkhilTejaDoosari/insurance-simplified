@@ -10,7 +10,9 @@ same judge. The geometry here only decides what to propose:
   the value's own; cells further left that span the row (merged over several rows, the
   SBC "Common Medical Event") are its group labels; a value whose row has no such cell
   (a merged value, a cell outside any row) is not proposed;
-* the column header is the topmost cell of the value's ruled column; on a table that
+* the column header is the topmost cell of the value's ruled column, and only when no
+  other non-value cell stands between it and the value (stacked tables, a second header
+  band: whose header it is is not proven, so nothing is proposed); on a table that
   continues from the previous page, that column's header there;
 * only cells that print a value (an amount, a percentage, "No charge", "Not covered",
   a copay) are proposed, and never the column's own header cell.
@@ -113,22 +115,34 @@ def _page(layout: PageLayout, previous: PageLayout | None) -> list[Candidate]:
             continue
         label = own[0]  # the leftmost cell with exactly the value's row rules
         groups = tuple(o.text for o in left if o.strip[1] <= label.strip[0] + _EDGE)
-        header = _header(layout, previous, c)
+        header = _header(layout, previous, c, cells)
         if header:
             out.append(Candidate(READER, layout.number, groups, label.text, (header,), c.text))
     return out
 
 
-def _header(layout: PageLayout, previous: PageLayout | None, c: _Cell) -> str:
+def _header(layout: PageLayout, previous: PageLayout | None, c: _Cell, cells: list[_Cell]) -> str:
     """The value's column header: the column's topmost cell on this page, or, on a table
     continued from the previous page, that column's header there. "" when the topmost
-    cell is the value itself or is not shaped like a header."""
+    cell is the value itself, is not shaped like a header, or is not the nearest cell
+    above the value that prints no value (another table's cell or a second header band
+    stands between them)."""
+    above = [
+        o
+        for o in cells
+        if abs(o.strip[0] - c.strip[0]) < _EDGE
+        and abs(o.strip[1] - c.strip[1]) < _EDGE
+        and o.bottom <= c.top + _EDGE
+        and not has_value(o.text)
+    ]
     here = _strip_header(layout, c.cx, c.top + 1)
-    if previous is not None and _continues_from(previous, layout, c.cx, c.top + 1):
+    if not above and previous is not None and _continues_from(previous, layout, c.cx, c.top + 1):
         rules = _rules_across(previous, c.cx)
         there = _strip_header(previous, c.cx, rules[-1] - 3) if rules else ""
         if _header_shaped(there):
             return there
+    if not above or max(above, key=lambda o: o.bottom).text != here:
+        return ""
     if here == c.text or not _header_shaped(here):
         return ""
     return here

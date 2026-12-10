@@ -64,3 +64,20 @@ def test_a_table_continued_on_the_next_page_takes_the_header_printed_there() -> 
 def test_an_unruled_page_proposes_nothing() -> None:
     flat = PageLayout(1, 600, 800, [w("Deductible", 10, 10), w("$500", 200, 10)], [], [])
     assert grid_candidates([flat]) == []
+
+
+def test_stacked_tables_take_no_header_from_a_value_of_the_table_above() -> None:
+    # a page with two tables in the same ruled columns: "Area | Worldwide" on top, then a
+    # plan header band ("Plan A") and "Office | $30". The column's topmost cell is the
+    # first table's value, not the second table's header: nothing is proposed.
+    rows = [Rule(y, 0, 550) for y in (0, 40, 80, 120)]
+    words = [
+        w("Area", 105, 10),
+        w("Worldwide", 255, 10),
+        w("Plan", 255, 50),
+        w("A", 285, 50),
+        w("Office", 105, 90),
+        w("$30", 255, 90),
+    ]
+    stacked = PageLayout(1, 600, 800, words, rows, COLS)
+    assert [c for c in grid_candidates([stacked]) if c.value == "$30"] == []
