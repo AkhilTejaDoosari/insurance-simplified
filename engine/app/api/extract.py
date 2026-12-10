@@ -138,6 +138,7 @@ CLAUDE_TEXT_LIMITS = RunLimits(
     max_text_calls=24,
     max_text_pages_per_call=2,
     route_missed_amounts=True,  # pages with printed amounts nobody verified
+    judge_votes=3,  # owner 2026-12-10 (D-101): confirmed only when 2 of 3 fresh calls agree
 )
 
 # Open the tap (owner 2026-12-09, ENGINE_READ_ALL_PAGES): every page is read, so the call

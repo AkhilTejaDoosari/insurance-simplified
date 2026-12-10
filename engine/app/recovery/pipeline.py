@@ -1038,7 +1038,60 @@ class RecoveryPipeline:
         provider: str,
         family: str,
     ) -> tuple[dict[int, JudgeVerdict], list[int]]:
-        """(verdict per item, the items no reply came back for). An unanswered item still
+        """(verdict per item, the items no reply came back for), by vote (owner 2026-12-10,
+        D-101): with ``judge_votes`` = 3 a confirmation counts only when at least 2 of 3
+        independent calls confirm. Every vote is a fresh call (the cache is bypassed); a
+        first-call rejection stands, and a failed vote is no confirmation (fail closed).
+        Votes stop once the outcome is decided."""
+        votes = max(1, self.limits.judge_votes)
+        out, missed = self._judge_round(
+            sha, judge, items, ledger, provider=provider, family=family, fresh=votes > 1
+        )
+        if votes == 1:
+            return out, missed
+        need = votes // 2 + 1
+        gone = set(missed)
+        yes = {i: 1 for i, v in out.items() if v.confirmed and i not in gone}
+        no = dict.fromkeys(yes, 0)
+        for _ in range(votes - 1):
+            open_ = [i for i in yes if yes[i] < need and no[i] <= votes - need]
+            if not open_:
+                break
+            got, failed = self._judge_round(
+                sha,
+                judge,
+                [items[i] for i in open_],
+                ledger,
+                provider=provider,
+                family=family,
+                fresh=True,
+            )
+            for k, i in enumerate(open_):
+                v = got.get(k)
+                if v is not None and v.confirmed and k not in set(failed):
+                    yes[i] += 1
+                else:
+                    no[i] += 1
+        for i, n in yes.items():
+            if n < need:
+                out[i] = JudgeVerdict(
+                    False, family, judge.model, ("judge_vote_split", f"judge_votes:{n}/{votes}")
+                )
+        return out, missed
+
+    def _judge_round(
+        self,
+        sha: str,
+        judge: TextModel,
+        items: list[JudgeItem],
+        ledger: Ledger,
+        *,
+        provider: str,
+        family: str,
+        fresh: bool = False,
+    ) -> tuple[dict[int, JudgeVerdict], list[int]]:
+        """One judge pass. ``fresh``: no saved reply is used and none is saved (a vote).
+        (verdict per item, the items no reply came back for). An unanswered item still
         gets a not-confirmed verdict here; only a backup judge may replace it.
 
         Replies are cached per fact (D-047): the key is the fact as the judge sees it - its
@@ -1051,7 +1104,9 @@ class RecoveryPipeline:
         missed: list[int] = []
         pending: dict[bool, list[int]] = {False: [], True: []}  # by the not-covered prompt
         for i, item in enumerate(items):
-            saved = self.cache.get(self._fact_key(sha, provider, judge.model, item))
+            saved = (
+                None if fresh else self.cache.get(self._fact_key(sha, provider, judge.model, item))
+            )
             if saved is None:
                 pending[judged_as_not_covered(item)].append(i)
                 continue
@@ -1067,7 +1122,8 @@ class RecoveryPipeline:
         ]
         for not_covered, idx in batches:
             batch = [items[i] for i in idx]
-            if ledger.calls("judge") >= self.limits.max_judge_calls or self._exhausted(ledger):
+            cap = self.limits.max_judge_calls * max(1, self.limits.judge_votes)
+            if ledger.calls("judge") >= cap or self._exhausted(ledger):
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "skipped", "limit"))
                 break
             request = judge_request(batch)
@@ -1080,7 +1136,7 @@ class RecoveryPipeline:
                 pages=[],
                 request=hashlib.sha256(request.encode()).hexdigest(),
             )
-            data = self.cache.get(batch_key)
+            data = None if fresh else self.cache.get(batch_key)
             if data is not None:
                 ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "cached"))
             else:
@@ -1089,7 +1145,7 @@ class RecoveryPipeline:
                 )
             if data is None:
                 missed += idx
-            else:
+            elif not fresh:
                 self._save_per_fact(sha, provider, judge.model, batch, data)
             for k, v in enumerate(parse_judge(data, len(batch), family, judge.model)):
                 out[idx[k]] = v

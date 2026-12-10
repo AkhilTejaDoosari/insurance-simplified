@@ -36,6 +36,11 @@ class RunLimits:
     # page's own geometry, verified like any reader's proposal (open the tap)
     grid_cells: bool = False
     max_judge_calls: int = 12  # semantic judge (key 2), facts batched per call
+    # owner 2026-12-10 (D-101): a confirmation counts only when at least a majority of
+    # this many independent judge calls confirm (2 of 3); every vote is a fresh call (the
+    # judge cache is bypassed) and the call limit scales with it. 1: one call, cached
+    # per fact (D-047; evaluation replays).
+    judge_votes: int = 1
     judge_facts_per_call: int = 10
     judge_max_tokens: int = 4_000
     max_plain_calls: int = 4  # plain-words lines for verified facts, batched per call
