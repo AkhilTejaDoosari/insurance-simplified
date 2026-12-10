@@ -45,10 +45,12 @@ from app.reconcile.verify import (
     Status,
     _cell_words,
     _continues_from,
+    _header_shaped,
     _lines,
     _rules_across,
     _same_strip,
     candidates_from,
+    list_column_at,
 )
 from app.recovery.page_context import Binding
 from app.recovery.restrictions import (
@@ -475,6 +477,15 @@ def _verify_ruled(
             continue
         printed, pages, boxes, cell = whole
         body_top = boxes[0][1]
+        if (
+            not has_value(c.text)
+            and _header_shaped(c.text)
+            and list_column_at(layout, (boxes[0][0] + boxes[0][2]) / 2, body_top + 1)
+        ):
+            # a name in a column of names: a list entry, not this anchor's answer
+            # (audit 2026-12-10, 5a113e43 p37: the same rule as the table verifier's)
+            reasons.append("column_is_a_list")
+            continue
         column = _header_of(
             layout, previous, strip=row.strip, anchor_strip=a_strip, cell=cell, body_top=body_top
         )

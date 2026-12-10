@@ -359,7 +359,12 @@ def _column_refusal(
 def _column_is_a_list(layout: PageLayout, val: Occurrence) -> bool:
     """A column of names: four or more cells, none printing a value, none repeated. A
     text beside a name in such a column is a list entry, not that name's value."""
-    cells = _column_cells(layout, val.box.cx, val.box.top + 1)
+    return list_column_at(layout, val.box.cx, val.box.top + 1)
+
+
+def list_column_at(layout: PageLayout, x: float, y: float) -> bool:
+    """The ruled column at (x, y) is a list of names (see ``_column_is_a_list``)."""
+    cells = _column_cells(layout, x, y)
     return (
         len(cells) >= 4
         and not any(has_value(c) for c in cells)

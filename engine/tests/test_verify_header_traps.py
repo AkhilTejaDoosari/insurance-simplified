@@ -19,6 +19,7 @@ from reportlab.pdfgen import canvas
 
 from app.reconcile.layout import read_layouts
 from app.reconcile.verify import Candidate, Status, verify
+from app.recovery.clauses import ClauseCandidate, verify_clause
 
 H = 792.0
 Rules = Sequence[tuple[float, float, float]]
@@ -150,3 +151,16 @@ def test_a_column_of_names_with_no_value_is_a_list_not_a_value_column() -> None:
     v = verify(cand, page)
     assert v.status is not Status.VERIFIED
     assert "column_is_a_list" in v.reasons
+
+
+def test_a_list_entry_is_not_a_clause_answer_either() -> None:
+    """The clause path (anchor cell | answer cell) must not take a list for questions and
+    answers: "Sky Diving" shown as the answer to "Scuba Diving" (5a113e43 p37, after the
+    table verifier refused the pair as column_is_a_list)."""
+    (page,) = read_layouts(_list_page())
+    for structure in ("any", "table"):
+        v = verify_clause(
+            ClauseCandidate("opendataloader", 1, "Tennis", "Sky diving", structure), page
+        )
+        assert v.status is not Status.VERIFIED
+        assert "column_is_a_list" in v.reasons
