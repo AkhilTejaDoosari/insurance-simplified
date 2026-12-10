@@ -50,7 +50,7 @@ def _rows(ys: Sequence[float], a: float = 50, b: float = 500) -> list[tuple[floa
 V2 = [(50, 60, 700), (275, 60, 700), (500, 60, 700)]
 
 
-def _own_header_pages() -> bytes:
+def _own_header_parts() -> tuple[tuple[Rules, Rules, Words], tuple[Rules, Rules, Words]]:
     first = (
         _rows([60, 90, 120, 150, 700]),
         V2,
@@ -75,7 +75,11 @@ def _own_header_pages() -> bytes:
             (280, 135, "Reasonable Expenses"),
         ],
     )
-    return _pdf([first, second])
+    return first, second
+
+
+def _own_header_pages() -> bytes:
+    return _pdf(list(_own_header_parts()))
 
 
 def test_a_page_with_its_own_header_row_takes_no_header_from_the_page_before() -> None:
@@ -90,6 +94,38 @@ def test_a_page_with_its_own_header_row_takes_no_header_from_the_page_before() -
         "opendataloader", 2, (), "Maternity care", ("Covered Person",), "Reasonable Expenses"
     )
     assert verify(own, second, previous=first).status is Status.VERIFIED
+
+
+def _boxed_table_pages() -> bytes:
+    """Page 2 starts a new table: a full-width box row, then its own header row."""
+    first, _ = _own_header_parts()
+    second = (
+        [(40, 50, 500), (60, 50, 500), (64, 50, 500), *_rows([90, 120, 150, 700])],
+        [(50, 40, 700), (275, 64, 700), (500, 40, 700)],
+        [
+            (55, 54, "The benefits below are subject to the maximums in Table 1."),
+            (55, 79, "MEDICAL EXPENSES"),
+            (280, 79, "Covered Person"),
+            (55, 105, "Maternity care"),
+            (280, 105, "Reasonable Expenses"),
+            (55, 135, "Widget therapy"),
+            (280, 135, "Reasonable Expenses"),
+        ],
+    )
+    return _pdf([first, second])
+
+
+def test_a_table_that_starts_on_this_page_shows_its_own_header() -> None:
+    """The reader claims this page's own header; the verifier must not swap in the
+    previous page's ("Certificate Limits" shown for a "Covered Person" column, 62b9c24f
+    p13: a new table under a full-width box row, taken for a continued one)."""
+    first, second = read_layouts(_boxed_table_pages())
+    own = Candidate(
+        "opendataloader", 2, (), "Maternity care", ("Covered Person",), "Reasonable Expenses"
+    )
+    v = verify(own, second, previous=first)
+    assert v.status is Status.VERIFIED
+    assert (v.header_text, v.header_page) == ("Covered Person", 2)
 
 
 # --- 3. a two-column list is not label | value ------------------------------------------

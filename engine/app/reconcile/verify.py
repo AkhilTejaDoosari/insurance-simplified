@@ -275,12 +275,25 @@ def _strip_header(page: PageLayout, x: float, y: float) -> str:
     return " ".join(w.text for w in cell)
 
 
+def _starts_above(layout: PageLayout, head: Occurrence) -> bool:
+    """The table begins on this page above ``head``: its first ruled row is laid out
+    differently from the head's (a full-width box over the columns). A continued table's
+    columns run from its first rule on the page (audit 2026-12-10, 62b9c24f p13)."""
+    above = [y for y in _rules_across(layout, head.box.cx) if y < head.box.top]
+    if len(above) < 2:
+        return False
+    first_row = layout.v_strip(head.box.cx, (above[0] + above[1]) / 2)
+    return not _same_strip(first_row, layout.v_strip(head.box.cx, head.box.top + 1))
+
+
 def _header_is_continued_data(
     layout: PageLayout, previous: PageLayout | None, head: Occurrence
 ) -> bool:
     """On a table continued from the previous page, a claimed header is data unless it
     repeats that column's header on the previous page (the strip's topmost cell there)."""
     if previous is None or not _continues_from(previous, layout, head.box.cx, head.box.top + 1):
+        return False
+    if _starts_above(layout, head):
         return False
     prev_rules = _rules_across(previous, head.box.cx)
     original = _strip_header(previous, head.box.cx, prev_rules[-1] - 3)
