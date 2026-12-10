@@ -541,16 +541,20 @@ def extract_pdf(
     model reads it (the product: ``model_access`` sets both). Evaluation callers on public
     documents leave it off."""
     primary = OpenDataLoaderPrimary()
+    # owner 2026-12-10: the open tap lowered SBC coverage; an SBC keeps main's path
+    # (no Docling, no every-page read, no grid, no table reader)
+    sbc = classify(read_layouts(pdf)).kind is DocumentKind.SBC
+    tap = read_all_pages() and not sbc
     engines = Engines(
         primary,
-        docling=DoclingViaOpenDataLoader(docling_url()) if docling_url() else None,
+        docling=DoclingViaOpenDataLoader(docling_url()) if docling_url() and not sbc else None,
         pdfplumber=PdfplumberTables(),
         ocr=SandboxOcr() if local_ocr() else None,
     )
     limits = None
     if authorization is not None and text_model is not None:
         engines.text_model, engines.text_provider = text_model, text_provider
-        engines.table_text_model = table_text
+        engines.table_text_model = table_text if tap else None
         if judge is not None:
             engines.judge, engines.judge_provider = judge
             engines.judge_family = model_family(judge[0].model)
@@ -576,7 +580,7 @@ def extract_pdf(
                 **CLAUDE_TEXT_LIMITS.__dict__,
                 "max_cost_usd": document_cost_cap(),
                 "text_page_images": text_page_images(),
-                **(OPEN_TAP_LIMITS if read_all_pages() else {}),
+                **(OPEN_TAP_LIMITS if tap else {}),
             }
         )
     pipeline = RecoveryPipeline(
@@ -609,6 +613,7 @@ def extract_pdf(
         parser=parser,
         levels={level_key(lvl.name or ""): lvl.id for lvl in levels},
     )
+    facts, printed = _one_fact_per_cell(facts, printed)
     document_class = _document_class(layouts, sha)
     facts, search = categorise(facts, layouts, document_class.kind)
     plain: dict[str, str] = {}
@@ -846,6 +851,43 @@ def _plan_family(
         evidence=evidence,
         level_ids=ids,
     )
+
+
+def _one_fact_per_cell(
+    facts: list[Fact], printed: dict[str, Printed]
+) -> tuple[list[Fact], dict[str, Printed]]:
+    """Owner 2026-12-10: one cell is one fact, keeping its evidence. Verified facts shown
+    identically - same label, value, qualifiers, plan, printed words and column - become
+    the first of them, with every evidence span (a cell repeating one amount: "Tier 1:
+    $0 Copayment Tier 2: $0 Copayment"). Anything shown differently stays apart."""
+    kept: dict[tuple[str, ...], Fact] = {}
+    out: list[Fact] = []
+    for f in facts:
+        shown = printed.get(f.id)
+        if f.state is not FactState.VERIFIED or shown is None or not f.evidence:
+            out.append(f)
+            continue
+        key = (
+            f.plan_id,
+            f.benefit_label,
+            f.value.model_dump_json() if f.value else "",
+            f.qualifiers.model_dump_json(),
+            shown.text,
+            shown.column_header,
+            str(f.evidence[0].page),
+        )
+        first = kept.get(key)
+        if first is None:
+            kept[key] = f
+            out.append(f)
+            continue
+        spans = {e.value_span for e in first.evidence}
+        extra = [e for e in f.evidence if e.value_span not in spans]
+        merged = first.model_copy(update={"evidence": [*first.evidence, *extra]})
+        kept[key] = merged
+        out[out.index(first)] = merged
+    ids = {f.id for f in out}
+    return out, {k: v for k, v in printed.items() if k in ids}
 
 
 def _document_class(layouts: dict[int, PageLayout], sha: str) -> DocumentClassification:

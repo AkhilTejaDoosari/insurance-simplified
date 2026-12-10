@@ -19,10 +19,13 @@ from tests.test_text_page_images import Reader
 H = letter[1]
 
 
-def _pdf() -> bytes:
+def _pdf(title: str = "") -> bytes:
     """Page 1: prose, no table. Page 2: a ruled table with a header row."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
+    if title:
+        c.setFont("Helvetica", 7)
+        c.drawString(36, H - 30, title)
     c.setFont("Helvetica", 10)
     for i, line in enumerate(
         (
@@ -68,12 +71,19 @@ def env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENGINE_READ_ALL_PAGES", "1")
 
 
-def _read(sonnet: Reader | None = None) -> tuple[Reader, dict[str, set[int]]]:
+def _read(sonnet: Reader | None = None, pdf: bytes = PDF) -> tuple[Reader, dict[str, set[int]]]:
     haiku, ledgers = Reader(), list[Any]()
+    auth = (
+        AUTH
+        if pdf is PDF
+        else CloudAuthorization(
+            sha256(pdf), DocumentClass.CUSTOMER, frozenset({"anthropic"}), "caller_consent"
+        )
+    )
     extract_pdf(
-        PDF,
+        pdf,
         "plan-a",
-        AUTH,
+        auth,
         text_model=haiku,
         policy=ALLOW,
         table_text=sonnet,
@@ -146,3 +156,13 @@ def test_a_c_section_is_not_a_cross_reference() -> None:
     assert not CROSS_REFERENCE.search("Includes C-section and vaginal delivery")
     assert CROSS_REFERENCE.search("See the Excluded Services section")
     assert CROSS_REFERENCE.search("Benefits are listed in section 4")
+
+
+def test_an_sbc_keeps_the_main_path_the_tap_is_for_brochures() -> None:
+    """Owner 2026-12-10: the open tap lowered SBC coverage; an SBC is read as on main
+    (gap pages only, no table reader), whatever the tap settings."""
+    sbc = _pdf("Summary of Benefits and Coverage: What this Plan Covers & What You Pay for")
+    sonnet = Sonnet()
+    _, pages = _read(sonnet, sbc)
+    assert not sonnet.calls
+    assert "claude-sonnet-5-5" not in pages
