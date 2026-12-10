@@ -480,7 +480,7 @@ def _verify_ruled(
         if (
             not has_value(c.text)
             and _header_shaped(c.text)
-            and list_column_at(layout, (boxes[0][0] + boxes[0][2]) / 2, body_top + 1)
+            and list_column_at(layout, (boxes[0][0] + boxes[0][2]) / 2, body_top + 1, names=True)
         ):
             # a name in a column of names: a list entry, not this anchor's answer
             # (audit 2026-12-10, 5a113e43 p37: the same rule as the table verifier's)

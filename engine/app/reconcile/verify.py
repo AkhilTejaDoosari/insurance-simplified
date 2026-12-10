@@ -362,9 +362,15 @@ def _column_is_a_list(layout: PageLayout, val: Occurrence) -> bool:
     return list_column_at(layout, val.box.cx, val.box.top + 1)
 
 
-def list_column_at(layout: PageLayout, x: float, y: float) -> bool:
-    """The ruled column at (x, y) is a list of names (see ``_column_is_a_list``)."""
+def list_column_at(layout: PageLayout, x: float, y: float, *, names: bool = False) -> bool:
+    """The ruled column at (x, y) is a list (see ``_column_is_a_list``); ``names``: and
+    four or more of its cells, at least 4 in 5, are name-shaped (``_header_shaped``; a
+    note row may close the list), for the clause path, where answer columns of
+    distinct sentences are common."""
     cells = _column_cells(layout, x, y)
+    named = sum(_header_shaped(c) for c in cells)
+    if names and (named < 4 or named < 0.8 * len(cells)):
+        return False
     return (
         len(cells) >= 4
         and not any(has_value(c) for c in cells)

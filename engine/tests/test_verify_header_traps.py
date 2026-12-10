@@ -3,7 +3,7 @@ as verified under a column that is not its own. Made-up words in brochure-like g
 each test fails with its rule off.
 
 1. a header printed on the previous page, carried to a page that prints its own header
-   row ("Certificate Limits" for a "Covered Person" table);
+   row ("Policy Caps" for a "Insured Member" table);
 2. (parked for the owner: a data cell repeated across its row taken for a header,
    "Worldwide excluding Home Country" for "Scholar" - its rule changes what
    tests/test_reconcile.py::test_headers_no_proposer_shares_stay_a_conflict asserts);
@@ -57,7 +57,7 @@ def _own_header_parts() -> tuple[tuple[Rules, Rules, Words], tuple[Rules, Rules,
         V2,
         [
             (55, 75, "Medical expenses"),
-            (280, 75, "Certificate Limits"),
+            (280, 75, "Policy Caps"),
             (55, 105, "Gizmo checks"),
             (280, 105, "$500 per year"),
             (55, 135, "Rotor care"),
@@ -69,11 +69,11 @@ def _own_header_parts() -> tuple[tuple[Rules, Rules, Words], tuple[Rules, Rules,
         V2,
         [
             (55, 75, "MEDICAL EXPENSES"),
-            (280, 75, "Covered Person"),
+            (280, 75, "Insured Member"),
             (55, 105, "Maternity care"),
-            (280, 105, "Reasonable Expenses"),
+            (280, 105, "Usual Charges"),
             (55, 135, "Widget therapy"),
-            (280, 135, "Reasonable Expenses"),
+            (280, 135, "Usual Charges"),
         ],
     )
     return first, second
@@ -86,14 +86,12 @@ def _own_header_pages() -> bytes:
 def test_a_page_with_its_own_header_row_takes_no_header_from_the_page_before() -> None:
     first, second = read_layouts(_own_header_pages())
     carried = Candidate(
-        "opendataloader", 2, (), "Maternity care", ("Certificate Limits",), "Reasonable Expenses"
+        "opendataloader", 2, (), "Maternity care", ("Policy Caps",), "Usual Charges"
     )
     v = verify(carried, second, previous=first)
     assert v.status is not Status.VERIFIED
     assert "page_prints_its_own_header" in v.reasons
-    own = Candidate(
-        "opendataloader", 2, (), "Maternity care", ("Covered Person",), "Reasonable Expenses"
-    )
+    own = Candidate("opendataloader", 2, (), "Maternity care", ("Insured Member",), "Usual Charges")
     assert verify(own, second, previous=first).status is Status.VERIFIED
 
 
@@ -106,11 +104,11 @@ def _boxed_table_pages() -> bytes:
         [
             (55, 54, "The benefits below are subject to the maximums in Table 1."),
             (55, 79, "MEDICAL EXPENSES"),
-            (280, 79, "Covered Person"),
+            (280, 79, "Insured Member"),
             (55, 105, "Maternity care"),
-            (280, 105, "Reasonable Expenses"),
+            (280, 105, "Usual Charges"),
             (55, 135, "Widget therapy"),
-            (280, 135, "Reasonable Expenses"),
+            (280, 135, "Usual Charges"),
         ],
     )
     return _pdf([first, second])
@@ -118,15 +116,13 @@ def _boxed_table_pages() -> bytes:
 
 def test_a_table_that_starts_on_this_page_shows_its_own_header() -> None:
     """The reader claims this page's own header; the verifier must not swap in the
-    previous page's ("Certificate Limits" shown for a "Covered Person" column, 62b9c24f
+    previous page's ("Policy Caps" shown for a "Insured Member" column, 62b9c24f
     p13: a new table under a full-width box row, taken for a continued one)."""
     first, second = read_layouts(_boxed_table_pages())
-    own = Candidate(
-        "opendataloader", 2, (), "Maternity care", ("Covered Person",), "Reasonable Expenses"
-    )
+    own = Candidate("opendataloader", 2, (), "Maternity care", ("Insured Member",), "Usual Charges")
     v = verify(own, second, previous=first)
     assert v.status is Status.VERIFIED
-    assert (v.header_text, v.header_page) == ("Covered Person", 2)
+    assert (v.header_text, v.header_page) == ("Insured Member", 2)
 
 
 # --- 3. a two-column list is not label | value ------------------------------------------
@@ -164,3 +160,32 @@ def test_a_list_entry_is_not_a_clause_answer_either() -> None:
         )
         assert v.status is not Status.VERIFIED
         assert "column_is_a_list" in v.reasons
+
+
+def test_a_column_of_distinct_sentences_still_answers_its_rows() -> None:
+    """Not a list: answers that are sentences (one short answer, then the same answer
+    with different provisos, 35fdbd4c p19) keep the clause path."""
+    rows = [
+        ("Cleft lip care", "Paid like any other illness"),
+        (
+            "Mammograms",
+            "Paid like any other illness, except when it is billed as a Preventive Service",
+        ),
+        (
+            "Hearing exams",
+            "Paid like any other illness, except when it is billed as a Preventive Visit",
+        ),
+        (
+            "Bone density",
+            "Paid like any other illness, except when it is billed as a Preventive Scan",
+        ),
+    ]
+    words = [(55, 75, "Benefit"), (280, 75, "Payment")]
+    for i, (a, b) in enumerate(rows):
+        words += [(55, 105 + 30 * i, a), (280, 105 + 30 * i, b)]
+    (page,) = read_layouts(_pdf([(_rows([60, 90, 120, 150, 180, 210, 700]), V2, words)]))
+    v = verify_clause(
+        ClauseCandidate("opendataloader", 1, "Cleft lip care", "Paid like any other illness"),
+        page,
+    )
+    assert v.status is Status.VERIFIED
