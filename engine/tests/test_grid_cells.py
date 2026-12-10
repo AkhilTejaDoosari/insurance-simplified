@@ -81,3 +81,15 @@ def test_stacked_tables_take_no_header_from_a_value_of_the_table_above() -> None
     ]
     stacked = PageLayout(1, 600, 800, words, rows, COLS)
     assert [c for c in grid_candidates([stacked]) if c.value == "$30"] == []
+
+
+def test_a_table_over_three_pages_takes_the_header_of_the_page_it_starts_on() -> None:
+    # page 2 continues page 1 and starts with a text cell in the value column ("Same as
+    # Office"); page 3 continues page 2: its header is page 1's, never page 2's top cell
+    mid = [w("Therapy", 105, 10), w("Same", 255, 10), w("as", 285, 10), w("Office", 300, 10)]
+    p2 = PageLayout(2, 600, 800, mid, [Rule(y, 0, 550) for y in (0, 40, 80)], COLS)
+    last = [w("Clinic", 105, 10), w("$20", 255, 10)]
+    p3 = PageLayout(3, 600, 800, last, [Rule(y, 0, 550) for y in (0, 40, 80)], COLS)
+    got = {(c.page, c.header_path, c.value) for c in grid_candidates([page(), p2, p3])}
+    assert (3, ("Network",), "$20") in got
+    assert not any(c[0] == 3 and c[1] != ("Network",) for c in got)
