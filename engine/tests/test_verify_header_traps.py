@@ -155,6 +155,22 @@ def test_a_data_cell_repeated_across_its_row_never_becomes_a_column_header() -> 
         assert "header_repeats_in_its_row" in v.reasons
 
 
+def test_a_header_printed_once_is_not_a_repeat_of_itself() -> None:
+    """No vertical rules (the header has no column strip): the header must not count as
+    its own repeat (f649df p5: "Coinsurance" printed once, refused by the first rule 2)."""
+    words = [
+        (55, 75, "Benefits"),
+        (300, 75, "Share paid"),
+        (55, 105, "Surgery"),
+        (300, 105, "100%"),
+        (55, 135, "Radiology"),
+        (300, 135, "100%"),
+    ]
+    (page,) = read_layouts(_pdf([(_rows([60, 90, 120, 150]), [], words)]))
+    v = verify(Candidate("text:model", 1, (), "Surgery", ("Share paid",), "100%"), page)
+    assert "header_repeats_in_its_row" not in v.reasons, v.reasons
+
+
 # --- 3. a two-column list is not label | value ------------------------------------------
 
 

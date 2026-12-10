@@ -360,11 +360,15 @@ def _repeats_in_row(layout: PageLayout, head: Occurrence, element: str) -> bool:
     """The header's text is printed again in another column of its row: two columns are
     never named alike, so the cell is data (audit 2026-12-10, rule 2)."""
     strip = layout.v_strip(head.box.cx, head.box.top + 1)
-    return any(
-        abs(o.box.top - head.box.top) < 2
-        and not _same_strip(layout.v_strip(o.box.cx, o.box.top + 1), strip)
-        for o in locate(layout, element)
-    )
+    for o in locate(layout, element):
+        if abs(o.box.top - head.box.top) >= 2:
+            continue
+        if o.box.x0 < head.box.x1 and head.box.x0 < o.box.x1:
+            continue  # the header itself (no column strip on an unruled row: f649df p5)
+        other = layout.v_strip(o.box.cx, o.box.top + 1)
+        if strip is None or other is None or not _same_strip(other, strip):
+            return True
+    return False
 
 
 def _column_is_a_list(layout: PageLayout, val: Occurrence) -> bool:
