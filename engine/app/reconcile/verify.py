@@ -287,6 +287,73 @@ def _header_is_continued_data(
     return bool(norm(original)) and norm(original) != norm(column_header(head))
 
 
+def _column_cells(layout: PageLayout, x: float, y: float) -> list[str]:
+    """The texts of the ruled cells of the column strip at (x, y), top to bottom."""
+    strip = layout.v_strip(x, y)
+    if strip is None:
+        return []
+    seen: set[int] = set()
+    out: list[str] = []
+    for w in sorted(layout.words, key=lambda w: (w.box.top, w.box.x0)):
+        if id(w) in seen or not (strip[0] <= w.box.cx <= strip[1]):
+            continue
+        if not _same_strip(layout.v_strip(w.box.cx, w.box.top + 1), strip):
+            continue
+        cell, bounded = _cell_words(layout, w)
+        seen.update(id(c) for c in cell)
+        if bounded:
+            out.append(" ".join(c.text for c in cell))
+    return out
+
+
+def _prints_own_header(layout: PageLayout, val: Occurrence) -> bool:
+    """The value's column on this page starts with a header row of its own: its top cell
+    is not the value, is shaped like a heading, and no cell of that row prints a value.
+    A header printed on the page before is then not this column's (audit 2026-12-10)."""
+    cells = _column_cells(layout, val.box.cx, val.box.top + 1)
+    if not cells or norm(cells[0]) == norm(val.cell_text) or not _header_shaped(cells[0]):
+        return False
+    top = next((w for w in layout.words if norm(w.text) and norm(w.text) in norm(cells[0])), None)
+    if top is None:
+        return False
+    row, _ = _cell_words(layout, top)
+    band_top = min(w.box.top for w in row)
+    band_bottom = max(w.box.bottom for w in row)
+    same_row = [w.text for w in layout.words if w.box.top < band_bottom and w.box.bottom > band_top]
+    return not has_value(" ".join(same_row))
+
+
+def _a_list_entry(candidate: Candidate, layout: PageLayout, verdict: "Verdict") -> bool:
+    """A text (no value printed) verified in a column that is a list of names."""
+    return (
+        verdict.value is not None
+        and not has_value(candidate.value)
+        and _column_is_a_list(layout, verdict.value)
+    )
+
+
+def _column_refusal(
+    page_layout: PageLayout, head: Occurrence, layout: PageLayout, val: Occurrence
+) -> str:
+    """Why ``head`` (on this page or the page before) does not head the value's column."""
+    if not _same_column(page_layout, head, layout, val):
+        return "header_not_above_value_column"
+    if page_layout is not layout and _prints_own_header(layout, val):
+        return "page_prints_its_own_header"
+    return ""
+
+
+def _column_is_a_list(layout: PageLayout, val: Occurrence) -> bool:
+    """A column of names: four or more cells, none printing a value, none repeated. A
+    text beside a name in such a column is a list entry, not that name's value."""
+    cells = _column_cells(layout, val.box.cx, val.box.top + 1)
+    return (
+        len(cells) >= 4
+        and not any(has_value(c) for c in cells)
+        and len({norm(c) for c in cells}) == len(cells)
+    )
+
+
 _SENTENCE = re.compile(r"[.;!?](?:\s|$)")
 
 
@@ -430,8 +497,9 @@ def _match_header(
                     return carried, reasons
                 continue
             for lab, val in rowed:
-                if not _same_column(page_layout, head, layout, val):
-                    reasons.append("header_not_above_value_column")
+                refusal = _column_refusal(page_layout, head, layout, val)
+                if refusal:
+                    reasons.append(refusal)
                     continue
                 if val.bounded and _rest_of_cell(val, lab, head, page_layout is layout) != norm(
                     candidate.value
@@ -467,6 +535,8 @@ def verify(
     if not rowed:
         return Verdict(candidate, Status.REJECTED, ("value_not_in_the_labelled_row",))
     verdict, reasons = _match_header(candidate, layout, previous, rowed)
+    if verdict is not None and _a_list_entry(candidate, layout, verdict):
+        verdict, reasons = None, ["column_is_a_list"]
     if verdict is not None:
         if (
             verdict.label

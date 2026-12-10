@@ -1,0 +1,116 @@
+"""Three header traps found in the draft-key audit (2026-12-10), each one a value shown
+as verified under a column that is not its own. Made-up words in brochure-like geometry;
+each test fails with its rule off.
+
+1. a header printed on the previous page, carried to a page that prints its own header
+   row ("Certificate Limits" for a "Covered Person" table);
+2. (parked for the owner: a data cell repeated across its row taken for a header,
+   "Worldwide excluding Home Country" for "Scholar" - its rule changes what
+   tests/test_reconcile.py::test_headers_no_proposer_shares_stay_a_conflict asserts);
+3. a two-column list read as label | value: a column of names, no value in any cell,
+   none repeated (a covered sport "paired" with an excluded one).
+"""
+
+import io
+from collections.abc import Sequence
+
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+
+from app.reconcile.layout import read_layouts
+from app.reconcile.verify import Candidate, Status, verify
+
+H = 792.0
+Rules = Sequence[tuple[float, float, float]]
+Words = Sequence[tuple[float, float, str]]
+
+
+def _pdf(pages: Sequence[tuple[Rules, Rules, Words]]) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    c.setFont("Helvetica", 9)
+    for h_rules, v_rules, words in pages:
+        for y, a, b in h_rules:
+            c.line(a, H - y, b, H - y)
+        for x, a, b in v_rules:
+            c.line(x, H - a, x, H - b)
+        for x, y, s in words:
+            c.drawString(x, H - y, s)
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _rows(ys: Sequence[float], a: float = 50, b: float = 500) -> list[tuple[float, float, float]]:
+    return [(y, a, b) for y in ys]
+
+
+# --- 1. the previous page's header on a page with its own header row ----------------
+
+V2 = [(50, 60, 700), (275, 60, 700), (500, 60, 700)]
+
+
+def _own_header_pages() -> bytes:
+    first = (
+        _rows([60, 90, 120, 150, 700]),
+        V2,
+        [
+            (55, 75, "Medical expenses"),
+            (280, 75, "Certificate Limits"),
+            (55, 105, "Gizmo checks"),
+            (280, 105, "$500 per year"),
+            (55, 135, "Rotor care"),
+            (280, 135, "$250 per year"),
+        ],
+    )
+    second = (
+        _rows([60, 90, 120, 150, 700]),
+        V2,
+        [
+            (55, 75, "MEDICAL EXPENSES"),
+            (280, 75, "Covered Person"),
+            (55, 105, "Maternity care"),
+            (280, 105, "Reasonable Expenses"),
+            (55, 135, "Widget therapy"),
+            (280, 135, "Reasonable Expenses"),
+        ],
+    )
+    return _pdf([first, second])
+
+
+def test_a_page_with_its_own_header_row_takes_no_header_from_the_page_before() -> None:
+    first, second = read_layouts(_own_header_pages())
+    carried = Candidate(
+        "opendataloader", 2, (), "Maternity care", ("Certificate Limits",), "Reasonable Expenses"
+    )
+    v = verify(carried, second, previous=first)
+    assert v.status is not Status.VERIFIED
+    assert "page_prints_its_own_header" in v.reasons
+    own = Candidate(
+        "opendataloader", 2, (), "Maternity care", ("Covered Person",), "Reasonable Expenses"
+    )
+    assert verify(own, second, previous=first).status is Status.VERIFIED
+
+
+# --- 3. a two-column list is not label | value ------------------------------------------
+
+
+def _list_page() -> bytes:
+    sports = [
+        ("Hiking low", "Rafting high"),
+        ("Tennis", "Sky diving"),
+        ("Rowing", "Base jumping"),
+        ("Sailing", "Cave diving"),
+    ]
+    words = [(55, 75, "Covered Sports"), (280, 75, "Excluded Sports")]
+    for i, (a, b) in enumerate(sports):
+        words += [(55, 105 + 30 * i, a), (280, 105 + 30 * i, b)]
+    return _pdf([(_rows([60, 90, 120, 150, 180, 210, 700]), V2, words)])
+
+
+def test_a_column_of_names_with_no_value_is_a_list_not_a_value_column() -> None:
+    (page,) = read_layouts(_list_page())
+    cand = Candidate("opendataloader", 1, (), "Hiking low", ("Excluded Sports",), "Rafting high")
+    v = verify(cand, page)
+    assert v.status is not Status.VERIFIED
+    assert "column_is_a_list" in v.reasons
