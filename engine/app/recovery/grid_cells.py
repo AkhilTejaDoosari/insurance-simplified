@@ -16,6 +16,7 @@ same judge. The geometry here only decides what to propose:
   continues from earlier pages, that column's header on the page the table starts on;
 * only cells that print a value (an amount, a percentage, "No charge", "Not covered",
   a copay) are proposed, and never the column's own header cell;
+* a cell whose line runs on past its edge (text over a shading boundary) is no cell;
 * a cell spread over several columns (narrower cells of the page sit inside its width)
   has no one column header: it is not proposed, and never carried as a header.
 """
@@ -71,10 +72,26 @@ def _cells(layout: PageLayout) -> list[_Cell]:
         if not bounded or strip is None or not words:
             continue
         top, bottom = _row_rules(layout, words)
-        if top is None or bottom is None:
+        if top is None or bottom is None or _runs_across(layout, words):
             continue
         cells.append(_Cell(strip, top, bottom, " ".join(x.text for x in words)))
     return cells
+
+
+_WORD_GAP = 6.0  # points: closer than this, two words on one line are one sentence
+
+
+def _runs_across(layout: PageLayout, words: list[Word]) -> bool:
+    """A line of the cell continues past its edge with ordinary word spacing: the edge is
+    a shading boundary the text runs over, not a cell border (a sentence cut in two)."""
+    inside = {id(w) for w in words}
+    for w in words:
+        for o in layout.words:
+            if id(o) in inside or abs(o.box.top - w.box.top) >= 2:
+                continue
+            if 0 <= w.box.x0 - o.box.x1 < _WORD_GAP or 0 <= o.box.x0 - w.box.x1 < _WORD_GAP:
+                return True
+    return False
 
 
 def _row_rules(layout: PageLayout, words: list[Word]) -> tuple[float | None, float | None]:

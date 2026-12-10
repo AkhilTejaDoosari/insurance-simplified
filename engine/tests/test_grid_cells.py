@@ -148,3 +148,23 @@ def test_a_merged_value_on_a_continued_page_takes_no_merged_cell_as_its_header()
     cont = PageLayout(2, 600, 800, words2, [Rule(y, 0, 550) for y in (0, 40, 80)], cols2)
     got = [c for c in grid_candidates([first, cont]) if c.value == "$75"]
     assert got == []
+
+
+def test_a_line_that_runs_across_a_column_edge_is_no_cell() -> None:
+    # a shading edge at x=400 reads as a rule, but the row's sentence runs across it
+    # ("... $500 per | limited to $100"): the words right of the edge are no cell
+    words = [
+        *page().words[:4],
+        w("Bags", 105, 50),
+        w("Max", 255, 50),
+        w("$500", 280, 50),
+        w("per", 308, 50),
+        w("trip", 330, 50),
+        w("and", 356, 50),
+        w("then", 378, 50),  # ends at 402: runs over the edge at 400
+        w("limited", 405, 50),
+        w("$100", 450, 50),
+    ]
+    rows = [Rule(y, 0, 550) for y in (0, 40, 80)]
+    got = {c.value for c in grid_candidates([PageLayout(1, 600, 800, words, rows, COLS)])}
+    assert not any("$100" in v for v in got)
