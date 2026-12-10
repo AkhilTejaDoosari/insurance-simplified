@@ -542,7 +542,7 @@ def extract_pdf(
     documents leave it off."""
     primary = OpenDataLoaderPrimary()
     # owner 2026-12-10: the open tap lowered SBC coverage; an SBC keeps main's path
-    # (no Docling, no every-page read, no grid, no table reader)
+    # (no Docling, no page images, no every-page read, no grid, no table reader)
     sbc = classify(read_layouts(pdf)).kind is DocumentKind.SBC
     tap = read_all_pages() and not sbc
     engines = Engines(
@@ -579,7 +579,7 @@ def extract_pdf(
             **{
                 **CLAUDE_TEXT_LIMITS.__dict__,
                 "max_cost_usd": document_cost_cap(),
-                "text_page_images": text_page_images(),
+                "text_page_images": text_page_images() and not sbc,
                 **(OPEN_TAP_LIMITS if tap else {}),
             }
         )

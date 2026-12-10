@@ -12,6 +12,7 @@ from app.api.extract import extract_pdf
 from app.parsing.base import sha256
 from app.reconcile.layout import read_layouts
 from app.recovery.budget import Price, price_from_env
+from app.recovery.pipeline import RecoveryPipeline
 from app.recovery.policy import CloudAuthorization, DocumentClass
 from tests.test_claude_text_recovery import ALLOW
 from tests.test_text_page_images import Reader
@@ -166,3 +167,21 @@ def test_an_sbc_keeps_the_main_path_the_tap_is_for_brochures() -> None:
     _, pages = _read(sonnet, sbc)
     assert not sonnet.calls
     assert "claude-sonnet-5-5" not in pages
+
+
+def test_an_sbc_runs_with_mains_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No page images, no every-page read for an SBC; a brochure keeps both."""
+    seen: list[Any] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["limits"])
+        return RecoveryPipeline(*args, **kwargs)
+
+    monkeypatch.setattr("app.api.extract.RecoveryPipeline", spy)
+    _read(
+        Sonnet(), _pdf("Summary of Benefits and Coverage: What this Plan Covers & What You Pay for")
+    )
+    _read(Sonnet())
+    sbc, brochure = seen
+    assert (sbc.text_page_images, sbc.read_all_pages) == (False, False)
+    assert (brochure.text_page_images, brochure.read_all_pages) == (True, True)
