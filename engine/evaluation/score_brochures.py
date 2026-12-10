@@ -101,6 +101,12 @@ measured with it; owner answer 1 of 2026-11-29), printed next to the old one eve
   (rules 1-2, and 3 where the quote can be compared) and no shown fact scores it false
   verified. Couldn't confirm is the only right answer for such a line (rule 7). A line
   with no fact at all is a miss.
+
+9. **Draft key lines** (``status=draft``, unreviewed; direction only, never official):
+   two conventions of how the drafts were written, so their numbers compare with the
+   final keys'. A fact that names no plan level matches a key plan its printed column
+   header names (the column is what the page and the web show); and a text fact's quote
+   equal to the key value matches however short ("Yes", "10"). Final lines: unchanged.
 """
 
 import argparse
@@ -171,6 +177,7 @@ class KeyLine:
     kind: str
     expected: str
     line: int = 0  # line number in the key file (for the private per-line file only)
+    status: str = "final"  # "draft": an unreviewed key line (direction only, rule 9)
 
 
 def load_keys(path: Path) -> list[KeyLine]:
@@ -189,6 +196,7 @@ def load_keys(path: Path) -> list[KeyLine]:
                 r.get("kind") or "",
                 r.get("expected") or "printed_value",
                 n,
+                r.get("status") or "final",
             )
             for n, r in enumerate(csv.DictReader(f, delimiter="\t"), start=2)
         ]
@@ -292,10 +300,23 @@ def value_matches(key: KeyLine, f: Shown) -> bool:
         return True  # rule 3: its key line must be kind=not_covered (checked by the caller)
     if f.kind in ("amount", "percent", "count", "duration_days") and f.number is not None:
         return any(n == f.number for n in key_numbers(key.value, f.kind))
+    if key.status == "draft" and norm(f.quote) and norm(f.quote) == norm(key.value):
+        return True  # rule 9: a short printed text ("Yes", "10") equal to the key's
     return _contains(norm(f.quote), norm(key.value))
 
 
 def plan_matches(key: KeyLine, f: Shown) -> bool:
+    if key.status == "draft" and f.level is None and _column_names_plan(key.plan, f.column):
+        return True  # rule 9: the printed column names the key's plan
+    return _plan_matches(key, f)
+
+
+def _column_names_plan(plan: str, column: str) -> bool:
+    p, c = norm(plan), norm(column)
+    return len(p) >= 3 and bool(c) and (c.startswith(p) or p in c)
+
+
+def _plan_matches(key: KeyLine, f: Shown) -> bool:
     plan = key.plan.lower()
     if not plan or "not mapped" in plan:
         return f.level is None

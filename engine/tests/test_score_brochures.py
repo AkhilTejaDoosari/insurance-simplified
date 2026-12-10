@@ -357,3 +357,29 @@ def test_load_keys_reads_the_tsv(tmp_path: Path) -> None:
     p.write_text(cols + "abc123\t2\tS\tWidget Care\t\t\t\t$40\tper_visit\tbenefit\tprinted_value\n")
     (k,) = load_keys(p)
     assert (k.doc, k.page, k.value, k.basis, k.line) == ("abc123", 2, "$40", "per_visit", 2)
+
+
+# --- rule 9: draft key lines -------------------------------------------------------------
+
+
+def test_a_draft_line_matches_the_plan_its_printed_column_names() -> None:
+    draft = key(plan="Gold", status="draft")
+    assert outcome([draft], shown(level=None, column="GOLD AGE 14 TO 69"))[0] == "correct"
+    assert outcome([draft], shown(level=None, column="SILVER AGE 14 TO 69")) == (
+        "false_verified",
+        "wrong_plan_level",
+    )
+    final = key(plan="Gold")  # final keys: unchanged, a level is required
+    assert outcome([final], shown(level=None, column="GOLD AGE 14 TO 69")) == (
+        "false_verified",
+        "wrong_plan_level",
+    )
+
+
+def test_a_draft_line_matches_a_short_text_only_when_equal() -> None:
+    draft = key(value="Yes", basis="", status="draft")
+    yes = shown(quote="Yes", kind="text", number=None, basis="not_applicable")
+    assert outcome([draft], yes)[0] == "correct"
+    no = shown(quote="No", kind="text", number=None, basis="not_applicable")
+    assert outcome([draft], no) == ("false_verified", "wrong_value")
+    assert outcome([key(value="Yes", basis="")], yes) == ("false_verified", "wrong_value")
