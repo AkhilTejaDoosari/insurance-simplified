@@ -2615,6 +2615,59 @@ verified stays 0)** · lane `lane/ade-eval` (local, uncommitted, from `lane/tap-
 
 ---
 
+# D-103 — SBC accuracy session: lone-fragment header rule KEPT, tier split not kept, hold-rule experiment stopped by the Gemini account budget
+
+**Status: Measured (owner order 2026-12-11; FV 0 on every official run; no default changed
+by the hold-rule tables - the owner decides)** · lane `lane/tap-merge` · runs
+`.local/eval-out/d103/`.
+
+1. **Lone-fragment header rule (owner-approved, D-102 §7) - KEEP** (`900071d`,
+   `app/reconcile/verify.py` `_lone_fragment`, test `tests/test_verify_lone_fragment.py`).
+   - Definition (every reader): a claimed header element is never a column header when
+     BOTH hold: (a) its cell is the only printed text in its row - no word outside the
+     header's own cell has its vertical centre inside the row band (between the
+     horizontal rules across the header just above and below it on ruled pages; the
+     cell's own line span on unruled pages); (b) its cell text is fragment-shaped: it
+     starts with a lower-case letter or ends a sentence. Reason `header_is_a_lone_fragment`.
+   - Fired only on 85c5ad0d: p3 "amount." (15 candidates) and p4 "covered through age 6."
+     (6). The p3 values are now shown under "Network Provider ..." (Claude's proposal); 3
+     whose only proposal carried the fragment stay couldn't confirm (`header_not_printed`).
+   - One official run, 22 keyed PDFs: SBC 256/454 (D-101: 256, 251, 261), student 43/298
+     (40, 42, 42), travel 28/234 core lines (19, 19, 30); false verified 0 / 0 / 0, wrong
+     basis 0. A second run of the same code (vote-saving base): SBC 254, FV 0.
+2. **Line-based tier split - NOT KEPT** (`lane/tier-split` `beb51da`, unmerged). Every
+   "Tier N" in a value must start a printed line of its cell, in order, distinct numbers,
+   no amount before the first; amounts of one tier are told apart as before. Offline check
+   over the saved runs (D-101 fix10a/fix11, D-102 p2): 0 facts on the 22 keyed PDFs reach
+   it (multi-tier cells are already split by the inline "Tier N:" rule of #55, or never
+   verify). No paid runs: they would only have measured noise.
+3. **Hold breakdown (keyed SBC lines, step-2 run).** Verification hold 107:
+   governing_text_unverified 38, external_reference 34, cross_reference_unresolved 19,
+   basis_unclear 12, judge_vote_split 4. Column unproven 24 (header_not_above_value_column
+   16, header_not_printed 3, header_spans_several_columns 2,
+   header_is_part_of_a_longer_cell 2, header_is_first_row_of_continued_table 1). Several
+   amounts 19 (all several_amounts_unassigned, whole-cell SBC answers).
+4. **Rule-by-rule experiment** (`lane/rule-off`: `ENGINE_EXPERIMENT_RULE_OFF`, one rule,
+   evaluation only, off by default; `ENGINE_EVAL_JUDGE_VOTES` save/replay). The paid
+   Gemini account refused calls (`account_budget`) after the base run; the session's own
+   ledger was at $1.56 of $8. The experiment ran as zero-call replays of the base run's
+   saved votes: a value a rule releases needs a fresh vote and fails closed, so measured
+   gains are 0 for every rule (lower bound) and FV 0. Upper bound (the judge confirms every
+   released value; frozen SBC matcher): governing_text_unverified +34 correct / 0 wrong /
+   193 unkeyed; external_reference +28 / 0 / 56; cross_reference_unresolved +19 / 0 / 96;
+   several_amounts_unassigned +15 / 0 / 0; basis_unclear 0 (12 correct, but the schema
+   guard refuses a verified unclear basis); header_not_above_value_column: conflicts 15 ->
+   175, shown correct 254 -> 206, at most +7 new. About 200 fresh judge calls (~$0.65)
+   finish the measured version once the account allows.
+5. **Held-value precision** (every held SBC value scored by the frozen matcher; lines
+   already shown correct excluded; keyed only): governing_text_unverified 38/38,
+   external_reference 32/32, cross_reference_unresolved 19/19, several_amounts 19/19,
+   basis_unclear 10/10, header_not_above_value_column 20/21, header_is_part_of_a_longer_cell
+   46/51, header_is_a_value 8/11, header_spans_several_columns 5/44,
+   header_is_first_row_of_continued_table 0/4. Most held values are unkeyed (63-268 per
+   reason): precision covers the keyed subset only, and the matcher checks the value, not
+   the conditions a hold protects.
+
 # D-104 — Evidence integrity: never verified without its condition at read-back; never a success answer for an unsaved result
 
 **Status: Accepted (owner decision 2026-12-11, evidence-integrity batch items F-06 and F-04)** ·
@@ -2650,4 +2703,3 @@ item 4's "the fact keeps its value and loses its line" when the lost word is a c
 6. **F-04, the rule.** A result that could not be saved answers 503 `DEPENDENCY_UNAVAILABLE`,
    retryable, with no result. With background jobs enabled, `engine: "fallback"` and
    `engine: "llm"` are refused (400) before anything is read.
-
