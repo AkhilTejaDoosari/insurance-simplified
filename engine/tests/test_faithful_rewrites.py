@@ -1,11 +1,19 @@
 """Metric 3 (D-094): which plain lines count as shown, the independent judge's strict
 parse, the verdict cache, and the score (fakes, no model calls)."""
 
+import hashlib
+import json
+from pathlib import Path
 from typing import Any
 
+import pytest
+
 from app.api.extract import extract_pdf
+from app.recovery.cache import Cache
+from app.recovery.plain import plain_check_request
 from app.schemas.facts import Basis, FactValue, ValueKind
 from evaluation.faithful_rewrites import (
+    check_item,
     judge_all,
     lines_of,
     parse_verdicts,
@@ -102,3 +110,81 @@ def test_an_unanswered_line_stays_unjudged_never_faithful() -> None:
     judge_all([_row("aa11", "x")], lambda rows: [None] * len(rows), cache, "gpt-x")
     result = score([_row("aa11", "x")], 0, {}, cache, "gpt-x")
     assert result["unjudged"] == 1 and result["faithful"] == 0
+
+
+# ---------------------------------------------------------------- conditions in the check
+
+
+class _Capturing(FakeClaude):
+    """FakeClaude that keeps what the engine's plain check was sent."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.checked: list[dict[str, Any]] = []
+
+    def complete_json(self, system: str, user: str, name: str, *rest: Any) -> Any:
+        if name == "plain_check":
+            self.checked += json.loads(user)["items"]
+        return super().complete_json(system, user, name, *rest)
+
+
+def _without_id(item: dict[str, Any]) -> str:
+    return json.dumps({k: v for k, v in item.items() if k != "id"}, sort_keys=True)
+
+
+def test_the_evaluation_judges_the_engine_s_own_check_item() -> None:
+    claude = _Capturing()
+    x = extract_pdf(PDF, "plan-a", BOTH, text_model=claude, gpt_model=FakeGPT(), policy=ALLOW)
+    shown, _ = lines_of(x)
+    coins = next(r for r in shown if r["label"] == "Coinsurance")
+    assert coins["conditions"] == ["after Deductible"]
+    engine = {_without_id(it) for it in claude.checked}
+    evaluation = json.loads(plain_check_request([check_item(r) for r in shown]))["items"]
+    assert evaluation and {_without_id(it) for it in evaluation} <= engine
+
+
+def _old_key(row: dict[str, Any], model: str) -> str:
+    """faithful_rewrites._key before the conditions (prompt plain-check-2)."""
+    item = [row["label"], row["columns"], row["printed"], row["line"], model]
+    blob = json.dumps([*item, "plain-check-2"], ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def test_a_verdict_given_without_the_conditions_is_not_reused() -> None:
+    row = {**_row("aa11", "good"), "conditions": ["Limited to 10 visits per year"]}
+    cache: dict[str, Any] = {_old_key(row, "gpt-x"): {"faithful": True, "differs": "none"}}
+    asked: list[int] = []
+
+    def judge(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
+        asked.append(len(rows))
+        return [(False, "condition")] * len(rows)
+
+    judge_all([row], judge, cache, "gpt-x")
+    assert asked == [1]
+    assert score([row], 0, {}, cache, "gpt-x")["differs"] == {"condition": 1}
+    # the same line with other conditions is another item, judged on its own
+    other = {**row, "conditions": ["Includes retail clinics."]}
+    judge_all([other], judge, cache, "gpt-x")
+    assert asked == [1, 1]
+
+
+def test_the_engine_does_not_reuse_a_plain_check_2_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.recovery import pipeline  # noqa: PLC0415
+
+    cache = Cache(tmp_path)
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "PLAIN_CHECK_PROMPT_VERSION", "plain-check-2")
+        old = FakeClaude()
+        extract_pdf(PDF, "plan-a", BOTH, text_model=old, gpt_model=FakeGPT(), policy=ALLOW,
+                    cache=cache)  # fmt: skip
+        assert old.by_stage.get("plain_check") == 1
+    again = FakeClaude()
+    extract_pdf(PDF, "plan-a", BOTH, text_model=again, gpt_model=FakeGPT(), policy=ALLOW,
+                cache=cache)  # fmt: skip
+    assert again.by_stage.get("plain_check") == 1  # asked again, not read from the cache
+    cached = FakeClaude()
+    extract_pdf(PDF, "plan-a", BOTH, text_model=cached, gpt_model=FakeGPT(), policy=ALLOW,
+                cache=cache)  # fmt: skip
+    assert "plain_check" not in cached.by_stage  # its own verdict is cached

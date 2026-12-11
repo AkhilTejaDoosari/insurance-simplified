@@ -465,8 +465,9 @@ def _plain_lines(  # noqa: PLR0917
 ) -> dict[str, str]:
     """The shown line per VERIFIED fact (D-093, D-095): a code sentence for the owner's
     common categories, else the writer's line from the printed words, else the neutral
-    template; kept only when the judge confirms it says what the printed words say - else
-    the fact keeps its printed words and page link."""
+    template; kept only when the judge confirms it says what the printed words and the
+    fact's conditions say (a material condition left out fails the line) - else the fact
+    keeps its printed words, its conditions and its page link."""
     judge = pipeline.engines.judge
     if not verified or judge is None:
         return {}
@@ -480,7 +481,8 @@ def _plain_lines(  # noqa: PLR0917
         )
         quote = printed[c.id].text
         line = explain_line(c.category_key, list(columns), c.value, quote, c.semantics.conditions)
-        lines.append((c, PlainCheckItem(c.benefit_label, columns, quote, line)))
+        conditions = tuple(c.semantics.conditions)
+        lines.append((c, PlainCheckItem(c.benefit_label, columns, quote, line, conditions)))
     unwritten = [i for i, (_, it) in enumerate(lines) if not it.line]
     written = pipeline.plain_words(
         sha,

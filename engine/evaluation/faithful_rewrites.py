@@ -7,7 +7,8 @@ matches the printed words / plain lines shown.
 Reads each run's saved extractions (``image_arms --save-extractions``). A line is *shown*
 when the web would show it: the engine-checked line (``Extraction.plain``) of a VERIFIED
 fact that the web's several-amounts rule (``shown-value.ts``, evidence-core §6) leaves
-verified (D-095). Each distinct shown line is judged once by an independent judge from
+verified (D-095). Each distinct shown line, with the fact's conditions (the engine's own
+check item, ``check_item``), is judged once by an independent judge from
 another company than both the line's writer (code or Claude) and the engine's checker
 (Gemini): GPT through the evaluation gateway (ENGINE_OPENAI_*; public documents only),
 with the engine's check prompt. Verdicts are cached in ``--cache``
@@ -110,14 +111,31 @@ def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
                 "columns": [c for c in columns if c],
                 "printed": printed.text,
                 "line": line,
+                "conditions": list(f.semantics.conditions),
             }
         )
     return shown, hidden
 
 
+def check_item(row: dict[str, Any]) -> PlainCheckItem:
+    """The engine's check item for a shown line (``_plain_lines``): the same printed words,
+    columns, line and conditions, so the independent judge judges what the engine's did."""
+    return PlainCheckItem(
+        row["label"],
+        tuple(row["columns"]),
+        row["printed"],
+        row["line"],
+        tuple(row.get("conditions", ())),
+    )
+
+
 def _key(row: dict[str, Any], model: str) -> str:
-    item = [row["label"], row["columns"], row["printed"], row["line"], model]
-    blob = json.dumps([*item, PLAIN_CHECK_PROMPT_VERSION], ensure_ascii=False)
+    """The verdict's cache key: exactly what the judge is sent for this line (conditions
+    included), the judge model and the check prompt's version."""
+    blob = json.dumps(
+        [plain_check_request([check_item(row)]), model, PLAIN_CHECK_PROMPT_VERSION],
+        ensure_ascii=False,
+    )
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -150,10 +168,7 @@ def gpt_judge(client: OpenAIClient) -> Judge:
         raise SystemExit(f"no spend ledger or OpenAI price: {refusal or 'ENGINE_PRICE_OPENAI_*'}")
 
     def judge(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
-        items = [
-            PlainCheckItem(r["label"], tuple(r["columns"]), r["printed"], r["line"]) for r in rows
-        ]
-        request = plain_check_request(items)
+        request = plain_check_request([check_item(r) for r in rows])
         worst = ((len(PLAIN_CHECK_SYSTEM) + len(request)) / 3 * price.input_per_mtok
                  + MAX_TOKENS * price.output_per_mtok) / 1e6  # fmt: skip
         try:

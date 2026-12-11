@@ -99,3 +99,133 @@ def test_the_engine_explains_as_the_web_rebuilds(case: dict[str, Any]) -> None:
 def test_the_check_names_who_pays_and_allows_general_definitions() -> None:
     assert "payer" in PLAIN_CHECK_DIFFERS
     assert "who pays" in PLAIN_CHECK_SYSTEM and "in general" in PLAIN_CHECK_SYSTEM
+
+
+# ---------------------------------------------------------------- conditions in the check
+#
+# alpha.1 (PROGRESS "Milestones to V2.0"; AGENTS "Conditions travel with values"): the check
+# item carries the fact's governing conditions (semantics.conditions, D-098), so the same
+# judge call judges the line against the value AND its conditions. Material vs not
+# material is the owner's rule of 2026-12-11; the fake judge below applies the evaluation's
+# classifier (evaluation.shown_conditions) to the request alone, so these tests prove the
+# judge is given what it needs and that its verdict decides what is kept.
+
+
+def test_the_judge_sees_the_value_s_conditions() -> None:
+    item = PlainCheckItem(
+        "Chiropractic",
+        ("In-Network", "", ""),
+        "$25 per visit",
+        "For Chiropractic (In-Network), the document states $25 per visit.",
+        ("Limited to  10 visits per year.", "Limited to 10 visits per year.", " "),
+    )
+    sent = json.loads(plain_check_request([item]))["items"][0]
+    assert sent["conditions"] == ["Limited to 10 visits per year."]  # spaced, once, no blank
+    assert "conditions" in PLAIN_CHECK_SYSTEM and "condition" in PLAIN_CHECK_DIFFERS
+    # what the judge sees changes with the conditions, so the cached verdict does too
+    bare = PlainCheckItem(item.label, item.columns, item.quote, item.line)
+    assert plain_check_request([item]) != plain_check_request([bare])
+
+
+def test_the_check_prompt_changed_version() -> None:
+    from app.recovery.plain import PLAIN_CHECK_PROMPT_VERSION  # noqa: PLC0415
+
+    # plain-check-2 verdicts were given without the conditions: never reused
+    assert PLAIN_CHECK_PROMPT_VERSION == "plain-check-3"
+    for words in ("limits or changes", "prior authorization", "waiting period", "only adds"):
+        assert words in PLAIN_CHECK_SYSTEM
+
+
+def _rule_judge(request: dict[str, Any]) -> dict[str, Any]:
+    """A judge that applies the owner's materiality rule to what the request carries."""
+    from evaluation.shown_conditions import carried, materiality  # noqa: PLC0415
+
+    checks = []
+    for it in request["items"]:
+        missing = [
+            k
+            for k in it.get("conditions", [])
+            if materiality(
+                k, column=" ".join(it["columns"]), label=it["label"], value=it["printed"]
+            )[0]
+            and not carried(k, it["printed"])
+            and not carried(k, it["line"])
+        ]
+        checks.append(
+            {"id": it["id"], "faithful": not missing, "differs": "condition" if missing else "none"}
+        )
+    return {"checks": checks}
+
+
+class _Pipeline:
+    """The two plain-line calls of RecoveryPipeline, with the real request and parse."""
+
+    def __init__(self) -> None:
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        self.engines = SimpleNamespace(judge=object(), judge_provider="anthropic")
+        self.sent: list[dict[str, Any]] = []
+
+    def plain_words(self, *args: Any) -> list[str]:
+        return [""] * len(args[3])  # the writer wrote nothing: the template is used
+
+    def plain_check(self, *args: Any) -> list[bool]:
+        items = args[3]
+        request = json.loads(plain_check_request(items))
+        self.sent.append(request)
+        return parse_plain_check(_rule_judge(request), items)
+
+
+def _lines(fact: Any, quote: str = "$25 per visit") -> tuple[dict[str, str], _Pipeline]:
+    from app.api.extract import _plain_lines  # noqa: PLC0415
+    from app.recovery.budget import Ledger  # noqa: PLC0415
+    from app.schemas.extraction import Printed  # noqa: PLC0415
+
+    pipeline = _Pipeline()
+    shown = _plain_lines(
+        pipeline,  # type: ignore[arg-type]
+        "a" * 64,
+        [fact],
+        {fact.id: Printed(text=quote)},
+        [],
+        (object(), "anthropic"),  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        Ledger(),
+    )
+    return shown, pipeline
+
+
+def _visit(category: str | None, label: str, conditions: list[str]) -> Any:
+    from app.schemas.facts import Basis, Semantics  # noqa: PLC0415
+    from tests.factories import amount, fact  # noqa: PLC0415
+
+    return fact(
+        benefit_label=label,
+        category_key=category,
+        value=amount("25", Basis.PER_VISIT),
+        semantics=Semantics(conditions=conditions),
+    )
+
+
+LIMIT = "Limited to 10 visits per year"
+
+
+def test_a_line_missing_a_material_condition_is_not_shown() -> None:
+    shown, pipeline = _lines(_visit("chiro", "Chiropractic", [LIMIT]))
+    sent = pipeline.sent[0]["items"][0]
+    assert sent["conditions"] == [LIMIT]
+    assert sent["line"] == "For Chiropractic, the document states $25 per visit."
+    assert shown == {}
+
+
+def test_a_line_carrying_its_material_condition_is_shown() -> None:
+    # a code sentence (D-095) appends the printed conditions: the judge keeps it
+    shown, pipeline = _lines(_visit("spec", "Specialist visit", [LIMIT]), "$25 copay")
+    assert pipeline.sent[0]["items"][0]["conditions"] == [LIMIT]
+    assert shown == {"f1": f"You pay $25 per visit for a specialist visit, {LIMIT}."}
+
+
+def test_a_missing_note_that_only_explains_does_not_fail_the_line() -> None:
+    shown, pipeline = _lines(_visit("chiro", "Chiropractic", ["Includes retail clinics."]))
+    assert pipeline.sent[0]["items"][0]["conditions"] == ["Includes retail clinics."]
+    assert shown == {"f1": "For Chiropractic, the document states $25 per visit."}
