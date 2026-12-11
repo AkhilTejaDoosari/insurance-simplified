@@ -167,7 +167,9 @@ was never checked is not shown: the fact keeps its printed words and page link.
 **D-095 (2026-12-09, owner decision 3):** the line explains - a code sentence for the
 common categories, rebuilt by the web from the value, its printed conditions and column
 (both must still be printed on the fact's page at read-back, TB-3 attack 0b), else the
-template. A model-written line is checked and measured but not shown: it cannot be rebuilt,
+template. **D-104:** a condition its page no longer prints makes the value couldn't
+confirm (never verified without its condition); an unprinted column heading drops only the
+line. A model-written line is checked and measured but not shown: it cannot be rebuilt,
 and a stored sentence still never reaches a surface (owner decision pending on a seal key).
 
 Supporting acceptance tests named in ADR-003.2 and to be ported with their

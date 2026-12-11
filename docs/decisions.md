@@ -2232,7 +2232,8 @@ retired), `evidence-core.md` (D-062 note), `PROGRESS.md` (CHARTER the only open 
 
 # D-095 — Plain lines explain (reverses D-062's "template only"); glossary; demo lines removed
 
-**Status: Accepted (owner decision 2026-12-09, items 3 and 6)** · engine `app/recovery/plain.py`,
+**Status: Accepted (owner decision 2026-12-09, items 3 and 6); item 4's "the fact keeps its
+value and loses its line" for an unprinted condition superseded by D-104** · engine `app/recovery/plain.py`,
 `app/api/extract.py`, `app/recovery/pipeline.py`; web `plain-line.ts`, `client.ts`,
 `read-back.ts`, `glossary.ts`, `shared.tsx`; contract description only (no field, no
 migration, no store, no new dependency).
@@ -2611,3 +2612,42 @@ verified stays 0)** · lane `lane/ade-eval` (local, uncommitted, from `lane/tap-
      show them.
    - The lone-fragment rule belongs in the table verifier's header check too. That is a
      trust-rule change, so it needs owner approval.
+
+---
+
+# D-104 — Evidence integrity: never verified without its condition at read-back; never a success answer for an unsaved result
+
+**Status: Accepted (owner decision 2026-12-11, evidence-integrity batch items F-06 and F-04)** ·
+web `app/lib/engine/read-back.ts` (`lineWordsPrinted`), `app/api/extract/route.ts`; tests
+`tests/unit/f06-condition-loss.test.ts`, `tests/unit/f04-sync-save-failure.test.ts`,
+`tests/unit/engine-read-back.test.ts`, `tests/integration/m7b-trust-boundary.ts` (TB-3
+attack 0b). No contract field, no migration, no store, no new dependency. Supersedes D-095
+item 4's "the fact keeps its value and loses its line" when the lost word is a condition.
+
+1. **F-06, cause.** At read-back (every surface: first view, reload, comparison, chat,
+   export) a verified fact whose stored conditions or column heading were not printed on its
+   page lost its conditions and plain line but stayed verified. A condition is part of the
+   claim (EC-4, DOM-10): the value was shown verified without the limit the engine verified
+   it with. Reproduced on all five surfaces with a condition printed on another page and with
+   a condition edited at rest (10 of 10 failing on `900071d`).
+2. **F-06, the rule.** A stored condition its page does not print makes the value
+   couldn't confirm (value removed, quote and page kept, no column). A column heading its
+   page does not print drops only the plain line; the value and its printed conditions stay.
+   TB-3 attack 0b now asserts couldn't confirm on the screen, in chat and in the export.
+3. **F-06, effect, measured offline** (D-101 fix10a/fix10b/fix11, web page text, web
+   read-back code): 1 verified SBC fact downgraded per run (its 552-character condition is
+   not in the web's text of that document), 0 keyed facts, **0 displayed key lines**. Before
+   this change, 61 fix11 SBC facts (29 displayed key lines) lost their conditions while
+   staying verified; 60 of them only because the column heading was not found again - they
+   now keep their conditions.
+4. **Still open (not this decision).** The results card shows conditions only inside the
+   plain line, so a verified fact whose line was dropped still shows no condition (29 key
+   lines in fix11). Showing conditions on every surface is a separate proposal (audit step 7).
+5. **F-04, cause.** `POST /api/extract` answered 200 with a result fingerprint after the
+   result failed to save (the catch only logged), so reload, chat, comparison and export had
+   no result. The synchronous path that does this was reachable in production through the
+   testing overrides `engine: "fallback"` / `"llm"` even with background jobs on.
+6. **F-04, the rule.** A result that could not be saved answers 503 `DEPENDENCY_UNAVAILABLE`,
+   retryable, with no result. With background jobs enabled, `engine: "fallback"` and
+   `engine: "llm"` are refused (400) before anything is read.
+

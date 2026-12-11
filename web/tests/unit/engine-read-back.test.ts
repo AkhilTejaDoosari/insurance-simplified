@@ -41,16 +41,22 @@ describe("saved engine results are re-checked before a reload shows them (TB-3 f
     expect(JSON.stringify(d)).not.toContain(EDITED);
   });
 
-  it("keeps a line only while the column and conditions it names are printed on the page (D-095)", () => {
+  it("keeps a line only while the column and conditions it names are printed on the page (D-095, D-104)", () => {
     const checked = { plainChecked: true as const };
     const keep = (o: Partial<V2Fact>) => confirmSavedEngineDocuments([doc([fact({ ...checked, ...o })])], SESSION)[0].facts[0];
     expect(keep({ column: "", conditions: ["Policy Year"] })).toMatchObject({ plainChecked: true, conditions: ["Policy Year"] });
-    for (const o of [{ conditions: ["after 90 days"] }, { column: "In-Network (You will pay the least)" }]) {
-      const f = keep(o);
-      expect(f.state).toBe("verified"); // the value stays; only the line goes
-      expect(f).not.toHaveProperty("plainChecked");
-      expect(f).not.toHaveProperty("conditions");
-    }
+    // a condition the page doesn't print: the value is no longer verified (D-104)
+    const unprinted = keep({ conditions: ["after 90 days"] });
+    expect(unprinted.state).toBe("couldnt_confirm");
+    expect(unprinted.value).toBeNull();
+    expect(unprinted).not.toHaveProperty("plainChecked");
+    expect(unprinted).not.toHaveProperty("conditions");
+    // a column heading the page doesn't print: the line goes, the value and its printed
+    // conditions stay
+    const column = keep({ column: "In-Network (You will pay the least)", conditions: ["Policy Year"] });
+    expect(column.state).toBe("verified");
+    expect(column).not.toHaveProperty("plainChecked");
+    expect(column.conditions).toEqual(["Policy Year"]);
   });
 
   it("a quote that is not printed on its page is no longer verified", () => {

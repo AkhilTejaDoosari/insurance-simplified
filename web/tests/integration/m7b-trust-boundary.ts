@@ -207,16 +207,22 @@ export async function runTb3(): Promise<void> {
     expect(after0.screen).toContain("Verified");
     expect(after0.screen).toContain(LINE);
 
-    // Attack 0b (D-095): conditions the sentence would name, added to the saved fact. They
-    // are not printed on the fact's page: the line is not shown and they never appear.
+    // Attack 0b (D-095, D-104): conditions the sentence would name, added to the saved fact.
+    // They are not printed on the fact's page: they never appear, the line is not shown and
+    // the value is no longer verified (never shown verified without a condition it carries).
     const ADDED = "only after 90 days of enrolment";
     editSavedEngineResult(sessionId, (docs) => {
       docs.splice(0, docs.length, ...issuedEngineResult());
       docs[0].facts[0].conditions = [ADDED];
     });
     const after0b = await v2Surfaces(sessionId, capability, table);
-    for (const [surface, text] of Object.entries(after0b)) expect(text, surface).not.toContain(ADDED);
-    expect(after0b.screen).toContain("Verified");
+    for (const [surface, text] of Object.entries(after0b)) {
+      expect(text, surface).not.toContain(ADDED);
+      expect(text, surface).not.toContain("Verified");
+    }
+    expect(after0b.screen).toContain(CC);
+    expect(after0b.chat).toContain("Check page 2");
+    expect(after0b.exported).toContain(CC);
     expect(after0b.screen).not.toContain("You pay the first");
 
     // Attack 1: the saved value (and its plain words) altered after issue.

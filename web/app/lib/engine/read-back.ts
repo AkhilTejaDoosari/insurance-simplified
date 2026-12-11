@@ -166,15 +166,22 @@ function confirmFlag(d: V2Document): Pick<V2Document, "instructionsFlagged"> {
   return { instructionsFlagged: { reason: f.reason.slice(0, 300), hiddenPages } };
 }
 
-/** The plain line is rebuilt from the saved fact (D-095), so the words it takes from the
- *  fact besides the checked value - the network column heading (it can say who pays) and
- *  the printed conditions - must still be printed on the fact's page; otherwise the fact
- *  keeps its value and loses its line (never a line built from words the page lacks). */
+/** The words a verified fact carries besides its checked value must still be printed on
+ *  its page (D-095, D-104):
+ *  - a condition the engine verified with the value travels with it (EC-4, DOM-10): one
+ *    the page no longer prints means the value can't be confirmed - never shown verified
+ *    without it (D-104, superseding D-095's "the value stays");
+ *  - the network column heading only feeds the plain line (it can say who pays): one the
+ *    page doesn't print drops the line and keeps the value and its conditions. */
 function lineWordsPrinted(f: V2Fact, page: string): V2Fact {
-  const words = [f.column, ...(Array.isArray(f.conditions) ? f.conditions : [])];
-  const printed = words.every((w) => typeof w === "string" && (!w || printedLoosely(w, page)));
-  if (printed) return f;
-  const { plainChecked: _checked, conditions: _conditions, ...rest } = f;
+  const conditions = Array.isArray(f.conditions) ? f.conditions : [];
+  if (!conditions.every((c) => typeof c === "string" && (!c || printedLoosely(c, page)))) {
+    // couldn't confirm on its page: no line, no conditions, never placed under a column
+    const { plainChecked: _c, conditions: _k, planLevel: _l, person: _p, ...rest } = f;
+    return { ...rest, state: "couldnt_confirm", value: null };
+  }
+  if (typeof f.column === "string" && (!f.column || printedLoosely(f.column, page))) return f;
+  const { plainChecked: _checked, ...rest } = f;
   return rest;
 }
 

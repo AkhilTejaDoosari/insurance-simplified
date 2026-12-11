@@ -4,7 +4,9 @@
 // are set; else the deterministic fallback. Without consent no page text, quote or file
 // name is sent to a model (docs/operations.md "Where an upload can go"): local readers
 // only, and an explicit `engine: "llm"` is refused (400) before any call. `engine` in
-// the body ("llm" | "fallback") is an explicit override for testing only.
+// the body ("llm" | "fallback") is an explicit override for testing only, refused while
+// background jobs are on (D-104). A result that could not be saved is never answered as a
+// success (503, retryable).
 // Output always validated (contracts/comparison-schema.md).
 //
 // Requires valid session capability (cookie / Authorization: Bearer / x-session-capability).
@@ -117,6 +119,15 @@ export async function POST(request: NextRequest) {
     return errorResponse("VALIDATION_ERROR", 400, {
       requestId,
       message: "Reading with a model needs your consent (cloudConsent: true). Nothing was sent.",
+    });
+  }
+
+  // D-104 (F-04): with background reading on (production), the testing overrides never
+  // bypass it - one path, whose result is saved before it is shown.
+  if ((body.engine === "llm" || body.engine === "fallback") && jobsEnabled()) {
+    return errorResponse("VALIDATION_ERROR", 400, {
+      requestId,
+      message: "This service reads documents in the background; engine overrides are for testing only. Nothing was read.",
     });
   }
 
@@ -255,7 +266,10 @@ export async function POST(request: NextRequest) {
         })
       );
     } catch (err) {
+      // D-104 (F-04): never a success answer for a result that reload, chat, compare and
+      // export can't find
       logFailure(requestId, "extract.persist", err);
+      return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true });
     }
     return NextResponse.json({
       ...verified,
