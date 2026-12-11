@@ -501,10 +501,53 @@ def _rest_of_cell(val: Occurrence, lab: Occurrence, head: Occurrence, same_page:
     return norm(" ".join(w.text for w in words))
 
 
+def _fragment_shaped(text: str) -> bool:
+    """Words that continue a sentence, not a column name: the first letter is lower
+    case, or the text ends a sentence (a full stop, semicolon ... inside or at the end)."""
+    first = next((ch for ch in text if ch.isalpha()), "")
+    return first.islower() or bool(_SENTENCE.search(text))
+
+
+def _lone_fragment(layout: PageLayout, head: Occurrence) -> bool:
+    """The lone-fragment rule (owner-approved 2026-12-11, D-102 §7; every reader).
+
+    A claimed header element is a lone fragment, never a column header, when BOTH hold:
+
+    1. its cell is the only printed text in its row: no word of the page outside the
+       header's own cell has its vertical centre inside the row band, where the band is
+       bounded by the horizontal rules across the header just above and below it (ruled
+       pages), or is the cell's own line span (unruled pages); and
+    2. its cell text is fragment-shaped (``_fragment_shaped``): it starts with a lower
+       case letter or ends a sentence.
+
+    85c5ad0d p3: a page break carries "amount." (the end of the previous page's last
+    cell sentence) into the network column of the row under the header row; the other
+    cells of that row are empty. A real header row names every column it starts in."""
+    if not _fragment_shaped(column_header(head)):
+        return False
+    own = {id(w) for w in head.cell}
+    if layout.ruled:
+        rules = _rules_across(layout, head.box.cx)
+        above = [y for y in rules if y <= head.box.top + 1]
+        below = [y for y in rules if y >= head.box.bottom - 1]
+        if not above or not below:
+            return False
+        top, bottom = above[-1], below[0]
+    else:
+        cell = head.cell or ()
+        top = min((w.box.top for w in cell), default=head.box.top)
+        bottom = max((w.box.bottom for w in cell), default=head.box.bottom)
+    return not any(
+        id(w) not in own and top < (w.box.top + w.box.bottom) / 2 < bottom for w in layout.words
+    )
+
+
 def _head_refusal(page_layout: PageLayout, head: Occurrence, element: str, *, single: bool) -> str:
     """Why the printed ``head`` cannot be a column header, whatever value it heads."""
     if len(norm(element)) < 0.6 * len(norm(head.cell_text)):
         return "header_is_part_of_a_longer_cell"
+    if _lone_fragment(page_layout, head):
+        return "header_is_a_lone_fragment"
     if not _identifies_column(page_layout, head):
         return "header_spans_several_columns"
     if _finer_row_above(page_layout, head):
