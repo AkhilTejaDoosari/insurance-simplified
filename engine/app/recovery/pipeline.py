@@ -10,6 +10,7 @@ on with what is already verified (fail-closed).
 import base64
 import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -1045,7 +1046,7 @@ class RecoveryPipeline:
         Votes stop once the outcome is decided."""
         votes = max(1, self.limits.judge_votes)
         out, missed = self._judge_round(
-            sha, judge, items, ledger, provider=provider, family=family, fresh=votes > 1
+            sha, judge, items, ledger, provider=provider, family=family, fresh=votes > 1, vote=0
         )
         if votes == 1:
             return out, missed
@@ -1053,7 +1054,7 @@ class RecoveryPipeline:
         gone = set(missed)
         yes = {i: 1 for i, v in out.items() if v.confirmed and i not in gone}
         no = dict.fromkeys(yes, 0)
-        for _ in range(votes - 1):
+        for r in range(1, votes):
             open_ = [i for i in yes if yes[i] < need and no[i] <= votes - need]
             if not open_:
                 break
@@ -1065,6 +1066,7 @@ class RecoveryPipeline:
                 provider=provider,
                 family=family,
                 fresh=True,
+                vote=r,
             )
             for k, i in enumerate(open_):
                 v = got.get(k)
@@ -1089,8 +1091,15 @@ class RecoveryPipeline:
         provider: str,
         family: str,
         fresh: bool = False,
+        vote: int = 0,
     ) -> tuple[dict[int, JudgeVerdict], list[int]]:
         """One judge pass. ``fresh``: no saved reply is used and none is saved (a vote).
+
+        EVALUATION ONLY, off unless set (owner 2026-12-11, rule-by-rule experiment):
+        ``ENGINE_EVAL_JUDGE_VOTES=save`` also saves each fresh vote per fact and round
+        (``vote``) - the run is unchanged; ``=replay`` answers a vote from that saved reply
+        when the fact, as the judge sees it, is identical, and calls the model only for
+        the rest (saving them too). The product never sets it.
         (verdict per item, the items no reply came back for). An unanswered item still
         gets a not-confirmed verdict here; only a backup judge may replace it.
 
@@ -1103,10 +1112,10 @@ class RecoveryPipeline:
         out: dict[int, JudgeVerdict] = {}
         missed: list[int] = []
         pending: dict[bool, list[int]] = {False: [], True: []}  # by the not-covered prompt
+        votes_mode = os.environ.get("ENGINE_EVAL_JUDGE_VOTES", "") if fresh else ""
         for i, item in enumerate(items):
-            saved = (
-                None if fresh else self.cache.get(self._fact_key(sha, provider, judge.model, item))
-            )
+            key = self._fact_key(sha, provider, judge.model, item, vote if fresh else None)
+            saved = self.cache.get(key) if not fresh or votes_mode == "replay" else None
             if saved is None:
                 pending[judged_as_not_covered(item)].append(i)
                 continue
@@ -1145,25 +1154,38 @@ class RecoveryPipeline:
                 )
             if data is None:
                 missed += idx
-            elif not fresh:
-                self._save_per_fact(sha, provider, judge.model, batch, data)
+            elif not fresh or votes_mode in ("save", "replay"):
+                self._save_per_fact(
+                    sha, provider, judge.model, batch, data, vote=vote if fresh else None
+                )
             for k, v in enumerate(parse_judge(data, len(batch), family, judge.model)):
                 out[idx[k]] = v
         return out, missed
 
     @staticmethod
-    def _fact_key(sha: str, provider: str, model: str, item: JudgeItem) -> str:
+    def _fact_key(
+        sha: str, provider: str, model: str, item: JudgeItem, vote: int | None = None
+    ) -> str:
+        parts: dict[str, Any] = {"vote": vote} if vote is not None else {}
         return Cache.key(
             sha,
-            "judge-fact",
+            "judge-fact" if vote is None else "judge-vote",
             provider,
             model,
             prompt=_judge_prompt(judged_as_not_covered(item))[0],
             fact=hashlib.sha256(judge_request([item]).encode()).hexdigest(),
+            **parts,
         )
 
     def _save_per_fact(
-        self, sha: str, provider: str, model: str, batch: list[JudgeItem], data: Any
+        self,
+        sha: str,
+        provider: str,
+        model: str,
+        batch: list[JudgeItem],
+        data: Any,
+        *,
+        vote: int | None = None,
     ) -> None:
         """Each verdict that came back exactly once for its fact, saved under that fact."""
         verdicts = data.get("verdicts") if isinstance(data, dict) else None
@@ -1173,7 +1195,7 @@ class RecoveryPipeline:
         for v in verdicts:
             if isinstance(v, dict) and isinstance(i := v.get("id"), int) and ids.count(i) == 1:
                 if 0 <= i < len(batch):
-                    self.cache.put(self._fact_key(sha, provider, model, batch[i]), v)
+                    self.cache.put(self._fact_key(sha, provider, model, batch[i], vote), v)
 
     def _judge_call(
         self,
