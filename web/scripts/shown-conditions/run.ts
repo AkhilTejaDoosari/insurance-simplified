@@ -3,13 +3,15 @@
  * condition the engine verified with them, measured beside false verified (FV).
  *
  *   npx tsx scripts/shown-conditions/run.ts --pdfs DIR [--type PREFIX=student ...]
- *       [--default-type sbc] [--out FILE] RUN_DIR [RUN_DIR ...]
+ *       [--default-type sbc] --out FILE RUN_DIR [RUN_DIR ...]
+ *   (engine/) uv run python -m evaluation.shown_conditions --web-rows FILE
  *
  * Offline: a run's saved extractions (`image_arms --save-extractions`) and the PDFs' text as
  * the upload reads it (`extractPages`), through the web's own code: `toV2Documents` (first
  * view) and `confirmSavedEngineDocuments` (read-back, D-104; every surface reads through it).
- * A value counts on a surface when it is VERIFIED there and one of its engine conditions is
- * MATERIAL (`material.ts`) and not in the words that surface shows for it:
+ * One row per value VERIFIED after read-back; each engine condition outside its printed words
+ * says whether that surface shows it. Material vs not material is decided in one place,
+ * `engine/evaluation/shown_conditions.py` (`materiality`), which counts the rows. Surfaces:
  *   card     - the shown value, the plain line (only when `plainChecked`), the printed words
  *   compare  - the same `Cell` as the card (one fact per row; the row choice is not replayed)
  *   chat     - the row label, the shown value, the printed words (`screen-rows.ts` rowPieces)
@@ -23,7 +25,6 @@ import { toV2Documents, type Extraction, type V2Fact } from "@/app/lib/engine/cl
 import { shownValue } from "@/app/lib/engine/shown-value";
 import { shownLine } from "@/app/lib/engine/plain-line";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
-import { materiality } from "./material";
 
 const SURFACES = ["card", "compare", "chat", "export"] as const;
 type Surface = (typeof SURFACES)[number];
@@ -77,21 +78,14 @@ async function main() {
       for (const f of after.facts) {
         if (f.state !== "verified") continue;
         bump(c, "verified_after_read_back");
-        const conds = engine.get(f.id)?.semantics?.conditions ?? [];
-        const shown = { column: [f.column, f.planLevel, f.person].filter(Boolean).join(" "), label: f.label, value: shownValue(f) };
-        const judged = conds.filter((k) => k.trim()).map((k) => ({ text: k, ...materiality(k, shown), inQuote: has(f.quote, k) }));
-        const material = judged.filter((k) => k.material && !k.inQuote);
-        for (const k of judged) if (!k.inQuote) bump(c, k.material ? (k.rule === "default" ? "conditions_material_default" : "conditions_material_rule") : "conditions_not_material");
-        if (material.length) bump(c, "facts_with_material_condition");
-        if (judged.some((k) => !k.inQuote && !k.material) && !material.length) bump(c, "facts_with_only_not_material");
         const texts = surfaceText(f);
-        const missing: Partial<Record<Surface, boolean>> = {};
-        for (const s of SURFACES) {
-          missing[s] = material.some((k) => !has(texts[s], k.text));
-          if (missing[s]) bump(c, `hidden_material_${s}`);
-        }
-        rows.push({ run: basename(run), type, doc: sha.slice(0, 8), id: f.id, page: f.page, label: f.label, column: shown.column,
-          value: shown.value, quote: f.quote, plain: f.plainChecked === true ? shownLine(f) : "", conditions: judged, missing });
+        const conditions = (engine.get(f.id)?.semantics?.conditions ?? [])
+          .filter((k) => k.trim() && !has(f.quote, k))
+          .map((k) => ({ text: k, shown: Object.fromEntries(SURFACES.map((s) => [s, has(texts[s], k)])) as Record<Surface, boolean> }));
+        if (conditions.length) bump(c, "verified_with_condition_outside_quote");
+        rows.push({ run: basename(run), type, doc: sha.slice(0, 8), id: f.id, page: f.page, label: f.label,
+          column: [f.column, f.planLevel, f.person].filter(Boolean).join(" "), value: shownValue(f), quote: f.quote,
+          plain: f.plainChecked === true ? shownLine(f) : "", conditions });
       }
     }
     report[basename(run)] = byType;
