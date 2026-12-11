@@ -40,6 +40,8 @@ It is never a rule.
 - **Never weaken the evidence contract:** page provenance, citation
   verification, evidence ids, the original-PDF viewer, fail-closed attribution.
   NOT STATED ≠ NO; different plan values ≠ CONFLICTED; missing context → ask.
+- Conditions travel with values: never show, compare, chat or export a Verified value without its material conditions; if they can't be shown or re-confirmed, the value is not Verified.
+- An idea is kept only if it wins something measured; write the keep rule before the test.
 - **Session scope before retrieval or model access.** A caller-supplied id is
   never authorization.
 - **No secrets in output, logs, commits or docs.** Read variable names, never
