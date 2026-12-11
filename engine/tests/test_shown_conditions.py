@@ -60,10 +60,68 @@ def test_one_material_sentence_makes_the_condition_material() -> None:
         True,
         "authorization",
     )
+    # Owner 2026-12-11 (1a): a "----none----" placeholder sentence only says there is no
+    # note; this assertion was (True, "default") before the owner's rule. The fail-closed
+    # mechanism it covered is kept by the unknown sentence below.
     assert materiality("Includes retail clinics. Other Outpatient ----none----") == (
+        False,
+        "informational",
+    )
+    assert materiality("Includes retail clinics. Emergency transport by ground ambulance") == (
         True,
         "default",
     )
+
+
+# Owner 2026-12-11 (1a): a note that only explains or repeats the value already shown is
+# not material. Each case is anchored to its printed template AND to the row it explains.
+_OOP_EXCLUDED = "What is not included in the out-of-pocket limit?"
+_OOP = "What is the out-of-pocket limit for this plan?"
+_NOT_COUNTED = (
+    "Even though you pay these expenses, they don\u2019t count toward the out-of- pocket limit."
+)
+_FAMILY_OOP = (
+    "The out-of-pocket limit is the most you could pay in a year for covered services. If you "
+    "have other family members in this plan, they have to meet their own out-of-pocket limits "
+    "until the overall family out-of-pocket limit has been met."
+)
+_NO_OOP = "This plan does not have an out-of-pocket limit on your expenses."
+
+
+def test_notes_that_explain_the_shown_row_are_not_material() -> None:
+    for condition, label, value in [
+        (_NOT_COUNTED, _OOP_EXCLUDED, "Premiums, balance-billed charges, and health care"),
+        (_FAMILY_OOP, _OOP, "$9,750 individual $19,500 family"),
+        (_FAMILY_OOP, "What is the out-of- pocket limit for this plan?",
+         "$2,900 person/ $5,800 family"),
+        (_NO_OOP, _OOP, "Not Applicable."),
+        (_NO_OOP, _OOP_EXCLUDED, "Not Applicable."),
+        ("Office Visit Virtual visits (Telehealth) benefits available. Other Outpatient "
+         "--------none--------", "Mental health outpatient services", "Not Applicable"),
+        ("You can see the specialist you choose without a referral.",
+         "Do you need a referral to see a specialist?", "No."),
+    ]:  # fmt: skip
+        material, _ = materiality(condition, column="", label=label, value=value)
+        assert not material, (condition, label, value)
+
+
+def test_the_same_notes_stay_material_off_their_row() -> None:
+    # The OOP note on another row says a cost is excluded from the limit: material.
+    assert materiality(_NOT_COUNTED, label="Specialist visit", value="$40")[0]
+    # The family note when the value does not show both amounts: material.
+    assert materiality(_FAMILY_OOP, label=_OOP, value="$9,750")[0]
+    # "No out-of-pocket limit" beside a real amount contradicts it: material.
+    assert materiality(_NO_OOP, label=_OOP, value="$9,750 individual")[0]
+    # A limit added to the explaining note keeps the condition material.
+    assert materiality(
+        _NOT_COUNTED + " Limited to 3 visits.", label=_OOP_EXCLUDED, value="Premiums"
+    )[0]
+    # A "none" placeholder next to a real restriction keeps it material.
+    assert materiality(
+        "Other Outpatient --------none--------. Prior authorization required.",
+        label="X",
+        value="$0",
+    ) == (True, "authorization")
 
 
 def test_repeats_and_formatting_are_not_material() -> None:
