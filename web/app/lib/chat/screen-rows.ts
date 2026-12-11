@@ -20,6 +20,7 @@
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import { bundleFromEngine, type DemoState } from "@/app/demo/lib/demo-adapter";
 import { demoModel } from "@/app/demo/lib/demo-logic";
+import { conditionsText } from "@/app/lib/engine/shown-claim";
 
 /** One cell of the results screen, with the strings the screen shows. */
 export interface ScreenRow {
@@ -42,6 +43,9 @@ export interface ScreenRow {
   pageLabel: string;
   /** The fact the row shows. */
   factId: string;
+  /** The conditions the screen shows with a verified value (`c`, shown-claim.ts); the chat
+   *  states the value only together with them. */
+  conditions: string[];
 }
 
 export interface ScreenRows {
@@ -106,6 +110,7 @@ export function screenRows(documents: V2Document[]): ScreenRows {
           page: shown.p,
           pageLabel: M.pageLabel(planId, shown.p),
           factId: fact.id,
+          conditions: shown.s === "v" ? (shown.c ?? []) : [],
         });
       }
     }
@@ -131,10 +136,13 @@ export function rowPieces(row: ScreenRow, cite: number): ({ text: string; strong
       { text: " " },
       { cite, label: row.pageLabel },
     ];
+  // a verified value is stated only with the conditions it travels with (shown-claim.ts)
+  const conditions = row.conditions.length ? [{ text: ` - conditions: ${conditionsText(row.conditions)}` }] : [];
   return [
     { text: `${row.plan}: `, strong: true },
     { text: `${row.label}: ` },
     { text: row.value, strong: true },
+    ...conditions,
     { text: row.quote ? `${said}"${row.quote}" ` : " " },
     { cite, label: row.pageLabel },
   ];

@@ -4,6 +4,7 @@
  */
 import type { DemoBasis, DemoBundle, DemoCut, DemoFact, DemoState, DemoTier, LiveContact } from "./demo-adapter";
 import { printedAmountCount } from "@/app/lib/engine/shown-value";
+import { conditionsText } from "@/app/lib/engine/shown-claim";
 
 export const BL: Record<string, string> = {
   year: "per year",
@@ -53,6 +54,11 @@ const EMAIL_ORDER = ["customer_service", "claims", "other", "pre_approval", "eme
 export const MAX_DOCS = 5;
 
 export const money = (n: number): string => "$" + Math.round(n).toLocaleString("en-US");
+
+/** A verified value as one line of words, with the conditions it travels with
+ *  (shown-claim.ts): "$40 per visit (limited to 12 visits per Policy Year)". */
+export const shownWithConditions = (c: DemoFact): string =>
+  c.c?.length ? `${c.d} (${conditionsText(c.c)})` : c.d;
 
 /* ---------- needs ---------- */
 
@@ -264,14 +270,14 @@ export function demoModel(B: DemoBundle) {
       const met = nd.test(c, st.th);
       if (met === null) {
         unk.push(lab);
-        li.push({ mark: "unknown", text: lab + " — can't be compared from its wording (" + c.d + ")" });
+        li.push({ mark: "unknown", text: lab + " — can't be compared from its wording (" + shownWithConditions(c) + ")" });
         return;
       }
       if (met) {
         got += w;
-        li.push({ mark: "met", text: lab + " — " + c.d });
+        li.push({ mark: "met", text: lab + " — " + shownWithConditions(c) });
       } else {
-        li.push({ mark: "missed", text: lab + " — " + c.d });
+        li.push({ mark: "missed", text: lab + " — " + shownWithConditions(c) });
         if (st.must) miss.push(nd.l);
       }
     });
@@ -351,8 +357,9 @@ export function demoModel(B: DemoBundle) {
 
   /** What must be equal for two levels' cells to merge: the same state, value (shown words
    *  and value kind), basis, and the same printed words on the same page. A different basis
-   *  is never merged, even for the same number. */
-  const sameKey = (c: DemoFact) => JSON.stringify([c.s, c.d, c.b, c.k ?? null, c.w, c.p]);
+   *  is never merged, even for the same number; nor are different conditions (a merged
+   *  cell would show one level's conditions for all). */
+  const sameKey = (c: DemoFact) => JSON.stringify([c.s, c.d, c.b, c.k ?? null, c.w, c.p, c.c ?? [], c.r ?? "", c.cp ?? []]);
 
   /** Number of levels when every level of the family states the same thing, else 0. */
   function sameForAllLevels(group: FamilyGroup, k: string): number {

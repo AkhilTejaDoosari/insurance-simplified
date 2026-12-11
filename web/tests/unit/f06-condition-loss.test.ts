@@ -228,3 +228,139 @@ describe("F-06: a verified value never loses its condition at read-back", () => 
     });
   }
 });
+
+/**
+ * Lane E (work order step 4, owner 2026-12-11; AGENTS "Conditions travel with values"): a
+ * value that STAYS verified after read-back - its condition IS printed on its page - is
+ * shown WITH that condition on every surface, not only inside a plain line that may be
+ * missing. D-104 item 4 left this open: the card showed conditions only inside the checked
+ * plain line, chat and export never. Two ways the line goes missing:
+ *   C: the engine's judge never checked a line (no `plainChecked`);
+ *   D: the line was checked, but its column heading is not printed on the page, so
+ *      read-back drops the line and keeps the value and its conditions (D-104 item 2).
+ * Both conditions are material under engine/evaluation/shown_conditions.py `materiality`
+ * (authorization; a visit cap). Invented plan only.
+ */
+const SHA_C = "c".repeat(64);
+const COND_PA = "Prior authorization is required";
+const COND_CAP = "limited to 20 visits per Policy Year";
+const PAGES_C = [
+  "Invented Campus Plan",
+  "Physical therapy $35 copay per visit\nPrior authorization is required for physical therapy.\nSpecialist visit $60 copay per visit\nSpecialist visits are limited to 20 visits per Policy Year.",
+];
+const DOC_C: V2Document = {
+  documentId: "dc", filename: "made-up-c.pdf", pages: 2,
+  facts: [
+    vf({ id: "c-pt", label: "Physical therapy", quote: "$35 copay per visit", page: 2, categoryKey: "pt", value: perVisit("35"), conditions: [COND_PA] }),
+    vf({ id: "c-spec", label: "Specialist visit", column: "In-Network Provider", quote: "$60 copay per visit", page: 2, categoryKey: "spec", value: perVisit("60"), conditions: [COND_CAP], plainChecked: true }),
+  ],
+  openItems: [], categories: CATS, categorySearch: {}, checksIncomplete: false,
+};
+const SESSION_DOCS_C: SessionDocument[] = [
+  { documentId: "dc", filename: DOC_C.filename, pageCount: 2, pages: PAGES_C, sha256: SHA_C },
+  { documentId: "db", filename: DOC_B.filename, pageCount: 2, pages: PAGES_B, sha256: SHA_B },
+];
+const EXTRACTIONS_C: Record<string, Extraction> = { dc: ex(SHA_C, 2), db: ex(SHA_B, 2) };
+
+async function seedC() {
+  const { session, capability } = createSession(SESSION_DOCS_C, {});
+  created.push(session.sessionId);
+  await saveComparisonResult({
+    sessionId: session.sessionId,
+    documentFingerprint: documentFingerprint(SESSION_DOCS_C),
+    payload: {
+      schemaVersion: "v1", factListVersion: "engine-v2", documents: [], rows: [], userContext: {},
+      engine: { documents: [DOC_C, DOC_B], extractions: EXTRACTIONS_C },
+    },
+  });
+  return { sessionId: session.sessionId, capability };
+}
+
+const SHOWN = [
+  { name: "C: no checked plain line", key: "pt", id: "c-pt", condition: COND_PA, value: "$35", question: "How much is physical therapy?" },
+  { name: "D: plain line dropped (column heading not printed)", key: "spec", id: "c-spec", condition: COND_CAP, value: "$60", question: "How much is a specialist visit?" },
+] as const;
+
+describe("Lane E: a value still verified after read-back is shown with its material condition on every surface", () => {
+  for (const c of SHOWN) {
+    it(`first view - ${c.name}`, () => {
+      const docs = confirmSavedEngineDocuments([DOC_C, DOC_B], SESSION_DOCS_C);
+      expect(docs[0].facts.find((x) => x.id === c.id)?.state).toBe("verified");
+      const card = cardText(docs, "dc", c.key);
+      expect(card.state).toBe("v");
+      expect(card.text).toContain(c.value);
+      expect(card.text.toLowerCase()).toContain(c.condition.toLowerCase());
+    });
+
+    it(`reload (GET /api/results) - ${c.name}`, async () => {
+      const { sessionId, capability } = await seedC();
+      const res = await getResults(new NextRequest(`http://localhost/api/results/${sessionId}`, { headers: cookie(capability) }), {
+        params: Promise.resolve({ sessionId }),
+      });
+      expect(res.status).toBe(200);
+      const docs = (await res.json()).engine.documents as V2Document[];
+      const card = cardText(docs, "dc", c.key);
+      expect(card.state).toBe("v");
+      expect(card.text).toContain(c.value);
+      expect(card.text.toLowerCase()).toContain(c.condition.toLowerCase());
+    });
+
+    it(`comparison (POST /api/compare, engine mocked) - ${c.name}`, async () => {
+      vi.stubEnv("ENGINE_URL", "http://engine:8000/");
+      vi.stubEnv("ENGINE_SERVICE_TOKEN", "made-up-token");
+      const { sessionId, capability } = await seedC();
+      const prov = { parser: { name: "made-up", version: "t" }, created_at: "2026-12-02T00:00:00Z" };
+      type Cell = components["schemas"]["Fact"];
+      const cell = (planId: string, id: string): Cell =>
+        ({ id, plan_id: planId, benefit_label: c.key, state: "verified", provenance: prov }) as unknown as Cell;
+      vi.mocked(postToEngine).mockResolvedValueOnce({
+        status: 200,
+        json: async () => ({
+          plan_ids: ["p1", "p2"],
+          rows: [{ key: `row-${c.key}`, label: c.key, category_key: c.key, group: "must_know", weight: 3, section: "in_all", cells: { p1: cell("p1", c.id), p2: cell("p2", `b-${c.key}`) }, markers: [] }],
+        }),
+      } as never);
+      const res = await postCompare(
+        new NextRequest("http://localhost/api/compare", {
+          method: "POST",
+          headers: { "content-type": "application/json", ...cookie(capability) },
+          body: JSON.stringify({ sessionId, planIds: ["dc", "db"] }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const view = (await res.json()).comparison as CompareView;
+      const docs = confirmSavedEngineDocuments([DOC_C, DOC_B], SESSION_DOCS_C);
+      const card = cardText(docs, "dc", `row-${c.key}`, view);
+      expect(card.state).toBe("v");
+      expect(card.text).toContain(c.value);
+      expect(card.text.toLowerCase()).toContain(c.condition.toLowerCase());
+    });
+
+    it(`chat (POST /api/chat) - ${c.name}`, async () => {
+      const { sessionId, capability } = await seedC();
+      const res = await postChat(
+        new NextRequest("http://localhost/api/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json", ...cookie(capability) },
+          body: JSON.stringify({ sessionId, question: c.question, planIds: ["dc"] }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const text = String((await res.json()).text ?? "");
+      expect(text).toContain(c.value);
+      expect(text.toLowerCase()).toContain(c.condition.toLowerCase());
+    });
+
+    it(`export (tableFromEngineDocuments + buildReportPdf, as /api/export does) - ${c.name}`, async () => {
+      const table = tableFromEngineDocuments(SESSION_DOCS_C, confirmSavedEngineDocuments([DOC_C, DOC_B], SESSION_DOCS_C));
+      const row = table.rows.find((r) => r.values.some((v) => v.documentId === "dc" && v.display.includes(c.value)));
+      expect(row?.verdict).toBe("SUPPORTED");
+      const pdf = await buildReportPdf({ table, userContext: {}, selection: { planIds: ["dc", "db"], tiers: {}, legacyTiersByDocument: {} } as never, contacts: [] } as never);
+      const proxy = await getDocumentProxy(pdf);
+      const { text } = await extractText(proxy, { mergePages: true });
+      const pdfText = (Array.isArray(text) ? text.join(" ") : text).replace(/\s+/g, " ");
+      expect(pdfText).toContain(c.value);
+      expect(pdfText.toLowerCase()).toContain(c.condition.toLowerCase());
+    });
+  }
+});

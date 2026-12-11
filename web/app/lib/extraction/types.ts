@@ -107,6 +107,11 @@ export interface CellValue {
   evidence: EvidenceCitation[];
   /** Present only on structural claims (table cell / prose statement). */
   anchor?: ClaimAnchor;
+  /** V2 (engine) values only: the conditions the engine verified with the value, each
+   *  re-confirmed printed on its page by the read-back gate (D-104). Shown next to the
+   *  value wherever it is shown (app/lib/engine/shown-claim.ts); never dropped by the
+   *  lexical qualifier check, which is for V1 qualifiers. */
+  conditions?: string[];
 }
 
 /** Why a row has no value (EC-10). A miss is never "not covered":
