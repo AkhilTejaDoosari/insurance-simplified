@@ -23,8 +23,8 @@ from app.providers.http import OVERLOADED, ProviderError
 from app.reconcile.engine import Fact, Reconciled, reconcile
 from app.reconcile.layout import PageLayout, norm, ocr_layout, read_layouts
 from app.reconcile.verify import Candidate, Status
+from app.recovery import experiment, proposals
 from app.recovery import instructions as instructions_check
-from app.recovery import proposals
 from app.recovery.budget import (
     PROVIDER_REFUSED,
     BudgetExceededError,
@@ -889,7 +889,7 @@ class RecoveryPipeline:
                 (f.label, header),
                 vf,
             )
-            code = carry_governing(code, [*vf.restrictions, *vf.footnotes])
+            code = carry_governing(_rule_off(code), [*vf.restrictions, *vf.footnotes])
             item = JudgeItem(
                 label,
                 header,
@@ -931,7 +931,7 @@ class RecoveryPipeline:
             checked, taken = around.row_checks(
                 code, cf.page, e.text_boxes[0], e.label, (e.label, column), cf
             )
-            checked = carry_governing(checked, [*cf.restrictions, *cf.footnotes])
+            checked = carry_governing(_rule_off(checked), [*cf.restrictions, *cf.footnotes])
             # the readings the judge sees are the code's after the row checks (they only
             # fail it, or give it a heading's person level, whose line the judge sees)
             item = JudgeItem(
@@ -1021,6 +1021,10 @@ class RecoveryPipeline:
         hidden words are held the same way; a document the instructions check flagged has
         every fact held (D-090 item 1)."""
         by_page = {lay.number: lay for lay in layouts}
+        if (off := experiment.rule_off()) in experiment.OPEN_CONDITIONS:  # evaluation only
+            lists = [f.open_conditions for f in facts] + [c.open_conditions for c in clauses]
+            for conds in lists:
+                conds[:] = [c for c in conds if c != off]
         hold_doubtful(facts, clauses, by_page)
         hold_hidden(facts, clauses, by_page)
         self._semantic(sha, facts, clauses, authorization, ledger, sbc=sbc, layouts=layouts)
@@ -2265,6 +2269,15 @@ def _answered(ledger: Ledger, batch: Sequence[int]) -> bool:
         None,
     )
     return last is not None and last.status in ("ok", "cached")
+
+
+def _rule_off(code: CodeCheck) -> CodeCheck:
+    """The code reading without the one problem an evaluation run skips
+    (app.recovery.experiment; off by default, never in the product)."""
+    off = experiment.rule_off()
+    if off not in experiment.CODE_PROBLEMS or off not in code.problems:
+        return code
+    return CodeCheck(code.interpretations, [p for p in code.problems if p != off])
 
 
 def _outcome_fixed(fact: VerifiedFact | ClauseFact) -> bool:

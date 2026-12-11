@@ -26,6 +26,7 @@ from enum import StrEnum
 
 from app.parsing.grid import has_value
 from app.reconcile.layout import Box, PageLayout, Word, norm
+from app.recovery import experiment
 from app.schemas.document import Table
 
 LINE_GAP = 1.7  # unruled cells end at a vertical gap of this many line heights
@@ -348,8 +349,12 @@ def _a_list_entry(candidate: Candidate, layout: PageLayout, verdict: "Verdict") 
 def _column_refusal(
     page_layout: PageLayout, head: Occurrence, layout: PageLayout, val: Occurrence
 ) -> str:
-    """Why ``head`` (on this page or the page before) does not head the value's column."""
-    if not _same_column(page_layout, head, layout, val):
+    """Why ``head`` (on this page or the page before) does not head the value's column.
+    An evaluation run may skip the same-column rule (app.recovery.experiment, off by
+    default, never in the product)."""
+    if not _same_column(page_layout, head, layout, val) and (
+        experiment.rule_off() != "header_not_above_value_column"
+    ):
         return "header_not_above_value_column"
     if page_layout is not layout and _prints_own_header(layout, val):
         return "page_prints_its_own_header"
