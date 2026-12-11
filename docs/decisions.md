@@ -2494,3 +2494,120 @@ keep_or_rollback, false verified 0, never loosen a rule)** ·
    - judge cost a document: SBC $0.0216 -> $0.041 (11.4 calls), brochures $0.0084 ->
      $0.014. An SBC now costs about $0.055, above D-087's $0.05 merge criterion: an
      owner decision before merging.
+
+# D-102 — LandingAI ADE as an evaluation-only layout lane: measured, ROLLBACK
+
+**Status: Measured, not kept (owner order 2026-12-10; KEEP only if coverage rises and false
+verified stays 0)** · lane `lane/ade-eval` (local, uncommitted, from `lane/tap-merge`) ·
+`engine/app/providers/ade.py`, `engine/app/parsing/ade_grid.py`,
+`engine/app/recovery/engines.py` (`AdeLayoutReader`), `engine/app/recovery/pipeline.py`
+(`_ade_stage`), `engine/app/api/extract.py` (`layout_reader`, evaluation only),
+`engine/evaluation/ade_parse.py`, `engine/evaluation/image_arms.py`
+(`--ade-cache`, `--ade-model`); tests `tests/test_ade_grid.py`. SDK `landingai-ade` 1.18.1
+(Apache-2.0) in the uv group `ade-eval` only: not in the product image (checked).
+
+1. **Design: ADE gives the geometry, the PDF gives the text.**
+   - One async parse job per file: STANDARD tier, tables as HTML, `atomic_grounding` on, no
+     block type suppressed. Snapshots are pinned (`dpt-3-verity-20261125`,
+     `dpt-3-pro-20260710`); a served `model_version` that differs stops the run.
+   - Raw replies are cached under `.local/ade/`, keyed by file sha256 + config hash +
+     snapshot + schema version. The reader reads only the cache; a miss is a reader
+     failure, never a parse.
+   - Cell text is the pdfplumber words whose centres fall in the cell box, in reading
+     order. ADE's own text is used only where the box holds no text-layer word; such a
+     cell is ADE-TEXT-ONLY and never proposed.
+   - Binding comes from the grid:
+     - the header cells covering the value's columns;
+     - a header-less sub-table inherits the header above it, or the previous page's,
+       only when every column lines up within 2 % of page width;
+     - otherwise the binding stays unproven.
+   - Blanks beside a filled plan column are UNKNOWN. A cell with two labelled values
+     gives two proposals. Non-table blocks count only where their text matches the PDF
+     words (token F1 ≥ 0.9); generated descriptions are discarded.
+   - The coverage ledger flags pages under 98 %, and those pages go to the text proposer.
+     `text_exact` and `text_normalized` are kept apart, with role and `source_word_ids`.
+   - The verifier, the Claude proposer and the Gemini 2-of-3 judge are unchanged.
+   - 19 synthetic tests; 11 of 11 mutations caught (scratch worktree).
+2. **A false verified found and fixed in the lane (grid `ade-grid-3`).**
+   - Verity run 3 showed 3 SBC values (85c5ad0d p3) under the header "…Network Provider /
+     amount.".
+   - Cause: a page break carried the fragment "amount." into one cell of the row under
+     the header, and that row was counted as a header row. OpenDataLoader reads the same
+     fragment as that column's header, and the verifier accepts that header path (it
+     does so in the baseline runs too). In runs 1–2, and in every baseline run, Claude
+     also proposed those cells under "Network Provider…", and the fact took that header.
+     In run 3 Claude proposed nothing for those cells, so the fact was shown with the
+     header ADE and OpenDataLoader gave it: "amount.".
+   - Fix: a lone fragment row only ever ends the header earlier
+     (`test_a_lone_fragment_under_the_header_is_never_part_of_a_column_header`).
+   - On every cached grid (Verity 170 tables, Pro 187) the fix changes only those 20
+     bindings. The Verity runs below used the build before the fix; the Pro runs used
+     the fixed build.
+3. **Measured.**
+   - Set and judge: the 22 keyed validation PDFs (190 pages); SBC keys 454 lines,
+     student 298, travel 245. Fresh 2-of-3 judge votes; readers and saved Claude replies
+     as in D-101 (`.local/eval-out/d102/`).
+   - Baseline: D-101's runs (`d101/fix10a`, `fix10b`, `fix11`). Travel uses `fix11` only,
+     because the two earlier runs predate the rule-2 fix.
+
+   | arm | SBC shown | student | travel | false verified (SBC / brochure) | sec/page | $ model/page | ADE $/page |
+   | --- | --- | --- | --- | --- | --- | --- | --- |
+   | current | 256, 251, 261 (56.4 %) | 40, 42, 42 (13.9 %) | 30 (12.2 %) | 0 / 0 | 8.3–9.1 | 0.0045 | — |
+   | + Verity (Haiku) | 254, 256, 239 (55.0 %) | 47, 47, 48 (15.9 %) | 31, 27, 31 (12.1 %) | **0, 0, 3** / 0 | 11.8–12.4 | 0.0056 | 0.0043 |
+   | + Pro (Haiku), 2 runs | 247, 256 (55.4 %) | 45, 48 (15.6 %) | 41, 24 (13.3 %) | 0, 0 / 0 | 12.4–13.9 | 0.0056 | 0.0123 |
+   | + Verity, Sonnet proposer (keyed only, 1 run) | — | 46 | 19 | — / 0 | 13.7 | reader 14× Haiku | 0.0043 |
+
+   - **False not-mentioned:** 0 in every run.
+   - **Wrong binding:** SBC wrong column 3 (Verity run 3, fixed in §2), otherwise 0.
+     Keyed "column unproven": 112 (current) → Verity 98, 93, 126 → Pro 126, 128.
+   - **Missing reasons:**
+     - SBC: grouping 5 → Verity 17, 5, 8 (cells holding several tiers that the key
+       splits); judge rejected 28 → 23–47, which is the main source of the SBC spread.
+     - Keyed: not proposed 162 → about 100; wrong match 54 → 84–117; grouping 4 → 13–46.
+       ADE turns unproposed values into proposals that do not match a key line.
+   - **Coverage ledger:**
+
+     | | Verity | Pro |
+     | --- | --- | --- |
+     | pages flagged (of 190) | 35 | 26 |
+     | blank cells UNKNOWN | 45 | 44 |
+     | values unbound | 286 | 263 |
+     | bindings | 2,267 | 2,360 |
+     | ADE-text-only cells | 8 | 2 |
+     | blocks discarded | 269 | 218 |
+   - **Credits:** Verity 81.7 (0.43 a page), Pro 233.2 (1.23 a page); 314.9 of the
+     900-credit cap. ADE parse time (about 15 s a document) is not in sec/page: the runs
+     read the cache.
+   - **Faithful rewrites:** SKIPPED. It needs the GPT judge through the gateway; this
+     order set no cap for it, and its last run (C1 run 2) judged 0 of 228 lines.
+   - **Spend:** Anthropic $1.56 of $15, Gemini $4.51 of $5. A third Pro run and fresh
+     baseline runs did not fit under the Gemini cap and were not run.
+4. **Verity confidence does not mark wrong text.**
+   - ADE's words differ from the PDF's in 90 of 4,602 Verity cells (18 in order only);
+     the median confidence of those cells is 1.0, and only 10 % are below 0.9.
+   - Over all cells, p1 = 0.96 and 1.5 % are below 0.99. Pro differs in 153 of 4,786
+     cells and reports no confidence.
+   - No threshold is recommended: ADE-TEXT-ONLY cells stay never verified.
+5. **Decision: ROLLBACK both ADE arms.**
+   - Coverage did not rise: SBC fell (Verity −6.3, Pro −4.5 lines on average); student
+     rose (+6 lines, 2 %); travel moved within its noise.
+   - Verity produced false verified in 1 of 3 runs. The fix is proven only on Pro's 2 runs.
+   - Each page costs about 2× (Verity) to 4× (Pro) as much and takes about 40 % longer.
+   - Sonnet as proposer did worse than Haiku on the keyed set, at 14× the reader cost.
+   - The lane code stays on `lane/ade-eval`, unmerged and uncommitted; nothing reaches
+     production.
+6. **Parked.**
+   - ADE Extract/Ground as a third proposer: not built, per the order.
+   - A line-based tier split: cells printing "Tier 1: … Tier 2: …" on separate lines,
+     where the key wants each tier. This is the grouping loss above, and it affects every
+     reader, not only ADE.
+7. **Risk found on the current path (not ADE).**
+   - The table verifier accepts OpenDataLoader's header path ending in the fragment
+     "amount." for 85c5ad0d p3's network column (verified candidates in `d101/fix11`).
+   - The shown header is right only because Claude's proposal for the same cells names
+     "Network Provider…". If a live reply leaves those cells out, the values can be shown
+     under "amount.".
+   - Not yet measured: whether OpenDataLoader alone, with no second reader, is enough to
+     show them.
+   - The lone-fragment rule belongs in the table verifier's header check too. That is a
+     trust-rule change, so it needs owner approval.
