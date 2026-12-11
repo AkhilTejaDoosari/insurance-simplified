@@ -7,6 +7,29 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 ---
 
+## Milestones to V2.0 (owner 2026-12-11)
+
+**Current version:** 2.0.0a0 (engine) / 2.0.0-alpha.0 (web). V2.0 = release after the holdout test.
+
+**Scope freeze.** While a milestone is open, work only on its steps. New ideas go to Parked
+with a one-line verdict. Exception: a confirmed false-verified / hidden-condition /
+data-safety bug jumps the queue. Each milestone ends with a version bump (engine PEP 440, web
+semver) + local tag on lane/tap-merge; merge/push only with owner approval. Numbers = mean of
+3 fresh runs; SBC noise ±5 lines.
+
+| Version | Name | Steps | Done when |
+| --- | --- | --- | --- |
+| **2.0.0-alpha.1** | "Honest values" | 0-5 | ALL of: FV = 0 on 3 fresh runs, all types · "Verified shown without its material condition" = 0 on first view, reload, compare, chat, export (tests + offline replay) · shown-correct SBC ≥ 251, student ≥ 40, travel ≥ 19 · faithful-rewrite check includes conditions and is 100 % (unfaithful lines fixed or downgraded) · whole-PDF map and judge-with-reasoning tests decided keep/rollback as D-entries · justification + AGENTS rule committed (done `7636b8f`) · all tests green, none weakened, build clean |
+| **2.0.0-beta.1** | "SBC 80%" | 6-8 | SBC ≥ 364/454, FV = 0, hidden material = 0, rewrites 100 % · yellow only where precision ≥ 0.98 and 95 % lower bound ≥ 0.90 (D-entry) · cost per SBC doc recorded · owner decides merge |
+| **2.0.0** | "V2.0" | 9-12 | 36 draft student/travel keys reviewed · student and travel ≥ 80 % on DEV with FV = 0 and hidden material = 0 · HOLDOUT ≥ 80 % per type with FV = 0 · PROGRESS and architecture current · owner approves merge + deploy |
+
+**Work order for alpha.1:** 0 finish measuring (Table A + step B) → 1 docs (done) → 2 free
+judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + judge A/B →
+4 build condition display (Verified + material conditions, yellow + reason, conflict slot) →
+5 conditions into plain-line check + one faithful-rewrite run.
+
+---
+
 ## 0. THE accuracy procedure (owner 2026-12-09)
 
 The only way accuracy work runs under the charter. Work strictly in this order: a stage
