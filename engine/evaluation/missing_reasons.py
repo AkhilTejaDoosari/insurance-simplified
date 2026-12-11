@@ -70,7 +70,7 @@ REASONS = (
     "grouping",
 )
 SEVERAL = {"several_amounts_unassigned", "amount_role_unproven"}
-COLUMN = {"column_not_proven", "value_is_column_header", "person_not_carried"}
+COLUMN = {"column_not_proven", "value_is_column_header", "person_not_carried", "column_unproven"}
 JUDGE = {"judge_rejected", "judge_issue", "judge_meaning_incomplete"}
 CANDIDATE_COLUMN = re.compile(r"^(header_|no_header|cell_continues)")
 CANDIDATE_WRONG = {"value_not_in_the_labelled_row", "label_not_printed_on_page"}
@@ -143,13 +143,16 @@ def _first(reasons: Sequence[str]) -> tuple[str, str]:
 
 
 def held_reason(fact: dict[str, Any]) -> tuple[str, str]:
+    """A proven fact's one held reason. A fact with an open condition is never sent to the
+    judge (``pipeline.py`` ``judgeable``), so its ``judge_not_run`` is that condition: the
+    condition is named (``column_unproven`` in the column bucket), never "judge not run"."""
     if fact.get("binding_reason"):
         return "column unproven", fact["binding_reason"]
+    opened = [str(c) for c in fact.get("open_conditions") or []]
     reasons = [
-        *fact["semantic_reasons"],
-        *(["open_conditions"] if fact.get("open_conditions") else []),
+        r for r in fact["semantic_reasons"] if not (opened and r.split(":")[0] == "judge_not_run")
     ]
-    return _first(reasons)
+    return _first([*reasons, *opened])
 
 
 def candidate_reason(key: KeyLine, cand: dict[str, Any]) -> tuple[str, str]:
@@ -164,14 +167,46 @@ def candidate_reason(key: KeyLine, cand: dict[str, Any]) -> tuple[str, str]:
     return "not proposed", (reasons[0] if reasons else cand["status"])
 
 
+def lead_in(clause: dict[str, Any]) -> str:
+    """The governing lines a list item was asked with (an exclusion list's lead-in,
+    "... are expressly excluded from coverage ...")."""
+    printed = (clause.get("asked") or {}).get("printed") or {}
+    return " ".join(printed.get("governing_text_same_row_or_footnote") or [])
+
+
+ITEM_NUMBER = re.compile(r"\s*(\d+(?:\.[a-z])?)\.?\s")
+
+
+def item_number(label: str) -> str | None:
+    """A list item's printed number ("7.b." -> "7.b"), or None."""
+    m = ITEM_NUMBER.match(label.lower())
+    return m.group(1) if m else None
+
+
+def item_holds(key: KeyLine, clause: dict[str, Any]) -> bool:
+    """A list item holds the key line: same page; its label, or its printed item number,
+    is the key's; and its whole printed words (the diagnostics' ``value`` is cut short) or
+    its list's lead-in hold the key's value."""
+    if clause["page"] != key.page:
+        return False
+    number = item_number(key.row_label)
+    if not (
+        label_matches(key, clause["label"]) or (number and number == item_number(clause["label"]))
+    ):
+        return False
+    full = ((clause.get("asked") or {}).get("printed") or {}).get("value") or ""
+    return any(holds_value(key, t) for t in (clause["value"], full, lead_in(clause)))
+
+
 def held_fact(key: KeyLine, diag: dict[str, Any]) -> dict[str, Any] | None:
     """The checked fact or clause that holds the key's value under its label (one under
-    the key's column first), or None."""
+    the key's column first), or None. A list item is matched by ``item_holds``: by its
+    printed number too, and through its list's lead-in (the item never prints it)."""
     labelled = [
         f
-        for f in [*diag["facts"], *diag.get("clauses", [])]
+        for f in diag["facts"]
         if f["page"] == key.page and holds_value(key, f["value"]) and label_matches(key, f["label"])
-    ]
+    ] + [f for f in diag.get("clauses", []) if item_holds(key, f)]
     labelled.sort(
         key=lambda f: not (key.network and norm(key.network) in norm(f.get("header") or ""))
     )
@@ -213,8 +248,10 @@ def missed_reason(  # noqa: PLR0911 - one return per reason, in stage order
 
 
 def read_pages(diag: dict[str, Any], calls: Sequence[dict[str, Any]]) -> set[int]:
-    """Pages a reader answered (ok or cached) or a parser proposed a value on."""
+    """Pages a reader answered (ok or cached), a parser proposed a value on, or a list
+    item was proven on."""
     read = {c["page"] for c in diag["candidates"] if not c["reader"].startswith("text:")}
+    read.update(f["page"] for f in diag.get("clauses", []))
     for c in calls:
         if c["stage"] in ("text", "visual") and c["status"] in ("ok", "cached"):
             read.update(c["pages"])
