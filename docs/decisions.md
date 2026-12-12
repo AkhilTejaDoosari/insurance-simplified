@@ -3080,3 +3080,25 @@ year" for printed "$500 per person") - the value display, not the plain line.
    and travel 100 %; shown-correct SBC 266/269/265, student 50/48/49, travel 27/23/30 (same
    as D-110); FV 0 in all six runs. Spend: Gemini $0.02, GPT $0.02.
 4. **Released:** engine `2.0.0a1`, web `2.0.0-alpha.1`, local tag `v2.0.0-alpha.1`; no push.
+
+# D-115 — beta.1 step 1: the card's big value says only the printed basis (owner 2026-12-12)
+
+1. **Rule.** The big value on a card (also the comparison cell and the demo chat, which
+   read the same value) names a basis only when the value's printed words or its column
+   print it ("$500 per person" never becomes "$500 per year"); a person or network printed
+   with the amount ("per person", "Individual:", "in-network") is kept, never one from a
+   condition later in the cell. A basis not stated still shows the printed words whole with
+   "basis not stated in document". Web only (`shown-value.ts` `shownValue`, `fa56120`);
+   the engine, its facts and the frozen scorers are unchanged, so scoring is not affected.
+   The match score still uses the engine's basis (unchanged).
+2. **Tests first:** `card-value-printed-basis.test.ts` (5 cases, red before the change).
+   Changed expectations of the old rule: chat "$4,100 per year" -> "$4,100 person" and
+   "$700 per year" -> "$700 person" (printed "... person / ... family"); "$5 per visit" ->
+   "$5" for a cell printing no "visit"; match list "$100,000 for life" -> "$100,000" and
+   "$100 per year" -> "$100" (invented quotes print no basis).
+3. **Measured** (offline replay of the six alpha.1 runs through the old and new web code):
+   21 card values change (SBC 6, student 9, travel 6; 7 distinct), each drops a basis its
+   cell did not print (e.g. "$400 per year" -> "$400" under "Annual Deductible"); verified
+   after read-back unchanged (SBC 498/502/494, student 58/59/55, travel 34/31/35); hidden
+   material conditions 0 on first view and reload; FV 0 and shown-correct unchanged
+   (engine unchanged: SBC 266/269/265). Web 1992 passed / 44 skipped, tsc, lint, build clean.
