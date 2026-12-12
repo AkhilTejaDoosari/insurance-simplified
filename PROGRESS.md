@@ -28,17 +28,30 @@ judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + 
 4 build condition display (Verified + material conditions, yellow + reason, conflict slot) →
 5 conditions into plain-line check + one faithful-rewrite run.
 
-**alpha.1 checklist (2026-12-11, batch D-105..D-107; lanes E/F await owner approval):**
+**alpha.1 checklist (checked 2026-12-12 on `lane/tap-merge`, D-108):**
 
 | Done-when item | Status | Evidence |
 | --- | --- | --- |
-| FV = 0 on 3 fresh runs, all types | **Not met** | every run this batch FV 0 (SBC only: base replay, 5 rule-off runs, N1, R1); no 3 fresh runs per type on BASE `052356e` |
-| Verified without material condition = 0 on 5 surfaces | **Met on `lane/conditions-display`** (not on lane/tap-merge) | SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
-| Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met on the last runs, not as a 3-run mean on BASE** | SBC 254 (base replay, `052356e`), student 43, travel 28 (D-103, one run) |
-| Faithful-rewrite check includes conditions, 100 % | **Not met** | code on `lane/plain-check` (`f9dc42c`, plain-check-3); run needs a GPT key (~$0.81) |
+| FV = 0 on 3 fresh runs, all types | **Met on `0dfd8f0`** | step-4 runs `d108/s4-r{1,2,3}-{sbc,keyed}`: FV 0 in all six; SBC 266/267/267, student 50/48/49, travel 27/23/29 |
+| Verified without material condition = 0 on 5 surfaces | **Met on the recorded replay** | lane E merged as `444d46c`; SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
+| Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met on 3 fresh runs, `0dfd8f0`** | means SBC 266.7/454, student 49/298, travel 26.3/234; ranges 266–267 / 48–50 / 23–29; D-108 isolates SBC 254 -> 261, not the student gain |
+| Faithful-rewrite check includes conditions, 100 % | **Not met: 68–100 % per type and run** | measured 2026-12-12, gpt-5.5 direct (owner key), plain-check-3, six step-4 runs, every shown line judged (0 unjudged), GPT $0.61 of $2. Faithful/shown: SBC 177/221, 169/211, 193/230 (80–84 %); student 32/47, 45/48, 50/52 (68–96 %); travel 30/30, 26/27, 24/33 (73–100 %). Main differences: condition (19–38 per SBC run), network (0–14), plan level (13, student r1), person (7, r3). Unfaithful lines are neither fixed nor downgraded yet; 50-line owner sample in `.local/eval-out/d108/sample50.json`. The earlier gateway attempt was refused (`account_budget`, `faithful-run-20261212.log`) |
 | Whole-PDF map and judge-with-reasoning decided as D-entries | **Met** | D-106 ROLLBACK, D-107 ROLLBACK |
 | justification + AGENTS rule committed | **Met** | `7636b8f` |
-| All tests green, none weakened, build clean | **Met** | engine 1010 passed / 1 skipped; web 1944 passed / 44 skipped, tsc clean; lane E build + e2e (1 pre-existing live.spec 503); diffs checked independently |
+| All tests green, none weakened, build clean | **Met (2026-12-12, after the ESLint fix)** | the ESLint patch error predated this batch (same on `main`): `eslint.config.mjs` spread the eslintrc-style `eslint-config-next` into a flat config, so lint never ran. Fixed with `FlatCompat` (Next 15 docs; `@eslint/eslintrc` declared, already installed with ESLint 9); lint then 0 errors / 2 deliberate warnings, both kept with a reasoned disable note. Now: `next lint` no warnings or errors; web 1963 passed / 44 skipped, tsc pass, build exit 0 with no lint error; full e2e 65 passed / 10 skipped (local Supabase env loaded). Engine unchanged since 1023 passed / 1 skipped. No assertions changed |
+
+**Release held (2026-12-12):** versions remain engine `2.0.0a0` / web
+`2.0.0-alpha.0`; no release commit or `v2.0.0-alpha.1` tag. The faithful-rewrite check
+now runs (OpenAI direct) but is 68–100 % per type and run, not 100 %: the unfaithful shown lines must be fixed or downgraded first.
+
+**live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
+`fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,
+and pass with them. The test calls `/api/upload`, not `/api/extract`: F-04 did not
+cause it. The missing variables were `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and
+`SUPABASE_STORAGE_BUCKET`; source the local stack's generated `e2e.env` (see
+`scripts/e2e-local-supabase.sh`) before running e2e. The real durable save and
+capability checks then work; the expected 201 and all authorization assertions
+are unchanged. No production, auth or persistence code change was needed.
 
 ---
 

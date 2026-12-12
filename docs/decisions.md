@@ -2856,3 +2856,29 @@ $0.06; the provider may still bill them): worst case Anthropic $3.43, Gemini $3.
 5. **Not in the prompt** (lane B: the judge is right there, the fix belongs in the code):
    person level (D, 14 keyed), network words in the value (E1), condition fragments and
    misattribution (F/G), "/inpatient stay" basis (C1), E3 "Non-IHCP" network reason.
+6. **Fresh alpha.1 check (step 4, rechecked 2026-12-12):** six saved runs, all on clean
+   `0dfd8f0`, give SBC 266/267/267 (mean 266.7/454), student 50/48/49 (49/298), travel
+   27/23/29 (26.3/234), FV 0 throughout. These are fresh readings and votes, not the
+   controlled comparison above: SBC 254 -> 261 isolates this prompt; 254 -> 266.7 and
+   student 43 -> 49 compare earlier single runs with later means. The student gain was
+   not isolated to D-108. Lane E displays conditions (`444d46c`); lane F strengthens the
+   plain-line check (`17acf8f`); neither is the controlled coverage improvement.
+7. **Faithful rewrites still blocked (2026-12-12):** owner authorized GPT on the six
+   step-4 folders with a $2 cap. The first request was refused with HTTP 422
+   `account_budget`; the shared ledger records GPT $0 and no pending reservation.
+   All 564 distinct lines (899 occurrences) remain unjudged, so this is not a 100 %
+   result. No version bump, release commit or local alpha.1 tag was made.
+8. **live.spec:437 was not an F-04 regression (2026-12-12):** the same isolated
+   capability test fails with upload 503 before F-04 (`900071d`) and on `0dfd8f0`
+   when the local Supabase exports are absent; both pass when the local stack's
+   `e2e.env` is loaded. The test never calls extract. The upload route, e2e config,
+   local-stack setup and this test have no diff between those commits. No assertion
+   or application code changed. Full current e2e: 65 passed / 10 skipped; lead's
+   independent full live.spec rerun: 20 passed. Separate remaining gate: the web
+   build finishes but reports the ESLint patch-loader error (not clean lint).
+9. **Faithful rewrites measured, not 100 % (2026-12-12, later):** gpt-5.5 through OpenAI directly (owner key; $5 / $30
+   per 1M tokens, OpenAI pricing page), plain-check-3, the six step-4 folders, every shown line judged, GPT $0.61 of the
+   $2 cap. Faithful/shown: SBC 177/221, 169/211, 193/230; student 32/47, 45/48, 50/52; travel 30/30, 26/27, 24/33.
+   Mostly a condition the plain line drops or changes (19–38 per SBC run), then network, plan level and person. Not a
+   pass: the alpha.1 item needs these lines fixed or downgraded. The ESLint gate is closed: the flat config now loads
+   `eslint-config-next` through `FlatCompat`; lint and build report no errors or warnings. No tag.
