@@ -122,6 +122,14 @@ def test_the_same_notes_stay_material_off_their_row() -> None:
         label="X",
         value="$0",
     ) == (True, "authorization")
+    # The placeholder never hides a restriction printed in its own sentence (verifier, Phase 3).
+    for condition in [
+        "Prior authorization required ----none----",
+        "Not covered ----none----",
+        "Limited to 20 visits ----none----",
+        "Out-of-network not covered ----none----",
+    ]:
+        assert materiality(condition, label="X", value="$0")[0], condition
 
 
 def test_repeats_and_formatting_are_not_material() -> None:

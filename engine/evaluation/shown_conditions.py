@@ -138,13 +138,15 @@ _FAMILY_OOP = re.compile(
 _NO_OOP = re.compile(r"^thisplandoesnothaveanoutofpocketlimit(?:onyourexpenses)?$")
 _NOT_APPLICABLE = frozenset({"notapplicable", "na", "none"})
 _PERSON_AMOUNT = re.compile(r"\b(?:individual|person|member|self|single)\b", re.IGNORECASE)
-_PLACEHOLDER = re.compile(r"^[A-Za-z /&]{0,40}-{3,}\s*none\s*-{3,}\.?$", re.IGNORECASE)
+# A sub-row label followed by a "----none----" placeholder; the label itself must name no
+# restriction (a rule matching the label keeps the sentence material).
+_PLACEHOLDER = re.compile(r"^(?P<label>[A-Za-z /&]{0,40}?)\s*-{3,}\s*none\s*-{3,}\.?$", re.I)
 
 
 def _explains_shown(sentence: str, label: str, value: str) -> bool:
     s, lab, val = _letters(sentence), _letters(label), _letters(value)
-    if _PLACEHOLDER.match(sentence.strip()):
-        return True
+    if m := _PLACEHOLDER.match(sentence.strip()):
+        return not any(rule.search(m["label"]) for _, rule in _RULES)
     if _NOT_COUNTED.match(s):
         return f"notincludedinthe{_OOP}" in lab
     if _FAMILY_OOP.match(s):
