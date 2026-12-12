@@ -2882,3 +2882,61 @@ $0.06; the provider may still bill them): worst case Anthropic $3.43, Gemini $3.
    Mostly a condition the plain line drops or changes (19–38 per SBC run), then network, plan level and person. Not a
    pass: the alpha.1 item needs these lines fixed or downgraded. The ESLint gate is closed: the flat config now loads
    `eslint-config-next` through `FlatCompat`; lint and build report no errors or warnings. No tag.
+
+# D-109 — Stricter in-app plain-line check, faithful judge clarified, family OOP note material (owner 2026-12-12)
+
+**Owner decisions (2026-12-12), after reviewing ten unfaithful lines:**
+
+1. The family out-of-pocket note ("other family members ... meet their own out-of-pocket
+   limits until the overall family out-of-pocket limit has been met") is MATERIAL on every
+   row, like the family deductible note. Corrects the 2026-12-11 call (it was not material
+   beside a person and a family amount). `evaluation/shown_conditions.py`.
+2. The in-app check (`plain-check-4`) fails a line that leaves out a material condition, the
+   network / tier / pharmacy / plan column the value comes from, or another price printed in
+   the same cell. Code fails a left-out price or column before the judge (`check_shown`);
+   the judge is told the same rules. A failed line is not shown: the card shows the printed
+   words and conditions; the value stays.
+3. The GPT faithful judge (`faithful-check-1`) keeps the plain-check-3 text word for word
+   plus two clarifications only: "you pay $10" for "$10 copay" is faithful; "you" / "for
+   you" names no person when none is printed. Nothing else in the judge changed.
+
+**Judge clarification, same lines before / after** (the six step-4 folders, `0dfd8f0`;
+faithful / shown, gpt-5.5, effort low):
+
+| Run | plain-check-3 | faithful-check-1 |
+| --- | --- | --- |
+| SBC r1 / r2 / r3 | 177/221, 169/211, 193/230 | 177/221, 167/211, 170/230 |
+| student r1 / r2 / r3 | 32/47, 45/48, 50/52 | 47/47, 41/48, 47/52 |
+| travel r1 / r2 / r3 | 30/30, 26/27, 24/33 | 30/30, 26/27, 31/33 |
+| total SBC / student / travel | 539/662, 127/147, 80/90 | 514/662, 135/147, 87/90 |
+
+The two targeted classes fell: basis 13 -> 8, person 8 -> 0. But the same judge on the
+same lines also swung on classes the clarification does not touch (SBC r3 network 14 -> 29;
+student plan level 13 -> 0 in r1, 0 -> 7 in r2): GPT at low effort is not stable from one
+call to the next on identical input. A single faithful-check run is not a precise number.
+
+**Stricter in-app check, rerun on `63d43b8`** (each step-4 run replayed with
+`--saved`; Claude readings mostly cached, judge votes NOT replayed - every Gemini vote was
+fresh, see below):
+
+| Run | SBC shown / printed words | student | travel | GPT faithful on shown | shown correct | FV |
+| --- | --- | --- | --- | --- | --- | --- |
+| before (s4 r1, r2) | 221/278, 211/290 | 47/9, 48/11 | 30/4, 27/4 | see above | SBC 266, 267 | 0 |
+| after (s7 r1) | 157/342 | 9/49 | 30/4 | SBC 144/157, student 9/9, travel 30/30 | SBC 266, student 50, travel 27 | 0 |
+| after (s7 r2) | 146/331 | 9/50 | 27/4 | SBC 132/146, student 9/9, travel 26/27 | SBC 250, student 48, travel 23 | 0 |
+
+Shown-conditions replay (web view, five surfaces and reload, family OOP note now material):
+hidden material 0 on both runs. Student lines fall 47 -> 9 because no written student line
+names its plan (Platinum Plan / Standard); the writer never sees the column.
+
+**Round 3 is invalid.** The judge votes were not replayed (all 195 SBC votes per run went
+to Gemini fresh): the rerun cost Gemini $1.73, and round 3 met the $5 Gemini cap - every
+judge call skipped, every fact "couldn't confirm" (fail-closed, FV 0, nothing shown).
+Expected a few cents; a one-document trial first would have shown it.
+
+**Spend (whole D-108/D-109 batch, shared ledger):** Gemini $4.97 of $5, Anthropic $0.66 of
+$3, GPT $1.23 of $2.
+
+**Verdict:** the three changes are in (owner decisions, not measured ideas). alpha.1 not
+met: faithful rewrites are not 100 % (SBC 90-92 % of shown lines), round 3 incomplete,
+SBC shown-correct 250 in r2 (fresh judge votes). No version bump, no tag.
