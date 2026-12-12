@@ -2703,3 +2703,117 @@ item 4's "the fact keeps its value and loses its line" when the lost word is a c
 6. **F-04, the rule.** A result that could not be saved answers 503 `DEPENDENCY_UNAVAILABLE`,
    retryable, with no result. With background jobs enabled, `engine: "fallback"` and
    `engine: "llm"` are refused (400) before anything is read.
+
+---
+
+# D-105 — Table A measured: each SBC hold rule switched off once, fresh judge votes (no rule changed)
+
+**Status: Measured (owner order 2026-12-11, alpha.1 step 0; lead recommends keeping all five
+rules; the owner decides)** · code BASE `052356e` (lane/tap-merge, every run.json records it,
+clean tree) · switches `ENGINE_EXPERIMENT_RULE_OFF` and `ENGINE_EVAL_JUDGE_VOTES=replay`
+(evaluation only, off by default) · runs `.local/eval-out/d105/laneA/`.
+
+1. **Method.** Base = replay of D-103's s5base votes on BASE (same correct-key set and the
+   same 497 unkeyed shown values as s5base, line for line). Each off run switches ONE rule
+   off and replays the base votes; only facts whose judge input changed get fresh 2-of-3
+   Gemini votes (this is D-103 §4's experiment, now with real votes instead of fail-closed).
+   Frozen SBC matcher, 454 key lines, 17 SBCs.
+2. **Table A** (base 254 shown correct, FV 0, 15 conflicts):
+
+   | rule off | shown correct | gained | lost | new FV | new wrong | new unkeyed shown | conflicts | fresh $ (Gemini / Anthropic) |
+   | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+   | several_amounts_unassigned | 260 | +6 | 0 | 0 | 0 | 0 | 15 | 0.020 / 0.005 |
+   | cross_reference_unresolved | 273 | +19 | 0 | 0 | 0 | +30 | 15 | 0.090 / 0.013 |
+   | external_reference | 277 | +23 | 0 | 0 | 0 | +43 | 15 | 0.143 / 0.021 |
+   | governing_text_unverified | 280 | +26 | 0 | 0 | 0 | +146 | 15 | 0.240 / 0.023 |
+   | header_not_above_value_column | 219 | +5 | 40 | 0 | 0 | +23 (76 no longer shown) | 323 | ~0.10 / 0.122 |
+
+   D-103's upper bounds were +15, +19, +28, +34; measured gains are 6, 19, 23, 26.
+3. **Reading.** No rule produced a false verified or a wrong line, but the matcher checks the
+   value only, not the conditions a hold protects. The three open-condition rules hold values
+   whose governing or cross-referenced condition is not verified; releasing them would show a
+   Verified value without a checked material condition, which AGENTS.md now forbids
+   ("conditions travel with values"). several_amounts_unassigned guards D-083's trust bug.
+   The same-column rule protects 40 correct lines and keeps conflicts at 15 (323 without it).
+4. **Recommendation: keep all five rules.** The measured gains (+19 to +26) are the size of
+   the prize for the open-condition rules if their conditions can be carried and confirmed
+   (D-106 shows a whole-PDF read does not link them).
+5. **Verified** by an independent agent (`.local/eval-out/d105/verify2/`): every number above
+   recomputed from diagnostics with the frozen matcher; MATCH.
+
+# D-106 — Whole-PDF map test (Sonnet, Gemini): measured, ROLLBACK
+
+**Status: Measured (owner order 2026-12-11; keep rule set before the test)** · lane
+`lane/pdf-map` (`04880c2`, `70f104b`; evaluation only, not merged) ·
+`engine/evaluation/pdf_map.py`, `engine/app/providers/gemini_paid.py` (`read_pdf`, eval only) ·
+runs `.local/eval-out/d105/laneC/`.
+
+1. **Test.** Each keyed validation PDF sent whole, one call, to Sonnet (`claude-sonnet-5-5`)
+   and Gemini (`gemini-3.8-flash`): every benefit value with its page, its conditions (with
+   the page, also from other pages), and every place the document gives two values for one
+   thing. Scored with the frozen scorers; every model value counted as shown.
+2. **Keep rule (owner, set before):** wins at least one of (1) more correct than our engine
+   beyond noise (SBC ±5), (2) links a clear share of the 57 cross-page lines (19
+   cross_reference_unresolved + 38 governing_text_unverified), (3) finds most of the 11
+   conflicts with few false ones; AND costs under $0.10/doc.
+3. **Measured.** Gemini 22/22 docs; Sonnet 17/22 (5 SBCs did not fit the lane cap).
+
+   | | Gemini correct / wrong / missing | Sonnet correct / wrong / missing | engine shown correct |
+   | --- | --- | --- | --- |
+   | SBC | 430 / 22 / 2 of 454 | 255 / 15 / 23 of 293 | 254 (Gemini set), 160 (Sonnet set) |
+   | student | 57 / 111 / 130 of 298 | 76 / 29 / 193 | 43 |
+   | travel | 89 / 55 / 90 of 234 | 83 / 47 / 104 | 28 |
+
+   - Unchecked model values: every "wrong" line would be a false verified if shown (Gemini 22
+     SBC, 111 student).
+   - Lines our engine never proposed that the model got right: Gemini SBC 3, student 14,
+     travel 25; Sonnet 2, 11, 29. On SBC the engine already proposes all but 6 key lines: its
+     gap is holds, not reading.
+   - Cross-page conditions: 0 of the 57 linked by either model.
+   - Conflicts: Gemini 2 of 11 (+1 false group), Sonnet 5 of 11 (+3 false).
+   - Long PDFs: e4a35197 (18 pages) last third Gemini 0/116 (stops at page 13), Sonnet 1/116,
+     engine 9/116.
+   - Cost per doc: Gemini $0.077 at the ledger price (incl. one cut-off call), Sonnet $0.159.
+4. **Decision: ROLLBACK both.** Criteria (2) and (3) fail for both; Sonnet fails the cost
+   clause. Gemini meets criterion (1) only on raw values: 430 vs 254 counts unchecked values
+   (22 wrong on SBC), against the engine's shown-and-verified values; the extra correct SBC
+   values are ones the engine already proposes and holds, so a map adds nothing shown there.
+   The owner confirms this reading (see the batch report).
+5. **Parked:** Gemini's map as an extra proposer for brochures only, through the existing
+   verifier (targets the 39 brochure key lines the engine never proposes); new keep rule
+   first.
+6. **Verified** independently (`.local/eval-out/d105/verify2/`): all numbers MATCH; strict
+   count (a key line contradicted by another row is not correct) is 428 for Gemini SBC.
+
+# D-107 — Judge A/B: the judge also sees Claude's one-line reason - measured, ROLLBACK
+
+**Status: Measured (owner order 2026-12-11; keep rule set before the test)** · lane
+`lane/judge-reason` (`1cac62a` on `052356e`; evaluation only, not merged) · switches
+`ENGINE_EVAL_PROPOSAL_REASONS=1` (the proposer writes a reason of at most 15 words per value,
+kept in diagnostics only, never in the extraction or the contract, never seen by the
+verifier) and `ENGINE_EVAL_JUDGE_SEES_REASON=1` (the judge input carries `proposer_reason`,
+with a system sentence that it proves nothing and only printed text counts); both off by
+default, off = byte-identical requests (golden-hash tests) · runs `.local/eval-out/d105/laneD/`.
+
+1. **Keep rule (owner, set before):** keep only if FV stays 0 AND SBC shown-correct rises
+   beyond noise (±5 lines).
+2. **Measured** (SBC, 17 docs, fresh 2-of-3 Gemini votes, the same Claude replies with
+   reasons for both arms):
+
+   | arm | shown correct | FV | judge rejections (of 828) | Anthropic | Gemini |
+   | --- | --- | --- | --- | --- | --- |
+   | N1 normal judge | 245 | 0 | 77 (5 vote splits) | $0.167 | $0.751 |
+   | R1 judge sees the reason | 245 | 0 | 83 (3 vote splits) | $0.047 | $0.772 |
+
+   - R1 replayed N1's 43 saved batches; N1's 8 lost batches were asked again (3 came back),
+     so R1 had slightly more proposals - and still no gain.
+   - Asking for reasons costs proposals: 8 of 51 Claude batches lost in N1 (6 cut at 8,000
+     output tokens, 2 off-schema) against 1 in the base run; N1 shows 245 vs base 254.
+3. **Decision: ROLLBACK.** No gain (0 lines), more rejections; one run per arm (a second pair,
+   ~$1.55 Gemini, could not move a 0-line difference past +6). The branch stays unmerged.
+4. **Verified** independently (`.local/eval-out/d105/verify2/`): shown-correct, FV, rejections,
+   lost batches, reasons and costs MATCH; both run.json record `1cac62a`, clean tree.
+
+**Batch spend (D-105..D-107, one shared ledger):** Gemini $3.84 of $6, Anthropic $3.12 of $4,
+GPT $0. Three calls killed at the owner's stop were released at $0 (Anthropic $0.31, Gemini
+$0.06; the provider may still bill them): worst case Anthropic $3.43, Gemini $3.90.

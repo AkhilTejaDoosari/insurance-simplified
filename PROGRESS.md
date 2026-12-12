@@ -28,6 +28,18 @@ judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + 
 4 build condition display (Verified + material conditions, yellow + reason, conflict slot) →
 5 conditions into plain-line check + one faithful-rewrite run.
 
+**alpha.1 checklist (2026-12-11, batch D-105..D-107; lanes E/F await owner approval):**
+
+| Done-when item | Status | Evidence |
+| --- | --- | --- |
+| FV = 0 on 3 fresh runs, all types | **Not met** | every run this batch FV 0 (SBC only: base replay, 5 rule-off runs, N1, R1); no 3 fresh runs per type on BASE `052356e` |
+| Verified without material condition = 0 on 5 surfaces | **Met on `lane/conditions-display`** (not on lane/tap-merge) | SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
+| Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met on the last runs, not as a 3-run mean on BASE** | SBC 254 (base replay, `052356e`), student 43, travel 28 (D-103, one run) |
+| Faithful-rewrite check includes conditions, 100 % | **Not met** | code on `lane/plain-check` (`f9dc42c`, plain-check-3); run needs a GPT key (~$0.81) |
+| Whole-PDF map and judge-with-reasoning decided as D-entries | **Met** | D-106 ROLLBACK, D-107 ROLLBACK |
+| justification + AGENTS rule committed | **Met** | `7636b8f` |
+| All tests green, none weakened, build clean | **Met** | engine 1010 passed / 1 skipped; web 1944 passed / 44 skipped, tsc clean; lane E build + e2e (1 pre-existing live.spec 503); diffs checked independently |
+
 ---
 
 ## 0. THE accuracy procedure (owner 2026-12-09)
