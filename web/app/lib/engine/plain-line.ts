@@ -38,7 +38,8 @@ const EXPLAINED: Record<string, string> = {
   er: "emergency room care",
   doc: "a primary care visit",
   spec: "a specialist visit",
-  rx: "prescriptions",
+  // alpha.1: never "prescriptions" - the printed row (generic drugs, Tier 1) is narrower
+  rx: "",
 };
 
 /** A basis as the end of a sentence - engine `BASIS_PHRASE`. */

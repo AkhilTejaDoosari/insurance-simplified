@@ -1,5 +1,5 @@
 {
-  "note": "D-095: the code-written explaining sentence. engine app/recovery/plain.py explain_line and web plain-line.ts explainLine must give these exact lines (both test this file); \"\" = no code sentence. Made-up values, no real document. D-113 (owner 2026-12-12): never a basis or period the PDF does not print; the printed value words are quoted. A percent says its printed cost-share word and printed basis; a cell printing several prices gets no sentence (its printed words are quoted). D-112 (owner 2026-12-12): a printed cost-share word is never renamed (a percent says the word as printed, none when none is printed); conditions are never folded into the sentence (only complete_line's \"Also printed\" carries them).",
+  "note": "D-095: the code-written explaining sentence. engine app/recovery/plain.py explain_line and web plain-line.ts explainLine must give these exact lines (both test this file); \"\" = no code sentence. Made-up values, no real document. D-113 (owner 2026-12-12): never a basis or period the PDF does not print; the printed value words are quoted. A percent says its printed cost-share word and printed basis; a cell printing several prices gets no sentence (its printed words are quoted). D-112 (owner 2026-12-12): a printed cost-share word is never renamed (a percent says the word as printed, none when none is printed); conditions are never folded into the sentence (only complete_line's \"Also printed\" carries them). Alpha.1 (2026-12-12): a prescription row is never called \"prescriptions\" - its printed row (generic drugs, Tier 1, ...) is narrower, so the sentence names no drug group; the card shows the printed row label.",
   "cases": [
     {"category": "ded", "columns": ["In-Network"], "quote": "$100", "conditions": [],
      "value": {"kind": "amount", "number": "100", "currency": "USD", "basis": "per_year", "year_kind": "policy"},
@@ -27,7 +27,7 @@
      "line": "In-Network: you pay $50 for emergency room care."},
     {"category": "rx", "columns": ["In-Network"], "quote": "Tier 1: $10 Copayment", "conditions": ["Tier 1", "Copayment"],
      "value": {"kind": "amount", "number": "10", "currency": "USD", "basis": "not_stated"},
-     "line": "In-Network: you pay $10 for prescriptions."},
+     "line": "In-Network: you pay $10."},
     {"category": "urgent", "columns": [], "quote": "$10 copayment/office visit", "conditions": ["copayment/office visit"],
      "value": {"kind": "amount", "number": "10", "currency": "USD", "basis": "per_visit"},
      "line": ""},
@@ -69,6 +69,9 @@
      "line": "In-Network: you pay $15 for a specialist visit."},
     {"category": "max", "columns": [], "quote": "Up to $1,000,000 maximum", "conditions": [],
      "value": {"kind": "amount", "number": "1000000", "currency": "USD", "basis": "lifetime"},
-     "line": ""}
+     "line": ""},
+    {"category": "rx", "columns": ["Indian Health Care Provider (IHCP) (You will pay the least)"], "quote": "No charge", "conditions": [],
+     "value": {"kind": "amount", "number": "0", "currency": "USD", "basis": "not_stated"},
+     "line": "Indian Health Care Provider: you pay nothing."}
   ]
 }
