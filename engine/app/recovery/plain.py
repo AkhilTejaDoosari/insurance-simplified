@@ -1,7 +1,8 @@
 """One plain-words line per VERIFIED fact that explains it (D-095): a code sentence for
-the owner's common categories (``explain_line``), else a model's line from the printed
-words, else the neutral template (``template_line``); shown only when the meaning check
-(``PLAIN_CHECK_SYSTEM``) confirms it.
+the owner's common categories (``explain_line``), else the neutral template quoting the
+printed words (``template_line``, D-113), completed by construction (``complete_line``,
+D-110); shown only when the meaning check (``PLAIN_CHECK_SYSTEM``) confirms it. The
+writer below is no longer asked for shown lines (D-112: the web never showed its line).
 
 The writer: a model rewrites the printed label and quote as one short everyday sentence (scope.md:
 explanations always visible). It sees nothing else - no page text, no other facts, no

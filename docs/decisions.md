@@ -3035,3 +3035,32 @@ provider type (non-IHCP, out-of-network) appended under a column it does not des
 (5) "50% of the cost (copayment)" drops the printed "per visit".
 
 **Spend (whole batch):** Gemini $6.63 of $7, Anthropic $0.70 of $3, GPT $3.47 of $4.
+
+# D-113 — Only printed basis and value words (owner 2026-12-12)
+
+Owner rules on the five D-112 patterns, engine and web the same way (shared cases first):
+
+1. Never a basis or period the PDF does not print. The template quotes the printed value
+   words; a sentence says a basis only when the value or its column prints it ("$500 per
+   person" no longer becomes "each year").
+2. A yes/no answer carries no appended text: an SBC's "Why this matters" words are not a
+   condition of it (they stay listed on the card).
+3. A cell printing several prices gets no sentence; its printed words are quoted.
+4. A note about another provider type stays, only inside "Also printed", in its printed
+   words (as the owner's row-3 ruling); never folded into the sentence.
+5. A percent says its printed cost-share word and printed basis ("50% copayment per visit").
+
+**Rerun (`e888ffc`)** from saved readings and votes (0 judge votes asked; GPT graded only the
+lines that changed - its cache key is the line). Lines shown / replaced, sum of three runs:
+SBC 1479 / 18, student 172 / 0, travel 97 / 3. GPT, 3 votes: SBC 489/492, 493/498, 484/489;
+student 58/58, 59/59, 55/55; travel 33/33, 30/30, 34/34. Six distinct SBC lines flagged (13
+flags): two yes/no answers without their "Why this matters" text, two out-of-network notes
+(one the very line the owner ruled faithful), two IHCP prescription notes. Listed for the
+owner's final verdict. Shown-correct unchanged (SBC 266.7, student 49.0, travel 26.7); FV 0;
+hidden material conditions 0 (3,532 checked); build clean; e2e 65 passed, 10 skipped.
+
+Open, not changed: the card's headline value still renders the stored basis ("$500 per
+year" for printed "$500 per person") - the value display, not the plain line.
+
+**Spend (whole batch):** Gemini $7.04 of $7.50, Anthropic $0.71 of $3, GPT $4.29 of $5.
+
