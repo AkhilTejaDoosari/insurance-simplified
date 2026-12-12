@@ -88,7 +88,8 @@ describe("toV2Documents", () => {
   it("marks an explaining sentence the engine checked, rebuilt with the conditions it read (D-095)", () => {
     const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
     const value = { kind: "amount", number: "50", currency: "USD", basis: "not_stated" };
-    const LINE = "In-Network: you pay $50 for emergency room care, after deductible.";
+    // D-112 (owner 2026-12-12): conditions are never folded into the sentence, only "Also printed"
+    const LINE = 'In-Network: you pay $50 for emergency room care. Also printed: "after deductible".';
     const ex = (plain: Record<string, string>) => ({
       document_sha256: "a".repeat(64),
       pages: 1,

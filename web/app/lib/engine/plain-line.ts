@@ -57,24 +57,16 @@ const BASIS_PHRASE: Record<string, string> = {
 
 const YOU_PAY = /\byou(?:\s+will)?\s+pay\b/i;
 const COPAY = /\bco-?pay(?:ment)?s?\b/i;
-const COST_SHARE_WORD = /^(?:co-?pay(?:ment)?s?|co-?insurance)\s*\/?\s*/i;
+/** The cost-share word as printed - never renamed (D-112). Engine `_SHARE_WORD`. */
+const COST_SHARE_LEAD = /^(?:co-?pay(?:ment)?s?|co-?insurance)\s*\/?\s*/i;
+const SHARE_WORD = /\bco-?(?:pay(?:ment)?s?|insurance)\b/i;
 
 const money = (n: number) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-
-/** The printed conditions without the cost-sharing word the sentence already says. */
-function conditionsOf(conditions: readonly string[]): string {
-  const kept: string[] = [];
-  for (const c of conditions) {
-    const text = c.split(/\s+/).filter(Boolean).join(" ").replace(COST_SHARE_WORD, "").replace(/^[ ,;]+|[ ,;]+$/g, "");
-    if (text && !kept.some((k) => k.toLowerCase() === text.toLowerCase())) kept.push(text);
-  }
-  return kept.join(", ");
-}
 
 /**
  * The code-written sentence for a VERIFIED fact of a common category (D-095), rebuilt from
  * the verified value, its basis, who pays (only when the printed words or the column
- * heading say so) and its printed conditions - "" when they do not settle it. The engine
+ * heading say so) - "" when they do not settle it (conditions: `completeLine`, D-112). The engine
  * builds the same sentence (`explain_line`, same cases in
  * engine/tests/fixtures/explain_lines.json) and its judge checks it.
  */
@@ -99,12 +91,18 @@ export function explainLine(
     const what = EXPLAINED[category] ? ` for ${EXPLAINED[category]}` : "";
     const per = basis && v.kind === "amount" ? ` ${basis}` : "";
     if (v.kind === "amount") main = n === 0 ? `you pay nothing${what}` : `you pay ${amount}${per}${what}`;
-    else if (v.kind === "percent")
-      main = n === 0 ? `you pay nothing (0% coinsurance)${what}` : `you pay ${String(n)}% of the cost (coinsurance)${what}`;
-    else return "";
+    else if (v.kind === "percent") {
+      // D-112: the cost-share word as printed ("copayment" stays "copayment"), none when none is printed
+      const word = SHARE_WORD.exec(f.quote)?.[0] ?? "";
+      main =
+        n === 0
+          ? `you pay nothing (0%${word ? ` ${word}` : ""})${what}`
+          : `you pay ${String(n)}% of the cost${word ? ` (${word})` : ""}${what}`;
+    } else return "";
   }
-  const cond = conditionsOf(f.conditions ?? []);
-  const sentence = cond ? `${main}, ${cond}` : main;
+  // D-112: conditions are never folded into the sentence; completeLine appends any the line
+  // does not carry, in the printed words ("Also printed: ...")
+  const sentence = main;
   const column = columns
     .filter(Boolean)
     .map((c) => c.split(" (")[0].trim())
@@ -172,8 +170,14 @@ export function completeLine(
   const said = numbers(out);
   const zero = ZERO_WORDS.test(out);
   if ([...prices(f.quote)].some((n) => !said.has(n) && !((n === "0" || n === "0.00") && zero))) extra.push(tidy(f.quote));
-  for (const c of shownConditions({ state: "verified", quote: f.quote, conditions: f.conditions }))
-    if (!carried(c, out) && !extra.some((e) => carried(c, e))) extra.push(c);
+  // D-112: every stored condition the line does not carry, even one the printed words carry -
+  // the sentence never folds conditions in
+  // (a condition that is only the cost-share word - "copay/visit", "Copayment" - adds nothing
+  // once the line says the amount: owner 2026-12-12, "you pay $10" = "$10 copay")
+  for (const c of shownConditions({ state: "verified", quote: "", conditions: f.conditions })) {
+    const core = c.replace(COST_SHARE_LEAD, "").replace(/^[ ,;/]+|[ ,;/]+$/g, "");
+    if (core && !carried(core, out) && !extra.some((e) => carried(core, e))) extra.push(c);
+  }
   if (extra.length) out = `${out} Also printed: ${extra.map((e) => `"${e}"`).join("; ")}.`;
   return out;
 }

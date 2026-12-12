@@ -62,6 +62,16 @@
      "line": "",
      "columns": ["Tier 1 Preferred Network Provider (You will pay the least)", "Platinum Plan", ""],
      "quote": "$10 copay", "conditions": ["Prior authorization required."],
-     "complete": ""}
+     "complete": ""},
+    {"name": "D-112: a condition the printed words carry is still appended (never folded in)",
+     "line": "In-Network: you pay $50 for emergency room care.",
+     "columns": ["In-Network", "", ""],
+     "quote": "$50 copay after deductible", "conditions": ["after deductible"],
+     "complete": "In-Network: you pay $50 for emergency room care. Also printed: \"after deductible\"."},
+    {"name": "D-112: an out-of-network note under a network column stays apart from the sentence",
+     "line": "Network Provider: you pay $900 per visit for emergency room care.",
+     "columns": ["Network Provider (You will pay the least)", "", ""],
+     "quote": "$900 copay/visit", "conditions": ["Out-of-network: Subject to network deductible. Copay waived if admitted."],
+     "complete": "Network Provider: you pay $900 per visit for emergency room care. Also printed: \"Out-of-network: Subject to network deductible. Copay waived if admitted.\"."}
   ]
 }

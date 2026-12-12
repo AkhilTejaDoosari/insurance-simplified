@@ -189,7 +189,6 @@ def _lines(fact: Any, quote: str = "$25 per visit") -> tuple[dict[str, str], _Pi
         [fact],
         {fact.id: Printed(text=quote)},
         [],
-        (object(), "anthropic"),  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         Ledger(),
     )
@@ -228,10 +227,13 @@ def test_a_line_missing_a_material_condition_is_not_shown() -> None:
 
 
 def test_a_line_carrying_its_material_condition_is_shown() -> None:
-    # a code sentence (D-095) appends the printed conditions: the judge keeps it
+    # D-112 (owner 2026-12-12): conditions are never folded into the sentence; the code
+    # sentence (D-095) carries them only in "Also printed", in the printed words
     shown, pipeline = _lines(_visit("spec", "Specialist visit", [LIMIT]), "$25 copay")
     assert pipeline.sent[0]["items"][0]["conditions"] == [LIMIT]
-    assert shown == {"f1": f"You pay $25 per visit for a specialist visit, {LIMIT}."}
+    assert shown == {
+        "f1": f'You pay $25 per visit for a specialist visit. Also printed: "{LIMIT}".'
+    }
 
 
 def test_a_missing_note_that_only_explains_does_not_fail_the_line() -> None:
@@ -243,3 +245,41 @@ def test_a_missing_note_that_only_explains_does_not_fail_the_line() -> None:
         "f1": 'For Chiropractic, the document states $25 per visit. Also printed: "Includes '
         'retail clinics.".'
     }
+
+
+# ---------------------------------------------------------------- D-112: no model-written line
+
+
+class _WritingPipeline(_Pipeline):
+    """A writer that would answer: the engine must not ask it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.written = 0
+
+    def plain_words(self, *args: Any) -> list[str]:
+        self.written += 1
+        return ["Your chiropractic visits cost $25 each."] * len(args[3])
+
+
+def test_the_engine_stores_only_a_line_the_web_rebuilds() -> None:
+    # owner 2026-12-12 (D-112): the web shows a line only when it rebuilds the very same
+    # line (explaining sentence or template, completed); a model-written line was stored in
+    # its place and hid a template line the web would have shown. The writer is not asked.
+    from app.api.extract import _plain_lines  # noqa: PLC0415
+    from app.recovery.budget import Ledger  # noqa: PLC0415
+    from app.schemas.extraction import Printed  # noqa: PLC0415
+
+    pipeline = _WritingPipeline()
+    fact = _visit("chiro", "Chiropractic", [])
+    shown = _plain_lines(
+        pipeline,  # type: ignore[arg-type]
+        "a" * 64,
+        [fact],
+        {fact.id: Printed(text="$25 per visit")},
+        [],
+        None,  # type: ignore[arg-type]
+        Ledger(),
+    )
+    assert pipeline.written == 0
+    assert shown == {"f1": "For Chiropractic, the document states $25 per visit."}

@@ -82,7 +82,6 @@ from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
 from app.recovery.plain import (
     PlainCheckItem,
-    PlainItem,
     check_shown,
     complete_line,
     explain_line,
@@ -466,15 +465,14 @@ def _plain_lines(  # noqa: PLR0917
     verified: list[Fact],
     printed: dict[str, Printed],
     levels: list[PlanLevel],
-    writer: tuple[TextModel, str],
     cleared: CloudAuthorization,
     ledger: Ledger,
 ) -> dict[str, str]:
-    """The shown line per VERIFIED fact (D-093, D-095): a code sentence for the owner's
-    common categories, else the writer's line from the printed words, else the neutral
-    template; kept only when the judge confirms it says what the printed words and the
-    fact's conditions say (a material condition left out fails the line) - else the fact
-    keeps its printed words, its conditions and its page link."""
+    """The shown line per VERIFIED fact (D-093, D-095, D-112): a code sentence for the
+    owner's common categories, else the neutral template - the lines the web rebuilds -
+    completed by construction (D-110); kept only when the judge confirms it says what the
+    printed words and the fact's conditions say (a material condition left out fails the
+    line) - else the fact keeps its printed words, its conditions and its page link."""
     judge = pipeline.engines.judge
     if not verified or judge is None:
         return {}
@@ -490,19 +488,13 @@ def _plain_lines(  # noqa: PLR0917
         line = explain_line(c.category_key, list(columns), c.value, quote, c.semantics.conditions)
         conditions = tuple(c.semantics.conditions)
         lines.append((c, PlainCheckItem(c.benefit_label, columns, quote, line, conditions)))
-    unwritten = [i for i, (_, it) in enumerate(lines) if not it.line]
-    written = pipeline.plain_words(
-        sha,
-        writer[0],
-        writer[1],
-        [PlainItem(lines[i][1].label, lines[i][1].quote) for i in unwritten],
-        cleared,
-        ledger,
-    )
-    for i, text in zip(unwritten, written, strict=True):
-        c, it = lines[i]
-        line = text or template_line(it.label, list(it.columns), c.value, it.quote)
-        lines[i] = (c, dataclasses.replace(it, line=line))
+    # D-112 (owner 2026-12-12): no model-written line. The web shows a line only when it
+    # rebuilds the very same line (the explaining sentence or the template, completed), so a
+    # model's line was never shown and hid the template the web would have shown
+    for i, (c, it) in enumerate(lines):
+        if not it.line:
+            line = template_line(it.label, list(it.columns), c.value, it.quote)
+            lines[i] = (c, dataclasses.replace(it, line=line))
     # D-110: every line complete by construction (its column in front, any printed price or
     # condition it left out appended in the printed words), exactly as the web rebuilds it
     lines = [
@@ -648,7 +640,7 @@ def extract_pdf(
     cleared = authorization if check is None or check.cleared else None
     if text_model is not None and cleared is not None:
         plain = _plain_lines(
-            pipeline, sha, verified, printed, levels, (text_model, text_provider), cleared,
+            pipeline, sha, verified, printed, levels, cleared,
             result.ledger,
         )  # fmt: skip
     open_items = _open_items(result, facts, printed)

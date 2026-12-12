@@ -238,18 +238,8 @@ BASIS_PHRASE: dict[str, str] = {
 }
 _YOU_PAY = re.compile(r"\byou(?:\s+will)?\s+pay\b", re.IGNORECASE)
 _COPAY = re.compile(r"\bco-?pay(?:ment)?s?\b", re.IGNORECASE)
-_COST_SHARE_WORD = re.compile(r"^(?:co-?pay(?:ment)?s?|co-?insurance)\s*/?\s*", re.IGNORECASE)
-
-
-def _conditions(conditions: list[str]) -> str:
-    """The printed conditions, without the cost-sharing word the sentence already says
-    ("copayment/office visit" -> "office visit"; "Copayment" alone -> nothing)."""
-    kept: list[str] = []
-    for c in conditions:
-        text = _COST_SHARE_WORD.sub("", " ".join(c.split())).strip(" ,;")
-        if text and text.lower() not in (k.lower() for k in kept):
-            kept.append(text)
-    return ", ".join(kept)
+_COST_SHARE_LEAD = re.compile(r"^(?:co-?pay(?:ment)?s?|co-?insurance)\s*/?\s*", re.IGNORECASE)
+_SHARE_WORD = re.compile(r"\bco-?(?:pay(?:ment)?s?|insurance)\b", re.IGNORECASE)
 
 
 def explain_line(
@@ -287,12 +277,18 @@ def explain_line(
         if value.kind is ValueKind.AMOUNT:
             main = f"you pay nothing{what}" if n == 0 else f"you pay {amount}{per}{what}"
         elif value.kind is ValueKind.PERCENT:
-            share = f"{_js_number(n)}% of the cost (coinsurance)"
-            main = f"you pay nothing (0% coinsurance){what}" if n == 0 else f"you pay {share}{what}"
+            # D-112: the cost-share word as printed ("copayment" stays "copayment"), none
+            # when none is printed
+            m = _SHARE_WORD.search(quote)
+            word = m.group(0) if m else ""
+            share = f"{_js_number(n)}% of the cost{f' ({word})' if word else ''}"
+            zero = f"you pay nothing (0%{f' {word}' if word else ''})"
+            main = f"{zero}{what}" if n == 0 else f"you pay {share}{what}"
         else:
             return ""
-    cond = _conditions(conditions)
-    sentence = f"{main}, {cond}" if cond else main
+    # D-112: conditions are never folded into the sentence; complete_line appends any the
+    # line does not carry, in the printed words ("Also printed: ...")
+    sentence = main
     column = " · ".join(c.split(" (")[0].strip() for c in columns if c)
     return f"{column}: {sentence}." if column else f"{sentence[0].upper()}{sentence[1:]}."
 
@@ -570,8 +566,13 @@ def complete_line(
         for n in _prices(quote)
     ):
         extra.append(" ".join(quote.split()))
-    for c in shown_conditions(quote, conditions):
-        if not carried(c, line) and not any(carried(c, e) for e in extra):
+    # D-112: every stored condition the line does not carry, even one the printed words
+    # carry - the sentence never folds conditions in
+    # (a condition that is only the cost-share word - "copay/visit", "Copayment" - adds
+    # nothing once the line says the amount: owner 2026-12-12, "you pay $10" = "$10 copay")
+    for c in shown_conditions("", conditions):
+        core = _COST_SHARE_LEAD.sub("", c).strip(" ,;/")
+        if core and not carried(core, line) and not any(carried(core, e) for e in extra):
             extra.append(c)
     if extra:
         line = f"{line} Also printed: " + "; ".join(f'"{e}"' for e in extra) + "."
