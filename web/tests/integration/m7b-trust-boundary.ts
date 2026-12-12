@@ -191,8 +191,9 @@ export async function runTb3(): Promise<void> {
     expect(before.chat).toContain("$500");
     expect(before.exported).toContain("$500 per person");
     // the plain-words line is rebuilt from the verified value (owner #38-1, D-062): since
-    // D-095 the deductible's explaining sentence
-    const LINE = "You pay the first $500 of covered care each year before the plan starts paying.";
+    // D-095 the deductible's explaining sentence; since D-113 (owner 2026-12-12) the template
+    // quoting the printed words, as "$500 per person" prints no year (screen text is HTML)
+    const LINE = "For Annual deductible , the document states &quot;$500 per person&quot;.";
     expect(before.screen).toContain(LINE);
 
     // Attack 0: only the stored plain-words line edited, the value left as issued (owner
@@ -223,7 +224,7 @@ export async function runTb3(): Promise<void> {
     expect(after0b.screen).toContain(CC);
     expect(after0b.chat).toContain("Check page 2");
     expect(after0b.exported).toContain(CC);
-    expect(after0b.screen).not.toContain("You pay the first");
+    expect(after0b.screen).not.toContain("the document states"); // the line is not shown
 
     // Attack 1: the saved value (and its plain words) altered after issue.
     editSavedEngineResult(sessionId, (docs) => {

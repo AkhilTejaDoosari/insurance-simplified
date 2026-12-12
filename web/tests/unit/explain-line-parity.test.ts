@@ -42,10 +42,12 @@ describe("explaining sentence parity with the engine", () => {
   });
 
   it("is only ever for a verified value, and falls back to the template", () => {
-    const ded = cases[0];
+    // the same cases as before, found by content: since D-113 the first deductible case prints no basis
+    const ded = cases.find((c) => c.category === "ded" && c.line)!;
     expect(explainLine(factOf(ded, "couldnt_confirm"))).toBe("");
-    const bare = cases.find((c) => c.category === "ded" && !c.line)!;
+    const bare = cases.find((c) => c.category === "ded" && c.quote === "$250")!;
     expect(shownLine(factOf(bare))).toBe('For Benefit, the document states "$250".');
-    expect(shownLine(factOf(ded))).toBe(ded.line);
+    const oop = cases.find((c) => c.category === "oop" && c.line)!; // a sentence completion leaves as it is
+    expect(shownLine(factOf(oop))).toBe(oop.line);
   });
 });

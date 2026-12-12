@@ -72,6 +72,16 @@
      "line": "Network Provider: you pay $900 per visit for emergency room care.",
      "columns": ["Network Provider (You will pay the least)", "", ""],
      "quote": "$900 copay/visit", "conditions": ["Out-of-network: Subject to network deductible. Copay waived if admitted."],
-     "complete": "Network Provider: you pay $900 per visit for emergency room care. Also printed: \"Out-of-network: Subject to network deductible. Copay waived if admitted.\"."}
+     "complete": "Network Provider: you pay $900 per visit for emergency room care. Also printed: \"Out-of-network: Subject to network deductible. Copay waived if admitted.\"."},
+    {"name": "D-113: a yes/no answer carries no appended text (its \"Why this matters\" words are not a condition of it)",
+     "line": "For Are there other deductibles for specific services? (Answers), the document states \"No\".",
+     "columns": ["Answers", "", ""],
+     "quote": "No", "conditions": ["You must pay all of the costs for these services up to the specific deductible amount."],
+     "complete": "For Are there other deductibles for specific services? (Answers), the document states \"No\"."},
+    {"name": "D-113: a note naming another provider type stays only in Also printed",
+     "line": "Indian Health Care Provider: you pay nothing for prescriptions.",
+     "columns": ["Indian Health Care Provider (IHCP) (You will pay the least)", "", ""],
+     "quote": "No charge", "conditions": ["Cost sharing waived at a non-IHCP with an IHCP referral."],
+     "complete": "Indian Health Care Provider: you pay nothing for prescriptions. Also printed: \"Cost sharing waived at a non-IHCP with an IHCP referral.\"."}
   ]
 }

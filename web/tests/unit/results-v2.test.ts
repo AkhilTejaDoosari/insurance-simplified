@@ -65,7 +65,7 @@ describe("toV2Documents", () => {
   it("marks a fact's line checked only when the engine checked that very line (D-093)", () => {
     const docs = [{ documentId: "d1", filename: "p.pdf", pageCount: 1 }] as SessionDocument[];
     const value = { kind: "amount", number: "250", currency: "USD", basis: "per_year", year_kind: "policy" };
-    const LINE = "For Deductible (In-Network), the document states $250 per year.";
+    const LINE = 'For Deductible (In-Network), the document states "$250 per Policy Year".'; // D-113: printed words
     const ex = (plain: Record<string, string>) => ({
       document_sha256: "a".repeat(64),
       pages: 1,

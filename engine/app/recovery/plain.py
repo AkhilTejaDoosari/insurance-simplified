@@ -204,12 +204,11 @@ def display(value: FactValue) -> str:
 
 def template_line(label: str, columns: list[str], value: FactValue | None, quote: str) -> str:
     """demo-adapter.ts ``plainLine`` for a VERIFIED fact: "" when there is nothing to say."""
-    if value is None or value.kind is ValueKind.COVERED:
+    if value is None or value.kind is ValueKind.COVERED or not quote:
         return ""
-    named = value.basis.value not in ("not_stated", "unclear")
-    shown = display(value) if named else (f'"{quote}"' if quote else "")
-    if not shown:
-        return ""
+    # D-113 (owner 2026-12-12): the printed value words, quoted - never a basis or period
+    # the PDF does not print
+    shown = f'"{quote}"'
     column = " · ".join(c for c in columns if c)
     return f"For {label}{f' ({column})' if column else ''}, the document states {shown}."
 
@@ -236,9 +235,25 @@ BASIS_PHRASE: dict[str, str] = {
     "per_visit": "per visit",
     "lifetime": "over your lifetime",
 }
+# D-113: a basis phrase is said only when the printed words (value or column heading) print it
+_BASIS_PRINTED: dict[str, re.Pattern[str]] = {
+    "per_year": re.compile(r"\b(?:years?|yearly|annual(?:ly)?|calendar)\b", re.IGNORECASE),
+    "per_period_of_coverage": re.compile(
+        r"\bperiod of coverage\b|\bcoverage period\b|\bpolicy period\b", re.IGNORECASE
+    ),
+    "per_incident": re.compile(r"\b(?:illness|injury|incident|accident)", re.IGNORECASE),
+    "per_trip": re.compile(r"\btrips?\b", re.IGNORECASE),
+    "per_admission": re.compile(r"\b(?:admissions?|admit|stays?|confinement)\b", re.IGNORECASE),
+    "per_day": re.compile(r"\b(?:days?|daily)\b", re.IGNORECASE),
+    "per_visit": re.compile(r"\bvisits?\b", re.IGNORECASE),
+    "lifetime": re.compile(r"\blifetime\b", re.IGNORECASE),
+}
 _YOU_PAY = re.compile(r"\byou(?:\s+will)?\s+pay\b", re.IGNORECASE)
 _COPAY = re.compile(r"\bco-?pay(?:ment)?s?\b", re.IGNORECASE)
 _COST_SHARE_LEAD = re.compile(r"^(?:co-?pay(?:ment)?s?|co-?insurance)\s*/?\s*", re.IGNORECASE)
+_YES_NO = re.compile(
+    r"\s*(?:yes|no)\s*(?:[.,;:!]|$)", re.IGNORECASE
+)  # "No", "Yes. ..."; not "No charge"
 _SHARE_WORD = re.compile(r"\bco-?(?:pay(?:ment)?s?|insurance)\b", re.IGNORECASE)
 
 
@@ -254,7 +269,11 @@ def explain_line(
     if category not in EXPLAINED or value is None or value.number is None:
         return ""
     n = value.number
-    basis = BASIS_PHRASE.get(value.basis.value, "")
+    printed_basis = _BASIS_PRINTED.get(value.basis.value)
+    said = printed_basis is not None and printed_basis.search(" ".join([quote, *columns]))
+    basis = BASIS_PHRASE.get(value.basis.value, "") if said else ""
+    if len(_prices(quote)) > 1:  # D-113: several prices in the cell - its printed words only
+        return ""
     amount = _money(n) if value.kind is ValueKind.AMOUNT else ""
     if category == "ded" and amount and basis:
         main = f"you pay the first {amount} of covered care {basis} before the plan starts paying"
@@ -273,7 +292,7 @@ def explain_line(
             return ""
         what = EXPLAINED[category]
         what = f" for {what}" if what else ""
-        per = f" {basis}" if basis and value.kind is ValueKind.AMOUNT else ""
+        per = f" {basis}" if basis else ""
         if value.kind is ValueKind.AMOUNT:
             main = f"you pay nothing{what}" if n == 0 else f"you pay {amount}{per}{what}"
         elif value.kind is ValueKind.PERCENT:
@@ -281,9 +300,10 @@ def explain_line(
             # when none is printed
             m = _SHARE_WORD.search(quote)
             word = m.group(0) if m else ""
-            share = f"{_js_number(n)}% of the cost{f' ({word})' if word else ''}"
+            # D-113: and the printed basis ("50% copayment per visit")
+            share = f"{_js_number(n)}% {word}" if word else f"{_js_number(n)}% of the cost"
             zero = f"you pay nothing (0%{f' {word}' if word else ''})"
-            main = f"{zero}{what}" if n == 0 else f"you pay {share}{what}"
+            main = f"{zero}{what}" if n == 0 else f"you pay {share}{per}{what}"
         else:
             return ""
     # D-112: conditions are never folded into the sentence; complete_line appends any the
@@ -570,7 +590,9 @@ def complete_line(
     # carry - the sentence never folds conditions in
     # (a condition that is only the cost-share word - "copay/visit", "Copayment" - adds
     # nothing once the line says the amount: owner 2026-12-12, "you pay $10" = "$10 copay")
-    for c in shown_conditions("", conditions):
+    # D-113: a yes/no answer carries no appended text - an SBC's "Why this matters" words
+    # are not a condition of it (they stay listed on the card)
+    for c in [] if _YES_NO.match(quote) else shown_conditions("", conditions):
         core = _COST_SHARE_LEAD.sub("", c).strip(" ,;/")
         if core and not carried(core, line) and not any(carried(core, e) for e in extra):
             extra.append(c)

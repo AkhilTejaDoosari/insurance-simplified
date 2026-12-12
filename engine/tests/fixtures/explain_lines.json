@@ -1,9 +1,9 @@
 {
-  "note": "D-095: the code-written explaining sentence. engine app/recovery/plain.py explain_line and web plain-line.ts explainLine must give these exact lines (both test this file); \"\" = no code sentence. Made-up values, no real document. D-112 (owner 2026-12-12): a printed cost-share word is never renamed (a percent says the word as printed, none when none is printed); conditions are never folded into the sentence (only complete_line's \"Also printed\" carries them).",
+  "note": "D-095: the code-written explaining sentence. engine app/recovery/plain.py explain_line and web plain-line.ts explainLine must give these exact lines (both test this file); \"\" = no code sentence. Made-up values, no real document. D-113 (owner 2026-12-12): never a basis or period the PDF does not print; the printed value words are quoted. A percent says its printed cost-share word and printed basis; a cell printing several prices gets no sentence (its printed words are quoted). D-112 (owner 2026-12-12): a printed cost-share word is never renamed (a percent says the word as printed, none when none is printed); conditions are never folded into the sentence (only complete_line's \"Also printed\" carries them).",
   "cases": [
     {"category": "ded", "columns": ["In-Network"], "quote": "$100", "conditions": [],
      "value": {"kind": "amount", "number": "100", "currency": "USD", "basis": "per_year", "year_kind": "policy"},
-     "line": "In-Network: you pay the first $100 of covered care each year before the plan starts paying."},
+     "line": ""},
     {"category": "ded", "columns": [], "quote": "$1,000.50 per illness or injury", "conditions": [],
      "value": {"kind": "amount", "number": "1000.50", "currency": "USD", "basis": "per_incident"},
      "line": "You pay the first $1,000.5 of covered care for each illness or injury before the plan starts paying."},
@@ -15,7 +15,7 @@
      "line": "In-Network · Gold · Student: the plan pays at most $500,000 over your lifetime."},
     {"category": "doc", "columns": ["Network Provider (You will pay the least)"], "quote": "20% coinsurance", "conditions": [],
      "value": {"kind": "percent", "number": "20.0", "basis": "not_stated"},
-     "line": "Network Provider: you pay 20% of the cost (coinsurance) for a primary care visit."},
+     "line": "Network Provider: you pay 20% coinsurance for a primary care visit."},
     {"category": "spec", "columns": ["Tier 1 Preferred Network Provider (You will pay the least)"], "quote": "$40/visit deductible does not apply", "conditions": ["deductible does not apply"],
      "value": {"kind": "amount", "number": "40", "currency": "USD", "basis": "per_visit"},
      "line": "Tier 1 Preferred Network Provider: you pay $40 per visit for a specialist visit."},
@@ -54,12 +54,21 @@
      "line": ""},
     {"category": "er", "columns": ["Participating Provider (You will pay the least)"], "quote": "50% copayment after deductible per visit", "conditions": ["after deductible"],
      "value": {"kind": "percent", "number": "50", "basis": "per_visit"},
-     "line": "Participating Provider: you pay 50% of the cost (copayment) for emergency room care."},
+     "line": "Participating Provider: you pay 50% copayment per visit for emergency room care."},
     {"category": "doc", "columns": ["Network Provider (You will pay the least)"], "quote": "30%", "conditions": [],
      "value": {"kind": "percent", "number": "30", "basis": "not_stated"},
      "line": "Network Provider: you pay 30% of the cost for a primary care visit."},
     {"category": "coins", "columns": ["In-Network (You will pay the least)"], "quote": "0% Co-insurance", "conditions": [],
      "value": {"kind": "percent", "number": "0", "basis": "not_stated"},
-     "line": "In-Network: you pay nothing (0% Co-insurance)."}
+     "line": "In-Network: you pay nothing (0% Co-insurance)."},
+    {"category": "rx", "columns": ["In-Network"], "quote": "Tier 1: $10 Copayment Tier 2: $20 Copayment", "conditions": [],
+     "value": {"kind": "amount", "number": "10", "currency": "USD", "basis": "not_stated"},
+     "line": ""},
+    {"category": "spec", "columns": ["In-Network"], "quote": "$15 copay", "conditions": [],
+     "value": {"kind": "amount", "number": "15", "currency": "USD", "basis": "per_visit"},
+     "line": "In-Network: you pay $15 for a specialist visit."},
+    {"category": "max", "columns": [], "quote": "Up to $1,000,000 maximum", "conditions": [],
+     "value": {"kind": "amount", "number": "1000000", "currency": "USD", "basis": "lifetime"},
+     "line": ""}
   ]
 }

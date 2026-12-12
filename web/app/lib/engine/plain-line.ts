@@ -8,7 +8,6 @@
  * very line rebuilt here.
  */
 import type { V2Fact } from "@/app/lib/engine/client";
-import { display } from "@/app/lib/engine/shown-value";
 import { carried, shownConditions } from "@/app/lib/engine/shown-claim";
 
 /** The printed columns a fact sits under: network tier, plan level, person (WP6). */
@@ -22,10 +21,9 @@ export const columnsOf = (f: Pick<V2Fact, "column" | "planLevel" | "person">) =>
  *  reading is never verified, D-061). */
 export function templateLine(f: Pick<V2Fact, "state" | "value" | "quote" | "label" | "column" | "planLevel" | "person">): string {
   const v = f.value;
-  if (f.state !== "verified" || !v || v.kind === "covered") return "";
-  const named = v.basis !== "not_stated" && v.basis !== "unclear";
-  const shown = named ? display(v) : f.quote ? `"${f.quote}"` : "";
-  if (!shown) return "";
+  if (f.state !== "verified" || !v || v.kind === "covered" || !f.quote) return "";
+  // D-113 (owner 2026-12-12): the printed value words, quoted - never a basis or period the PDF does not print
+  const shown = `"${f.quote}"`;
   const column = columnsOf(f);
   return `For ${f.label}${column ? ` (${column})` : ""}, the document states ${shown}.`;
 }
@@ -58,6 +56,19 @@ const BASIS_PHRASE: Record<string, string> = {
 const YOU_PAY = /\byou(?:\s+will)?\s+pay\b/i;
 const COPAY = /\bco-?pay(?:ment)?s?\b/i;
 /** The cost-share word as printed - never renamed (D-112). Engine `_SHARE_WORD`. */
+/** "No", "Yes. ..." - a yes/no answer; not "No charge". Engine `_YES_NO`. */
+const YES_NO = /^\s*(?:yes|no)\s*(?:[.,;:!]|$)/i;
+/** D-113: the printed words that print a basis - engine `_BASIS_PRINTED`. */
+const BASIS_PRINTED: Record<string, RegExp> = {
+  per_year: /\b(?:years?|yearly|annual(?:ly)?|calendar)\b/i,
+  per_period_of_coverage: /\bperiod of coverage\b|\bcoverage period\b|\bpolicy period\b/i,
+  per_incident: /\b(?:illness|injury|incident|accident)/i,
+  per_trip: /\btrips?\b/i,
+  per_admission: /\b(?:admissions?|admit|stays?|confinement)\b/i,
+  per_day: /\b(?:days?|daily)\b/i,
+  per_visit: /\bvisits?\b/i,
+  lifetime: /\blifetime\b/i,
+};
 const COST_SHARE_LEAD = /^(?:co-?pay(?:ment)?s?|co-?insurance)\s*\/?\s*/i;
 const SHARE_WORD = /\bco-?(?:pay(?:ment)?s?|insurance)\b/i;
 
@@ -77,7 +88,10 @@ export function explainLine(
   const category = f.categoryKey;
   if (f.state !== "verified" || !v || v.number == null || category == null || !(category in EXPLAINED)) return "";
   const n = Number(v.number);
-  const basis = BASIS_PHRASE[v.basis] ?? "";
+  // D-113: a basis phrase only when the printed words (value or column heading) print it
+  const said = BASIS_PRINTED[v.basis]?.test([f.quote, f.column, f.planLevel ?? "", f.person ?? ""].join(" ")) ?? false;
+  const basis = said ? (BASIS_PHRASE[v.basis] ?? "") : "";
+  if (prices(f.quote).size > 1) return ""; // D-113: several prices in the cell - its printed words only
   const amount = v.kind === "amount" ? money(n) : "";
   const columns = [f.column, f.planLevel ?? "", f.person ?? ""];
   let main: string;
@@ -89,7 +103,7 @@ export function explainLine(
     const printed = [f.quote, ...columns].join(" ");
     if (!(YOU_PAY.test(printed) || (v.kind === "amount" && COPAY.test(f.quote)))) return "";
     const what = EXPLAINED[category] ? ` for ${EXPLAINED[category]}` : "";
-    const per = basis && v.kind === "amount" ? ` ${basis}` : "";
+    const per = basis ? ` ${basis}` : "";
     if (v.kind === "amount") main = n === 0 ? `you pay nothing${what}` : `you pay ${amount}${per}${what}`;
     else if (v.kind === "percent") {
       // D-112: the cost-share word as printed ("copayment" stays "copayment"), none when none is printed
@@ -97,7 +111,7 @@ export function explainLine(
       main =
         n === 0
           ? `you pay nothing (0%${word ? ` ${word}` : ""})${what}`
-          : `you pay ${String(n)}% of the cost${word ? ` (${word})` : ""}${what}`;
+          : `you pay ${String(n)}% ${word || "of the cost"}${per}${what}`; // D-113: "50% copayment per visit"
     } else return "";
   }
   // D-112: conditions are never folded into the sentence; completeLine appends any the line
@@ -174,7 +188,10 @@ export function completeLine(
   // the sentence never folds conditions in
   // (a condition that is only the cost-share word - "copay/visit", "Copayment" - adds nothing
   // once the line says the amount: owner 2026-12-12, "you pay $10" = "$10 copay")
-  for (const c of shownConditions({ state: "verified", quote: "", conditions: f.conditions })) {
+  // D-113: a yes/no answer carries no appended text - an SBC's "Why this matters" words are not
+  // a condition of it (they stay listed on the card)
+  const conditions = YES_NO.test(f.quote) ? [] : (f.conditions ?? []);
+  for (const c of shownConditions({ state: "verified", quote: "", conditions })) {
     const core = c.replace(COST_SHARE_LEAD, "").replace(/^[ ,;/]+|[ ,;/]+$/g, "");
     if (core && !carried(core, out) && !extra.some((e) => carried(core, e))) extra.push(c);
   }
