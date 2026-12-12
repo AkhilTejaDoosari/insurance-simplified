@@ -2817,3 +2817,42 @@ default, off = byte-identical requests (golden-hash tests) · runs `.local/eval-
 **Batch spend (D-105..D-107, one shared ledger):** Gemini $3.84 of $6, Anthropic $3.12 of $4,
 GPT $0. Three calls killed at the owner's stop were released at $0 (Anthropic $0.31, Gemini
 $0.06; the provider may still bill them): worst case Anthropic $3.43, Gemini $3.90.
+
+# D-108 — Judge prompt judge-3 (Lane B fixes A, B, C2): measured, KEEP
+
+**Status: Kept (owner order 2026-12-11; keep rule set before the test)** · code
+`lane/judge-prompt` `c05069a` (measured; on `444d46c`), merged into lane/tap-merge as
+`ad9eab1` + `dea3022` (prompt lock) · `app/recovery/semantic.py` · runs
+`.local/eval-out/d108/s3-*`.
+
+1. **Change** (from D-105 lane B's judge-rejection review, `.local/eval-out/d105/laneB/report.md`
+   §3). `JUDGE_SYSTEM` gains three rules; `JUDGE_PROMPT_VERSION` judge-1 -> judge-3 (no saved
+   judge-1 verdict is reused):
+   - **B** words printed inside the value travel with it (the web shows the whole printed value
+     on every surface, `shown-claim.ts`): no rejection or "meaning incomplete" only because a
+     reading does not repeat them; a contradicting field or a condition printed OUTSIDE the
+     value is still rejected.
+   - **A** a basis the code took from the SBC form rule (D-047, `term:annual_limit`) is sent
+     with `basis_source` naming the rule; the judge confirms it on the row the rule names.
+   - **C2** coinsurance and copay name a kind of cost share, not a basis.
+   - The not-covered prompt keeps judge-1's base text byte for byte (its version
+     judge-2-not-covered is unchanged; tested).
+2. **Keep rule (owner, set before):** keep only if FV stays 0 AND SBC shown-correct rises
+   beyond noise (±5 lines). Guard (AGENTS "conditions travel with values"): verified shown
+   without a material condition stays 0 on every surface.
+3. **Measured** (17 SBCs, 454 key lines, frozen matcher; both arms replay the D-105 base run's
+   Claude readings and saved judge votes; only facts whose judge input changed get fresh
+   2-of-3 Gemini votes):
+
+   | arm | shown correct | FV | judge rejections | unkeyed shown | hidden material (5 surfaces) | Gemini / Anthropic |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | base judge-1 (`444d46c`) | 254 | 0 | 144 | 497 | 0 | $0 / $0.006 |
+   | judge-3 (`c05069a`) | 261 | 0 | 66 | 517 | 0 | $0.50 / $0.013 |
+
+4. **Decision: KEEP** (+7 > 5, FV 0, hidden material 0 on card, compare, chat, export and
+   reload). Caveat: one draw per arm; judge-1 alone has shown 251-261 across official runs
+   (D-101, D-103), so +7 is at the edge of what judge noise can do. The 3 fresh runs of the
+   alpha.1 check (D-108 batch, step 4) carry judge-3 and show whether the gain holds.
+5. **Not in the prompt** (lane B: the judge is right there, the fix belongs in the code):
+   person level (D, 14 keyed), network words in the value (E1), condition fragments and
+   misattribution (F/G), "/inpatient stay" basis (C1), E3 "Non-IHCP" network reason.
