@@ -483,6 +483,180 @@ def numbered_lead_ins(value: str, found: Sequence[re.Match[str]]) -> list[str]:
     return [f"{m.group(1)} {m.group(2)}" for m in leads if m]
 
 
+_PERSON_WORD = re.compile(
+    r"\b(individual|person|participant|member|single|employee|family|families)\b", re.I
+)
+# a person word printed right before its amount ("Individual $1,500", "Family: $3,000")
+_LEVEL_BEFORE = re.compile(
+    r"\b(individual|person|participant|member|single|employee|family|families)\s*[:-]?\s*$",
+    re.I,
+)
+
+
+def _network_words(text: str) -> list[tuple[int, int, NetworkTier]]:
+    """Each printed network word in ``text``: (start, end, tier), in printed order. An
+    out-of-network word is never also read as the "network" inside it."""
+    out = [(m.start(), m.end(), NetworkTier.OUT_OF_NETWORK) for m in _OUT.finditer(text)]
+    out += [
+        (m.start(), m.end(), NetworkTier.IN_NETWORK)
+        for m in _IN.finditer(text)
+        if not any(a < m.end() and m.start() < b for a, b, _t in out)
+    ]
+    return sorted(out)
+
+
+def _person_levels(gaps: list[str]) -> list[PersonLevel] | None:
+    """Each amount's own person word, or None. ``gaps``: the printed words before the
+    first amount, between each two, and after the last. Proven only when every gap holds
+    at most one person word, and either every amount has one right after it and none is
+    printed before the first, or every amount has one right before it and none is
+    printed after the last (one direction for the whole cell, never mixed)."""
+    if any(len(_PERSON_WORD.findall(g)) > 1 for g in gaps):
+        return None
+    after = [_LEVEL_AFTER.match(g) for g in gaps[1:]]
+    if not _PERSON_WORD.search(gaps[0]) and all(after):
+        return [_level(m.group(1)) for m in after if m]
+    before = [_LEVEL_BEFORE.search(g) for g in gaps[:-1]]
+    if not _PERSON_WORD.search(gaps[-1]) and all(before):
+        return [_level(m.group(1)) for m in before if m]
+    return None
+
+
+_Word = tuple[int, int, NetworkTier]
+
+
+def _opening_groups(gaps: list[str], words: list[list[_Word]]) -> list[NetworkTier] | None:
+    """Each network word opens its group: one before the first amount, none after the
+    last; between groups printed after a full stop or semicolon, or ending in a colon."""
+    for k in range(1, len(gaps) - 1):
+        if words[k]:
+            a, b, _t = words[k][0]
+            before, after = gaps[k][:a], gaps[k][b:]
+            opens = bool(re.search(r"[.;]", before)) or after.rstrip().endswith(":")
+            if not opens or re.search(r"[.;]", after):
+                return None
+    tiers, current = [], words[0][0][2]
+    for k in range(len(gaps) - 1):
+        current = words[k][0][2] if words[k] else current
+        tiers.append(current)
+    return tiers
+
+
+def _closing_groups(gaps: list[str], words: list[list[_Word]]) -> list[NetworkTier] | None:
+    """Each network word closes its group: one after the last amount, none before the
+    first; between groups followed by a full stop or semicolon, with none before it."""
+    for k in range(1, len(gaps) - 1):
+        if words[k]:
+            a, b, _t = words[k][0]
+            before, after = gaps[k][:a], gaps[k][b:]
+            if re.search(r"[.;:]", before) or not re.match(r"\s*[^\w\s$]*\s*[.;]", after):
+                return None
+    tiers, current = [], words[-1][0][2]
+    for k in range(len(gaps) - 1, 0, -1):
+        current = words[k][0][2] if words[k] else current
+        tiers.append(current)
+    return tiers[::-1]
+
+
+def _network_groups(gaps: list[str]) -> list[NetworkTier] | None:
+    """Each amount's network from the network words printed in the cell, or None. The
+    words name a group of amounts, one way for the whole cell: either each opens its
+    group ("For network providers $A individual / $B family; for out-of-network
+    providers ...", "In-network: ... Out-of-network: ...", ``_opening_groups``) or each
+    closes it ("$A individual/$B family network. $C individual/$D family
+    out-of-network.", ``_closing_groups``). At most one per gap; [] when the cell prints
+    none."""
+    words = [_network_words(g) for g in gaps]
+    if not any(words):
+        return []
+    if any(len(w) > 1 for w in words) or bool(words[0]) == bool(words[-1]):
+        return None
+    return _opening_groups(gaps, words) if words[0] else _closing_groups(gaps, words)
+
+
+def person_network_pairs(
+    value: str, found: Sequence[re.Match[str]], header_tier: NetworkTier
+) -> list[tuple[PersonLevel, NetworkTier]] | None:
+    """Each dollar amount's own printed person level and network (accuracy procedure 2.3,
+    owner 2026-12-12), or None when code cannot prove them from the printed words: every
+    amount a money amount with its own person word (``_person_levels``), the cell's
+    network words naming whole groups (``_network_groups``; a cell under a network column
+    that prints network words of its own is never read so), and no two amounts with the
+    same person and network."""
+    if len(found) < 2 or any(m.re is not _MONEY for m in found):
+        return None
+    cuts = [0, *(x for m in found for x in (m.start(), m.end())), len(value)]
+    gaps = [value[a:b] for a, b in zip(cuts[::2], cuts[1::2], strict=True)]
+    levels = _person_levels(gaps)
+    groups = _network_groups(gaps)
+    if levels is None or groups is None or (groups and header_tier is not NetworkTier.UNSPECIFIED):
+        return None
+    pairs = list(zip(levels, groups or [header_tier] * len(found), strict=True))
+    return pairs if len(set(pairs)) == len(pairs) else None
+
+
+def _only_pair_words(qualifier: str) -> bool:
+    """The words printed after a paired amount say nothing but a person, a network and a
+    basis ("family per calendar year", "/Family", "family standard value network")."""
+    rest = _PERSON_WORD.sub(" ", qualifier)
+    for a, b, _t in reversed(_network_words(rest)):
+        rest = rest[:a] + " " + rest[b:]
+    for _basis_kind, pattern in _BASIS_WORDS:
+        rest = pattern.sub(" ", rest)
+    rest = re.sub(
+        r"\b(?:calendar|plan|benefit|policy|for|or|and|providers?)\b",
+        " ",
+        rest,
+        flags=re.I,
+    )
+    return not re.search(r"\w", rest)
+
+
+def _paired_readings(
+    check: CodeCheck,
+    value: str,
+    found: list[re.Match[str]],
+    header_tier: NetworkTier,
+    qualifiers: list[str],
+) -> list[tuple[PersonLevel, NetworkTier]] | None:
+    """person_network_pairs; when proven, each reading carries its own printed person and
+    network, never a neighbour's ("Individual $1,100/Family $2,200": the word after
+    "$1,100/" is the next amount's). Its printed qualifier is no longer a condition when
+    it says nothing but a person, a network and a basis (those travel as fields); any
+    other word in it stays a condition."""
+    pairs = person_network_pairs(value, found, header_tier)
+    if pairs is not None:
+        own = check.interpretations[-len(found) :]
+        check.interpretations[-len(found) :] = [
+            replace(
+                r,
+                person_level=lvl,
+                network_tier=tier,
+                conditions=tuple(c for c in r.conditions if not (c == q and _only_pair_words(q))),
+            )
+            for r, (lvl, tier), q in zip(own, pairs, qualifiers, strict=True)
+        ]
+    return pairs
+
+
+def _told_apart(
+    value: str,
+    found: list[re.Match[str]],
+    levels: list[PersonLevel],
+    qualifiers: list[str],
+    amounts: tuple[list[re.Match[str]], list[re.Match[str]]],
+) -> bool:
+    """Several amounts are readable only when each is told apart by printed words: its
+    own person level, its own qualifier ("office visit", "1-30 day supply") or its own
+    numbered lead-in in one series ("Tier 1:", "Tier 2:"; owner 2026-12-02)."""
+    money, pct = amounts
+    by_level = PersonLevel.UNSPECIFIED not in levels and len(set(levels)) == len(levels)
+    by_qualifier = all(qualifiers) and len({q.lower() for q in qualifiers}) == len(qualifiers)
+    by_lead_in = bool(numbered_lead_ins(value, found))
+    copay_plus_pct = len(money) == 1 and len(pct) == 1
+    return by_level or by_qualifier or by_lead_in or copay_plus_pct
+
+
 def _cell_problems(
     value: str,
     names: tuple[str, str],  # label, column header
@@ -492,20 +666,14 @@ def _cell_problems(
     qualifiers: list[str],
     amounts: tuple[list[re.Match[str]], list[re.Match[str]]],
     term_rules: bool,
+    paired: bool = False,
 ) -> list[str]:
-    """What keeps a cell's amounts from being read (fail-closed, owner 2026-11-29)."""
-    money, pct = amounts
+    """What keeps a cell's amounts from being read (fail-closed, owner 2026-11-29).
+    ``paired``: each amount's own person and network are proven (person_network_pairs)."""
+    _money, pct = amounts
     problems = []
-    if len(found) > 1:
-        # several amounts are readable only when each is told apart by printed words:
-        # its own person level, its own qualifier ("office visit", "1-30 day supply") or
-        # its own numbered lead-in in one series ("Tier 1:", "Tier 2:"; owner 2026-12-02)
-        by_level = PersonLevel.UNSPECIFIED not in levels and len(set(levels)) == len(levels)
-        by_qualifier = all(qualifiers) and len({q.lower() for q in qualifiers}) == len(qualifiers)
-        by_lead_in = bool(numbered_lead_ins(value, found))
-        copay_plus_pct = len(money) == 1 and len(pct) == 1
-        if not (by_level or by_qualifier or by_lead_in or copay_plus_pct):
-            problems.append("several_amounts_unassigned")
+    if len(found) > 1 and not paired and not _told_apart(value, found, levels, qualifiers, amounts):
+        problems.append("several_amounts_unassigned")
     starts = [0, *(m.end() for m in found[:-1])]
     if any(
         _CONDITION_BEFORE.search(value[a : m.start()]) for a, m in zip(starts, found, strict=True)
@@ -649,6 +817,11 @@ def interpret(
                 printed=m.group(0),
             )
         )
+    pairs = (
+        _paired_readings(check, value, found, base["network_tier"], qualifiers)
+        if several and not _told_apart(value, found, levels, qualifiers, (money, pct))
+        else None
+    )
     check.problems += _cell_problems(
         value,
         (label, header),
@@ -657,6 +830,7 @@ def interpret(
         qualifiers=qualifiers,
         amounts=(money, pct),
         term_rules=term_rules,
+        paired=pairs is not None,
     )
     if any(i.basis is Basis.UNCLEAR for i in check.interpretations):
         check.problems.append("basis_unclear")
