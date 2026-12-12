@@ -2940,3 +2940,49 @@ $3, GPT $1.23 of $2.
 **Verdict:** the three changes are in (owner decisions, not measured ideas). alpha.1 not
 met: faithful rewrites are not 100 % (SBC 90-92 % of shown lines), round 3 incomplete,
 SBC shown-correct 250 in r2 (fresh judge votes). No version bump, no tag.
+
+# D-110 — Plain lines complete by construction; votes reused (owner 2026-12-12)
+
+**Vote reuse fixed.** A run saved its judge votes only under `ENGINE_EVAL_JUDGE_VOTES=save`
+or `replay`; the step-4 runs set neither, so the D-109 replay found no votes and asked Gemini
+again ($1.73). The batch's run script now saves votes by default. Proven before any paid
+call: a `--no-calls` replay of rounds 1-2 gave the same results (SBC 266 = 266, 250 = 250;
+student 50/48, travel 27/23 unchanged) with 1641/1641 and 1565/1574 SBC votes from the
+cache. Round 3's votes had never been saved: asked once, fresh, and saved.
+
+**Complete by construction (owner 2026-12-12).** Every plain line, engine and web alike
+(`complete_line` / `completeLine`, shared cases `engine/tests/fixtures/complete_lines.json`):
+the network / tier / pharmacy / plan column in front when the line does not name it, and
+any price printed in the cell or stored condition the line left out appended in the printed
+words ("Also printed: ..."). Code adds printed words only. Conditions follow the web's
+shown-claim rule (every stored condition the printed words do not carry; a superset of the
+material ones, no second classifier). The in-app check stays plain-check-4 + code gate.
+
+**Found while building it:** the web shows a plain line only when it rebuilds the very same
+line (the explaining sentence or the template, D-093/D-095); a model-written line is never
+shown. The faithful counts before this entry included those unseen lines. The evaluation now
+counts a line as shown only when the web rebuilds it.
+
+**Lines shown vs replaced by printed words** (web rule, sum of three runs):
+
+| Type | Before (step 4) | After (D-110, `9c6b7b1`) |
+| --- | --- | --- |
+| SBC | 347 / 1151 | 749 / 748 |
+| student | 73 / 97 | 50 / 122 |
+| travel | 38 / 62 | 27 / 73 |
+
+Shown-correct (three runs): SBC 266/269/265 (mean 266.7), student 50/48/49 (49.0), travel
+27/23/30 (26.7). FV 0 in all nine. Hidden material conditions 0 on every surface and reload.
+
+# D-111 — GPT grader: three votes per line, majority wins (owner 2026-12-12)
+
+`faithful_rewrites --votes 3`: each shown line judged three times by gpt-5.5
+(faithful-check-1, unchanged); faithful only when at least two of three say faithful. A
+single verdict already cached counts as the first vote.
+
+Result on the D-110 runs: SBC 243/248, 247/253, 243/248; student 11/11, 11/11, 28/28; travel
+9/9, 9/9, 9/9. Six distinct SBC lines remain flagged (16 occurrences), all on emergency
+rows of three documents: listed for the owner's verdict, which is final and recorded here
+when given. GPT spend for the batch $2.12 of $4.
+
+**Spend (whole batch):** Gemini $6.21 of $7, Anthropic $0.69 of $3, GPT $2.12 of $4.

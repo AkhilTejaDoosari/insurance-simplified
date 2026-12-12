@@ -34,15 +34,15 @@ judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + 
 | --- | --- | --- |
 | FV = 0 on 3 fresh runs, all types | **Met on `0dfd8f0`** | step-4 runs `d108/s4-r{1,2,3}-{sbc,keyed}`: FV 0 in all six; SBC 266/267/267, student 50/48/49, travel 27/23/29 |
 | Verified without material condition = 0 on 5 surfaces | **Met on the recorded replay** | lane E merged as `444d46c`; SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
-| Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met on 3 fresh runs, `0dfd8f0`** | means SBC 266.7/454, student 49/298, travel 26.3/234; ranges 266–267 / 48–50 / 23–29; D-108 isolates SBC 254 -> 261, not the student gain |
-| Faithful-rewrite check includes conditions, 100 % | **Not met: SBC 90–92 % after D-109** | D-109 (2026-12-12, `63d43b8`): stricter in-app check (plain-check-4 + code gate) and the clarified GPT judge (faithful-check-1). Faithful/shown on rounds 1–2: SBC 144/157, 132/146; student 9/9, 9/9; travel 30/30, 26/27. Round 3 invalid (Gemini cap reached). Lines now shown vs printed words instead: SBC 157/342, 146/331; student 9/49, 9/50; travel 30/4, 27/4. Before D-109 (plain-check-3 judge, step-4 lines): SBC 80–84 %, student 68–96 %, travel 73–100 % |
+| Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met (D-110 runs)** | three runs on `9c6b7b1`: SBC 266/269/265 (mean 266.7), student 50/48/49 (49.0), travel 27/23/30 (26.7); FV 0 in all nine; hidden material 0 |
+| Faithful-rewrite check includes conditions, 100 % | **Awaiting owner verdict on 6 lines** | D-110/D-111 (`9c6b7b1`): complete lines, GPT 3 votes per line. Faithful/shown: SBC 243/248, 247/253, 243/248; student 11/11, 11/11, 28/28; travel 9/9 ×3. Six distinct SBC lines flagged (emergency rows, three documents), listed for the owner; 100 % only if the owner rules them faithful or they are fixed |
 | Whole-PDF map and judge-with-reasoning decided as D-entries | **Met** | D-106 ROLLBACK, D-107 ROLLBACK |
 | justification + AGENTS rule committed | **Met** | `7636b8f` |
 | All tests green, none weakened, build clean | **Met (2026-12-12, after the ESLint fix)** | the ESLint patch error predated this batch (same on `main`): `eslint.config.mjs` spread the eslintrc-style `eslint-config-next` into a flat config, so lint never ran. Fixed with `FlatCompat` (Next 15 docs; `@eslint/eslintrc` declared, already installed with ESLint 9); lint then 0 errors / 2 deliberate warnings, both kept with a reasoned disable note. Now: `next lint` no warnings or errors; web 1963 passed / 44 skipped, tsc pass, build exit 0 with no lint error; full e2e 65 passed / 10 skipped (local Supabase env loaded). Engine unchanged since 1023 passed / 1 skipped. No assertions changed |
 
 **Release held (2026-12-12):** versions remain engine `2.0.0a0` / web
 `2.0.0-alpha.0`; no release commit or `v2.0.0-alpha.1` tag. The faithful-rewrite check
-after D-109 is SBC 90–92 % of shown lines (student and travel 96–100 %), not 100 %; round 3 of the rerun is invalid (Gemini cap).
+after D-110/D-111 waits on the owner's verdict on six flagged SBC lines.
 
 **live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
 `fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,
