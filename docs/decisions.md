@@ -3102,3 +3102,94 @@ year" for printed "$500 per person") - the value display, not the plain line.
    after read-back unchanged (SBC 498/502/494, student 58/59/55, travel 34/31/35); hidden
    material conditions 0 on first view and reload; FV 0 and shown-correct unchanged
    (engine unchanged: SBC 266/269/265). Web 1992 passed / 44 skipped, tsc, lint, build clean.
+
+# D-116 — beta.1 L1: yellow "Found, not fully confirmed" for governing_text_unverified only (KEPT, owner order 2026-12-12)
+
+1. **Rule.** A table fact whose only open condition is `governing_text_unverified`, and that the
+   judge confirms, is shown yellow: the value, the reason, the printed limitation words (or
+   "No limitations text could be confirmed for this row") and a one-click page link. Never
+   Verified, never in compare or the match score (`found_not_confirmed`, contract field;
+   `00bbde6`, merged `f05d8ca`). Such a fact is now sent to the judge (the one exception to
+   P4 "an open condition is never judged"; it can only become yellow, never verified). Every
+   other reason stays plain couldn't confirm.
+2. **Measured alone** (3 SBC runs vs BASE 266.7): GREEN 266.7 unchanged; YELLOW correct
+   25/24/25; GREEN+YELLOW 291.3; wrong yellow 0; FV 0; hidden material 0; no plain line
+   changed; +$0.011 Gemini per SBC doc. Distinct yellows 28/28 correct, 95 % lower bound
+   0.877 - **below the 0.90 gate**; no yellow quoted limitation text.
+3. **Kept** by the lane keep rule (gain +24.7 in GREEN+YELLOW, zero failures). The beta.1
+   yellow gate (lower bound >= 0.90) is not yet met: it needs >= 36 distinct correct with 0
+   wrong. Owner decides whether yellow is switched on for users before that.
+4. The lane's report said ruff/mypy were clean; they were not (2x PLR0917, one no-any-return,
+   one format) - fixed in the merge `f05d8ca`.
+
+# D-117 — beta.1 L2: a row's limitation cell read only from its own column (KEPT)
+
+1. **Rule.** The governing text of a row is read from the row's own limitation column on
+   the same page (also when the column carries over a page without its header, or the header
+   is drawn a little inside); never when the page break cuts the cell or the cell box holds
+   two far-apart blocks (`24f13a1`, `b49503f`, merged `13ad1e2`). Text that points outside the
+   document stays held (`external_reference`); nothing is guessed.
+2. **Measured** (3 SBC runs): GREEN 273/278/271 (274.0, +7.3 vs BASE); FV 0; hidden 0; 60 new
+   plain lines faithful (180 GPT votes); student/travel unchanged. Per run 7-9
+   governing -> Verified, 8-9 governing -> external_reference, 4 governing ->
+   cross_reference_unresolved. All 23 cross_reference_unresolved lines point outside the
+   document (preventive schedule, the policy), so none can be resolved in-document.
+   One verified -> held (54772ac3, a condition cut by a page break: a defect fixed).
+3. **Kept.** Owner question: relabel out-of-document cross-references as external_reference
+   (wording only, no count change).
+
+# D-118 — beta.1 L3: several amounts split by their own printed person and network words (KEPT)
+
+1. **Rule (procedure 2.3).** A cell with several amounts is read only when each amount has
+   its own printed person or network words next to it; a paired amount never carries its
+   neighbour's person word as a condition (`4cb04e9`, `0266892`, merged `00fb435`).
+2. **Measured** (3 SBC runs): GREEN 274/278/274 (275.3, +8.7); FV 0; hidden 0; 7 new plain
+   lines faithful (21 votes); 11 of 19 several-amounts lines leave that reason (8-9 GREEN;
+   b6f371ca x2 -> basis_unclear); 8 stay held.
+3. **Kept.** Owner question: may one network word cover a group of amounts (individual +
+   family) bounded by ". ; :"? Not built.
+
+# D-119 — beta.1 L4: GPT judge instead of Gemini (ROLLED BACK)
+
+gpt-6-luna ($0.10 / $0.50 per 1M tokens) as the in-app judge: SBC GREEN 234/250/225 (236.3,
+-30.4 vs BASE); FV 0; hidden 0; $0.0073 per SBC doc. It rejected 121-148 facts per run that
+Gemini confirmed (and the keyed lines agree with Gemini). Fails "green up beyond noise". Not
+merged; the `--judge openai` eval option stays only on `lane/b1-L4` (`8fd1224`).
+
+# D-120 — beta.1 L5: the 24 column-unproven lines (PROPOSAL, $0, no code)
+
+25 lines (24 stable across runs): A a column rule that jogs (63e72b0c, 12 lines), C a thick
+row bar taken as a column edge (89c61550, 7), D a border taken as an underline (3), E one
+value merged across network columns (b6f371ca, 2; D-046 owner rule), B a header band (1).
+Proposed order A, C (with a corner condition), D; skip B. Expected about +12 GREEN per run
+(8-23); C adds about 8 conflicts per run. Needs a paid replay with owner approval
+(`.local/eval-out/b1/L5/proposal.md`).
+
+# D-121 — beta.1 combined result: NOT met, no bump (2026-12-12)
+
+1. **Combined** L1+L2+L3 on `f05d8ca`, 3 fresh runs per type (`.local/eval-out/b1/C`):
+
+   | Type | GREEN | YELLOW correct | GREEN+YELLOW | wrong yellow | FV | hidden | faithful |
+   | --- | --- | --- | --- | --- | --- | --- | --- |
+   | SBC (454) | 284/279/284 = 282.3 (62.2 %) | 10/13/10 = 11.0 | 293.3 (64.6 %) | 0 | 0 | 0 | 545/549, 539/543, 547/551 |
+   | student (298) | 48/51/48 = 49.0 | 0 | 49.0 | 0 | 0 | 0 | 100 % |
+   | travel (234) | 35/34/28 = 32.3 | 0 | 32.3 | 0 | 0 | 0 | 100 % |
+
+   The 4 SBC lines the grader flags each run are the D-114 owner-ruled pattern (yes/no answer
+   without "Why this matters"; out-of-network note in "Also printed"); in run 2 one is the
+   same "Yes. There are no out-of-network providers" answer in 63e72b0c instead of c2ea1999.
+   Yellow fell from 24.7 (L1 alone) to 11.0 because L2 resolves or relabels most governing
+   rows; distinct yellows 15/15, lower bound 0.78. Cost per SBC doc $0.068 ($0.059 Gemini
+   judge, $0.009 Claude reader).
+2. **beta.1 done-when:** GREEN >= 318 - no (282.3, -35.7); GREEN+YELLOW >= 364 - no (293.3,
+   -70.7); FV 0, wrong yellow 0, hidden 0 - yes; rewrites 100 % - yes with the D-114 ruling;
+   yellow lower bound >= 0.90 - no (0.78). **Not met; no version bump, no tag.**
+3. **Biggest remaining losses** (SBC, mean per run): external_reference 38, judge rejected 24,
+   cross_reference_unresolved 23 (all out-of-document), basis_unclear 21, column unproven 24.7
+   (header_not_above_value_column 19.7), governing_text_unverified 13.3, several amounts 8,
+   candidate_is_not_the_whole_cell 7.
+4. **Spend (batch):** Gemini $4.47 of $10, GPT $0.92 of $4, Anthropic $0.52 of $5.
+5. **Independent re-check** (fresh agent, step 4): every GREEN, FV, hidden, faithful, agreement
+   and cost number reproduced from raw files; small count slips corrected here (B4 8 distinct
+   values, not 7; L1 unkeyed yellow 123-131; L2 23 cross-reference lines, not 19; L3 Gemini
+   $0.125, not $0.15). No assertion was weakened; the only changed assertions follow D-115.

@@ -6,6 +6,9 @@ an item stating its own rule ...) or a fact that keeps an open condition (an unr
 cross-reference, an unproven column ...) is couldn't confirm whatever a judge says, so it
 is never sent: a free judge's daily cap is spent only on facts it can decide. Skipping
 never makes a fact shown - the skipped facts stay couldn't confirm, as before.
+One exception (beta.1 L1, D-116): a table fact whose only open condition is
+governing_text_unverified is still judged, because the judge's yes can make it the yellow
+"found, not fully confirmed" - never verified (test_found_not_confirmed.py).
 
 Made-up words in the geometry of a two-column numbered exclusion list.
 """
