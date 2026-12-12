@@ -139,3 +139,32 @@ def test_amounts_told_apart_by_other_words_are_read_as_before() -> None:
     x, got = _pairs("$500 individual $1,000 family")
     assert x.passed
     assert got == [(Decimal(500), IND, UNSET), (Decimal(1000), FAM, UNSET)]
+
+
+def test_a_paired_amount_never_carries_a_neighbours_person_word() -> None:
+    # "/Family" printed after "$1,100" is the next amount's person word: it is never a
+    # condition of the individual amount (the person and network travel as fields)
+    x = interpret(
+        "In-Network deductible: Individual $1,100/Family $2,200", label=LIMIT, term_rules=True
+    )
+    assert x.passed
+    assert [r.conditions for r in x.interpretations] == [(), ()]
+
+
+def test_paired_words_beyond_person_network_and_basis_stay_conditions() -> None:
+    x = interpret(
+        "$700 individual with referral/$1,400 family harbor network. "
+        "$2,100 individual with referral/$4,200 family out-of-network.",
+        label=DEDUCTIBLE,
+        term_rules=True,
+    )
+    assert x.passed
+    assert [r.network_tier for r in x.interpretations] == [IN, IN, OUT, OUT]
+    # "with referral" and the network's own name ("harbor") are not person, network or
+    # basis words: they stay conditions of their amount
+    assert [r.conditions for r in x.interpretations] == [
+        ("individual with referral",),
+        ("family harbor network",),
+        ("individual with referral",),
+        (),
+    ]

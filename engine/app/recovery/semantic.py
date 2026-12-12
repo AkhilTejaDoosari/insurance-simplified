@@ -595,18 +595,46 @@ def person_network_pairs(
     return pairs if len(set(pairs)) == len(pairs) else None
 
 
+def _only_pair_words(qualifier: str) -> bool:
+    """The words printed after a paired amount say nothing but a person, a network and a
+    basis ("family per calendar year", "/Family", "family standard value network")."""
+    rest = _PERSON_WORD.sub(" ", qualifier)
+    for a, b, _t in reversed(_network_words(rest)):
+        rest = rest[:a] + " " + rest[b:]
+    for _basis_kind, pattern in _BASIS_WORDS:
+        rest = pattern.sub(" ", rest)
+    rest = re.sub(
+        r"\b(?:calendar|plan|benefit|policy|for|or|and|providers?)\b",
+        " ",
+        rest,
+        flags=re.I,
+    )
+    return not re.search(r"\w", rest)
+
+
 def _paired_readings(
-    check: CodeCheck, value: str, found: list[re.Match[str]], header_tier: NetworkTier
+    check: CodeCheck,
+    value: str,
+    found: list[re.Match[str]],
+    header_tier: NetworkTier,
+    qualifiers: list[str],
 ) -> list[tuple[PersonLevel, NetworkTier]] | None:
     """person_network_pairs; when proven, each reading carries its own printed person and
     network, never a neighbour's ("Individual $1,100/Family $2,200": the word after
-    "$1,100/" is the next amount's)."""
+    "$1,100/" is the next amount's). Its printed qualifier is no longer a condition when
+    it says nothing but a person, a network and a basis (those travel as fields); any
+    other word in it stays a condition."""
     pairs = person_network_pairs(value, found, header_tier)
     if pairs is not None:
         own = check.interpretations[-len(found) :]
         check.interpretations[-len(found) :] = [
-            replace(r, person_level=lvl, network_tier=tier)
-            for r, (lvl, tier) in zip(own, pairs, strict=True)
+            replace(
+                r,
+                person_level=lvl,
+                network_tier=tier,
+                conditions=tuple(c for c in r.conditions if not (c == q and _only_pair_words(q))),
+            )
+            for r, (lvl, tier), q in zip(own, pairs, qualifiers, strict=True)
         ]
     return pairs
 
@@ -790,7 +818,7 @@ def interpret(
             )
         )
     pairs = (
-        _paired_readings(check, value, found, base["network_tier"])
+        _paired_readings(check, value, found, base["network_tier"], qualifiers)
         if several and not _told_apart(value, found, levels, qualifiers, (money, pct))
         else None
     )
