@@ -57,6 +57,7 @@ export default async function CitationViewer({ params, searchParams }: Props) {
           {message}
         </p>
         <p>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load on purpose: the session behind this citation is gone */}
           <a href="/">Start a new comparison</a>
         </p>
       </main>

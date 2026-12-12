@@ -23,6 +23,7 @@ export default function HeaderBrandLink() {
         window.dispatchEvent(new PopStateEvent("popstate", { state }));
       }}
     >
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small decorative static icon; next/image adds nothing here */}
       <img src="/insurance-simplified-icon.png" alt="" aria-hidden="true" />
       <span className="site-header__wordmark">
         Insurance<b>Simplified</b>
