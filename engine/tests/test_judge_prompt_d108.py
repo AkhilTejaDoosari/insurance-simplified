@@ -3,6 +3,7 @@ shown value, C2 coinsurance is not a basis). Measured before keeping; these test
 what the judge is sent."""
 
 import json
+from typing import Any
 
 from app.recovery import semantic
 from app.recovery.semantic import (
@@ -17,8 +18,9 @@ from app.recovery.semantic import (
 )
 
 
-def _readings(item_json: str) -> list[dict[str, object]]:
-    return json.loads(item_json)["facts"][0]["readings"]
+def _readings(item_json: str) -> list[dict[str, Any]]:
+    readings: list[dict[str, Any]] = json.loads(item_json)["facts"][0]["readings"]
+    return readings
 
 
 def test_a_form_rule_basis_is_sent_with_its_source() -> None:

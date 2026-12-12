@@ -4,8 +4,8 @@
   "sha256": "61fb7e64edcc7ca76dea3134badcc87e23098c1ce03e3a4e913e55d9afc94760"
  },
  "judge": {
-  "sha256": "6db61829b675110534bca83b767253ef4f2c97925fe9aba0e32aa0bcb2215ffa",
-  "version": "judge-1"
+  "sha256": "9628043ec73cc4ae52d16f0b9d4a056956f7d44cac53f08ff70c93b2a0324428",
+  "version": "judge-3"
  },
  "judge_not_covered": {
   "sha256": "fe9e8bd99b5b0901b07145cdf39d6fd807158dfdbf88879817e7b4c0851ed78a",
