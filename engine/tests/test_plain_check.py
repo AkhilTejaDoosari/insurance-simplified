@@ -212,11 +212,19 @@ LIMIT = "Limited to 10 visits per year"
 
 
 def test_a_line_missing_a_material_condition_is_not_shown() -> None:
+    # the judge still fails a line that leaves out a material condition ...
+    bare = "For Chiropractic, the document states $25 per visit."
+    item = PlainCheckItem("Chiropractic", ("", "", ""), "$25 per visit", bare, (LIMIT,))
+    assert parse_plain_check(_rule_judge(json.loads(plain_check_request([item]))), [item]) == [
+        False
+    ]
+    # ... and since D-110 (owner 2026-12-12) code never sends one: the left-out condition is
+    # appended in its printed words, so the completed line carries it and is shown
     shown, pipeline = _lines(_visit("chiro", "Chiropractic", [LIMIT]))
     sent = pipeline.sent[0]["items"][0]
     assert sent["conditions"] == [LIMIT]
-    assert sent["line"] == "For Chiropractic, the document states $25 per visit."
-    assert shown == {}
+    assert sent["line"] == f'{bare} Also printed: "{LIMIT}".'
+    assert shown == {"f1": sent["line"]}
 
 
 def test_a_line_carrying_its_material_condition_is_shown() -> None:
@@ -229,4 +237,9 @@ def test_a_line_carrying_its_material_condition_is_shown() -> None:
 def test_a_missing_note_that_only_explains_does_not_fail_the_line() -> None:
     shown, pipeline = _lines(_visit("chiro", "Chiropractic", ["Includes retail clinics."]))
     assert pipeline.sent[0]["items"][0]["conditions"] == ["Includes retail clinics."]
-    assert shown == {"f1": "For Chiropractic, the document states $25 per visit."}
+    # D-110: every stored condition the line leaves out is appended (the web's shown-claim
+    # rule, a superset of the material ones); the judge keeps the line
+    assert shown == {
+        "f1": 'For Chiropractic, the document states $25 per visit. Also printed: "Includes '
+        'retail clinics.".'
+    }

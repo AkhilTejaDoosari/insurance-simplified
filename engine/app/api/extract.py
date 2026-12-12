@@ -84,6 +84,7 @@ from app.recovery.plain import (
     PlainCheckItem,
     PlainItem,
     check_shown,
+    complete_line,
     explain_line,
     template_line,
 )
@@ -502,6 +503,17 @@ def _plain_lines(  # noqa: PLR0917
         c, it = lines[i]
         line = text or template_line(it.label, list(it.columns), c.value, it.quote)
         lines[i] = (c, dataclasses.replace(it, line=line))
+    # D-110: every line complete by construction (its column in front, any printed price or
+    # condition it left out appended in the printed words), exactly as the web rebuilds it
+    lines = [
+        (
+            c,
+            dataclasses.replace(
+                it, line=complete_line(it.line, it.columns, it.quote, it.conditions)
+            ),
+        )
+        for c, it in lines
+    ]
     # D-109: a line that leaves out a printed price or its network / plan column fails in
     # code, before the judge (never shown; the card keeps the printed words and conditions)
     pairs = [(c.id, it) for c, it in lines if it.line and not check_shown(it)]

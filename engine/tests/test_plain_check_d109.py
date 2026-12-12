@@ -4,6 +4,7 @@ evaluation's GPT judge keeps the plain-check-3 text plus only two clarifications
 
 import hashlib
 import json
+from typing import Any
 
 import pytest
 
@@ -126,3 +127,58 @@ def test_a_line_failing_in_code_is_never_judged_nor_shown(
     )
     assert not x.plain
     assert "plain_check" not in claude.by_stage
+
+
+# ---------------------------------------------------------------- D-111: GPT votes
+
+
+def _vote_row(line: str) -> dict[str, Any]:
+    return {"doc": "aa11", "label": "A", "columns": [], "printed": "$1", "line": line,
+            "conditions": []}  # fmt: skip
+
+
+def test_each_line_is_judged_three_times_and_the_majority_wins() -> None:
+    answers = iter([(True, "none"), (False, "condition"), (True, "none")])
+    calls: list[int] = []
+
+    def judge(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
+        calls.append(len(rows))
+        return [next(answers)] * len(rows)
+
+    row = _vote_row("You pay $1.")
+    cache: dict[str, Any] = {}
+    faithful_rewrites.judge_all([row], judge, cache, "gpt-x", votes=3)
+    assert calls == [1, 1, 1]
+    assert faithful_rewrites.verdict(row, cache, "gpt-x", 3) == {
+        "faithful": True, "differs": "none", "votes": "2/3 faithful"}  # fmt: skip
+    # all votes cached: nothing asked again
+    faithful_rewrites.judge_all([row], judge, cache, "gpt-x", votes=3)
+    assert calls == [1, 1, 1]
+
+
+def test_a_majority_of_unfaithful_votes_fails_the_line_with_the_most_named_difference() -> None:
+    answers = iter([(False, "network"), (True, "none"), (False, "network")])
+    row = _vote_row("You pay $1.")
+    cache: dict[str, Any] = {}
+    faithful_rewrites.judge_all([row], lambda rows: [next(answers)] * len(rows), cache, "gpt-x", 3)
+    got = faithful_rewrites.verdict(row, cache, "gpt-x", 3)
+    assert got == {"faithful": False, "differs": "network", "votes": "1/3 faithful"}
+    result = faithful_rewrites.score([row], 0, {}, cache, "gpt-x", votes=3)
+    assert (result["unfaithful"], result["votes"]) == (1, 3)
+
+
+def test_a_single_cached_verdict_counts_as_the_first_vote_and_a_missing_vote_is_unjudged() -> None:
+    row = _vote_row("You pay $1.")
+    cache: dict[str, Any] = {
+        faithful_rewrites._key(row, "gpt-x"): {"faithful": True, "differs": "none"}
+    }
+    asked: list[int] = []
+
+    def silent(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
+        asked.append(1)
+        return [None] * len(rows)
+
+    faithful_rewrites.judge_all([row], silent, cache, "gpt-x", 3)
+    assert asked == [1, 1, 1, 1]  # votes 2 and 3, each tried twice; vote 1 was cached
+    assert faithful_rewrites.verdict(row, cache, "gpt-x", 3) is None
+    assert faithful_rewrites.score([row], 0, {}, cache, "gpt-x", votes=3)["unjudged"] == 1

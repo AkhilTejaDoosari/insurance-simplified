@@ -507,3 +507,72 @@ def check_shown(item: PlainCheckItem) -> tuple[str, ...]:
     if level and not _names_column(item.line, level):
         reasons.append("plan_level_left_out")
     return tuple(reasons)
+
+
+# ---------------------------------------------------------------- complete by construction
+#
+# D-110 (owner 2026-12-12): every plain line names the network / tier / pharmacy / plan
+# column it comes from and says every price printed in its cell and every condition stored
+# with it - in the printed words, added by code, never new wording. The web rebuilds the
+# same line (plain-line.ts ``completeLine``; same cases in tests/fixtures/complete_lines.json).
+# Conditions follow the web's shown-claim rule (every stored condition the printed words do
+# not already carry: a superset of the material ones, no second classifier).
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def carried(condition: str, text: str) -> bool:
+    """shown-claim.ts ``carried``: the condition's words, whole and in order, inside text."""
+    c, t = _tokens(condition), _tokens(text)
+    if not c:
+        return True
+    return any(t[i : i + len(c)] == c for i in range(len(t) - len(c) + 1))
+
+
+def shown_conditions(quote: str, conditions: list[str] | tuple[str, ...]) -> list[str]:
+    """shown-claim.ts ``shownConditions``: each stored condition (spaces tidied, each once)
+    that the printed words do not already carry."""
+    out: list[str] = []
+    for raw in conditions:
+        c = " ".join(raw.split())
+        if not c or carried(c, quote) or any(carried(c, k) and carried(k, c) for k in out):
+            continue
+        out.append(c)
+    return out
+
+
+def _heading(column: str) -> str:
+    """The printed heading without its "(You will pay ...)" note."""
+    return " ".join(_PAY_NOTE.sub(" ", column).split())
+
+
+def complete_line(
+    line: str, columns: tuple[str, ...], quote: str, conditions: list[str] | tuple[str, ...]
+) -> str:
+    """The line with its unnamed column(s) in front and the printed words it left out after
+    ("Also printed: ..."); "" stays "". ``columns``: heading, plan level, person."""
+    if not line:
+        return ""
+    heading, level = (*columns, "", "")[:2]
+    names = []
+    if heading and _NAMES_A_COLUMN.search(heading) and not _names_column(line, heading):
+        names.append(_heading(heading))
+    if level and not _names_column(line, level):
+        names.append(" ".join(level.split()))
+    if names:
+        line = f"{' · '.join(names)}: {line}"
+    extra: list[str] = []
+    said = _numbers(line)
+    if any(
+        n not in said and not (n in ("0", "0.00") and _ZERO_WORDS.search(line))
+        for n in _prices(quote)
+    ):
+        extra.append(" ".join(quote.split()))
+    for c in shown_conditions(quote, conditions):
+        if not carried(c, line) and not any(carried(c, e) for e in extra):
+            extra.append(c)
+    if extra:
+        line = f"{line} Also printed: " + "; ".join(f'"{e}"' for e in extra) + "."
+    return line

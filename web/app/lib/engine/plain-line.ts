@@ -9,6 +9,7 @@
  */
 import type { V2Fact } from "@/app/lib/engine/client";
 import { display } from "@/app/lib/engine/shown-value";
+import { carried, shownConditions } from "@/app/lib/engine/shown-claim";
 
 /** The printed columns a fact sits under: network tier, plan level, person (WP6). */
 export const columnsOf = (f: Pick<V2Fact, "column" | "planLevel" | "person">) =>
@@ -111,7 +112,74 @@ export function explainLine(
   return column ? `${column}: ${sentence}.` : `${sentence[0].toUpperCase()}${sentence.slice(1)}.`;
 }
 
+/* ------------------------------------------------------------------ complete by construction
+ * D-110 (owner 2026-12-12): every line names the network / tier / pharmacy / plan column it
+ * comes from and says every price printed in its cell and every condition shown with it - in
+ * the printed words, added by code, never new wording. The engine builds the same line
+ * (engine/app/recovery/plain.py `complete_line`; same cases in
+ * engine/tests/fixtures/complete_lines.json). */
+
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const PRICE = /\$\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?%/g;
+const ZERO_WORDS = /\b(?:nothing|no charge|free|no cost)\b|\$0\b|\b0\s?%/i;
+const NAMES_A_COLUMN = /network|provider|\btier\b|pharmacy|\bihcp\b|participating|preferred|\bplan\b/i;
+const PAY_NOTE = /\(\s*you will pay[^)]*\)/gi;
+
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function numbers(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.match(NUMBER) ?? []) {
+    const n = raw.replace(/,/g, "");
+    out.add(n.endsWith(".00") ? n.slice(0, -3) : n);
+  }
+  return out;
+}
+
+const prices = (text: string) => new Set((text.match(PRICE) ?? []).flatMap((p) => [...numbers(p)]));
+
+/** The line names the heading: its words (spacing, case, punctuation aside) or an acronym
+ *  printed in brackets ("IHCP"), not as the end of "out-of-..." or "non-...". */
+function namesColumn(line: string, heading: string): boolean {
+  const head = heading.replace(PAY_NOTE, " ");
+  const names = [...head.matchAll(/\(([^)]*)\)/g)].map((m) => letters(m[1]));
+  names.push(letters(head.replace(/\([^)]*\)/g, " ")));
+  const text = letters(line);
+  for (const name of names.filter((n) => n.length >= 2)) {
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+      const before = text.slice(0, at);
+      if (!((before.endsWith("outof") || before.endsWith("non")) && !(name.startsWith("outof") || name.startsWith("non"))))
+        return true;
+    }
+  }
+  return false;
+}
+
+const tidy = (s: string) => s.split(/\s+/).filter(Boolean).join(" ");
+
+/** The line with its unnamed column(s) in front and the printed words it left out after
+ *  ("Also printed: ..."); "" stays "". */
+export function completeLine(
+  line: string,
+  f: Pick<V2Fact, "state" | "quote" | "column" | "planLevel" | "conditions">,
+): string {
+  if (!line) return "";
+  const names: string[] = [];
+  if (f.column && NAMES_A_COLUMN.test(f.column) && !namesColumn(line, f.column)) names.push(tidy(f.column.replace(PAY_NOTE, " ")));
+  if (f.planLevel && !namesColumn(line, f.planLevel)) names.push(tidy(f.planLevel));
+  let out = names.length ? `${names.join(" · ")}: ${line}` : line;
+  const extra: string[] = [];
+  const said = numbers(out);
+  const zero = ZERO_WORDS.test(out);
+  if ([...prices(f.quote)].some((n) => !said.has(n) && !((n === "0" || n === "0.00") && zero))) extra.push(tidy(f.quote));
+  for (const c of shownConditions({ state: "verified", quote: f.quote, conditions: f.conditions }))
+    if (!carried(c, out) && !extra.some((e) => carried(c, e))) extra.push(c);
+  if (extra.length) out = `${out} Also printed: ${extra.map((e) => `"${e}"`).join("; ")}.`;
+  return out;
+}
+
 /** The line a VERIFIED fact shows: its explaining sentence, else the neutral template -
- *  the order the engine tries them in (a model-written line is never rebuilt here). */
+ *  the order the engine tries them in (a model-written line is never rebuilt here) -
+ *  completed by construction (D-110). */
 export const shownLine = (f: Parameters<typeof explainLine>[0] & Parameters<typeof templateLine>[0]) =>
-  explainLine(f) || templateLine(f);
+  completeLine(explainLine(f) || templateLine(f), f);

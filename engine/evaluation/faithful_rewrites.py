@@ -45,8 +45,11 @@ from app.recovery.plain import (
     PLAIN_CHECK_DIFFERS,
     PLAIN_CHECK_SCHEMA,
     PlainCheckItem,
+    complete_line,
     display,
+    explain_line,
     plain_check_request,
+    template_line,
 )
 from app.schemas.extraction import Extraction
 from app.schemas.facts import FactState, FactValue
@@ -81,7 +84,10 @@ def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
 
 def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
     """(shown lines, verified facts shown with no line). The web shows a fact's
-    ``Extraction.plain`` line under a fact it shows as VERIFIED (D-095)."""
+    ``Extraction.plain`` line under a fact it shows as VERIFIED (D-095) only when that line
+    is the very line it rebuilds (plain-line.ts ``shownLine``: the explaining sentence or the
+    template, completed, D-110); any other stored line (a model-written one) is never shown,
+    and the fact keeps its printed words and conditions."""
     levels = {lvl.id: lvl.name or "" for lvl in x.plan_levels or []}
     shown: list[dict[str, Any]] = []
     hidden = 0
@@ -92,14 +98,17 @@ def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
         if not web_keeps_verified(printed.text, f.value):
             continue
         line = (x.plain or {}).get(f.id)
-        if not line:
-            hidden += 1
-            continue
         columns = (
             printed.column_header,
             levels.get(f.qualifiers.plan_level_id or "", ""),
             f.qualifiers.covered_person or "",
         )
+        conds = list(f.semantics.conditions)
+        rebuilt = explain_line(f.category_key, list(columns), f.value, printed.text, conds)
+        rebuilt = rebuilt or template_line(f.benefit_label, list(columns), f.value, printed.text)
+        if not line or line != complete_line(rebuilt, columns, printed.text, conds):
+            hidden += 1
+            continue
         ev = f.evidence[0]
         box = ev.bbox
         shown.append(
@@ -197,28 +206,62 @@ def gpt_judge(client: OpenAIClient) -> Judge:
     return judge
 
 
+def _vote_key(row: dict[str, Any], model: str, vote: int) -> str:
+    """Vote 0 is the single verdict's key (a verdict already cached counts as the first
+    vote); each further vote has its own key (D-111)."""
+    base = _key(row, model)
+    return base if vote == 0 else hashlib.sha256(f"{base}:vote:{vote}".encode()).hexdigest()
+
+
 def judge_all(
-    rows: Sequence[dict[str, Any]], judge: Judge, cache: dict[str, Any], model: str
+    rows: Sequence[dict[str, Any]],
+    judge: Judge,
+    cache: dict[str, Any],
+    model: str,
+    votes: int = 1,
 ) -> None:
-    """Fills ``cache`` with a verdict for every distinct row not yet judged (one retry)."""
-    for _ in range(2):
-        todo = {_key(r, model): r for r in rows if _key(r, model) not in cache}
-        pending = list(todo.items())
-        for start in range(0, len(pending), BATCH):
-            batch = pending[start : start + BATCH]
-            for (k, _row), v in zip(batch, judge([r for _, r in batch]), strict=True):
-                if v is not None:
-                    cache[k] = {"faithful": v[0], "differs": v[1]}
+    """Fills ``cache`` with ``votes`` verdicts for every distinct row not yet judged, each
+    vote its own call (one retry per vote)."""
+    for vote in range(votes):
+        for _ in range(2):
+            todo = {
+                _vote_key(r, model, vote): r for r in rows if _vote_key(r, model, vote) not in cache
+            }
+            pending = list(todo.items())
+            for start in range(0, len(pending), BATCH):
+                batch = pending[start : start + BATCH]
+                for (k, _row), v in zip(batch, judge([r for _, r in batch]), strict=True):
+                    if v is not None:
+                        cache[k] = {"faithful": v[0], "differs": v[1]}
+
+
+def verdict(
+    row: dict[str, Any], cache: dict[str, Any], model: str, votes: int = 1
+) -> dict[str, Any] | None:
+    """The row's verdict: with one vote, that vote; with several (D-111, owner 2026-12-12),
+    the majority - faithful only when more than half the votes say faithful; otherwise
+    unfaithful with the most named difference. None until every vote is in."""
+    got = [cache.get(_vote_key(row, model, i)) for i in range(votes)]
+    if any(v is None for v in got):
+        return None
+    if votes == 1:
+        return got[0]
+    yes = sum(1 for v in got if v and v["faithful"])
+    said = f"{yes}/{votes} faithful"
+    if yes * 2 > votes:
+        return {"faithful": True, "differs": "none", "votes": said}
+    named = Counter(v["differs"] for v in got if v and not v["faithful"])
+    return {"faithful": False, "differs": named.most_common(1)[0][0], "votes": said}
 
 
 def score(
     rows: Sequence[dict[str, Any]], hidden: int, types: dict[str, str], cache: dict[str, Any],
-    model: str,
+    model: str, *, votes: int = 1,
 ) -> dict[str, Any]:  # fmt: skip
     by_type: dict[str, Counter[str]] = {}
     differs: Counter[str] = Counter()
     for r in rows:
-        v = cache.get(_key(r, model))
+        v = verdict(r, cache, model, votes)
         r["verdict"] = v
         t = next((t for p, t in types.items() if r["doc"].startswith(p)), "")
         c = by_type.setdefault(t, Counter())
@@ -234,6 +277,7 @@ def score(
     return {
         "judge": model,
         "prompt": FAITHFUL_CHECK_PROMPT_VERSION,
+        "votes": votes,
         "shown": total["shown"],
         "faithful": total["faithful"],
         "unfaithful": total["unfaithful"],
@@ -252,6 +296,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--sample", type=int, default=0)
     ap.add_argument("--sample-out", type=Path)
     ap.add_argument("--seed", type=int, default=20261209)
+    ap.add_argument("--votes", type=int, default=3, help="GPT votes per line, majority wins")
     args = ap.parse_args(argv)
     config = OpenAIConfig.from_env()
     if config is None:
@@ -270,11 +315,11 @@ def main(argv: list[str]) -> int:
         per_run[run] = (rows, hidden)
     every = [r for rows, _ in per_run.values() for r in rows]
     try:
-        judge_all(every, gpt_judge(OpenAIClient(config)), cache, config.model)
+        judge_all(every, gpt_judge(OpenAIClient(config)), cache, config.model, args.votes)
     finally:
         args.cache.write_text(json.dumps(cache))
     for run, (rows, hidden) in per_run.items():
-        result = score(rows, hidden, types, cache, config.model)
+        result = score(rows, hidden, types, cache, config.model, votes=args.votes)
         report = json.loads((run / "run.json").read_text())
         report["faithful_rewrites"] = result
         (run / "run.json").write_text(json.dumps(report, indent=1))
