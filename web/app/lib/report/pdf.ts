@@ -33,6 +33,7 @@ import {
 import { documentPlanTitle } from "@/app/lib/extraction/plan-names";
 import type { PersonalizedOverview } from "@/app/lib/extraction/overview";
 import { scopedQualifiers } from "@/app/lib/extraction/qualifier-evidence";
+import { conditionsText } from "@/app/lib/engine/shown-claim";
 import {
   absenceNotices,
   buildPresentation,
@@ -212,6 +213,8 @@ function conditionLines(value: RegisteredCellValue): string[] {
     q.period ? `Period: ${q.period}` : "",
     q.frequency ? `Frequency: ${q.frequency}` : "",
     q.conditions ?? "",
+    // V2: the conditions the value was verified with travel with it (shown-claim.ts)
+    value.conditions?.length ? `Conditions: ${conditionsText(value.conditions)}` : "",
     q.selectionStatus === "selectable"
       ? "Available options; your purchased option is not stated."
       : "",
@@ -724,6 +727,8 @@ export async function buildReportPdf(input: ReportInput): Promise<Uint8Array> {
             size: 9,
             color: MUTED,
           });
+        for (const condition of conditionLines(value))
+          write(condition, { size: 8.5, color: MUTED });
         write(sourceLine(input.table, value), { size: 8.5, color: MUTED });
         for (const evidence of value.evidence)
           write(`Source wording: ${evidence.quote}`, {

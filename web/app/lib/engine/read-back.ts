@@ -17,7 +17,8 @@
 import type { SessionDocument } from "@/app/lib/session";
 import type { RegisteredComparisonTable, RegisteredTableRow } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
-import { shownValue } from "@/app/lib/engine/shown-value";
+import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
+import { displayFlags, shownConditions, type DisplayFlags, type FoundReason } from "@/app/lib/engine/shown-claim";
 import { validBox } from "@/app/lib/pdf/evidence-box";
 import {
   DOCUMENT_KINDS,
@@ -149,12 +150,28 @@ function claimsNoUnprintedCover(f: V2Fact): boolean {
   return true;
 }
 
-function confirmFact(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
-  const out = confirmPrinted(saved, pages, levels);
+function confirmFact(saved: V2Fact, pages: string[], levels: string[], flags: DisplayFlags): V2Fact {
+  // the flagged display slots are never trusted from storage: rebuilt here, or absent
+  const { found: _found, conflictPages: conflict, ...clean } = saved;
+  const { fact, reason } = confirmPrinted(clean, pages, levels);
+  let out = fact;
   // a held reason (D-090) explains a couldn't-confirm value only; never kept on another
-  if (out.state === "couldnt_confirm" || !out.held) return out;
-  const { held: _held, ...rest } = out;
-  return rest;
+  if (out.state !== "couldnt_confirm" && out.held) {
+    const { held: _held, ...rest } = out;
+    out = rest;
+  }
+  // "Found, not fully confirmed" (flag): only with a reason this gate can state, never for a
+  // held value (it has its own words)
+  const why =
+    reason ??
+    (out.state === "couldnt_confirm" && out.quote && printedAmountCount(out.quote) > 1 ? "several_amounts" : undefined);
+  if (flags.foundNotConfirmed && out.state === "couldnt_confirm" && why && !out.held) out = { ...out, found: why };
+  // "Two different values, pages X and Y" (flag): a conflicting fact's own pages, real pages only
+  if (flags.conflictPages && out.state === "conflicting" && Array.isArray(conflict)) {
+    const ps = conflict.filter((p) => Number.isInteger(p) && p >= 1 && p <= pages.length);
+    if (ps.length >= 2 && ps.length === conflict.length) out = { ...out, conflictPages: ps };
+  }
+  return out;
 }
 
 /** The saved instructions flag (D-090), its reason cut to the contract's 300 characters
@@ -173,19 +190,22 @@ function confirmFlag(d: V2Document): Pick<V2Document, "instructionsFlagged"> {
  *    without it (D-104, superseding D-095's "the value stays");
  *  - the network column heading only feeds the plain line (it can say who pays): one the
  *    page doesn't print drops the line and keeps the value and its conditions. */
-function lineWordsPrinted(f: V2Fact, page: string): V2Fact {
+function lineWordsPrinted(f: V2Fact, page: string): Checked {
   const conditions = Array.isArray(f.conditions) ? f.conditions : [];
   if (!conditions.every((c) => typeof c === "string" && (!c || printedLoosely(c, page)))) {
     // couldn't confirm on its page: no line, no conditions, never placed under a column
     const { plainChecked: _c, conditions: _k, planLevel: _l, person: _p, ...rest } = f;
-    return { ...rest, state: "couldnt_confirm", value: null };
+    return { fact: { ...rest, state: "couldnt_confirm", value: null }, reason: "condition_not_printed" };
   }
-  if (typeof f.column === "string" && (!f.column || printedLoosely(f.column, page))) return f;
+  if (typeof f.column === "string" && (!f.column || printedLoosely(f.column, page))) return { fact: f };
   const { plainChecked: _checked, ...rest } = f;
-  return rest;
+  return { fact: rest };
 }
 
-function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fact {
+/** A fact after the gate, and why the gate lowered a verified one (when it can say). */
+type Checked = { fact: V2Fact; reason?: FoundReason };
+
+function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): Checked {
   // a stored plain-words line (older results, or an edit) is never passed on: surfaces
   // rebuild it from the verified value (owner #38-1, D-062)
   const { plain: _plain, box: savedBox, ...kept } = saved as V2Fact & { plain?: unknown };
@@ -210,10 +230,12 @@ function confirmPrinted(saved: V2Fact, pages: string[], levels: string[]): V2Fac
     // results saved before the rule)
     return shownState(f.state, f.quote, shownValue(f)) === f.state
       ? lineWordsPrinted(f, page)
-      : { ...f, state: "couldnt_confirm", value: null };
+      : { fact: { ...f, state: "couldnt_confirm", value: null }, reason: "several_amounts" };
   // never placed under a column it can't be shown to have: no level, no person
   const { planLevel: _level, person: _person, ...rest } = f;
-  return { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" };
+  const reason: FoundReason | undefined =
+    !onPage || f.state !== "verified" ? undefined : !valueOk ? "number_not_printed" : "column_not_printed";
+  return { fact: { ...rest, state: "couldnt_confirm", value: null, quote: onPage ? f.quote : "" }, ...(reason ? { reason } : {}) };
 }
 
 /**
@@ -291,6 +313,7 @@ export function confirmSavedEngineDocuments(
   session: { documentId: string; pages: string[] }[],
 ): V2Document[] {
   const byId = new Map(session.map((d) => [d.documentId, d.pages] as const));
+  const flags = displayFlags();
   return saved
     .filter((d) => byId.has(d.documentId))
     .map((d) => {
@@ -314,7 +337,7 @@ export function confirmSavedEngineDocuments(
         ...(d.levels ? { levels } : {}),
         checksIncomplete: d.checksIncomplete === true,
         ...(d.checksBusy === true ? { checksBusy: true } : {}),
-        facts: d.facts.map((f) => confirmFact(f, pages, levels)),
+        facts: d.facts.map((f) => confirmFact(f, pages, levels, flags)),
       };
     });
 }
@@ -337,10 +360,13 @@ export function tableFromEngineDocuments(
       const row = rows.get(name) ?? { factName: name, verdict: "SUPPORTED", values: [] };
       const verified = f.state === "verified";
       if (!verified && row.verdict !== "CONFLICTED") row.verdict = verdictFor(f.state);
+      // the conditions the value was verified with travel with it (shown-claim.ts)
+      const conditions = verified ? shownConditions(f) : [];
       row.values.push({
         documentId: d.documentId,
         display: verified ? f.quote : couldntConfirm(f.page),
         qualifiers: {},
+        ...(conditions.length ? { conditions } : {}),
         evidence: [withEvidenceId({ documentId: d.documentId, page: f.page, quote: verified ? f.quote : "" })],
       });
       rows.set(name, row);

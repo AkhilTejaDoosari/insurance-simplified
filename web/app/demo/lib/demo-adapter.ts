@@ -12,6 +12,7 @@ import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
+import { FOUND_REASONS, foundReasonText, shownConditions } from "@/app/lib/engine/shown-claim";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
@@ -68,6 +69,15 @@ export interface DemoFact {
   /** Uploaded documents only: why a couldn't-confirm value is held, in words (D-090).
    *  Absent when there is nothing to explain. */
   h?: string;
+  /** Uploaded documents only: the conditions shown with a VERIFIED value - every condition
+   *  the engine verified with it that its printed words don't already carry
+   *  (app/lib/engine/shown-claim.ts `shownConditions`). Never on another state. */
+  c?: string[];
+  /** Uploaded documents only (flag DISPLAY_FOUND_NOT_CONFIRMED): a couldn't-confirm value
+   *  the read-back found but could not fully confirm, and why, in words. */
+  r?: string;
+  /** Uploaded documents only (flag DISPLAY_CONFLICT_PAGES): a conflicting value's pages. */
+  cp?: number[];
 }
 
 /** [kind, value, label, page] */
@@ -229,6 +239,15 @@ export function parseDemoBundle(input: unknown): DemoBundle {
       for (const x of ["d", "w", "pl", "look"]) str(f[x], `${at}.${x}`);
       if (f.k !== undefined) str(f.k, `${at}.k`);
       if (f.h !== undefined) str(f.h, `${at}.h`);
+      if (f.c !== undefined) {
+        if (!Array.isArray(f.c) || f.s !== "v") fail(`${at}.c`, "must be a list, on a verified value only");
+        f.c.forEach((x, j) => str(x, `${at}.c[${j}]`));
+      }
+      if (f.r !== undefined && (f.s !== "u" || !str(f.r, `${at}.r`))) fail(`${at}.r`, "must be words, on a couldn't-confirm value only");
+      if (f.cp !== undefined) {
+        if (!Array.isArray(f.cp) || f.cp.length < 2 || f.s !== "k") fail(`${at}.cp`, "must be two or more pages, on a conflicting value only");
+        f.cp.forEach((x, j) => num(x, `${at}.cp[${j}]`));
+      }
       if (f.bx !== undefined && !validBox(f.bx)) fail(`${at}.bx`, "must be an ordered box {x0,y0,x1,y1}");
       num(f.n, `${at}.n`);
       num(f.p, `${at}.p`);
@@ -318,6 +337,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
   // the engine's box of these printed words on this page, only when it sent one
   const box = validBox(f.box);
   const bx = box ? { bx: box } : {};
+  const conditions = shownConditions(f);
   if (s === "v" && f.value) {
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
     // deductible"), then the note - never a guessed basis (shown-value.ts)
@@ -333,9 +353,14 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
       look,
       ...bx,
       k: f.value.kind,
+      // the conditions travel with the value (shown-claim.ts): card, comparison and chat
+      ...(conditions.length ? { c: conditions } : {}),
     };
   }
   const h = s === "u" ? heldLine(f, flagged) : "";
+  // flagged slots: attached by the read-back only when their flag is on (shown-claim.ts)
+  const r = s === "u" && !h && f.found && FOUND_REASONS.has(f.found) ? foundReasonText(f.found, f.page) : "";
+  const cp = s === "k" && Array.isArray(f.conflictPages) && f.conflictPages.length >= 2 ? f.conflictPages : null;
   return {
     s,
     d: s === "x" ? "Not covered" : `Check page ${f.page}`,
@@ -348,6 +373,8 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
     ...bx,
     k: "",
     ...(h ? { h } : {}),
+    ...(r ? { r } : {}),
+    ...(cp ? { cp } : {}),
   };
 }
 

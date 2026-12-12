@@ -7,6 +7,7 @@ import type { DemoState } from "../lib/demo-adapter";
 import type { EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { LB, type DemoModel } from "../lib/demo-logic";
 import { glossaryPieces } from "@/app/lib/glossary";
+import { cardConditions, conflictText } from "@/app/lib/engine/shown-claim";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -47,14 +48,35 @@ const STATE_ICON: Record<DemoState | "n", LucideIcon> = {
   n: CircleDashed,
 };
 
-/** State badge: always icon + words, never colour alone. */
-export function StateBadge({ state }: { state: DemoState | "n" }) {
+/** State badge: always icon + words, never colour alone. `found`: a couldn't-confirm value
+ *  the read-back found but could not fully confirm (flag DISPLAY_FOUND_NOT_CONFIRMED). */
+export function StateBadge({ state, found = false }: { state: DemoState | "n"; found?: boolean }) {
   const Icon = STATE_ICON[state];
   return (
     <span className={cx(s.b, s[state])}>
       <Icon size={14} strokeWidth={2.5} aria-hidden className={s.icon} />
-      {state == "n" ? "Not mentioned" : LB[state]}
+      {state == "n" ? "Not mentioned" : found && state == "u" ? "Found, not fully confirmed" : LB[state]}
     </span>
+  );
+}
+
+/** The conditions a verified value travels with (shown-claim.ts), always in view: the same
+ *  list on the card, the comparison cell and (as words) in chat and the export. */
+export function ClaimConditions({ conditions }: { conditions: readonly string[] }) {
+  if (!conditions.length) return null;
+  return (
+    <div className={s.cond}>
+      <span className={s.condLabel}>Conditions:</span>{" "}
+      {conditions.length === 1 ? (
+        conditions[0]
+      ) : (
+        <ul>
+          {conditions.map((k) => (
+            <li key={k}>{k}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -138,10 +160,22 @@ export function Cell({ id, k }: { id: string; k: string }) {
     );
   return (
     <>
-      <StateBadge state={c.s} />
+      <StateBadge state={c.s} found={Boolean(c.r)} />
       <div className={s.val}>{c.d}</div>
       {c.h && <div className={s.ex}>{c.h}</div>}
+      {c.r && <div className={s.found}>{c.r}</div>}
+      {c.cp && (
+        <div className={s.ex}>
+          {conflictText(c.cp)}{" "}
+          {[...new Set(c.cp)]
+            .filter((p) => p !== c.p)
+            .map((p) => (
+              <PdfButton key={p} docId={M.docOf(id).id} page={p} label={M.pageLabel(id, p)} />
+            ))}
+        </div>
+      )}
       {c.pl && <PlainLine text={c.pl} />}
+      <ClaimConditions conditions={cardConditions(c.c ?? [], c.pl)} />
       {c.w && (
         <div className={s.q}>
           In the document: <mark>{c.w}</mark>

@@ -1241,6 +1241,31 @@
   margin-top: var(--s1);
   line-height: 1.45;
 }
+/* The conditions a verified value travels with (shown-claim.ts): always visible, never
+   behind a toggle. */
+.cond {
+  font-size: 14px;
+  color: var(--ink);
+  margin-top: var(--s1);
+  line-height: 1.45;
+}
+.cond ul {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+}
+.condLabel {
+  font-weight: 700;
+}
+/* "Found, not fully confirmed" (flag DISPLAY_FOUND_NOT_CONFIRMED): the reason, on amber. */
+.found {
+  font-size: 13.5px;
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin-top: var(--s1);
+  line-height: 1.45;
+}
 .q {
   font-size: 13.5px;
   color: var(--ink2);

@@ -13,6 +13,7 @@ import { SECTIONS } from "@/app/lib/extraction/sections";
 import { FACTS } from "@/app/lib/extraction/fact-list";
 import { conditionBindingKnown, moneyAmounts } from "@/app/lib/extraction/conditions";
 import { scopedQualifiers } from "@/app/lib/extraction/qualifier-evidence";
+import { conditionsText } from "@/app/lib/engine/shown-claim";
 
 export type OverviewSection = "My Fit" | "My Costs" | "Coverage" | "Limits & Risks" | "Evidence & Actions";
 
@@ -170,6 +171,8 @@ function compactNotes(value: RegisteredCellValue, userAge?: string): string[] {
   if (q.currency && !statedInDisplay(q.currency)) notes.push(`Currency: ${q.currency}`);
   if (q.costType && !statedInDisplay(q.costType)) notes.push(q.costType);
   if (q.conditions) notes.push(q.conditions);
+  // V2: the conditions the value was verified with travel with it (shown-claim.ts)
+  if (value.conditions?.length) notes.push(`Conditions: ${conditionsText(value.conditions)}`);
   if (q.selectionStatus === "purchased") {
     notes.push("Purchased option stated by the source.");
   }

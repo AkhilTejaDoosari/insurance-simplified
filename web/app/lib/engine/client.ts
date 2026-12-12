@@ -12,6 +12,7 @@ import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/eng
 import { shownLine } from "@/app/lib/engine/plain-line";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
+import type { FoundReason } from "@/app/lib/engine/shown-claim";
 
 export type Extraction = components["schemas"]["Extraction"];
 type EngineContact = components["schemas"]["Contact"];
@@ -193,6 +194,12 @@ export interface V2Fact {
    *  words' meaning. Absent: no line is shown (the fact keeps its printed words and page
    *  link). The engine's sentence itself is never carried. */
   plainChecked?: true;
+  /** Why the read-back could not confirm a value it found (shown-claim.ts; attached only
+   *  with DISPLAY_FOUND_NOT_CONFIRMED=1, never stored or trusted from storage). */
+  found?: FoundReason;
+  /** A CONFLICTING fact's evidence pages, in order (the engine needs two pieces of
+   *  evidence for it). Shown only with DISPLAY_CONFLICT_PAGES=1 (shown-claim.ts). */
+  conflictPages?: number[];
   evidenceId?: string;
 }
 
@@ -330,6 +337,7 @@ export function toV2Documents(
         value: state === "verified" && fact.value ? fact.value : null,
         ...(state === "verified" && fact.semantics?.conditions?.length ? { conditions: fact.semantics.conditions } : {}),
         ...(state === "couldnt_confirm" && fact.held_because?.length ? { held: fact.held_because } : {}),
+        ...(state === "conflicting" ? { conflictPages: (fact.evidence ?? []).map((e) => e.page) } : {}),
       };
       // the judge checked this very line (D-093, D-095): the engine's line equals the rebuilt one
       const line = shownLine(shown);
