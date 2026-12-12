@@ -4,6 +4,7 @@ whole. Invented words only."""
 
 from app.reconcile.engine import Fact
 from app.reconcile.layout import Box, PageLayout, Rule, Word
+from app.reconcile.verify import Candidate, Status, Verdict
 from app.recovery.restrictions import link
 
 NET, LIM = "In-Network", "Limitations, Exceptions, & Other Important Information"
@@ -140,3 +141,78 @@ def test_a_last_cell_with_no_ruled_table_on_the_next_page_stays_open() -> None:
 def test_a_last_cell_on_the_last_page_is_read() -> None:
     out = link([fact("Alpha", 40), gamma_verified()], [short_page()])
     assert out[0].restrictions == ["Zorbel quantum rule."] and out[0].open_conditions == []
+
+
+# --- the header row's rules set slightly in from the body's ---------------------------
+def test_a_header_whose_cell_rules_sit_slightly_inside_the_column_still_names_it() -> None:
+    # header row 0-40 drawn with its own rules at 302 / 496; the body column is 300-500
+    header_v = [Rule(x, 0, 40) for x in (0, 200, 302, 496)]
+    body_v = [Rule(x, 40, 120) for x in (0, 200, 300, 500)]
+    page = PageLayout(1, 600, 800, [*HEADER, *CELL, *LABELS, w("None", 310, 104)],
+                      [*FRAME, *LABEL_AND_NET_ROWS, *LIM_ROWS, Rule(0, 300, 500)],
+                      [*header_v, *body_v])  # fmt: skip
+    # no verified limitation on the page: only the header names the column
+    proposed = Verdict(Candidate("r", 1, (), "Delta", ("x", LIM), "None"), Status.REJECTED, ())
+    out = link([fact("Alpha", 40)], [page], [proposed])
+    assert out[0].restrictions == ["Zorbel quantum rule."] and out[0].open_conditions == []
+
+
+# --- a table continued on a page that does not repeat its header -----------------------
+GRID = (0, 200, 300, 500)
+
+
+def continued(xs: tuple[float, ...] = GRID) -> PageLayout:
+    # page 2 continues the table: rows Kappa 0-30, Lambda 30-60, no header, no verified
+    # limitation on the page
+    words = [w("Kappa", 10, 4), w("Lambda", 10, 34), w("Quorp", 310, 34), w("zing.", 350, 34)]
+    rules = [Rule(y, 0, 500) for y in (0, 30, 60)]
+    return PageLayout(2, 600, 800, words, rules, [Rule(x, 0, 60) for x in xs])
+
+
+def lambda_row() -> Fact:
+    return Fact(2, "Lambda", (), NET, 1, "$5 copay", (210, 34, 290, 42), True,
+                label_box=(10, 34, 150, 42))  # fmt: skip
+
+
+def proposed_on_page_2() -> Verdict:
+    # a reader proposed a limitation cell on page 2 that did not verify
+    return Verdict(Candidate("r", 2, (), "Kappa", ("x", LIM), "None"), Status.REJECTED, ())
+
+
+def test_a_page_continuing_the_same_grid_takes_the_column_named_on_the_page_before() -> None:
+    out = link([fact("Alpha", 40), delta_none(), lambda_row()], [page1(), continued()],
+               [proposed_on_page_2()])  # fmt: skip
+    assert out[2].restrictions == ["Quorp zing."] and out[2].open_conditions == []
+
+
+def test_a_page_with_another_grid_does_not_take_the_column_named_before() -> None:
+    other_grid = continued((0, 200, 260, 500))
+    out = link([fact("Alpha", 40), delta_none(), lambda_row()], [page1(), other_grid],
+               [proposed_on_page_2()])  # fmt: skip
+    assert out[2].open_conditions == ["governing_text_unverified"]
+
+
+def test_a_carried_column_named_twice_on_the_page_before_stays_open() -> None:
+    # page 1 also prints "exceptions" inside the In-Network column (same grid): two columns
+    page = page1([w("Exceptions", 205, 66)])
+    out = link([fact("Beta", 60), delta_none(), lambda_row()], [page, continued()],
+               [proposed_on_page_2()])  # fmt: skip
+    assert out[2].open_conditions == ["governing_text_unverified"]
+
+
+def with_cell(cell: list[Word]) -> PageLayout:
+    rules = [*FRAME, *LABEL_AND_NET_ROWS, *LIM_ROWS, Rule(0, 300, 500)]
+    return PageLayout(1, 600, 800, [*HEADER, *cell, *LABELS, w("None", 310, 104)], rules, V_RULES)
+
+
+# --- a "cell" box holding two rows' cells (their separator drawn as a bar) -------------
+def test_a_cell_whose_text_falls_in_blocks_far_apart_is_not_read() -> None:
+    far = [w("Zorbel", 310, 42), w("quantum.", 350, 42), w("Wibble", 310, 82), w("rule.", 360, 82)]
+    out = link([fact("Alpha", 40), delta_none()], [with_cell(far)])
+    assert out[0].open_conditions == ["governing_text_unverified"]
+
+
+def test_paragraphs_a_blank_line_apart_are_one_cell() -> None:
+    near = [w("Zorbel", 310, 42), w("quantum.", 350, 42), w("Wibble", 310, 60), w("rule.", 360, 60)]
+    out = link([fact("Alpha", 40), delta_none()], [with_cell(near)])
+    assert out[0].restrictions == ["Zorbel quantum. Wibble rule."]
