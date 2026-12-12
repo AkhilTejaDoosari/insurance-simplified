@@ -18,9 +18,11 @@ MATERIAL only on positive evidence: it repeats the shown column, network, label 
 is formatting, or every sentence of it only adds or explains ("Includes retail clinics.",
 "benefits available", "without a referral"), or it only explains the row already shown
 (owner 2026-12-11, printed templates tied to their row: "they don't count toward the
-out-of-pocket limit" on the out-of-pocket exclusions row; the family out-of-pocket note when
-the value shows both a person and a family amount; "This plan does not have an out-of-pocket
-limit" on "Not Applicable"; a "----none----" placeholder). Anything else is material (fail-closed,
+out-of-pocket limit" on the out-of-pocket exclusions row; "This plan does not have an
+out-of-pocket limit" on "Not Applicable"; a "----none----" placeholder). The family
+out-of-pocket note ("other family members ... meet their own out-of-pocket limits until the
+overall family out-of-pocket limit has been met") is MATERIAL, like the family deductible
+note (owner 2026-12-12, D-109, correcting 2026-12-11). Anything else is material (fail-closed,
 ``rule == "default"``). Not-material notes are still shown where possible but never block
 Verified; the invariant ("Verified shown without its material condition" = 0) counts material
 only.
@@ -131,13 +133,8 @@ _OOP = "outofpocketlimit"
 _NOT_COUNTED = re.compile(
     r"^(?:eventhough)?youpaythese(?:expenses)?theydo(?:nt|not)counttowardtheoutofpocketlimit$"
 )
-_FAMILY_OOP = re.compile(
-    r"^ifyouhaveotherfamilymembersin(?:this|the)plantheyhavetomeettheirownoutofpocketlimits"
-    r"untiltheoverallfamilyoutofpocketlimithasbeenmet$"
-)
 _NO_OOP = re.compile(r"^thisplandoesnothaveanoutofpocketlimit(?:onyourexpenses)?$")
 _NOT_APPLICABLE = frozenset({"notapplicable", "na", "none"})
-_PERSON_AMOUNT = re.compile(r"\b(?:individual|person|member|self|single)\b", re.IGNORECASE)
 # A sub-row label followed by a "----none----" placeholder; the label itself must name no
 # restriction (a rule matching the label keeps the sentence material).
 _PLACEHOLDER = re.compile(r"^(?P<label>[A-Za-z /&]{0,40}?)\s*-{3,}\s*none\s*-{3,}\.?$", re.I)
@@ -149,9 +146,6 @@ def _explains_shown(sentence: str, label: str, value: str) -> bool:
         return not any(rule.search(m["label"]) for _, rule in _RULES)
     if _NOT_COUNTED.match(s):
         return f"notincludedinthe{_OOP}" in lab
-    if _FAMILY_OOP.match(s):
-        both = "family" in value.lower() and _PERSON_AMOUNT.search(value) is not None
-        return _OOP in lab and both and len(re.findall(r"\$\s?\d", value)) >= 2
     if _NO_OOP.match(s):
         return _OOP in lab and val in _NOT_APPLICABLE
     return False

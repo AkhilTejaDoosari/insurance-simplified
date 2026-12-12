@@ -130,8 +130,9 @@ def test_the_judge_sees_the_value_s_conditions() -> None:
 def test_the_check_prompt_changed_version() -> None:
     from app.recovery.plain import PLAIN_CHECK_PROMPT_VERSION  # noqa: PLC0415
 
-    # plain-check-2 verdicts were given without the conditions: never reused
-    assert PLAIN_CHECK_PROMPT_VERSION == "plain-check-3"
+    # plain-check-2 verdicts were given without the conditions: never reused; plain-check-3
+    # verdicts were given without the owner's stricter rules (D-109): never reused either
+    assert PLAIN_CHECK_PROMPT_VERSION == "plain-check-4"
     for words in ("limits or changes", "prior authorization", "waiting period", "only adds"):
         assert words in PLAIN_CHECK_SYSTEM
 

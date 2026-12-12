@@ -10,8 +10,9 @@ fact that the web's several-amounts rule (``shown-value.ts``, evidence-core §6)
 verified (D-095). Each distinct shown line, with the fact's conditions (the engine's own
 check item, ``check_item``), is judged once by an independent judge from
 another company than both the line's writer (code or Claude) and the engine's checker
-(Gemini): GPT through the evaluation gateway (ENGINE_OPENAI_*; public documents only),
-with the engine's check prompt. Verdicts are cached in ``--cache``
+(Gemini): GPT (ENGINE_OPENAI_*; public documents only), with ``FAITHFUL_CHECK_SYSTEM``:
+the engine's plain-check-3 text and the owner's two clarifications only (D-109), not the
+stricter in-app rules. Verdicts are cached in ``--cache``
 so later runs only pay for new lines.
 
 Adds ``faithful_rewrites`` to each RUN_DIR/run.json (``keep_or_rollback`` reads it):
@@ -39,10 +40,10 @@ from app.providers.http import STOPPING_RUN
 from app.providers.openai import OpenAIClient, OpenAIConfig
 from app.recovery.budget import BudgetExceededError, price_from_env
 from app.recovery.plain import (
+    FAITHFUL_CHECK_PROMPT_VERSION,
+    FAITHFUL_CHECK_SYSTEM,
     PLAIN_CHECK_DIFFERS,
-    PLAIN_CHECK_PROMPT_VERSION,
     PLAIN_CHECK_SCHEMA,
-    PLAIN_CHECK_SYSTEM,
     PlainCheckItem,
     display,
     plain_check_request,
@@ -133,7 +134,7 @@ def _key(row: dict[str, Any], model: str) -> str:
     """The verdict's cache key: exactly what the judge is sent for this line (conditions
     included), the judge model and the check prompt's version."""
     blob = json.dumps(
-        [plain_check_request([check_item(row)]), model, PLAIN_CHECK_PROMPT_VERSION],
+        [plain_check_request([check_item(row)]), model, FAITHFUL_CHECK_PROMPT_VERSION],
         ensure_ascii=False,
     )
     return hashlib.sha256(blob.encode()).hexdigest()
@@ -169,7 +170,7 @@ def gpt_judge(client: OpenAIClient) -> Judge:
 
     def judge(rows: list[dict[str, Any]]) -> list[tuple[bool, str] | None]:
         request = plain_check_request([check_item(r) for r in rows])
-        worst = ((len(PLAIN_CHECK_SYSTEM) + len(request)) / 3 * price.input_per_mtok
+        worst = ((len(FAITHFUL_CHECK_SYSTEM) + len(request)) / 3 * price.input_per_mtok
                  + MAX_TOKENS * price.output_per_mtok) / 1e6  # fmt: skip
         try:
             rid = spend.reserve(worst, "faithful_rewrites", "openai")
@@ -177,7 +178,7 @@ def gpt_judge(client: OpenAIClient) -> Judge:
             raise SystemExit("spend cap reached: stopping (verdicts so far are cached)") from None
         try:
             reply = client.complete_json(
-                PLAIN_CHECK_SYSTEM, request, "plain_check", PLAIN_CHECK_SCHEMA, MAX_TOKENS
+                FAITHFUL_CHECK_SYSTEM, request, "plain_check", PLAIN_CHECK_SCHEMA, MAX_TOKENS
             )
         except Exception as exc:  # any failure leaves the batch unjudged
             spend.settle(rid, 0.0)
@@ -232,7 +233,7 @@ def score(
     total = sum(by_type.values(), Counter())
     return {
         "judge": model,
-        "prompt": PLAIN_CHECK_PROMPT_VERSION,
+        "prompt": FAITHFUL_CHECK_PROMPT_VERSION,
         "shown": total["shown"],
         "faithful": total["faithful"],
         "unfaithful": total["unfaithful"],

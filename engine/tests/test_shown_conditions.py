@@ -91,9 +91,6 @@ _NO_OOP = "This plan does not have an out-of-pocket limit on your expenses."
 def test_notes_that_explain_the_shown_row_are_not_material() -> None:
     for condition, label, value in [
         (_NOT_COUNTED, _OOP_EXCLUDED, "Premiums, balance-billed charges, and health care"),
-        (_FAMILY_OOP, _OOP, "$9,750 individual $19,500 family"),
-        (_FAMILY_OOP, "What is the out-of- pocket limit for this plan?",
-         "$2,900 person/ $5,800 family"),
         (_NO_OOP, _OOP, "Not Applicable."),
         (_NO_OOP, _OOP_EXCLUDED, "Not Applicable."),
         ("Office Visit Virtual visits (Telehealth) benefits available. Other Outpatient "
@@ -108,8 +105,19 @@ def test_notes_that_explain_the_shown_row_are_not_material() -> None:
 def test_the_same_notes_stay_material_off_their_row() -> None:
     # The OOP note on another row says a cost is excluded from the limit: material.
     assert materiality(_NOT_COUNTED, label="Specialist visit", value="$40")[0]
-    # The family note when the value does not show both amounts: material.
+    # The family out-of-pocket note is material on every row (owner 2026-12-12, D-109,
+    # correcting 2026-12-11: it was not material beside both amounts), like the family
+    # deductible note.
     assert materiality(_FAMILY_OOP, label=_OOP, value="$9,750")[0]
+    assert materiality(_FAMILY_OOP, label=_OOP, value="$9,750 individual $19,500 family") == (
+        True,
+        "person",
+    )
+    assert materiality(
+        _FAMILY_OOP,
+        label="What is the out-of- pocket limit for this plan?",
+        value="$2,900 person/ $5,800 family",
+    ) == (True, "person")
     # "No out-of-pocket limit" beside a real amount contradicts it: material.
     assert materiality(_NO_OOP, label=_OOP, value="$9,750 individual")[0]
     # A limit added to the explaining note keeps the condition material.

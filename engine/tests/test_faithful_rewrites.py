@@ -38,14 +38,16 @@ def test_shown_lines_are_the_engine_checked_lines() -> None:
     )
     assert ded["printed"] == "$250 per Policy Year" and ded["page"] >= 1
     # every engine-checked line is shown, except where the web shows the fact as couldn't
-    # confirm (several amounts, D-083): "$250 per visit" from "$250 copay per visit, then 100%"
+    # confirm (several amounts, D-083): "$250 per visit" from "$250 copay per visit, then 100%".
+    # Since D-109 (owner 2026-12-12) the engine itself fails that line in code: it leaves out
+    # the "100%" printed in the same cell, so no such line is stored (was 1 before D-109).
     er = {
         fid
         for fid in x.plain
         if x.printed[fid].text.startswith("$250 copay per visit, then 100%")
         and next(f for f in x.facts if f.id == fid).value.kind == "amount"  # type: ignore[union-attr]
     }
-    assert hidden == 0 and len(er) == 1
+    assert hidden == 0 and len(er) == 0
     assert {r["fact"] for r in shown} == set(x.plain) - er
 
 

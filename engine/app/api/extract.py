@@ -80,7 +80,13 @@ from app.recovery.identity import Box4, Kind, classify, family_name, scanned_pag
 from app.recovery.ocr import SandboxOcr
 from app.recovery.page_context import level_key, plan_levels
 from app.recovery.pipeline import Engines, RecoveryPipeline, RecoveryResult
-from app.recovery.plain import PlainCheckItem, PlainItem, explain_line, template_line
+from app.recovery.plain import (
+    PlainCheckItem,
+    PlainItem,
+    check_shown,
+    explain_line,
+    template_line,
+)
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import (
     box_text,
@@ -496,7 +502,9 @@ def _plain_lines(  # noqa: PLR0917
         c, it = lines[i]
         line = text or template_line(it.label, list(it.columns), c.value, it.quote)
         lines[i] = (c, dataclasses.replace(it, line=line))
-    pairs = [(c.id, it) for c, it in lines if it.line]
+    # D-109: a line that leaves out a printed price or its network / plan column fails in
+    # code, before the judge (never shown; the card keeps the printed words and conditions)
+    pairs = [(c.id, it) for c, it in lines if it.line and not check_shown(it)]
     kept = pipeline.plain_check(
         sha, judge, pipeline.engines.judge_provider, [it for _, it in pairs], cleared, ledger
     )
