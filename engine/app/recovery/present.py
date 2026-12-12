@@ -8,7 +8,11 @@ This module only fills them in from what the engine proved; it never relaxes the
   fact per reading (a "$500 individual / $1,000 family" cell is two facts), or
   NOT_COVERED when the printed value says so;
 * anything else becomes COULDN'T CONFIRM with the page the user should check - never
-  "not mentioned", and never a value the checks did not confirm.
+  "not mentioned", and never a value the checks did not confirm;
+* except a table fact that passed every check but its row's unproven governing cell
+  (``VerifiedFact.found_not_confirmed``): COULDN'T CONFIRM, with its value, the reason and
+  the printed limitation words in ``found_not_confirmed`` (yellow, owner 2026-12-12) - one
+  per reading, as a verified fact would be; the fact's own ``value`` stays empty.
 
 Evidence offsets index the engine's page text: the page's text-layer words in reading
 order (top to bottom, then left to right) joined by single spaces (``page_text``).
@@ -45,6 +49,8 @@ from app.schemas.facts import (
     FactScope,
     FactState,
     FactValue,
+    FoundNotConfirmed,
+    FoundReason,
     HeldBecause,
     Provenance,
     Qualifiers,
@@ -359,7 +365,9 @@ def to_contract(
         return out
 
     if not fact.presentable_as_verified or not readings or any(e is None for e in evidences):
-        return couldnt()
+        where = _Shown(document_sha256, plan_id, page, label, heading, box, label_lines)
+        yellow = _found(fact, readings, cells, evidences, known, where, provenance, lead)
+        return yellow or couldnt()
     try:
         out: list[Fact | None] = []
         for cell, evidence in zip(cells, evidences, strict=True):
@@ -421,6 +429,88 @@ def to_contract(
         # column header as evidence): the fact is held back as "couldn't confirm" at its
         # page, never failing the document (lane A finding, b4bd2d27, 2026-12-07)
         return couldnt()
+
+
+class _Shown(NamedTuple):
+    """Where a fact is printed, as every contract fact made from it names it."""
+
+    document_sha256: str
+    plan_id: str
+    page: int
+    label: str
+    heading: str | None
+    box: tuple[float, float, float, float]
+    label_lines: list[str]
+
+
+def _found(  # noqa: PLR0917 - the pieces to_contract already holds
+    fact: VerifiedFact | ClauseFact,
+    readings: list[Interpretation],
+    cells: list[tuple[Column, ...]],
+    evidences: list[Evidence | None],
+    known: Mapping[str, str],
+    at: _Shown,
+    provenance: Provenance,
+    lead: Evidence | bool | None,
+) -> list[Fact]:
+    """Yellow, "found, not fully confirmed" (owner 2026-12-12, beta.1 lane L1): a table
+    fact that passed every check but its row's unproven governing cell
+    (``VerifiedFact.found_not_confirmed``) - each reading as a verified fact would carry
+    it, kept out of ``value``. [] (plain couldn't confirm) unless every reading and cell
+    qualifies and the contract accepts each fact."""
+    if not isinstance(fact, VerifiedFact) or not fact.found_not_confirmed or lead is not None:
+        return []
+    if not readings or any(e is None for e in evidences):
+        return []
+    if any(r.kind is ValueKind.COVERED or not _presentable(r) for r in readings):
+        return []
+    limitation = fact.proposed_limitation or None
+    if limitation is not None and len(limitation) > 1000:
+        limitation = None  # printed words are never cut: the user checks the page
+    out: list[Fact] = []
+    try:
+        for cell, evidence in zip(cells, evidences, strict=True):
+            w = _where(cell, known)
+            for r in readings:
+                twins = sum(
+                    (o.printed, o.person_level) == (r.printed, r.person_level) for o in readings
+                )
+                own = (r.network_tier, *r.conditions) if twins > 1 else ()
+                ident = _ident(
+                    at.document_sha256, at.page, at.label, "found", r.printed, r.person_level,
+                    column_of(fact), at.box, *((w.level, w.person) if cell else ()), *own,
+                )  # fmt: skip
+                out.append(
+                    Fact(
+                        id=ident,
+                        plan_id=at.plan_id,
+                        benefit_label=at.label,
+                        group_heading=at.heading,
+                        state=FactState.COULDNT_CONFIRM,
+                        scope=w.scope,
+                        qualifiers=Qualifiers(
+                            network_tier=r.network_tier,
+                            person_level=r.person_level,
+                            plan_level_id=w.level,
+                            covered_person=w.person,
+                        ),
+                        semantics=Semantics(
+                            negated=r.negated,
+                            conditions=list(dict.fromkeys([*r.conditions, *at.label_lines])),
+                        ),
+                        evidence=[evidence] if evidence is not None else [],
+                        provenance=provenance,
+                        check_page=at.page,
+                        found_not_confirmed=FoundNotConfirmed(
+                            reason=FoundReason.GOVERNING_TEXT_UNVERIFIED,
+                            value=_value(r),
+                            limitation_text=limitation,
+                        ),
+                    )
+                )
+    except ValidationError:
+        return []  # the contract refuses it: plain couldn't confirm
+    return out
 
 
 def _lead_in_evidence(

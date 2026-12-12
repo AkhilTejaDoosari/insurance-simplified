@@ -33,6 +33,14 @@ Every verified fact therefore lists what is still open about the text that gover
 A fact is presentable as fully verified only when key 1 holds, no condition is open and
 the semantic check (key 2, WP8) has confirmed it. Until key 2 exists, nothing qualifies:
 the UI must show verified facts with their open conditions, never as complete.
+
+**Found, not fully confirmed (owner 2026-12-12, beta.1 lane L1).** A table fact whose ONLY
+open condition is ``governing_text_unverified`` and that passed everything else a verified
+fact needs (key 1, the code reading, the judge by the same votes) is shown as a yellow
+"found, not fully confirmed" value - never verified (``found_not_confirmed``). It carries
+the printed words a reader proposed for the row's governing cell, when exactly one such
+text was located word for word on the page (``proposed_limitation``): quoted as not
+confirmed for this row, never attached as a restriction.
 """
 
 import re
@@ -94,6 +102,9 @@ class VerifiedFact:
     # a printed column heading the value is shown with ("Coinsurance": owner 2026-11-29,
     # D-048 rule 4; set by the code reading); "" for none
     column_label: str = ""
+    # the printed words a reader proposed for this row's governing cell, located exactly on
+    # the page but not proven to be this row's cell ("" for none; governing_text_unverified)
+    proposed_limitation: str = ""
 
     @property
     def is_governing_text(self) -> bool:
@@ -111,6 +122,17 @@ class VerifiedFact:
     def presentable_as_verified(self) -> bool:
         """The only state the UI may call fully verified (P0-04)."""
         return self.structurally_verified and self.semantic_confirmed and not self.open_conditions
+
+    @property
+    def found_not_confirmed(self) -> bool:
+        """Yellow (owner 2026-12-12): everything a verified fact needs holds, and the only
+        open condition is the unproven governing cell of its row. Never verified."""
+        return (
+            self.structurally_verified
+            and self.semantic_confirmed
+            and not self.is_governing_text
+            and self.open_conditions == [OpenCondition.GOVERNING_UNVERIFIED]
+        )
 
     def _open(self, condition: str) -> None:
         if condition not in self.open_conditions:
@@ -187,9 +209,10 @@ def _link_rows(
             governing_pages.add(c.page)
             if v.status is not Status.VERIFIED:
                 proposed_governing.add((c.page, norm(c.label)))
+    proposed_text = _proposed_limitations(verdicts)
 
     by_page = {lay.number: lay for lay in layouts}
-    for (page, _group, label), members in rows.items():
+    for (page, group, label), members in rows.items():
         governing = [m for m in members if m.is_governing_text]
         values = [m for m in members if not m.is_governing_text]
         if len(governing) > 1:
@@ -199,12 +222,41 @@ def _link_rows(
         if not governing:
             if page in governing_pages or (page, label) in proposed_governing:
                 _attach_cell(values, _governing_cell(by_page.get(page), values, out))
+                _quote_proposed(values, proposed_text.get((page, group, label), {}))
             continue
         if norm(governing[0].fact.value) in _EMPTY:
             continue  # verified "None": resolved, nothing to attach
         text = governing[0].fact.value
         for m in values:
             m.restrictions.append(text)
+
+
+def _proposed_limitations(
+    verdicts: Sequence[Verdict],
+) -> dict[tuple[int, str, str], dict[str, str]]:
+    """(page, group, label) -> the governing-cell texts readers proposed for that row and
+    the verifier did not prove, each located word for word on the page (by norm)."""
+    out: dict[tuple[int, str, str], dict[str, str]] = defaultdict(dict)
+    for v in verdicts:
+        c = v.candidate
+        if not (c.header_path and GOVERNING_COLUMN.search(c.header_path[-1])):
+            continue
+        if v.status is Status.VERIFIED or v.value is None or not v.value.exact:
+            continue
+        if norm(c.value) not in _EMPTY:
+            row = (c.page, norm(" ".join(c.group_labels)), norm(c.label))
+            out[row].setdefault(norm(c.value), " ".join(c.value.split()))
+    return out
+
+
+def _quote_proposed(values: Sequence[VerifiedFact], texts: dict[str, str]) -> None:
+    """A row left open by its governing cell carries the one printed text a reader proposed
+    for that cell (never two that differ), to be quoted as not confirmed for this row."""
+    if len(texts) != 1:
+        return
+    for m in values:
+        if OpenCondition.GOVERNING_UNVERIFIED in m.open_conditions:
+            m.proposed_limitation = next(iter(texts.values()))
 
 
 def _attach_cell(values: Sequence[VerifiedFact], cell: str | None) -> None:

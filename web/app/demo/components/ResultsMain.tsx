@@ -481,7 +481,7 @@ function OwnValues({ ids, cut }: { ids: string[]; cut: DemoCut }) {
                 <div className={s.item} key={k}>
                   <BenefitLabel k={k} />
                   <div>
-                    <Cell id={i} k={k} />
+                    <Cell id={i} k={k} card />
                   </div>
                 </div>
               ))
@@ -656,7 +656,7 @@ export function ResultsMain({
                             <BenefitLabel k={k} />
                           </th>
                           <td>
-                            <Cell id={ids[0]} k={k} />
+                            <Cell id={ids[0]} k={k} card />
                           </td>
                         </tr>
                       ))}
@@ -740,7 +740,7 @@ export function ResultsMain({
                         <div className={s.item} key={k}>
                           <BenefitLabel k={k} />
                           <div>
-                            <Cell id={i} k={k} />
+                            <Cell id={i} k={k} card />
                           </div>
                         </div>
                       ))}

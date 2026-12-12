@@ -146,9 +146,29 @@ function Term({ term, definition }: { term: string; definition: string }) {
   );
 }
 
-export function Cell({ id, k }: { id: string; k: string }) {
+/** `card`: a plan's own card or list (never a comparison cell) - only there a yellow value
+ *  shows as "Found, not fully confirmed" (owner 2026-12-12), with its reason, the
+ *  limitations words and the page. Elsewhere it is a plain couldn't confirm. */
+export function Cell({ id, k, card = false }: { id: string; k: string; card?: boolean }) {
   const { M } = useDemo();
   const c = M.F(id, k);
+  if (c && card && c.y)
+    return (
+      <>
+        <StateBadge state={c.s} found />
+        <div className={s.val}>{c.y.v}</div>
+        <div className={s.found}>{c.y.r}</div>
+        <div className={s.ex}>{c.y.lim}</div>
+        <ClaimConditions conditions={c.y.c ?? []} />
+        {c.w && (
+          <div className={s.q}>
+            In the document: <mark>{c.w}</mark>
+          </div>
+        )}
+        <SourceButton id={id} k={k} label={M.pageLabel(id, c.p)} />
+        <ReportButton id={id} k={k} state={c.s} />
+      </>
+    );
   if (!c)
     return (
       <>

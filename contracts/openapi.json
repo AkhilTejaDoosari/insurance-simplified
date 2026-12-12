@@ -1402,6 +1402,18 @@
             "title": "Evidence",
             "type": "array"
           },
+          "found_not_confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundNotConfirmed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty."
+          },
           "group_heading": {
             "anyOf": [
               {
@@ -1529,6 +1541,17 @@
             "title": "Evidence",
             "type": "array"
           },
+          "found_not_confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundNotConfirmed-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty."
+          },
           "group_heading": {
             "anyOf": [
               {
@@ -1653,6 +1676,17 @@
             },
             "title": "Evidence",
             "type": "array"
+          },
+          "found_not_confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundNotConfirmed-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty."
           },
           "group_heading": {
             "anyOf": [
@@ -2023,6 +2057,111 @@
         ],
         "title": "Footnote",
         "type": "object"
+      },
+      "FoundNotConfirmed": {
+        "additionalProperties": false,
+        "description": "A couldn't-confirm value shown as \"found, not fully confirmed\" (yellow): it passed\nevery check a verified value needs - both keys - except one, named by ``reason``. Never\nverified: never compared, scored, or given as a verified answer.",
+        "properties": {
+          "limitation_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.",
+            "title": "Limitation Text"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FoundReason"
+          },
+          "value": {
+            "$ref": "#/components/schemas/FactValue"
+          }
+        },
+        "required": [
+          "reason",
+          "value"
+        ],
+        "title": "FoundNotConfirmed",
+        "type": "object"
+      },
+      "FoundNotConfirmed-Input": {
+        "additionalProperties": false,
+        "description": "A couldn't-confirm value shown as \"found, not fully confirmed\" (yellow): it passed\nevery check a verified value needs - both keys - except one, named by ``reason``. Never\nverified: never compared, scored, or given as a verified answer.",
+        "properties": {
+          "limitation_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.",
+            "title": "Limitation Text"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FoundReason"
+          },
+          "value": {
+            "$ref": "#/components/schemas/FactValue-Input"
+          }
+        },
+        "required": [
+          "reason",
+          "value"
+        ],
+        "title": "FoundNotConfirmed",
+        "type": "object"
+      },
+      "FoundNotConfirmed-Output": {
+        "additionalProperties": false,
+        "description": "A couldn't-confirm value shown as \"found, not fully confirmed\" (yellow): it passed\nevery check a verified value needs - both keys - except one, named by ``reason``. Never\nverified: never compared, scored, or given as a verified answer.",
+        "properties": {
+          "limitation_text": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.",
+            "title": "Limitation Text"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FoundReason"
+          },
+          "value": {
+            "$ref": "#/components/schemas/FactValue-Output"
+          }
+        },
+        "required": [
+          "reason",
+          "value"
+        ],
+        "title": "FoundNotConfirmed",
+        "type": "object"
+      },
+      "FoundReason": {
+        "description": "Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).\nOnly reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed.",
+        "enum": [
+          "governing_text_unverified"
+        ],
+        "title": "FoundReason",
+        "type": "string"
       },
       "HTTPValidationError": {
         "properties": {

@@ -155,6 +155,31 @@ class HeldBecause(StrEnum):
     HIDDEN_TEXT = "hidden_text"
 
 
+class FoundReason(StrEnum):
+    """Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).
+    Only reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed."""
+
+    GOVERNING_TEXT_UNVERIFIED = "governing_text_unverified"
+
+
+class FoundNotConfirmed(ContractModel):
+    """A couldn't-confirm value shown as "found, not fully confirmed" (yellow): it passed
+    every check a verified value needs - both keys - except one, named by ``reason``. Never
+    verified: never compared, scored, or given as a verified answer."""
+
+    reason: FoundReason
+    value: FactValue
+    limitation_text: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
+        description="governing_text_unverified: the printed words a reader proposed for "
+        "this row's limitations cell, located word for word on the fact's page but not "
+        "proven to be this row's cell (shown quoted, as not confirmed for this row). None "
+        "when no such text was found: the user checks the page.",
+    )
+
+
 class CheckResult(ContractModel):
     passed: bool
     checker: str = Field(min_length=1, description="Code check name or model id.")
@@ -213,11 +238,19 @@ class Fact(ContractModel):
         "flagged it: Extraction.instructions_check has the reason) or 'hidden_text' (its "
         "printed words include text the page does not show). Couldn't confirm only.",
     )
+    found_not_confirmed: FoundNotConfirmed | None = Field(
+        default=None,
+        description="A couldn't-confirm value found but not fully confirmed (yellow, owner "
+        "2026-12-12): its value, why it is not verified and the printed limitation words. "
+        "Couldn't confirm only; the fact's own value stays empty.",
+    )
 
     @model_validator(mode="after")
     def _state_rules(self) -> Self:  # noqa: PLR0912 - one rule per state, kept together
         if self.held_because and self.state is not FactState.COULDNT_CONFIRM:
             raise ValueError("only a couldn't-confirm fact is held")
+        if self.found_not_confirmed is not None:
+            self._found_rules()
         match self.state:
             case FactState.VERIFIED:
                 if self.value is None or not self.evidence:
@@ -257,6 +290,28 @@ class Fact(ContractModel):
                 "column header as evidence"
             )
         return self
+
+    def _found_rules(self) -> None:
+        """A yellow value: couldn't confirm, its value only in ``found_not_confirmed``,
+        printed evidence, both keys passed (as a verified value), never held, never an
+        unclear basis, and under plan-level or person columns only with their headers."""
+        found = self.found_not_confirmed
+        if found is None:
+            return
+        if self.state is not FactState.COULDNT_CONFIRM:
+            raise ValueError("only a couldn't-confirm fact is found, not fully confirmed")
+        if self.value is not None:
+            raise ValueError("a found, not fully confirmed value is never the fact's value")
+        if not self.evidence:
+            raise ValueError("found, not fully confirmed needs its printed evidence")
+        if self.held_because:
+            raise ValueError("a held value is never found, not fully confirmed")
+        if found.value.basis is Basis.UNCLEAR:
+            raise ValueError("an unclear basis is never found, not fully confirmed")
+        columns = self.scope is FactScope.LEVEL_SPECIFIC or self.qualifiers.covered_person
+        if columns and not all(e.column_header_spans for e in self.evidence):
+            raise ValueError("a plan-level or person value needs its column header as evidence")
+        self._require_both_keys()
 
     def _require_both_keys(self) -> None:
         s, j, p = self.provenance.structural_check, self.provenance.judge_check, self.provenance

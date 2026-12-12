@@ -200,7 +200,26 @@ export interface V2Fact {
   /** A CONFLICTING fact's evidence pages, in order (the engine needs two pieces of
    *  evidence for it). Shown only with DISPLAY_CONFLICT_PAGES=1 (shown-claim.ts). */
   conflictPages?: number[];
+  /** Yellow, "Found, not fully confirmed" (owner 2026-12-12, beta.1 lane L1): a
+   *  couldn't-confirm value the engine checked like a verified one except its row's
+   *  limitations cell. Re-confirmed on its page by the read-back gate on every surface, or
+   *  dropped; shown on the card only, never as a value anywhere else. */
+  yellow?: V2Yellow;
   evidenceId?: string;
+}
+
+/** The reasons a value may be shown "Found, not fully confirmed" (engine `FoundReason`). */
+export type YellowReason = "governing_text_unverified";
+export const YELLOW_REASONS: ReadonlySet<string> = new Set<YellowReason>(["governing_text_unverified"]);
+
+/** A yellow value: the engine's reading, why it is not verified, the printed words a reader
+ *  proposed for the row's limitations cell (not confirmed for this row; null when none),
+ *  and the conditions read with the value. */
+export interface V2Yellow {
+  reason: YellowReason;
+  value: EngineValue;
+  limitation: string | null;
+  conditions?: string[];
 }
 
 /** One insurer or plan contact the engine proved from the printed words (D-070): its
@@ -306,6 +325,22 @@ export function shownState(state: EngineFact["state"], printedText: string, show
     : state;
 }
 
+/** The engine's yellow, carried as sent (the read-back gate re-confirms it before any
+ *  surface shows it): couldn't confirm only, never held, a listed reason only. */
+function yellowOf(fact: EngineFact, state: EngineFact["state"]): Pick<V2Fact, "yellow"> {
+  const found = fact.found_not_confirmed;
+  if (state !== "couldnt_confirm" || !found || fact.held_because?.length || !YELLOW_REASONS.has(found.reason)) return {};
+  const conditions = fact.semantics?.conditions ?? [];
+  return {
+    yellow: {
+      reason: found.reason as YellowReason,
+      value: found.value as EngineValue,
+      limitation: found.limitation_text ?? null,
+      ...(conditions.length ? { conditions } : {}),
+    },
+  };
+}
+
 export function toV2Documents(
   documents: SessionDocument[],
   extractions: Map<string, Extraction>,
@@ -338,6 +373,7 @@ export function toV2Documents(
         ...(state === "verified" && fact.semantics?.conditions?.length ? { conditions: fact.semantics.conditions } : {}),
         ...(state === "couldnt_confirm" && fact.held_because?.length ? { held: fact.held_because } : {}),
         ...(state === "conflicting" ? { conflictPages: (fact.evidence ?? []).map((e) => e.page) } : {}),
+        ...yellowOf(fact, state),
       };
       // the judge checked this very line (D-093, D-095): the engine's line equals the rebuilt one
       const line = shownLine(shown);
