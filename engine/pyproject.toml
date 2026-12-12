@@ -1,6 +1,6 @@
 [project]
 name = "insurance-simplified-engine"
-version = "2.0.0a0"
+version = "2.0.0a1"
 description = "Document intelligence engine for Insurance Simplified V2: parse, extract, verify, compare, score, chat."
 requires-python = ">=3.12,<3.14"
 dependencies = [

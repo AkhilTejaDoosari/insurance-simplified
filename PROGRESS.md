@@ -9,7 +9,7 @@ This file is the only plan and status board. Every coding agent reads it first a
 
 ## Milestones to V2.0 (owner 2026-12-11)
 
-**Current version:** 2.0.0a0 (engine) / 2.0.0-alpha.0 (web). V2.0 = release after the holdout test.
+**Current version:** 2.0.0a1 (engine) / 2.0.0-alpha.1 (web), tag `v2.0.0-alpha.1` (local, 2026-12-12, D-114). V2.0 = release after the holdout test.
 
 **Scope freeze.** While a milestone is open, work only on its steps. New ideas go to Parked
 with a one-line verdict. Exception: a confirmed false-verified / hidden-condition /
@@ -20,8 +20,15 @@ semver) + local tag on lane/tap-merge; merge/push only with owner approval. Numb
 | Version | Name | Steps | Done when |
 | --- | --- | --- | --- |
 | **2.0.0-alpha.1** | "Honest values" | 0-5 | ALL of: FV = 0 on 3 fresh runs, all types · "Verified shown without its material condition" = 0 on first view, reload, compare, chat, export (tests + offline replay) · shown-correct SBC ≥ 251, student ≥ 40, travel ≥ 19 · faithful-rewrite check includes conditions and is 100 % (unfaithful lines fixed or downgraded) · whole-PDF map and judge-with-reasoning tests decided keep/rollback as D-entries · justification + AGENTS rule committed (done `7636b8f`) · all tests green, none weakened, build clean |
-| **2.0.0-beta.1** | "SBC 80%" | 6-8 | SBC ≥ 364/454, FV = 0, hidden material = 0, rewrites 100 % · yellow only where precision ≥ 0.98 and 95 % lower bound ≥ 0.90 (D-entry) · cost per SBC doc recorded · owner decides merge |
+| **2.0.0-beta.1** | "SBC 80%" | 6-8 | Card fix (the big value says only the printed basis) + accuracy lanes L1-L5 (owner 2026-12-12). SBC, mean of 3 runs: GREEN ≥ 70 % (318/454) AND GREEN+YELLOW ≥ 80 % (364/454) · FV = 0 · wrong yellow = 0 (counts as a failure, like FV) · hidden material = 0 · rewrites 100 % · yellow only for reasons with precision ≥ 0.98 and 95 % lower bound ≥ 0.90 (D-entry) · cost per SBC doc recorded · owner decides merge |
+| **2.0.0-beta.2** | "Plan view" | — | Plan view (moved after beta.1 by the owner 2026-12-12); scope set when beta.1 is done |
 | **2.0.0** | "V2.0" | 9-12 | 36 draft student/travel keys reviewed · student and travel ≥ 80 % on DEV with FV = 0 and hidden material = 0 · HOLDOUT ≥ 80 % per type with FV = 0 · PROGRESS and architecture current · owner approves merge + deploy |
+
+**Coverage rule (owner 2026-12-12).** Always report two numbers per type, never one mixed
+number: **GREEN** = Verified and correct; **SHOWN** = GREEN + YELLOW correct (yellow = "found, not
+fully confirmed": the value, its reason and a one-click page link; never Verified, never in compare
+or the match score). A wrong yellow is a failure, like a false verified. North star (not a
+release gate): GREEN ≥ 90 %, GREEN + YELLOW 100 %, YELLOW ≤ 10 %.
 
 **Work order for alpha.1:** 0 finish measuring (Table A + step B) → 1 docs (done) → 2 free
 judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + judge A/B →
@@ -35,14 +42,13 @@ judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + 
 | FV = 0 on 3 fresh runs, all types | **Met on `0dfd8f0`** | step-4 runs `d108/s4-r{1,2,3}-{sbc,keyed}`: FV 0 in all six; SBC 266/267/267, student 50/48/49, travel 27/23/29 |
 | Verified without material condition = 0 on 5 surfaces | **Met on the recorded replay** | lane E merged as `444d46c`; SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
 | Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met (D-110 runs)** | three runs on `9c6b7b1`: SBC 266/269/265 (mean 266.7), student 50/48/49 (49.0), travel 27/23/30 (26.7); FV 0 in all nine; hidden material 0 |
-| Faithful-rewrite check includes conditions, 100 % | **Awaiting owner verdict on 6 lines** | D-113 (`e888ffc`), GPT 3 votes: SBC 489/492, 493/498, 484/489; student and travel 100 % in all runs. Six distinct SBC lines flagged, listed for the owner |
+| Faithful-rewrite check includes conditions, 100 % | **Met (D-114)** | 2 of the 6 D-113 lines were real errors (IHCP "Generic drugs" said "prescriptions"), fixed `f800182`; the other 4 follow the owner's D-113 rules 2 and 4 and the owner ruled them faithful (2026-12-12). GPT 3 votes after the fix: SBC 490/493, 495/498, 485/489 with only those 4 lines flagged; student and travel 100 % |
 | Whole-PDF map and judge-with-reasoning decided as D-entries | **Met** | D-106 ROLLBACK, D-107 ROLLBACK |
 | justification + AGENTS rule committed | **Met** | `7636b8f` |
 | All tests green, none weakened, build clean | **Met (2026-12-12, after the ESLint fix)** | the ESLint patch error predated this batch (same on `main`): `eslint.config.mjs` spread the eslintrc-style `eslint-config-next` into a flat config, so lint never ran. Fixed with `FlatCompat` (Next 15 docs; `@eslint/eslintrc` declared, already installed with ESLint 9); lint then 0 errors / 2 deliberate warnings, both kept with a reasoned disable note. Now: `next lint` no warnings or errors; web 1963 passed / 44 skipped, tsc pass, build exit 0 with no lint error; full e2e 65 passed / 10 skipped (local Supabase env loaded). Engine unchanged since 1023 passed / 1 skipped. No assertions changed |
 
-**Release held (2026-12-12):** versions remain engine `2.0.0a0` / web
-`2.0.0-alpha.0`; no release commit or `v2.0.0-alpha.1` tag. The faithful-rewrite check
-after D-113 waits on the owner's verdict on six flagged SBC lines.
+**Released (2026-12-12, D-114):** engine `2.0.0a1` / web `2.0.0-alpha.1`, local tag
+`v2.0.0-alpha.1`; not pushed.
 
 **live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
 `fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,

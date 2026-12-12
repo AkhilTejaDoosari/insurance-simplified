@@ -3064,3 +3064,19 @@ year" for printed "$500 per person") - the value display, not the plain line.
 
 **Spend (whole batch):** Gemini $7.04 of $7.50, Anthropic $0.71 of $3, GPT $4.29 of $5.
 
+
+# D-114 — alpha.1 released: prescription line fixed, four D-113 lines ruled faithful (owner 2026-12-12)
+
+1. **Fixed (`f800182`).** Two of the six D-113 flagged lines were real errors: an IHCP
+   "Generic drugs" row read "you pay nothing for prescriptions" - the category word widened
+   the printed row. A prescription row's sentence now names no drug group (engine and web,
+   shared fixture; one fixture line changed from "... for prescriptions." to "... $10.").
+2. **Owner verdict.** The other four follow D-113 rules 2 (a yes/no answer carries no "Why
+   this matters" text: 63e72b "No", c2ea19 "Yes. There are no out-of-network providers") and
+   4 (an out-of-network note stays only in "Also printed": b7c148 ER and ambulance). The
+   owner ruled them faithful; the GPT grader still flags them (3 votes).
+3. **Measured** (replay of the D-110/D-113 readings and votes, `.local/eval-out/b1/a1-*`):
+   GPT 3 votes SBC 490/493, 495/498, 485/489 (only the four lines above flagged), student
+   and travel 100 %; shown-correct SBC 266/269/265, student 50/48/49, travel 27/23/30 (same
+   as D-110); FV 0 in all six runs. Spend: Gemini $0.02, GPT $0.02.
+4. **Released:** engine `2.0.0a1`, web `2.0.0-alpha.1`, local tag `v2.0.0-alpha.1`; no push.
