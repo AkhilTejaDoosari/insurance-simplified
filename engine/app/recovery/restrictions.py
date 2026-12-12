@@ -35,6 +35,7 @@ the semantic check (key 2, WP8) has confirmed it. Until key 2 exists, nothing qu
 the UI must show verified facts with their open conditions, never as complete.
 """
 
+import itertools
 import re
 from collections import defaultdict
 from collections.abc import Sequence
@@ -198,7 +199,8 @@ def _link_rows(
             continue
         if not governing:
             if page in governing_pages or (page, label) in proposed_governing:
-                _attach_cell(values, _governing_cell(by_page.get(page), values, out))
+                cell = _governing_cell(by_page.get(page), values, out, by_page.get(page + 1))
+                _attach_cell(values, cell)
             continue
         if norm(governing[0].fact.value) in _EMPTY:
             continue  # verified "None": resolved, nothing to attach
@@ -218,7 +220,10 @@ def _attach_cell(values: Sequence[VerifiedFact], cell: str | None) -> None:
 
 
 def _governing_cell(
-    layout: PageLayout | None, values: Sequence[VerifiedFact], out: Sequence[VerifiedFact]
+    layout: PageLayout | None,
+    values: Sequence[VerifiedFact],
+    out: Sequence[VerifiedFact],
+    following: PageLayout | None = None,
 ) -> str | None:
     """The printed text of the row's own governing-column cell, read from the ruled page
     (procedure 3.3, owner 2026-12-09): a limitation cell merged over several rows, or one
@@ -227,21 +232,28 @@ def _governing_cell(
     header ("Limitations, Exceptions ..."); the cell is that column's strip between the
     horizontal rules above and below the row's values (_cell), and every word in it lies
     wholly inside. None (the row stays open) unless all of that holds for every value of
-    the row with one cell, and the cell prints something readable."""
+    the row with one cell, and the cell prints something readable.
+
+    Lane b1-L2: only printed text in the row's own column names it (_same_column), and the
+    column's last cell on a page is read only when the ``following`` page proves the cell
+    ends there (_cut_by_page_break)."""
     if layout is None or not layout.ruled or not values:
         return None
-    xs = [
-        _cx(g.fact.value_box) for g in out if g.is_governing_text and g.fact.page == layout.number
+    sources = [
+        (_cx(g.fact.value_box), g.fact.value_box[1] + 1)
+        for g in out
+        if g.is_governing_text and g.fact.page == layout.number
     ]
     heads = [w for w in layout.words if _GOVERNING_HEADER.match(w.text)]
-    xs += [h.box.cx for h in heads]
-    cells = set()
+    sources += [(h.box.cx, h.box.top + 1) for h in heads]
+    cells: set[tuple[float, float, float, float] | None] = set()
     for v in values:
         y = v.fact.value_box[1] + 1
-        strips = {layout.v_strip(x, y) for x in xs}
+        strips = {_same_column(layout, x, at, y) for x, at in sources}
         strips.discard(None)
         if len(strips) != 1:
-            return None
+            cells.add(None)  # no column, or several: nothing to read for this row
+            break
         cells.add(_cell(layout, strips.pop() or (0.0, 0.0), y, v.fact.label_box))
     if len(cells) != 1 or (box := cells.pop()) is None:
         return None
@@ -251,7 +263,11 @@ def _governing_cell(
     words = _words_in(layout, box)
     if not words:
         return None  # a blank cell or one a word straddles: nothing proven to attach
-    return " ".join(" ".join(w.text for w in line) for line in _lines(words))
+    text = " ".join(" ".join(w.text for w in line) for line in _lines(words))
+    label = layout.v_strip(_cx(values[0].fact.label_box or box), values[0].fact.value_box[1] + 1)
+    if _cut_by_page_break(layout, box, label, following, text):
+        return None  # the cell may go on over the page: its words here are not all of it
+    return text
 
 
 _GOVERNING_HEADER = re.compile(r"limitations?\b|exceptions?\b", re.I)
@@ -271,6 +287,77 @@ def _words_in(layout: PageLayout, box: tuple[float, float, float, float]) -> lis
             return []
         inside.append(w)
     return inside
+
+
+def _same_column(layout: PageLayout, x: float, at: float, y: float) -> tuple[float, float] | None:
+    """The column strip around ``x`` at the row's height ``y``, when the printed text at
+    (``x``, ``at``) that names it - the governing header or a verified governing cell -
+    sits in that same strip (the same vertical rules bound it at both heights). Text of
+    another table on the page ("Why This Matters"), or prose outside the table that only
+    uses the word "limitations", names no column of this row: None."""
+    here, there = layout.v_strip(x, y), layout.v_strip(x, at)
+    if here is None or there is None:
+        return None
+    if abs(here[0] - there[0]) > _RULE_TOL or abs(here[1] - there[1]) > _RULE_TOL:
+        return None
+    return here
+
+
+_RULE_TOL = 1.5
+
+
+def _cut_by_page_break(
+    layout: PageLayout,
+    box: tuple[float, float, float, float],
+    label: tuple[float, float] | None,
+    following: PageLayout | None,
+    text: str,
+) -> bool:
+    """False only when the cell (printing ``text``) provably ends where its rules close
+    it. The first ruled band after it - further down its page, else on the ``following``
+    page below a repeated governing header - that prints in its column or in the row's
+    label column decides: an empty label column is this cell going on (True); a printed
+    label starts a new row. Over the page break a new row ends the cell only when the
+    column prints nothing in that band, or the cell's text ends a sentence and the band's
+    column text starts one - a cell can run on into the next row's merged band. With no
+    such band the cell ends only on the document's last page; anything unproven is True
+    (the row stays open)."""
+    x0, _top, x1, bottom = box
+    cx = (x0 + x1) / 2
+    if label is None:
+        return True
+
+    def across(page: PageLayout, after: float) -> list[tuple[PageLayout, float, float]]:
+        rules = sorted(r.at for r in page.h_rules if r.a - 1 <= cx <= r.b + 1 and r.at >= after)
+        return [(page, a, b) for a, b in itertools.pairwise(rules)]
+
+    def printed(page: PageLayout, lo: float, hi: float, a: float, b: float) -> list[Word]:
+        return [w for w in page.words if lo <= w.box.cx <= hi and a <= w.box.top < b]
+
+    bands = across(layout, bottom - 1)
+    if following is not None:
+        bands += across(following, 0.0)
+    for page, a, b in bands:
+        here = printed(page, x0, x1, a, b)
+        named = printed(page, label[0], label[1], a, b)
+        if page is following and any(_GOVERNING_HEADER.match(w.text) for w in here):
+            continue  # the column's header printed again on the next page
+        if not (here or named):
+            continue
+        if page is layout or not named:
+            return not named
+        if not here:
+            return False  # a new row, and the column prints nothing more: the cell ended
+        first = min(here, key=lambda w: (w.box.top, w.box.x0)).text
+        return not (text.rstrip().endswith(_SENTENCE_END) and _starts_sentence(first))
+    return following is not None
+
+
+_SENTENCE_END = (".", "!", "?")
+
+
+def _starts_sentence(word: str) -> bool:
+    return word[:1].isupper() or word[:1].isdigit() or word[:1] == "$"
 
 
 def _cx(box: tuple[float, float, float, float]) -> float:
