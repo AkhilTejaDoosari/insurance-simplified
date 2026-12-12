@@ -23,11 +23,13 @@ import { validBox } from "@/app/lib/pdf/evidence-box";
 import {
   DOCUMENT_KINDS,
   FAMILY_NOT_FROM_DOCUMENT,
+  YELLOW_REASONS,
   shownState,
   verdictFor,
   type V2Contact,
   type V2Document,
   type V2Fact,
+  type V2Yellow,
 } from "@/app/lib/engine/client";
 
 /** Lower-case word tokens (letters and digits), so spacing and punctuation don't matter. */
@@ -152,7 +154,7 @@ function claimsNoUnprintedCover(f: V2Fact): boolean {
 
 function confirmFact(saved: V2Fact, pages: string[], levels: string[], flags: DisplayFlags): V2Fact {
   // the flagged display slots are never trusted from storage: rebuilt here, or absent
-  const { found: _found, conflictPages: conflict, ...clean } = saved;
+  const { found: _found, conflictPages: conflict, yellow: savedYellow, ...clean } = saved;
   const { fact, reason } = confirmPrinted(clean, pages, levels);
   let out = fact;
   // a held reason (D-090) explains a couldn't-confirm value only; never kept on another
@@ -160,18 +162,50 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[], flags: Di
     const { held: _held, ...rest } = out;
     out = rest;
   }
+  // yellow (owner 2026-12-12): re-confirmed on its page as a verified value would be
+  const yellow = out.state === "couldnt_confirm" && !out.held ? confirmYellow(clean, savedYellow, pages, levels) : undefined;
+  if (yellow) out = { ...out, yellow };
   // "Found, not fully confirmed" (flag): only with a reason this gate can state, never for a
-  // held value (it has its own words)
+  // held value (it has its own words) nor a yellow one (it has its reason)
   const why =
     reason ??
     (out.state === "couldnt_confirm" && out.quote && printedAmountCount(out.quote) > 1 ? "several_amounts" : undefined);
-  if (flags.foundNotConfirmed && out.state === "couldnt_confirm" && why && !out.held) out = { ...out, found: why };
+  if (flags.foundNotConfirmed && out.state === "couldnt_confirm" && why && !out.held && !yellow) out = { ...out, found: why };
   // "Two different values, pages X and Y" (flag): a conflicting fact's own pages, real pages only
   if (flags.conflictPages && out.state === "conflicting" && Array.isArray(conflict)) {
     const ps = conflict.filter((p) => Number.isInteger(p) && p >= 1 && p <= pages.length);
     if (ps.length >= 2 && ps.length === conflict.length) out = { ...out, conflictPages: ps };
   }
   return out;
+}
+
+/**
+ * A saved yellow ("Found, not fully confirmed", owner 2026-12-12) is shown again only when
+ * this gate would show its value VERIFIED: the fact, read as verified with the yellow's
+ * value and conditions, passes every check above (printed words on the page, the number in
+ * them, no unprinted "covered", printed columns, several amounts carried, conditions
+ * printed). Its limitation words, when it has any, must be printed on the same page. Only
+ * a couldn't-confirm, unheld fact with a listed reason; anything else: no yellow (plain
+ * couldn't confirm). Never trusted from storage, never more than it was.
+ */
+function confirmYellow(f: V2Fact, y: unknown, pages: string[], levels: string[]): V2Yellow | undefined {
+  if (f.state !== "couldnt_confirm" || f.held || !y || typeof y !== "object") return undefined;
+  const { reason, value, limitation, conditions } = y as Partial<V2Yellow>;
+  if (typeof reason !== "string" || !YELLOW_REASONS.has(reason) || !value || typeof value !== "object") return undefined;
+  if (limitation != null && typeof limitation !== "string") return undefined;
+  if (conditions !== undefined && !(Array.isArray(conditions) && conditions.every((c) => typeof c === "string"))) return undefined;
+  const { plainChecked: _line, ...rest } = f;
+  const asVerified: V2Fact = { ...rest, state: "verified", value, ...(conditions?.length ? { conditions } : { conditions: [] }) };
+  const { fact: checked } = confirmPrinted(asVerified, pages, levels);
+  if (checked.state !== "verified" || !checked.value) return undefined;
+  const page = pages[f.page - 1];
+  if (limitation != null && (!limitation.trim() || page === undefined || !printedLoosely(limitation, page))) return undefined;
+  return {
+    reason: reason as V2Yellow["reason"],
+    value: checked.value,
+    limitation: limitation ?? null,
+    ...(conditions?.length ? { conditions } : {}),
+  };
 }
 
 /** The saved instructions flag (D-090), its reason cut to the contract's 300 characters

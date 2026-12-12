@@ -12,7 +12,7 @@ import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
-import { FOUND_REASONS, foundReasonText, shownConditions } from "@/app/lib/engine/shown-claim";
+import { carried, FOUND_REASONS, foundReasonText, shownConditions, yellowLimitationText, yellowReasonText } from "@/app/lib/engine/shown-claim";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
@@ -78,6 +78,19 @@ export interface DemoFact {
   r?: string;
   /** Uploaded documents only (flag DISPLAY_CONFLICT_PAGES): a conflicting value's pages. */
   cp?: number[];
+  /** Uploaded documents only: a couldn't-confirm value shown on the card as "Found, not
+   *  fully confirmed" (yellow, owner 2026-12-12) - never in a comparison cell, never scored
+   *  (the fact stays `s: "u"`, `n: 0`). */
+  y?: DemoYellow;
+}
+
+/** A yellow value as the card shows it: the value, why it is not verified, the limitations
+ *  words (or that there are none to show), and the conditions read with it. */
+export interface DemoYellow {
+  v: string;
+  r: string;
+  lim: string;
+  c?: string[];
 }
 
 /** [kind, value, label, page] */
@@ -361,6 +374,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
   // flagged slots: attached by the read-back only when their flag is on (shown-claim.ts)
   const r = s === "u" && !h && f.found && FOUND_REASONS.has(f.found) ? foundReasonText(f.found, f.page) : "";
   const cp = s === "k" && Array.isArray(f.conflictPages) && f.conflictPages.length >= 2 ? f.conflictPages : null;
+  const y = s === "u" && !h && f.yellow ? yellowOf(f, f.yellow) : null;
   return {
     s,
     d: s === "x" ? "Not covered" : `Check page ${f.page}`,
@@ -375,6 +389,17 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
     ...(h ? { h } : {}),
     ...(r ? { r } : {}),
     ...(cp ? { cp } : {}),
+    ...(y ? { y } : {}),
+  };
+}
+
+function yellowOf(f: V2Fact, y: NonNullable<V2Fact["yellow"]>): DemoYellow {
+  const conditions = (y.conditions ?? []).map((c) => c.replace(/\s+/g, " ").trim()).filter((c) => c && !carried(c, f.quote));
+  return {
+    v: shownValue({ quote: f.quote, value: y.value, column: f.column, planLevel: f.planLevel, person: f.person }),
+    r: yellowReasonText(y.reason),
+    lim: yellowLimitationText(y.limitation, f.page),
+    ...(conditions.length ? { c: [...new Set(conditions)] } : {}),
   };
 }
 

@@ -20,7 +20,7 @@
  *  - DISPLAY_CONFLICT_PAGES=1: a conflicting value says "Two different values, pages X and
  *    Y" (`conflictPages`).
  */
-import type { V2Fact } from "@/app/lib/engine/client";
+import type { V2Fact, YellowReason } from "@/app/lib/engine/client";
 
 /** Lower-case word tokens (letters and digits). */
 const tokens = (s: string) => s.toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -105,4 +105,23 @@ export function conflictText(pages: readonly number[]): string {
   const ps = [...new Set(pages)].sort((a, b) => a - b);
   if (ps.length < 2) return `Two different values on page ${ps[0]}`;
   return `Two different values, pages ${ps.slice(0, -1).join(", ")} and ${ps[ps.length - 1]}`;
+}
+
+/* ------------------------------------------------------------------ yellow (not flagged) */
+
+/** Why a yellow value ("Found, not fully confirmed", owner 2026-12-12) is not verified. */
+export function yellowReasonText(reason: YellowReason): string {
+  switch (reason) {
+    case "governing_text_unverified":
+      return "We read this value, but couldn't confirm the limitations for this row in the table.";
+  }
+}
+
+/** The limitations words a yellow value is shown with: the printed words a reader proposed
+ *  for the row's limitations cell, quoted and labelled as not confirmed for this row; with
+ *  none, that none could be confirmed and the page to check. */
+export function yellowLimitationText(limitation: string | null, page: number): string {
+  return limitation
+    ? `Printed in the limitations column near this row (not confirmed for this row): “${limitation}”`
+    : `No limitations text could be confirmed for this row - check page ${page}.`;
 }

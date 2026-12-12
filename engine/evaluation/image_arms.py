@@ -134,6 +134,9 @@ def diagnostics(r: RecoveryResult) -> dict[str, Any]:
                 if vf.judge is None
                 else {"confirmed": vf.judge.confirmed, "reasons": list(vf.judge.reasons)},
                 "presentable": vf.presentable_as_verified,
+                "found_not_confirmed": vf.found_not_confirmed,
+                "value_box": list(vf.fact.value_box),
+                "proposed_limitation": vf.proposed_limitation,
                 "open_conditions": list(vf.open_conditions),
                 "binding_proven": vf.binding.proven,
                 "binding_reason": vf.binding.reason,

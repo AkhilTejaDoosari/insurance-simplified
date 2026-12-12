@@ -740,6 +740,11 @@ export interface components {
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
             /**
+             * @description A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty.
+             * @default null
+             */
+            found_not_confirmed: components["schemas"]["FoundNotConfirmed"] | null;
+            /**
              * Group Heading
              * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
              * @default null
@@ -793,6 +798,8 @@ export interface components {
             check_page?: number | null;
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
+            /** @description A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty. */
+            found_not_confirmed?: components["schemas"]["FoundNotConfirmed-Input"] | null;
             /**
              * Group Heading
              * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
@@ -845,6 +852,8 @@ export interface components {
             check_page?: number | null;
             /** Evidence */
             evidence?: components["schemas"]["Evidence"][];
+            /** @description A couldn't-confirm value found but not fully confirmed (yellow, owner 2026-12-12): its value, why it is not verified and the printed limitation words. Couldn't confirm only; the fact's own value stays empty. */
+            found_not_confirmed?: components["schemas"]["FoundNotConfirmed-Output"] | null;
             /**
              * Group Heading
              * @description The printed section heading the label's row name follows (the table's group row, as the reader proved it), when the label starts with one. Comparison matches the row name without it.
@@ -979,6 +988,59 @@ export interface components {
             marker: string;
             span: components["schemas"]["TextSpan"];
         };
+        /**
+         * FoundNotConfirmed
+         * @description A couldn't-confirm value shown as "found, not fully confirmed" (yellow): it passed
+         *     every check a verified value needs - both keys - except one, named by ``reason``. Never
+         *     verified: never compared, scored, or given as a verified answer.
+         */
+        FoundNotConfirmed: {
+            /**
+             * Limitation Text
+             * @description governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.
+             * @default null
+             */
+            limitation_text: string | null;
+            reason: components["schemas"]["FoundReason"];
+            value: components["schemas"]["FactValue"];
+        };
+        /**
+         * FoundNotConfirmed
+         * @description A couldn't-confirm value shown as "found, not fully confirmed" (yellow): it passed
+         *     every check a verified value needs - both keys - except one, named by ``reason``. Never
+         *     verified: never compared, scored, or given as a verified answer.
+         */
+        "FoundNotConfirmed-Input": {
+            /**
+             * Limitation Text
+             * @description governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.
+             */
+            limitation_text?: string | null;
+            reason: components["schemas"]["FoundReason"];
+            value: components["schemas"]["FactValue-Input"];
+        };
+        /**
+         * FoundNotConfirmed
+         * @description A couldn't-confirm value shown as "found, not fully confirmed" (yellow): it passed
+         *     every check a verified value needs - both keys - except one, named by ``reason``. Never
+         *     verified: never compared, scored, or given as a verified answer.
+         */
+        "FoundNotConfirmed-Output": {
+            /**
+             * Limitation Text
+             * @description governing_text_unverified: the printed words a reader proposed for this row's limitations cell, located word for word on the fact's page but not proven to be this row's cell (shown quoted, as not confirmed for this row). None when no such text was found: the user checks the page.
+             */
+            limitation_text?: string | null;
+            reason: components["schemas"]["FoundReason"];
+            value: components["schemas"]["FactValue-Output"];
+        };
+        /**
+         * FoundReason
+         * @description Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).
+         *     Only reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed.
+         * @enum {string}
+         */
+        FoundReason: "governing_text_unverified";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

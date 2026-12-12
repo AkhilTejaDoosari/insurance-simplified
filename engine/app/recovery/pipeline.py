@@ -111,7 +111,7 @@ from app.recovery.plain import (
 )
 from app.recovery.policy import CloudAuthorization, CloudPolicy
 from app.recovery.present import page_text
-from app.recovery.restrictions import VerifiedFact, link
+from app.recovery.restrictions import OpenCondition, VerifiedFact, link
 from app.recovery.sbc_lists import form_list_facts
 from app.recovery.semantic import (
     JUDGE_NOT_COVERED_PROMPT_VERSION,
@@ -961,8 +961,15 @@ class RecoveryPipeline:
             if eng.judge_family not in proposer_families(pending[i][0].proposed_by_all)
         ]
         alt = [i for i in judgeable if i not in set(main)]
-        main.sort(key=lambda i: (_model_only(pending[i][0].proposed_by_all), i))
-        alt.sort(key=lambda i: (_model_only(pending[i][0].proposed_by_all), i))
+
+        # a fact that can only become "found, not fully confirmed" is asked last: it never
+        # takes a judge call from a fact that can be verified (the call cap)
+        def order(i: int) -> tuple[bool, bool, int]:
+            f = pending[i][0]
+            return (bool(f.open_conditions), _model_only(f.proposed_by_all), i)
+
+        main.sort(key=order)
+        alt.sort(key=order)
         unanswered: list[int] = []  # a judge ran but gave no reply for these
         for idx, model, provider, family in (
             (main, eng.judge, eng.judge_provider, eng.judge_family),
@@ -2283,8 +2290,21 @@ def _rule_off(code: CodeCheck) -> CodeCheck:
 def _outcome_fixed(fact: VerifiedFact | ClauseFact) -> bool:
     """The fact stays couldn't confirm whatever a judge says: it keeps an open condition
     (``presentable_as_verified`` needs none, and nothing after the code reading removes
-    one). Read after the code reading, which may settle an unproven column (bind)."""
-    return bool(fact.open_conditions)
+    one). Read after the code reading, which may settle an unproven column (bind).
+    Except a table fact whose only open condition is its row's unproven governing cell:
+    the judge's verdict decides whether it is shown as "found, not fully confirmed"
+    (owner 2026-12-12, beta.1 lane L1; ``VerifiedFact.found_not_confirmed``), never
+    verified."""
+    return bool(fact.open_conditions) and not _yellow_candidate(fact)
+
+
+def _yellow_candidate(fact: VerifiedFact | ClauseFact) -> bool:
+    """A table fact whose only open condition is ``governing_text_unverified``."""
+    return (
+        isinstance(fact, VerifiedFact)
+        and not fact.is_governing_text
+        and fact.open_conditions == [OpenCondition.GOVERNING_UNVERIFIED]
+    )
 
 
 def _model_only(proposed_by: set[str]) -> bool:
