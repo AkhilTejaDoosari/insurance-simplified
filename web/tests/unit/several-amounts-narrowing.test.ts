@@ -33,7 +33,7 @@ describe("shownState: several amounts stay verified only when the shown value ca
   it("(2) the shown value misses an amount or its words: couldn't confirm", () => {
     // one amount only, as the screen writes a value with a named basis
     expect(shownState("verified", CELL, "$5 per visit")).toBe("couldnt_confirm");
-    expect(shownValue({ quote: CELL, value: val("5", "per_visit") })).toBe("$5 per visit");
+    expect(shownValue({ quote: CELL, value: val("5", "per_visit") })).toBe("$5"); // beta.1 step 1: the cell prints no "per visit"
     // the second amount left out
     expect(shownState("verified", CELL, "$5 for 1-30 day supply")).toBe("couldnt_confirm");
     // every amount, but one amount's words dropped

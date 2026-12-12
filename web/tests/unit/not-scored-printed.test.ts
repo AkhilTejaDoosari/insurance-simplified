@@ -56,6 +56,6 @@ describe("a need with no checked value is never called unmentioned when it is pr
 
   it("the deductible is scored as before", () => {
     const s = M.score(ids[0], ids, sampleNeeds());
-    expect(s.li).toEqual([{ mark: "met", text: "Deductible per year at most $500 — $100 per year" }]);
+    expect(s.li).toEqual([{ mark: "met", text: "Deductible per year at most $500 — $100" }]);
   });
 });

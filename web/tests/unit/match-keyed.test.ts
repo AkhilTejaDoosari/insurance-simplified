@@ -320,7 +320,7 @@ describe("P7b keyed cases: the Show filter never changes the score", () => {
   it("must know only hides evacuation from the list but its need is still scored", () => {
     const { text } = render(S1, 1);
     expect(text).toContain("Showing must know only : 4 of 6 benefits. Hidden: 1 important and 1 good to know.");
-    expect(text).toContain("Evacuation at least $100,000 — $100,000 for life");
+    expect(text).toContain("Evacuation at least $100,000 — $100,000");
     expect(text).toContain("The match score above always uses everything.");
   });
 

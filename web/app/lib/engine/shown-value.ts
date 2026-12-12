@@ -48,9 +48,50 @@ export function display(v: EngineValue): string {
   }
 }
 
+/** D-113 / beta.1 step 1: the printed words that print a basis - plain-line.ts
+ *  `BASIS_PRINTED`, engine `_BASIS_PRINTED`. */
+const BASIS_PRINTED: Partial<Record<EngineValue["basis"], RegExp>> = {
+  per_year: /\b(?:years?|yearly|annual(?:ly)?|calendar)\b/i,
+  per_period_of_coverage: /\bperiod of coverage\b|\bcoverage period\b|\bpolicy period\b/i,
+  per_incident: /\b(?:illness|injury|incident|accident)/i,
+  per_trip: /\btrips?\b/i,
+  per_admission: /\b(?:admissions?|admit|stays?|confinement)\b/i,
+  per_day: /\b(?:days?|daily)\b/i,
+  per_visit: /\bvisits?\b/i,
+  lifetime: /\blifetime\b/i,
+};
+
+/** A person or network printed right with the amount ("$500 per person", "Individual:
+ *  $1,500", "$30 copay in-network") - never one from a condition later in the cell. */
+const WHO = String.raw`(?:per|each)\s+(?:covered\s+)?(?:person|member|individual|insured|participant)|person|member|individual|family|self[- ]only|employee|(?:in|out[- ]of)[- ]network|non[- ]network|(?:non[- ])?participating`;
+const WHO_BEFORE = new RegExp(String.raw`^\s*(${WHO})\s*:?\s*$`, "i");
+const WHO_AFTER = new RegExp(String.raw`^\s*(?:co-?pay(?:ment)?s?|co-?insurance|deductible)?\s*(${WHO})\b`, "i");
+const FIRST_AMOUNT = /\$\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:\.\d+)?\s?%/;
+
+function printedWho(quote: string): string[] {
+  const m = FIRST_AMOUNT.exec(quote);
+  if (!m) return [];
+  const before = WHO_BEFORE.exec(quote.slice(0, m.index))?.[1];
+  const after = WHO_AFTER.exec(quote.slice(m.index + m[0].length))?.[1];
+  return [before, after].filter((w): w is string => !!w).map((w) => w.toLowerCase().replace(/\s+/g, " "));
+}
+
 /** The value shown for a fact with this reading: a basis not stated shows the printed
- *  words as they stand, then the note - never a guessed basis. "" with no value. */
-export function shownValue(f: Pick<V2Fact, "quote" | "value">): string {
-  if (!f.value) return "";
-  return f.value.basis === "not_stated" ? `${f.quote || display(f.value)} (${NOT_STATED_WORDS})` : display(f.value);
+ *  words as they stand, then the note - never a guessed basis. A named basis is said only
+ *  when the value or its column prints it, and a person or network printed with the amount
+ *  is kept (beta.1 step 1, owner 2026-12-12: "$500 per person", never an added "per
+ *  year"). "" with no value. */
+export function shownValue(
+  f: Pick<V2Fact, "quote" | "value"> & Partial<Pick<V2Fact, "column" | "planLevel" | "person">>,
+): string {
+  const v = f.value;
+  if (!v) return "";
+  if (v.basis === "not_stated") return `${f.quote || display(v)} (${NOT_STATED_WORDS})`;
+  const words = (v.kind === "amount" || v.kind === "percent" || v.kind === "count") && f.quote;
+  if (!words) return display(v);
+  const printedBasis = BASIS_PRINTED[v.basis]?.test([f.quote, f.column ?? "", f.planLevel ?? "", f.person ?? ""].join(" "));
+  const n = v.number == null ? null : Number(v.number);
+  const head =
+    v.kind === "amount" ? (n == null ? (v.text ?? "") : money(n)) : v.kind === "percent" ? `${n}%` : (v.text ?? String(n));
+  return [head, ...printedWho(f.quote), printedBasis ? BASIS_WORDS[v.basis] : ""].filter(Boolean).join(" ");
 }

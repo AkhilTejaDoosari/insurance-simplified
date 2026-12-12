@@ -70,7 +70,7 @@ describe("contractions are written out before matching", () => {
     const r = ask("What's the most we'd pay in a year?");
     expect(r.route).toBe("document_fact");
 // owner order 2026-12-02: the results screen's own row
-    expect(text(r)).toContain('Quill plan Plan: What is the out-of-pocket limit for this plan?: $4,100 per year - the document says "$4,100 person / $8,200 family"');
+    expect(text(r)).toContain('Quill plan Plan: What is the out-of-pocket limit for this plan?: $4,100 person - the document says "$4,100 person / $8,200 family"');
     expect(r.factIds).toEqual(["q2"]);
     expect(r.citations[0]).toMatchObject({ page: 1 });
     citesEveryStatement(r);
@@ -133,7 +133,7 @@ describe("CATEGORY CHECK: a question naming a dictionary benefit is never 'not m
     const r = ask("Is there a deductible while I am snorkelling in Vrandia?");
     expect(r.route).toBe("document_fact");
 // owner order 2026-12-02: the results screen's own row
-    expect(text(r)).toContain('Quill plan Plan: What is the overall deductible?: $700 per year - the document says "$700 person / $1,400 family"');
+    expect(text(r)).toContain('Quill plan Plan: What is the overall deductible?: $700 person - the document says "$700 person / $1,400 family"');
     expect(text(r)).not.toContain("not mentioned");
     expect(r.factIds).toEqual(["q1"]);
     expect(r.citations).toEqual([{ documentId: "d-quill", page: 1, quote: "$700 person / $1,400 family" }]);
