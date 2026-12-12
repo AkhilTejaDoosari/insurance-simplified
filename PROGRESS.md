@@ -35,14 +35,14 @@ judge-rejection measurements + save Claude reasoning → 3 whole-PDF map test + 
 | FV = 0 on 3 fresh runs, all types | **Met on `0dfd8f0`** | step-4 runs `d108/s4-r{1,2,3}-{sbc,keyed}`: FV 0 in all six; SBC 266/267/267, student 50/48/49, travel 27/23/29 |
 | Verified without material condition = 0 on 5 surfaces | **Met on the recorded replay** | lane E merged as `444d46c`; SBC 307 / student 2 / travel 3 -> 0 on first view, reload, compare, chat, export; verified count unchanged (1104); f06 21/21; verified independently |
 | Shown-correct SBC >= 251, student >= 40, travel >= 19 | **Met (D-110 runs)** | three runs on `9c6b7b1`: SBC 266/269/265 (mean 266.7), student 50/48/49 (49.0), travel 27/23/30 (26.7); FV 0 in all nine; hidden material 0 |
-| Faithful-rewrite check includes conditions, 100 % | **Awaiting owner verdict on 6 lines** | D-110/D-111 (`9c6b7b1`): complete lines, GPT 3 votes per line. Faithful/shown: SBC 243/248, 247/253, 243/248; student 11/11, 11/11, 28/28; travel 9/9 ×3. Six distinct SBC lines flagged (emergency rows, three documents), listed for the owner; 100 % only if the owner rules them faithful or they are fixed |
+| Faithful-rewrite check includes conditions, 100 % | **Not met** | D-112 (`b7cb779`), GPT 3 votes: SBC 479/487, 481/491, 475/486; student 54/58, 57/59, 53/55; travel 32/33, 28/29, 33/33. 16 distinct lines flagged, five patterns (D-112) |
 | Whole-PDF map and judge-with-reasoning decided as D-entries | **Met** | D-106 ROLLBACK, D-107 ROLLBACK |
 | justification + AGENTS rule committed | **Met** | `7636b8f` |
 | All tests green, none weakened, build clean | **Met (2026-12-12, after the ESLint fix)** | the ESLint patch error predated this batch (same on `main`): `eslint.config.mjs` spread the eslintrc-style `eslint-config-next` into a flat config, so lint never ran. Fixed with `FlatCompat` (Next 15 docs; `@eslint/eslintrc` declared, already installed with ESLint 9); lint then 0 errors / 2 deliberate warnings, both kept with a reasoned disable note. Now: `next lint` no warnings or errors; web 1963 passed / 44 skipped, tsc pass, build exit 0 with no lint error; full e2e 65 passed / 10 skipped (local Supabase env loaded). Engine unchanged since 1023 passed / 1 skipped. No assertions changed |
 
 **Release held (2026-12-12):** versions remain engine `2.0.0a0` / web
 `2.0.0-alpha.0`; no release commit or `v2.0.0-alpha.1` tag. The faithful-rewrite check
-after D-110/D-111 waits on the owner's verdict on six flagged SBC lines.
+after D-112 has 16 distinct flagged lines in five patterns (D-112); no tag.
 
 **live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
 `fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,

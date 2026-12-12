@@ -2983,6 +2983,55 @@ single verdict already cached counts as the first vote.
 Result on the D-110 runs: SBC 243/248, 247/253, 243/248; student 11/11, 11/11, 28/28; travel
 9/9, 9/9, 9/9. Six distinct SBC lines remain flagged (16 occurrences), all on emergency
 rows of three documents: listed for the owner's verdict, which is final and recorded here
-when given. GPT spend for the batch $2.12 of $4.
+when given.
+
+**Owner verdicts on the six (2026-12-12, final):** 1 unfaithful (an out-of-network note
+folded into the network sentence misleads); 2 faithful (the PDF prints both clashing
+statements - noted as a document conflict for the later conflict display); 3 faithful;
+4, 5 and 6 unfaithful. Fixed in D-112. GPT spend for the batch $2.12 of $4.
 
 **Spend (whole batch):** Gemini $6.21 of $7, Anthropic $0.69 of $3, GPT $2.12 of $4.
+
+# D-112 — Printed words kept, conditions apart, no model-written line (owner 2026-12-12)
+
+Owner rules, engine and web the same way (shared cases in `explain_lines.json` and
+`complete_lines.json`, tests first):
+
+- **A printed cost-share word is never renamed.** "copayment" stays "copayment"; a percent
+  with no word printed gets none.
+- **Conditions are never folded into the sentence.** Every stored condition the line does not
+  carry goes only in "Also printed: ...", in the printed words - also one the printed words
+  carry ("after deductible"). A condition that is only the cost-share word ("copay/visit")
+  is not repeated (owner: "you pay $10" = "$10 copay").
+
+**Student/travel drop (73 -> 50, 38 -> 27) explained: a bug.** The engine stored the model
+writer's line when the writer answered and the template when it did not; the web shows only a
+line it rebuilds (D-095), so a writer's line was never shown and hid the template the web
+would have shown. How often the writer answered changed from run to run (s4 vs s8). Fixed:
+the writer is no longer asked; every fact gets the explaining sentence or the template, the
+lines the web rebuilds (test `test_the_engine_stores_only_a_line_the_web_rebuilds`).
+
+**Rerun (`b7cb779`), saved readings and judge votes (0 judge votes asked), sum of three runs,
+lines shown / replaced by printed words:**
+
+| Type | Before (step 4) | After D-110 | After D-112 |
+| --- | --- | --- | --- |
+| SBC | 347 / 1151 | 749 / 748 | 1464 / 33 |
+| student | 73 / 97 | 50 / 122 | 172 / 0 |
+| travel | 38 / 62 | 27 / 73 | 95 / 5 |
+
+GPT, 3 votes per line: SBC 479/487, 481/491, 475/486; student 54/58, 57/59, 53/55; travel
+32/33, 28/29, 33/33. 16 distinct lines remain flagged - more than 10, so (owner rule) the
+patterns are reported and there is no tag. Shown-correct unchanged: SBC 266.7, student 49.0,
+travel 26.7 (mean of three); FV 0; hidden material conditions 0 (3,532 verified values
+checked, every surface and reload). Build clean; e2e 65 passed, 10 skipped.
+
+Patterns left: (1) the template states the value in its own words, not the printed words
+("$20 per visit" for "Office Visit $20/visit", "$1,000,000 for life", "per period of
+coverage" for a bare "$350"); (2) an SBC "Answers" row (yes/no) carries the "Why this
+matters" text as a condition, which does not fit the answer; (3) a cell printing several
+tier prices still opens with one ("you pay $10 for prescriptions"); (4) a note about another
+provider type (non-IHCP, out-of-network) appended under a column it does not describe;
+(5) "50% of the cost (copayment)" drops the printed "per visit".
+
+**Spend (whole batch):** Gemini $6.63 of $7, Anthropic $0.70 of $3, GPT $3.47 of $4.
