@@ -76,7 +76,7 @@ from app.recovery.engines import (
 )
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
-from app.recovery.governing import exclusion_items, resolve, units
+from app.recovery.governing import Unit, exclusion_items, outside_reference, resolve, units
 from app.recovery.grid_cells import grid_candidates
 from app.recovery.identity import scanned_pages
 from app.recovery.labelled import TIER_WORDS
@@ -111,7 +111,7 @@ from app.recovery.plain import (
 )
 from app.recovery.policy import CloudAuthorization, CloudPolicy
 from app.recovery.present import page_text
-from app.recovery.restrictions import OpenCondition, VerifiedFact, link
+from app.recovery.restrictions import OpenCondition, VerifiedFact, link, yellow_kind
 from app.recovery.sbc_lists import form_list_facts
 from app.recovery.semantic import (
     JUDGE_NOT_COVERED_PROMPT_VERSION,
@@ -2196,6 +2196,7 @@ def _governing(
     """P1-01: context printed elsewhere in the document (see governing.py)."""
     all_units = units(layouts)
     excluded = exclusion_items(all_units, layouts)
+    complete = not scanned_pages(layouts)  # lane X: a page without text proves nothing absent
     items: list[tuple[VerifiedFact | ClauseFact, str, list[str]]] = [
         (
             vf,
@@ -2224,6 +2225,25 @@ def _governing(
         for c in g.conditions_add:
             if c not in fact.open_conditions and c != "cross_reference_located":
                 fact.open_conditions.append(c)
+        if isinstance(fact, VerifiedFact) and fact.open_conditions in _REFERENCE_ONLY:
+            fact.outside_reference = _outside(fact, all_units, text_complete=complete)
+
+
+_REFERENCE_ONLY = ([OpenCondition.EXTERNAL], [OpenCondition.CROSS_REFERENCE])
+
+
+def _outside(
+    vf: VerifiedFact, all_units: Sequence[Unit], *, text_complete: bool
+) -> tuple[int, tuple[str, ...]] | None:
+    """Lane X (owner 2026-12-12): the page and printed words of a reference-only fact's
+    references when the code proves every one points outside this PDF; None otherwise (a
+    footnote whose page is not known included)."""
+    if len(vf.footnote_pages) != len(vf.footnotes):
+        return None
+    on_page = [vf.fact.value, *vf.restrictions]  # the row's own words: the fact's page
+    texts = [(vf.fact.page, t) for t in on_page]
+    texts += list(zip(vf.footnote_pages, vf.footnotes, strict=True))
+    return outside_reference(texts, all_units, text_complete=text_complete)
 
 
 def _unresolved(rec: Reconciled, gaps: dict[int, PageGaps]) -> list[Unresolved]:
@@ -2299,11 +2319,12 @@ def _outcome_fixed(fact: VerifiedFact | ClauseFact) -> bool:
 
 
 def _yellow_candidate(fact: VerifiedFact | ClauseFact) -> bool:
-    """A table fact whose only open condition is ``governing_text_unverified``."""
+    """A table fact whose only open condition is ``governing_text_unverified`` (L1), or a
+    reference the code proved points outside this PDF (lane X; restrictions.yellow_kind)."""
     return (
         isinstance(fact, VerifiedFact)
         and not fact.is_governing_text
-        and fact.open_conditions == [OpenCondition.GOVERNING_UNVERIFIED]
+        and yellow_kind(fact.open_conditions, fact.outside_reference) is not None
     )
 
 

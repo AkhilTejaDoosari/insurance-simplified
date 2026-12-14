@@ -1002,6 +1002,17 @@ export interface components {
              */
             limitation_text: string | null;
             reason: components["schemas"]["FoundReason"];
+            /**
+             * Reference Page
+             * @description outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).
+             * @default null
+             */
+            reference_page: number | null;
+            /**
+             * Reference Words
+             * @description outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.
+             */
+            reference_words?: string[];
             value: components["schemas"]["FactValue"];
         };
         /**
@@ -1017,6 +1028,16 @@ export interface components {
              */
             limitation_text?: string | null;
             reason: components["schemas"]["FoundReason"];
+            /**
+             * Reference Page
+             * @description outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).
+             */
+            reference_page?: number | null;
+            /**
+             * Reference Words
+             * @description outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.
+             */
+            reference_words?: string[];
             value: components["schemas"]["FactValue-Input"];
         };
         /**
@@ -1032,15 +1053,27 @@ export interface components {
              */
             limitation_text?: string | null;
             reason: components["schemas"]["FoundReason"];
+            /**
+             * Reference Page
+             * @description outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).
+             */
+            reference_page?: number | null;
+            /**
+             * Reference Words
+             * @description outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.
+             */
+            reference_words?: string[];
             value: components["schemas"]["FactValue-Output"];
         };
         /**
          * FoundReason
-         * @description Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).
-         *     Only reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed.
+         * @description Why a value was found but not fully confirmed (owner 2026-12-12): its row's
+         *     limitations cell is unproven (beta.1 lane L1), or the words printed with it send the
+         *     reader to another document (beta.1 plan 2 lane X; the web shows this kind only behind
+         *     its own flag, off by default).
          * @enum {string}
          */
-        FoundReason: "governing_text_unverified";
+        FoundReason: "governing_text_unverified" | "outside_reference";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

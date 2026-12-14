@@ -19,6 +19,11 @@ the SAME frozen matchers as GREEN (imported, never changed):
 ``--web-yellow``: the yellows the web still shows after its read-back gate
 (``web/scripts/yellow/run.ts`` rows, ``{"run", "doc", "id"}``); only those count.
 
+Each kind is also counted alone (``by_reason``; lane X, owner 2026-12-12): GREEN plus only
+that reason's yellows, so ``governing_text_unverified`` reproduces L1's numbers and
+``outside_reference`` ("depends on another document") stands on its own. The top-level
+numbers count every kind together, as before.
+
 Reported per run and type: GREEN, YELLOW-correct (key lines correct only through a yellow),
 GREEN+YELLOW, wrong yellow, unkeyed yellow, and the yellow reason's precision (correct /
 (correct + wrong) over yellow values that meet a key) with the two-sided 95 % Clopper-Pearson
@@ -38,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from app.schemas.extraction import Extraction
-from app.schemas.facts import Fact, FactState
+from app.schemas.facts import Fact, FactState, FoundReason
 from evaluation import score_keys
 from evaluation.score_brochures import KeyLine, load_keys, score_document, score_shown, shown_facts
 
@@ -201,8 +206,12 @@ def _row(doc: str, typ: str, y: Fact, *, outcome: str, label: str, value: str) -
         "label": label,
         "value": value,
         "outcome": outcome,
+        "keyed": outcome != "unkeyed",
+        "correct": outcome == "correct",
         "reason": str(found.reason) if found else "",
         "limitation": found.limitation_text if found else None,
+        "reference_page": found.reference_page if found else None,
+        "reference_words": list(found.reference_words) if found else [],
     }
 
 
@@ -212,7 +221,10 @@ def score_run(
     sbc: dict[str, list[score_keys.Key]],
     bro: dict[str, list[KeyLine]],
     kept: dict[str, set[str]] | None,
+    *,
+    reason: str | None = None,
 ) -> dict[str, Tally]:
+    """Tallies per type; with ``reason``, only the yellows given for that reason."""
     out: dict[str, Tally] = defaultdict(Tally)
     for path in sorted((run / "extractions").glob("*.json")):
         sha = path.stem
@@ -221,6 +233,8 @@ def score_run(
             continue
         x = Extraction.model_validate_json(path.read_text())
         ys = yellows(x, None if kept is None else kept.get(sha, set()))
+        if reason is not None:
+            ys = [y for y in ys if y.found_not_confirmed and y.found_not_confirmed.reason == reason]
         if doc_type == "sbc":
             diag = json.loads((run / "diagnostics" / f"{sha}.json").read_text())
             keys = next((v for d, v in sbc.items() if sha.startswith(d)), [])
@@ -288,8 +302,18 @@ def main(argv: list[str]) -> int:
         kept = None if web is None else web.get(run.name, {})
         tallies = score_run(run, types, sbc, bro, kept)
         report[run.name] = {t: tallies[t].report() for t in TYPES if t in tallies}
+        for reason in FoundReason:
+            alone = score_run(run, types, sbc, bro, kept, reason=str(reason))
+            for t in TYPES:
+                if t in report[run.name] and t in alone:
+                    by = report[run.name][t].setdefault("by_reason", {})
+                    by[str(reason)] = alone[t].report()
         rows += [{"run": run.name, **r} for t in tallies.values() for r in t.rows]
     report["distinct"] = distinct(rows)
+    report["distinct_by_reason"] = {
+        str(reason): distinct([r for r in rows if r["reason"] == str(reason)])
+        for reason in FoundReason
+    }
     print(json.dumps(report, indent=1))
     if args.out:
         args.out.write_text(json.dumps(rows, indent=1))

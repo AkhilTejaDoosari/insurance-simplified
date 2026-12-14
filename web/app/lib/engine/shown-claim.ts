@@ -18,7 +18,11 @@
  *  - DISPLAY_FOUND_NOT_CONFIRMED=1: a couldn't-confirm value the read-back can say why about
  *    is shown as "Found, not fully confirmed" with that reason (`found`);
  *  - DISPLAY_CONFLICT_PAGES=1: a conflicting value says "Two different values, pages X and
- *    Y" (`conflictPages`).
+ *    Y" (`conflictPages`);
+ *  - DISPLAY_YELLOW_OUTSIDE_REFERENCE=1: the second yellow kind, "Depends on another document
+ *    - check page X" (reason `outside_reference`, owner 2026-12-12, beta.1 plan 2 lane X).
+ *    Off: the read-back drops that yellow (plain couldn't confirm). The limitations yellow
+ *    (`governing_text_unverified`) is not behind any flag (D-116).
  */
 import type { V2Fact, YellowReason } from "@/app/lib/engine/client";
 
@@ -64,6 +68,8 @@ export const conditionsText = (conditions: readonly string[]): string => conditi
 export interface DisplayFlags {
   foundNotConfirmed: boolean;
   conflictPages: boolean;
+  /** The "depends on another document" yellow (`outside_reference`). */
+  outsideReference: boolean;
 }
 
 /** The display flags, read from the server's environment at call time; both off unless set
@@ -73,6 +79,7 @@ export function displayFlags(): DisplayFlags {
   return {
     foundNotConfirmed: env.DISPLAY_FOUND_NOT_CONFIRMED === "1",
     conflictPages: env.DISPLAY_CONFLICT_PAGES === "1",
+    outsideReference: env.DISPLAY_YELLOW_OUTSIDE_REFERENCE === "1",
   };
 }
 
@@ -107,14 +114,22 @@ export function conflictText(pages: readonly number[]): string {
   return `Two different values, pages ${ps.slice(0, -1).join(", ")} and ${ps[ps.length - 1]}`;
 }
 
-/* ------------------------------------------------------------------ yellow (not flagged) */
+/* ------------------------------------------------------------------ yellow (outside_reference: flagged) */
 
-/** Why a yellow value ("Found, not fully confirmed", owner 2026-12-12) is not verified. */
-export function yellowReasonText(reason: YellowReason): string {
+/** Why a yellow value ("Found, not fully confirmed", owner 2026-12-12) is not verified;
+ *  `referencePage`: where an outside reference is printed (outside_reference only). */
+export function yellowReasonText(reason: YellowReason, referencePage?: number): string {
   switch (reason) {
     case "governing_text_unverified":
       return "We read this value, but couldn't confirm the limitations for this row in the table.";
+    case "outside_reference":
+      return `Depends on another document — check page ${referencePage}`;
   }
+}
+
+/** The printed words that send the reader to the other document, quoted as printed. */
+export function yellowReferenceText(words: readonly string[]): string {
+  return `Printed with this value: ${words.map((w) => `“${w}”`).join(" ")}`;
 }
 
 /** The limitations words a yellow value is shown with: the printed words a reader proposed

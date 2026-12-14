@@ -41,6 +41,12 @@ fact needs (key 1, the code reading, the judge by the same votes) is shown as a 
 the printed words a reader proposed for the row's governing cell, when exactly one such
 text was located word for word on the page (``proposed_limitation``): quoted as not
 confirmed for this row, never attached as a restriction.
+
+**Depends on another document (owner 2026-12-12, beta.1 plan 2 lane X).** A table fact
+whose ONLY open condition is ``external_reference``, or ``cross_reference_unresolved``, and
+whose every reference the code proved points outside this PDF (``outside_reference``: the
+page where it is printed and its printed words; ``governing.outside_reference``), is the
+second yellow kind under the same terms - never verified.
 """
 
 import itertools
@@ -82,7 +88,15 @@ class OpenCondition:
     GOVERNING_UNVERIFIED = "governing_text_unverified"
     GOVERNING_AMBIGUOUS = "governing_text_ambiguous"
     CROSS_REFERENCE = "cross_reference_unresolved"
+    EXTERNAL = "external_reference"  # set by governing.resolve
     HEADING = "heading_unproven"
+
+
+class FoundKind:
+    """Why a fact is "found, not fully confirmed" (``VerifiedFact.found_reason``)."""
+
+    GOVERNING = "governing_text_unverified"
+    OUTSIDE = "outside_reference"
 
 
 @dataclass
@@ -106,6 +120,11 @@ class VerifiedFact:
     # the printed words a reader proposed for this row's governing cell, located exactly on
     # the page but not proven to be this row's cell ("" for none; governing_text_unverified)
     proposed_limitation: str = ""
+    # the page each footnote in ``footnotes`` is printed on (the same order)
+    footnote_pages: list[int] = field(default_factory=list)
+    # every reference printed with the fact proven to point outside this PDF: the page it
+    # is printed on and its printed sentences (governing.outside_reference); None unproven
+    outside_reference: tuple[int, tuple[str, ...]] | None = None
 
     @property
     def is_governing_text(self) -> bool:
@@ -126,18 +145,35 @@ class VerifiedFact:
 
     @property
     def found_not_confirmed(self) -> bool:
-        """Yellow (owner 2026-12-12): everything a verified fact needs holds, and the only
-        open condition is the unproven governing cell of its row. Never verified."""
-        return (
-            self.structurally_verified
-            and self.semantic_confirmed
-            and not self.is_governing_text
-            and self.open_conditions == [OpenCondition.GOVERNING_UNVERIFIED]
-        )
+        """Yellow (owner 2026-12-12): everything a verified fact needs holds but one open
+        condition, named by ``found_reason``. Never verified."""
+        return self.found_reason is not None
+
+    @property
+    def found_reason(self) -> str | None:
+        """Why the fact is yellow, or None: the judge confirmed it (with key 1 and the code
+        reading), and its only open condition is the unproven governing cell of its row
+        (L1), or a reference the code proved points outside this PDF (lane X)."""
+        if not (self.structurally_verified and self.semantic_confirmed) or self.is_governing_text:
+            return None
+        return yellow_kind(self.open_conditions, self.outside_reference)
 
     def _open(self, condition: str) -> None:
         if condition not in self.open_conditions:
             self.open_conditions.append(condition)
+
+
+def yellow_kind(
+    open_conditions: Sequence[str], outside: tuple[int, tuple[str, ...]] | None
+) -> str | None:
+    """The yellow kind a fact's open conditions allow, before the judge: exactly the
+    unproven governing cell, or exactly one reference condition proven outside."""
+    held = list(open_conditions)
+    if held == [OpenCondition.GOVERNING_UNVERIFIED]:
+        return FoundKind.GOVERNING
+    if held in ([OpenCondition.EXTERNAL], [OpenCondition.CROSS_REFERENCE]) and outside:
+        return FoundKind.OUTSIDE
+    return None
 
 
 def _lines(words: Sequence[Word]) -> list[list[Word]]:
@@ -536,6 +572,7 @@ def _link_footnotes(out: list[VerifiedFact], layouts: Sequence[PageLayout]) -> N
                     continue
                 if len(notes) == 1:
                     vf.footnotes.append(notes[0])
+                    vf.footnote_pages.append(page)
                     linked = True
                 break  # the first page that defines the marker decides (or is ambiguous)
             if not linked:

@@ -163,7 +163,7 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[], flags: Di
     out = rest;
   }
   // yellow (owner 2026-12-12): re-confirmed on its page as a verified value would be
-  const yellow = out.state === "couldnt_confirm" && !out.held ? confirmYellow(clean, savedYellow, pages, levels) : undefined;
+  const yellow = out.state === "couldnt_confirm" && !out.held ? confirmYellow(clean, savedYellow, pages, levels, flags) : undefined;
   if (yellow) out = { ...out, yellow };
   // "Found, not fully confirmed" (flag): only with a reason this gate can state, never for a
   // held value (it has its own words) nor a yellow one (it has its reason)
@@ -184,14 +184,25 @@ function confirmFact(saved: V2Fact, pages: string[], levels: string[], flags: Di
  * this gate would show its value VERIFIED: the fact, read as verified with the yellow's
  * value and conditions, passes every check above (printed words on the page, the number in
  * them, no unprinted "covered", printed columns, several amounts carried, conditions
- * printed). Its limitation words, when it has any, must be printed on the same page. Only
+ * printed). Its limitation words, when it has any, must be printed on the same page; an
+ * outside reference's words on their own page (and only with DISPLAY_YELLOW_OUTSIDE_REFERENCE). Only
  * a couldn't-confirm, unheld fact with a listed reason; anything else: no yellow (plain
  * couldn't confirm). Never trusted from storage, never more than it was.
  */
-function confirmYellow(f: V2Fact, y: unknown, pages: string[], levels: string[]): V2Yellow | undefined {
+function confirmYellow(f: V2Fact, y: unknown, pages: string[], levels: string[], flags: DisplayFlags): V2Yellow | undefined {
   if (f.state !== "couldnt_confirm" || f.held || !y || typeof y !== "object") return undefined;
-  const { reason, value, limitation, conditions } = y as Partial<V2Yellow>;
+  const { reason, value, limitation, conditions, referencePage, reference } = y as Partial<V2Yellow>;
   if (typeof reason !== "string" || !YELLOW_REASONS.has(reason) || !value || typeof value !== "object") return undefined;
+  // "Depends on another document" (lane X): only behind its own flag, and only with its
+  // page and printed reference words, each printed on that page; never limitation words
+  const outside = reason === "outside_reference";
+  if (outside) {
+    if (!flags.outsideReference || limitation != null) return undefined;
+    if (typeof referencePage !== "number" || !Number.isInteger(referencePage) || referencePage < 1) return undefined;
+    const at = pages[referencePage - 1];
+    if (at === undefined || !Array.isArray(reference) || !reference.length) return undefined;
+    if (!reference.every((w) => typeof w === "string" && w.trim() !== "" && printedLoosely(w, at))) return undefined;
+  } else if (referencePage !== undefined || reference !== undefined) return undefined;
   if (limitation != null && typeof limitation !== "string") return undefined;
   if (conditions !== undefined && !(Array.isArray(conditions) && conditions.every((c) => typeof c === "string"))) return undefined;
   const { plainChecked: _line, ...rest } = f;
@@ -205,6 +216,7 @@ function confirmYellow(f: V2Fact, y: unknown, pages: string[], levels: string[])
     value: checked.value,
     limitation: limitation ?? null,
     ...(conditions?.length ? { conditions } : {}),
+    ...(outside ? { referencePage, reference: [...(reference ?? [])] } : {}),
   };
 }
 
