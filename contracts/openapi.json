@@ -2080,6 +2080,31 @@
           "reason": {
             "$ref": "#/components/schemas/FoundReason"
           },
+          "reference_page": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).",
+            "title": "Reference Page"
+          },
+          "reference_words": {
+            "description": "outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.",
+            "items": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Reference Words",
+            "type": "array"
+          },
           "value": {
             "$ref": "#/components/schemas/FactValue"
           }
@@ -2111,6 +2136,30 @@
           },
           "reason": {
             "$ref": "#/components/schemas/FoundReason"
+          },
+          "reference_page": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).",
+            "title": "Reference Page"
+          },
+          "reference_words": {
+            "description": "outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.",
+            "items": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Reference Words",
+            "type": "array"
           },
           "value": {
             "$ref": "#/components/schemas/FactValue-Input"
@@ -2144,6 +2193,30 @@
           "reason": {
             "$ref": "#/components/schemas/FoundReason"
           },
+          "reference_page": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "outside_reference only: the page of this PDF where the reference to the other document is printed (the user checks it there).",
+            "title": "Reference Page"
+          },
+          "reference_words": {
+            "description": "outside_reference only: the printed sentences, word for word, that send the reader to the other document. Never cut.",
+            "items": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Reference Words",
+            "type": "array"
+          },
           "value": {
             "$ref": "#/components/schemas/FactValue-Output"
           }
@@ -2156,9 +2229,10 @@
         "type": "object"
       },
       "FoundReason": {
-        "description": "Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).\nOnly reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed.",
+        "description": "Why a value was found but not fully confirmed (owner 2026-12-12): its row's\nlimitations cell is unproven (beta.1 lane L1), or the words printed with it send the\nreader to another document (beta.1 plan 2 lane X; the web shows this kind only behind\nits own flag, off by default).",
         "enum": [
-          "governing_text_unverified"
+          "governing_text_unverified",
+          "outside_reference"
         ],
         "title": "FoundReason",
         "type": "string"

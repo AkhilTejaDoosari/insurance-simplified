@@ -12,7 +12,7 @@ import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
-import { carried, FOUND_REASONS, foundReasonText, shownConditions, yellowLimitationText, yellowReasonText } from "@/app/lib/engine/shown-claim";
+import { carried, FOUND_REASONS, foundReasonText, shownConditions, yellowLimitationText, yellowReasonText, yellowReferenceText } from "@/app/lib/engine/shown-claim";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
 import { plansOfDocument, type CompareMarker, type CompareSection, type CompareView, type ImportanceGroup } from "@/app/lib/engine/compare-view";
 import raw from "../data/demo-data.json";
@@ -91,6 +91,9 @@ export interface DemoYellow {
   r: string;
   lim: string;
   c?: string[];
+  /** outside_reference: the page where the reference to the other document is printed
+   *  (the reason line's one-click page link). */
+  rp?: number;
 }
 
 /** [kind, value, label, page] */
@@ -395,11 +398,13 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
 
 function yellowOf(f: V2Fact, y: NonNullable<V2Fact["yellow"]>): DemoYellow {
   const conditions = (y.conditions ?? []).map((c) => c.replace(/\s+/g, " ").trim()).filter((c) => c && !carried(c, f.quote));
+  const outside = y.reason === "outside_reference" && y.referencePage ? y.referencePage : 0;
   return {
     v: shownValue({ quote: f.quote, value: y.value, column: f.column, planLevel: f.planLevel, person: f.person }),
-    r: yellowReasonText(y.reason),
-    lim: yellowLimitationText(y.limitation, f.page),
+    r: yellowReasonText(y.reason, outside || undefined),
+    lim: outside ? yellowReferenceText(y.reference ?? []) : yellowLimitationText(y.limitation, f.page),
     ...(conditions.length ? { c: [...new Set(conditions)] } : {}),
+    ...(outside ? { rp: outside } : {}),
   };
 }
 

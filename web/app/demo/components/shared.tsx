@@ -157,7 +157,15 @@ export function Cell({ id, k, card = false }: { id: string; k: string; card?: bo
       <>
         <StateBadge state={c.s} found />
         <div className={s.val}>{c.y.v}</div>
-        <div className={s.found}>{c.y.r}</div>
+        <div className={s.found}>
+          {c.y.r}
+          {c.y.rp ? (
+            <>
+              {" "}
+              <PdfButton docId={M.docOf(id).id} page={c.y.rp} label={M.pageLabel(id, c.y.rp)} />
+            </>
+          ) : null}
+        </div>
         <div className={s.ex}>{c.y.lim}</div>
         <ClaimConditions conditions={c.y.c ?? []} />
         {c.w && (

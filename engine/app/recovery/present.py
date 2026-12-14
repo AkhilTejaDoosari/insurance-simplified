@@ -12,7 +12,9 @@ This module only fills them in from what the engine proved; it never relaxes the
 * except a table fact that passed every check but its row's unproven governing cell
   (``VerifiedFact.found_not_confirmed``): COULDN'T CONFIRM, with its value, the reason and
   the printed limitation words in ``found_not_confirmed`` (yellow, owner 2026-12-12) - one
-  per reading, as a verified fact would be; the fact's own ``value`` stays empty.
+  per reading, as a verified fact would be; the fact's own ``value`` stays empty. The
+  second kind (lane X): one whose only open condition is a reference proven to point
+  outside this PDF, with that reference's page and printed words instead.
 
 Evidence offsets index the engine's page text: the page's text-layer words in reading
 order (top to bottom, then left to right) joined by single spaces (``page_text``).
@@ -464,9 +466,17 @@ def _found(  # noqa: PLR0917 - the pieces to_contract already holds
         return []
     if any(r.kind is ValueKind.COVERED or not _presentable(r) for r in readings):
         return []
+    reason = FoundReason(fact.found_reason or "")
     limitation = fact.proposed_limitation or None
     if limitation is not None and len(limitation) > 1000:
         limitation = None  # printed words are never cut: the user checks the page
+    page, words = None, []
+    if reason is FoundReason.OUTSIDE_REFERENCE:
+        # lane X: the page and printed words of the reference; no limitation words
+        limitation = None
+        if fact.outside_reference is None:
+            return []
+        page, words = fact.outside_reference[0], list(fact.outside_reference[1])
     out: list[Fact] = []
     try:
         for cell, evidence in zip(cells, evidences, strict=True):
@@ -502,9 +512,11 @@ def _found(  # noqa: PLR0917 - the pieces to_contract already holds
                         provenance=provenance,
                         check_page=at.page,
                         found_not_confirmed=FoundNotConfirmed(
-                            reason=FoundReason.GOVERNING_TEXT_UNVERIFIED,
+                            reason=reason,
                             value=_value(r),
                             limitation_text=limitation,
+                            reference_page=page,
+                            reference_words=words,
                         ),
                     )
                 )

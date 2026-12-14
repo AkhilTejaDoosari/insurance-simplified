@@ -9,7 +9,7 @@ reach the web app.
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import Field, model_validator
 
@@ -156,10 +156,13 @@ class HeldBecause(StrEnum):
 
 
 class FoundReason(StrEnum):
-    """Why a value was found but not fully confirmed (owner 2026-12-12, beta.1 lane L1).
-    Only reasons measured at precision >= 0.98 with a 95% lower bound >= 0.90 are listed."""
+    """Why a value was found but not fully confirmed (owner 2026-12-12): its row's
+    limitations cell is unproven (beta.1 lane L1), or the words printed with it send the
+    reader to another document (beta.1 plan 2 lane X; the web shows this kind only behind
+    its own flag, off by default)."""
 
     GOVERNING_TEXT_UNVERIFIED = "governing_text_unverified"
+    OUTSIDE_REFERENCE = "outside_reference"
 
 
 class FoundNotConfirmed(ContractModel):
@@ -178,6 +181,31 @@ class FoundNotConfirmed(ContractModel):
         "proven to be this row's cell (shown quoted, as not confirmed for this row). None "
         "when no such text was found: the user checks the page.",
     )
+    reference_page: int | None = Field(
+        default=None,
+        ge=1,
+        description="outside_reference only: the page of this PDF where the reference to "
+        "the other document is printed (the user checks it there).",
+    )
+    reference_words: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(
+        default_factory=list,
+        max_length=10,
+        description="outside_reference only: the printed sentences, word for word, that send "
+        "the reader to the other document. Never cut.",
+    )
+
+    @model_validator(mode="after")
+    def _kind_rules(self) -> Self:
+        """Each reason carries only its own words: a reference kind its page and printed
+        reference sentences (never limitation words); the limitations kind none of them."""
+        if self.reason is FoundReason.OUTSIDE_REFERENCE:
+            if self.reference_page is None or not self.reference_words:
+                raise ValueError("an outside reference needs its page and its printed words")
+            if self.limitation_text is not None:
+                raise ValueError("an outside reference carries no limitation words")
+        elif self.reference_page is not None or self.reference_words:
+            raise ValueError("only an outside reference carries reference words")
+        return self
 
 
 class CheckResult(ContractModel):

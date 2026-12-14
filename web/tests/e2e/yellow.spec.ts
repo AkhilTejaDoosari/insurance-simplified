@@ -109,3 +109,71 @@ test("the comparison table shows a yellow value as plain couldn't confirm", asyn
   await expect(page.getByText(LIMIT, { exact: false })).toHaveCount(0);
   if (SHOTS) await table.screenshot({ path: join(SHOTS, "yellow-compare-desktop-1440.png") });
 });
+
+/* ---------------------------------------------------------------- lane X: outside reference */
+
+const REF = "Please refer to your preventive schedule for additional information.";
+const OUTSIDE_PAGES: Record<string, string[]> = {
+  d3: ["Cedar Health Plan", `Preventive care $0 copay per visit ${REF}`, "Your preventive services list is printed by your employer."],
+};
+const OUTSIDE: V2Document[] = [
+  {
+    documentId: "d3",
+    filename: "cedar-health.pdf",
+    pages: 3,
+    facts: [
+      fact({
+        id: "c1", label: "Preventive care", quote: "$0 copay per visit", page: 2, categoryKey: "dx", state: "couldnt_confirm",
+        yellow: { reason: "outside_reference", value: amount("0", "per_visit"), limitation: null, referencePage: 2, reference: [REF] },
+      }),
+    ],
+    openItems: [],
+    categories: CATS,
+    categorySearch: {},
+    checksIncomplete: false,
+  },
+];
+const OUTSIDE_SESSION = OUTSIDE.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pages, pages: OUTSIDE_PAGES[d.documentId] }));
+
+test("with its flag off (default) a 'depends on another document' value is plain couldn't confirm", async ({ page }) => {
+  delete process.env.DISPLAY_YELLOW_OUTSIDE_REFERENCE;
+  const docs = confirmSavedEngineDocuments(OUTSIDE, OUTSIDE_SESSION);
+  expect(docs[0].facts[0].yellow).toBeUndefined(); // the read-back gate drops it
+  await open(page, docs);
+  const row = page.getByRole("row", { name: /^Diagnostic test/ });
+  await expect(row).toContainText("Couldn't confirm");
+  await expect(page.getByText("Depends on another document")).toHaveCount(0);
+  await expect(page.getByText(REF, { exact: false })).toHaveCount(0);
+});
+
+test("with its flag on the card shows the value, 'Depends on another document — check page 2' and the printed words", async ({ page }) => {
+  process.env.DISPLAY_YELLOW_OUTSIDE_REFERENCE = "1";
+  try {
+    const docs = confirmSavedEngineDocuments(OUTSIDE, OUTSIDE_SESSION);
+    expect(docs[0].facts[0].yellow?.reason).toBe("outside_reference");
+    await open(page, docs);
+    const row = page.getByRole("row", { name: /^Diagnostic test/ });
+    await expect(row).toContainText("Found, not fully confirmed");
+    await expect(row).toContainText("$0");
+    await expect(row).toContainText("Depends on another document — check page 2");
+    await expect(row).toContainText(`“${REF}”`);
+    await expect(row).not.toContainText("Verified");
+    const link = row.locator(`div:has-text("Depends on another document")`).getByRole("button", { name: /Page 2/ }).first();
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page.getByRole("dialog")).toBeVisible(); // the PDF opens at that page
+    if (SHOTS) {
+      await page.keyboard.press("Escape");
+      for (const [tag, size] of [["desktop-1440", { width: 1440, height: 900 }], ["phone-390", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(size);
+        const close = page.getByRole("button", { name: "Close", exact: false });
+        if (await close.first().isVisible()) await close.first().click();
+        await row.scrollIntoViewIfNeeded();
+        await row.screenshot({ path: join(SHOTS, `outside-card-${tag}.png`) });
+        await page.screenshot({ path: join(SHOTS, `outside-page-${tag}.png`), fullPage: true });
+      }
+    }
+  } finally {
+    delete process.env.DISPLAY_YELLOW_OUTSIDE_REFERENCE;
+  }
+});

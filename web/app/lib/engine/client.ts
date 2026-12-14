@@ -12,7 +12,7 @@ import { EngineError, ENGINE_READ_TIMEOUT_MS, postToEngine } from "@/app/lib/eng
 import { shownLine } from "@/app/lib/engine/plain-line";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
-import type { FoundReason } from "@/app/lib/engine/shown-claim";
+import { displayFlags, type FoundReason } from "@/app/lib/engine/shown-claim";
 
 export type Extraction = components["schemas"]["Extraction"];
 type EngineContact = components["schemas"]["Contact"];
@@ -209,8 +209,8 @@ export interface V2Fact {
 }
 
 /** The reasons a value may be shown "Found, not fully confirmed" (engine `FoundReason`). */
-export type YellowReason = "governing_text_unverified";
-export const YELLOW_REASONS: ReadonlySet<string> = new Set<YellowReason>(["governing_text_unverified"]);
+export type YellowReason = "governing_text_unverified" | "outside_reference";
+export const YELLOW_REASONS: ReadonlySet<string> = new Set<YellowReason>(["governing_text_unverified", "outside_reference"]);
 
 /** A yellow value: the engine's reading, why it is not verified, the printed words a reader
  *  proposed for the row's limitations cell (not confirmed for this row; null when none),
@@ -220,6 +220,10 @@ export interface V2Yellow {
   value: EngineValue;
   limitation: string | null;
   conditions?: string[];
+  /** outside_reference only (lane X, flag DISPLAY_YELLOW_OUTSIDE_REFERENCE): the page of this
+   *  PDF where the reference to the other document is printed, and its printed words. */
+  referencePage?: number;
+  reference?: string[];
 }
 
 /** One insurer or plan contact the engine proved from the printed words (D-070): its
@@ -330,13 +334,17 @@ export function shownState(state: EngineFact["state"], printedText: string, show
 function yellowOf(fact: EngineFact, state: EngineFact["state"]): Pick<V2Fact, "yellow"> {
   const found = fact.found_not_confirmed;
   if (state !== "couldnt_confirm" || !found || fact.held_because?.length || !YELLOW_REASONS.has(found.reason)) return {};
+  // the "depends on another document" kind only behind its own flag (off by default)
+  if (found.reason === "outside_reference" && !displayFlags().outsideReference) return {};
   const conditions = fact.semantics?.conditions ?? [];
+  const outside = found.reason === "outside_reference" ? { referencePage: found.reference_page ?? undefined, reference: found.reference_words ?? [] } : {};
   return {
     yellow: {
       reason: found.reason as YellowReason,
       value: found.value as EngineValue,
       limitation: found.limitation_text ?? null,
       ...(conditions.length ? { conditions } : {}),
+      ...outside,
     },
   };
 }

@@ -7,7 +7,9 @@
  * Offline: a run's saved extractions and the PDFs' text as the upload reads it
  * (`extractPages`), through the web's own code: `toV2Documents` (first view) and
  * `confirmSavedEngineDocuments` (every surface; also the reload of the stored JSON). One row
- * per yellow kept on BOTH first view and reload; counts per run on stdout. Writes derived
+ * per yellow kept on BOTH first view and reload; counts per run on stdout. The
+ * "depends on another document" kind counts only with DISPLAY_YELLOW_OUTSIDE_REFERENCE=1 in
+ * the environment (its flag, as in the app). Writes derived
  * document data with --out: keep it under .local/.
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -49,7 +51,18 @@ async function main() {
         c.first_view += 1;
         if (!again.has(f.id)) continue;
         c.kept += 1;
-        rows.push({ run: basename(run), doc: sha, id: f.id, page: f.page, label: f.label, quote: f.quote, limitation: f.yellow.limitation });
+        rows.push({
+          run: basename(run),
+          doc: sha,
+          id: f.id,
+          page: f.page,
+          label: f.label,
+          quote: f.quote,
+          reason: f.yellow.reason,
+          limitation: f.yellow.limitation,
+          referencePage: f.yellow.referencePage ?? null,
+          reference: f.yellow.reference ?? [],
+        });
       }
     }
     report[basename(run)] = c;

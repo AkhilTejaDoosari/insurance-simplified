@@ -23,6 +23,12 @@ What it does to a verified fact (table or clause):
   cannot be located stays ``cross_reference_unresolved``.
 * **cross-reference to outside material** (a URL, a phone number, "your plan
   document"): ``external_reference`` - it cannot be resolved here and stays open.
+* **proven outside** (``outside_reference``, owner 2026-12-12, beta.1 plan 2 lane X): every
+  sentence printed with the fact that sends the reader elsewhere names outside material
+  (as above) or a document this PDF never prints apart from such references ("refer to
+  your preventive schedule"), and none points into this document (a section, a page, a
+  chart, "below", "this policy"). Then the fact may be the yellow "depends on another
+  document" (restrictions.yellow_kind); anything unproven stays plain.
 * **possible exclusion**: an item of the document's exclusion list shares a distinctive
   printed word with the fact's row label -> recorded as a retrieval candidate and shown
   to the semantic judge, which can only veto. Not an open condition and never attached
@@ -38,6 +44,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.reconcile.layout import PageLayout, Word, norm
+from app.recovery.restrictions import CROSS_REFERENCE
 
 RRF_K = 60  # web/app/lib/rag/fusion.ts
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -61,6 +68,36 @@ _NAMED_REF = re.compile(
     r"(?i:chart|table|list|grid)\b"
     r"(?:\s+(?P<where>(?i:below|above|(?:starting\s+)?on\s+page\s+(?P<page>\d{1,3}))))?"
 )
+# outside_reference: a sentence that points into this document, or names it ("this policy")
+_IN_DOCUMENT = re.compile(
+    r"\b(?:below|above|herein|hereafter)\b|(?<![\w-])sections?\b|\bpages?\s+\d|"
+    r"\b(?:chart|table|grid|appendix|glossary|article)\b|"
+    r"\bth(?:is|ese)\s+(?:[\w\u2019'-]+\s+){0,2}?(?:document|summary|brochure|booklet|policy|"
+    r"certificate|evidence of coverage|schedule|contract|guide|handbook)\b",
+    re.I,
+)
+_DOCUMENT_NOUN = (
+    r"(?:schedule|policy|booklet|handbook|guide|formulary|contract|agreement|rider|"
+    r"endorsement|certificate|document)s?"
+)
+_NAME_STOPS = frozenset(
+    "for to a an at on in with and or of by from the your our see refer check".split()
+)
+_NOT_A_NAME_WORD = r"(?!(?:for|to|a|an|at|on|in|with|and|or|of|by|from|the|your|our)\b)"
+# "see / refer to [the|your|our] <up to 5 words> <document noun>": a named document
+_NAMED_DOCUMENT = re.compile(
+    r"\b(?:see|refer(?:s|red)?\s+to)\s+(?:the\s+|your\s+|our\s+)?"
+    rf"(?P<name>(?:{_NOT_A_NAME_WORD}[\w\u2019'-]+\s+){{0,5}}?{_DOCUMENT_NOUN})\b",
+    re.I,
+)
+_REFERRED = ("see", "refer to", "refers to", "referred to", "check")
+# a printed page counter ("Page 3 of 7", a footer read into a note) points nowhere
+_PAGE_COUNTER = re.compile(
+    r"(?<!see )(?<!on )(?<!to )(?<!at )\bpage\s+\d{1,3}\s+of\s+\d{1,3}\b", re.I
+)
+_DETERMINERS = ("the", "your", "our")
+_SENTENCE = re.compile(r"(?<=[.;!?])\s+")
+_MAX_WORDS = 1000  # FoundNotConfirmed.reference_words: printed words are never cut
 _EXCLUSION_HEADING = re.compile(r"exclu|not cover|does not cover|doesn.t cover", re.I)
 _DEFINITION_HEADING = re.compile(r"definition|glossary|terms you should know", re.I)
 
@@ -323,6 +360,77 @@ def _cross_references(
         g.conditions_remove.append("cross_reference_unresolved")
 
 
+def outside_reference(
+    texts: Sequence[tuple[int, str]], all_units: Sequence[Unit], *, text_complete: bool = True
+) -> tuple[int, tuple[str, ...]] | None:
+    """(page, printed sentences) when every sentence in ``texts`` - (page, printed text):
+    the fact's value, its row's governing text, its footnotes - that sends the reader
+    elsewhere is proven to point outside this document, all printed on one page; else
+    None (fail closed: no reference, one into this document or unproven, several pages,
+    or words too long to quote whole). A printed page number always reads as a pointer
+    into this document. ``text_complete`` False (a page without a text layer): a named
+    document can never be proven absent from this PDF, so only outside material counts."""
+    found: dict[int, dict[str, None]] = {}
+    for page, text in texts:
+        for sentence in _SENTENCE.split(" ".join(text.split())):
+            words = _PAGE_COUNTER.sub(" ", sentence)
+            if not (CROSS_REFERENCE.search(words) or _EXTERNAL.search(words)):
+                continue
+            if not _points_outside(words, all_units, text_complete=text_complete):
+                return None
+            found.setdefault(page, {})[sentence] = None
+    if len(found) != 1:
+        return None
+    ((page, sentences),) = found.items()
+    if any(len(s) > _MAX_WORDS for s in sentences):
+        return None
+    return page, tuple(sentences)
+
+
+def _points_outside(sentence: str, all_units: Sequence[Unit], *, text_complete: bool) -> bool:
+    """One reference sentence names outside material, or a document this PDF never
+    prints except where it is referred to - and nothing in this document."""
+    if _IN_DOCUMENT.search(sentence):
+        return False
+    if _EXTERNAL.search(sentence):
+        return True
+    names = [m.group("name") for m in _NAMED_DOCUMENT.finditer(sentence)]
+    return bool(names) and text_complete and all(_only_referred(name, all_units) for name in names)
+
+
+def _only_referred(name: str, all_units: Sequence[Unit]) -> bool:
+    """Every printing of ``name`` in the document is the end of a named document right
+    after "see" / "refer to" / "check" (and "the" / "your" / "our"), as ``_NAMED_DOCUMENT``
+    reads one
+    ("refer to the Women's Health Preventive Schedule" refers to a preventive schedule
+    too): the document never prints the thing itself (a heading, a title, a sentence
+    about it). Pages read as their units in order, so a name broken over two lines is
+    still found."""
+    wanted = _TOKEN.findall(name.lower())
+    by_page: dict[int, list[str]] = {}
+    for u in all_units:
+        by_page.setdefault(u.page, []).extend(_TOKEN.findall(u.text.lower()))
+    for tokens in by_page.values():
+        for i in range(len(tokens) - len(wanted) + 1):
+            if tokens[i : i + len(wanted)] == wanted and not _after_reference(tokens, i):
+                return False
+    return True
+
+
+def _after_reference(tokens: Sequence[str], i: int) -> bool:
+    """``tokens[i:]`` starts within the name of a named document: at most five name words
+    (no function word among them) back from ``i``, then an optional "the" / "your" / "our",
+    then "see" / "refer to" / "check"."""
+    referred = [r.split() for r in _REFERRED]
+    for start in range(i, max(-1, i - 6), -1):
+        if start < i and tokens[start] in _NAME_STOPS:
+            return False
+        j = start - 1 if start and tokens[start - 1] in _DETERMINERS else start
+        if any(j >= len(r) and list(tokens[j - len(r) : j]) == r for r in referred):
+            return True
+    return False
+
+
 def exclusion_items(all_units: Sequence[Unit], layouts: Sequence[PageLayout]) -> list[Unit]:
     """Short list items under an exclusion heading. On a ruled page the item must sit in
     the heading's box (no ruling line between them); elsewhere, in its section."""
@@ -390,6 +498,7 @@ __all__ = [
     "Unit",
     "bm25",
     "exclusion_items",
+    "outside_reference",
     "resolve",
     "retrieve",
     "rrf",
