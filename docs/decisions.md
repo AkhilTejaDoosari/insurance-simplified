@@ -3247,3 +3247,29 @@ under D-047 rule 2? (If yes, drop P1/P1w: +2 to +5.) Four answer-key bases look 
 4. **Risk:** Gemini's thinking tokens may not be recorded (half the judge calls report exactly
    the visible answer size). Compare the Google billing console with the ledger before
    trusting $0.068.
+
+# D-125 — plan 2 item 3: yellow "Depends on another document — check page X" (KEPT, flag OFF)
+
+1. **Rule.** A fact held only by `external_reference`, or by `cross_reference_unresolved` whose
+   target code proves is not in this PDF (a URL, a phone number, or a named document this PDF
+   never prints; a scanned page means a named document cannot be proven absent), and that the
+   judge confirms 2-of-3, is a second yellow kind (`outside_reference`): the value, "Depends on
+   another document — check page X" (X = the page where the reference is printed, one click),
+   and the printed reference sentences word for word. Any second open condition, an unproven
+   target, references on several pages: plain couldn't confirm. Never Verified, never in
+   compare, chat-as-verified, export-as-verified or the match score. Its own web flag
+   `DISPLAY_YELLOW_OUTSIDE_REFERENCE`, default off (separate from `DISPLAY_FOUND_NOT_CONFIRMED`).
+   Contract: `FoundNotConfirmed.reference_page` / `reference_words`, with a validator that each
+   kind carries only its own words. `020081e`, merged `e615cad`.
+2. **Measured** (3 replays from the D-122 runs): SBC GREEN 296/291/291 (292.7; run 3's -5 is a
+   fresh reader call on c2ea1999 whose saved reading was incomplete - the same reading on the
+   D-122 code gives the same lines); student/travel unchanged; FV 0; hidden 0; no new
+   unfaithful line. Outside-reference yellow correct 17/17/14 per run, wrong 0, unkeyed 43 per
+   run; distinct 19/19 correct, 95 % lower bound 0.82. Governing yellow (D-116) 10/13/12
+   correct, distinct 15/15, lower bound 0.78. Both kinds together: 34/34, lower bound 0.897.
+   SBC GREEN+YELLOW with both kinds counted: 323/321/317 = 320.3 (+15.0 vs the governing kind
+   alone). Cost about $0.074 per SBC document (+$0.006).
+3. **Kept, OFF.** Neither kind passes the owner's yellow gate yet (lower bound >= 0.90 needs
+   about 36 distinct correct with 0 wrong per kind). Doubt: "your Evidence of Coverage" inside a
+   document that is itself an EOC is still treated as outside (untested: no student/travel
+   yellow appeared). 15 values for the owner's hand check: `.local/review/b2-yellow-15/`.
