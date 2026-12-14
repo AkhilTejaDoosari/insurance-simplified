@@ -28,7 +28,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Any
 
-from app.recovery.page_context import names_a_person
+from app.recovery.page_context import names_a_person, prints_person_level
 from app.schemas.facts import Basis, NetworkTier, PersonLevel, ValueKind, YearKind
 
 CHECKER = "semantic_code"
@@ -987,6 +987,24 @@ def _shown_column(reading: dict[str, Any], header: str) -> dict[str, Any]:
     }
 
 
+def _shown_row(reading: dict[str, Any], label: str) -> dict[str, Any]:
+    """A deductible or out-of-pocket amount whose printed row names the person ("What is
+    the overall deductible? Per participant:") is shown under that row, which proves its
+    person (pipeline._person_carried), with no person level of its own: the reading says
+    so, in the printed words, instead of a bare "unspecified" the judge reads as the row's
+    person being dropped (lane J, beta.1 plan 2; the same as _shown_column). The judge
+    still checks it against the printed row; a level the code reads is unchanged."""
+    row = " ".join(label.split())
+    if reading.get("person_level") != str(PersonLevel.UNSPECIFIED):
+        return reading
+    if not (person_scoped(row) and prints_person_level(row)):
+        return reading
+    return {
+        **reading,
+        "person_level": f'no person level claimed; shown under the printed row "{row}"',
+    }
+
+
 def judge_request(items: list[JudgeItem]) -> str:
     """Only printed text and the code's readings go to the judge."""
     return json.dumps(
@@ -1001,7 +1019,10 @@ def judge_request(items: list[JudgeItem]) -> str:
                         "governing_text_same_row_or_footnote": list(it.governing),
                         "possibly_relevant_text_elsewhere_in_document": list(it.elsewhere),
                     },
-                    "readings": [_shown_column(_reading(r), it.header) for r in it.readings],
+                    "readings": [
+                        _shown_row(_shown_column(_reading(r), it.header), it.label)
+                        for r in it.readings
+                    ],
                 }
                 for i, it in enumerate(items)
             ]
