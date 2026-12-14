@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.parsing.grid import has_value
-from app.reconcile.layout import Box, PageLayout, Word, norm
+from app.reconcile.layout import Box, PageLayout, Rule, Word, norm
 from app.recovery import experiment
 from app.schemas.document import Table
 
@@ -179,6 +179,63 @@ def _same_row(layout: PageLayout, label: Occurrence, value: Occurrence) -> bool:
     return not starters
 
 
+JOG = 3.0  # a column edge may step this far sideways where it crosses a row line (rule A)
+JOG_GAP = 4.0  # ... its next segment starting at most this far below the previous one's end
+ARRIVE = 0.6  # the followed edge must arrive this close to the value strip's own rule
+
+
+def _edge_continues(layout: PageLayout, seg: Rule) -> list[Rule]:
+    """Drawn segments that carry the column edge ``seg`` on below its end: at most JOG
+    sideways, starting between 1.5 pt above and JOG_GAP below where it ends."""
+    return [
+        r
+        for r in layout.v_rules
+        if r is not seg
+        and abs(r.at - seg.at) <= JOG
+        and seg.b - 1.5 <= r.a <= seg.b + JOG_GAP
+        and r.b > seg.b + 0.5
+    ]
+
+
+def _follow_edge(layout: PageLayout, x: float, y_from: float, y_to: float) -> float | None:
+    """Follow the column edge drawn at x (covering y_from) down to y_to through the small
+    steps it takes at row lines. Its x at y_to, or None when the drawn edge stops."""
+    seg = next(
+        (r for r in layout.v_rules if abs(r.at - x) < ARRIVE and r.a - 1 <= y_from <= r.b + 1),
+        None,
+    )
+    for _ in range(len(layout.v_rules)):
+        if seg is None or seg.b + 1 >= y_to:
+            break
+        at = seg.at
+        nxt = _edge_continues(layout, seg)
+        seg = min(nxt, key=lambda r: abs(r.at - at)) if nxt else None
+    if seg is None or not (seg.a - 1 <= y_to <= seg.b + 1):
+        return None
+    return seg.at
+
+
+def _stepped_edges(layout: PageLayout, header: Occurrence, value: Occurrence) -> bool:
+    """Rule A1 (lane L5; 63e72b0c): the header's and the value's strips differ only because
+    the column rules step sideways at a row line. The header heads the value's column when
+    its words lie wholly inside the value's strip and each edge of the header's strip,
+    followed down segment by segment (``_follow_edge``), arrives on the value strip's own
+    rule (within ARRIVE). A header over two columns still fails: the rule splitting it
+    starts mid-strip and is no edge's continuation."""
+    hs = layout.v_strip(header.box.cx, header.box.bottom - 1)
+    vs = layout.v_strip(value.box.cx, value.box.top + 1)
+    if hs is None or vs is None or not (vs[0] <= header.box.x0 and header.box.x1 <= vs[1]):
+        return False
+    y0, y1 = header.box.bottom - 1, value.box.top + 1
+    left, right = _follow_edge(layout, hs[0], y0, y1), _follow_edge(layout, hs[1], y0, y1)
+    return (
+        left is not None
+        and right is not None
+        and abs(left - vs[0]) < ARRIVE
+        and abs(right - vs[1]) < ARRIVE
+    )
+
+
 def _same_column(
     header_layout: PageLayout, header: Occurrence, layout: PageLayout, value: Occurrence
 ) -> bool:
@@ -189,19 +246,39 @@ def _same_column(
         vs = layout.v_strip(value.box.cx, value.box.top + 1)
         if hs is None or vs is None:
             return False
-        return abs(hs[0] - vs[0]) < 1.5 and abs(hs[1] - vs[1]) < 1.5
+        if abs(hs[0] - vs[0]) < 1.5 and abs(hs[1] - vs[1]) < 1.5:
+            return True
+        return header_layout is layout and _stepped_edges(layout, header, value)
     return header.box.x0 - 10 <= value.box.cx <= header.box.x1 + 10
 
 
 def _identifies_column(layout: PageLayout, header: Occurrence) -> bool:
     """False for a spanning header: on ruled pages a column rule starts under it; on
-    unruled pages the header text directly below it falls into separate x-clusters."""
+    unruled pages the header text directly below it falls into separate x-clusters.
+
+    Rule A2 (lane L5): on a ruled page a rule starting under the header is not a column
+    split when it is the stepped continuation (``_edge_continues``) of the rule drawn on
+    an edge of the header's own strip; any other rule inside the header still is."""
     box = header.cell_box
     if layout.ruled:
         strip = layout.v_strip(box.cx, box.top + 1)
-        if strip is not None:  # test the whole ruled cell: centred text sits inside it
-            box = Box(strip[0], box.top, strip[1], box.bottom)
-        return not layout.v_rule_through(box, box.bottom)
+        if strip is None:
+            return not layout.v_rule_through(box, box.bottom)
+        # test the whole ruled cell: centred text sits inside it
+        box = Box(strip[0], box.top, strip[1], box.bottom)
+        edges = [
+            r
+            for r in layout.v_rules
+            if any(abs(r.at - e) < ARRIVE for e in strip) and r.a - 1 <= box.top + 1 <= r.b + 1
+        ]
+        carried = {id(r) for e in edges for r in _edge_continues(layout, e)}
+        return not any(
+            id(r) not in carried
+            for r in layout.v_rules
+            if box.x0 + 2.0 < r.at < box.x1 - 2.0
+            and r.a <= box.bottom + 10.0
+            and r.b >= box.bottom + 10.0
+        )
     height = max(header.box.bottom - header.box.top, 6.0)
     below = sorted(
         (w.box.x0, w.box.x1)
