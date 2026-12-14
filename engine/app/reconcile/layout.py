@@ -7,7 +7,6 @@ table reconstruction.
 """
 
 import io
-import itertools
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -183,8 +182,6 @@ def _bands(page: Any) -> list[tuple[float, float, float, float]]:
     return out
 
 
-ROW_BAR = 3.5  # a filled bar up to this thick may be a row border (rule C, see _row_bars)
-CORNER = 1.0  # rule C: a column rule stops / starts this close to the bar's top / bottom
 UNDERLINE_END = 1.5  # rule D: a stroke end this close to a column rule meets it
 
 
@@ -196,75 +193,17 @@ def _meets_rule(v: list[Rule], x: float, y: float) -> bool:
     )
 
 
-def _corner(v: list[Rule], x: float, top: float, bottom: float) -> bool:
-    """Rule C: at x a column rule stops at the bar's top and one starts again at its
-    bottom (within CORNER), and none runs through the bar."""
-    here = [r for r in v if abs(r.at - x) <= CORNER]
-    stops = any(abs(r.b - top) <= CORNER and r.a < top for r in here)
-    starts = any(abs(r.a - bottom) <= CORNER and r.b > bottom for r in here)
-    through = any(r.a < top - CORNER and r.b > bottom + CORNER for r in here)
-    return stops and starts and not through
-
-
-def _row_bars(bars: list[tuple[float, float, float, float]], v: list[Rule]) -> list[Rule]:
-    """Rule C (lane L5): a filled bar thicker than THIN and at most ROW_BAR is a row
-    border between two column rules when, at both of those rules, the page's vertical
-    rules stop at the bar's top and start again at its bottom (within CORNER) and none
-    runs through it: the bar closes the cells above and opens the cells below. A band
-    the rules run through is a background (R8: band edges are never borders).
-
-    ``bars`` are the drawn pieces (x0, top, x1, bottom); pieces of one height that touch
-    (a bar drawn per cell, a small square over each rule crossing) are one bar. ``v`` are
-    the drawn vertical rules before merging, so a rule drawn twice cannot hide a corner."""
-    out: list[Rule] = []
-    runs: list[list[float]] = []
-    for x0, top, x1, bottom in sorted(bars, key=lambda b: (round(b[1], 1), b[0])):
-        last = runs[-1] if runs else None
-        if (
-            last is not None
-            and abs(last[1] - top) < 0.3
-            and abs(last[3] - bottom) < 0.3
-            and x0 <= last[2] + 1
-        ):
-            last[2] = max(last[2], x1)
-        else:
-            runs.append([x0, top, x1, bottom])
-    for x0, top, x1, bottom in runs:
-        if not THIN < bottom - top <= ROW_BAR:
-            continue
-        at_bar = [
-            r
-            for r in v
-            if x0 - CORNER <= r.at <= x1 + CORNER and r.a - CORNER <= bottom and r.b + CORNER >= top
-        ]
-        xs: list[float] = []
-        for r in sorted(at_bar, key=lambda r: r.at):
-            if not xs or r.at - xs[-1] > CORNER:
-                xs.append(r.at)
-        for left, right in itertools.pairwise(xs):
-            if (
-                right - left >= MIN_RULE
-                and _corner(at_bar, left, top, bottom)
-                and _corner(at_bar, right, top, bottom)
-            ):
-                out.append(Rule((top + bottom) / 2, left, right))
-    return out
-
-
 def _rules(page: Any, words: list[Word]) -> tuple[list[Rule], list[Rule]]:
     """Visible borders only: stroked lines, stroked rectangle sides and thin filled bars.
     The edges of large filled rectangles are backgrounds (many PDFs paint one behind
     every line of text) and underlines are decoration; neither is a cell border.
 
-    Two drawn shapes are borders only by their corners (lane L5): a filled bar up to
-    ROW_BAR thick that closes the cells on both sides (rule C, ``_row_bars``), and a
-    stroke the underline test would drop whose two ends each meet a column rule (rule D:
-    an underline never closes a cell, a table's top border drawn right under the last
-    line of a paragraph does)."""
+    Rule D (lane L5): a stroke the underline test would drop is kept as a border when its
+    two ends each meet a column rule (an underline never closes a cell, a table's top
+    border drawn right under the last line of a paragraph does)."""
     h: list[Rule] = []
     v: list[Rule] = []
     under: list[Rule] = []  # strokes dropped as underlines, kept only by rule D
-    bars: list[tuple[float, float, float, float]] = []  # filled pieces for rule C
 
     def add_h(y: float, a: float, b: float) -> None:
         if b - a < MIN_RULE:
@@ -287,8 +226,6 @@ def _rules(page: Any, words: list[Word]) -> tuple[list[Rule], list[Rule]]:
     for r in page.rects:
         x0, x1, top, bottom = (float(r[k]) for k in ("x0", "x1", "top", "bottom"))
         w, ht = x1 - x0, bottom - top
-        if r.get("fill") and THIN < ht <= ROW_BAR:
-            bars.append((x0, top, x1, bottom))
         if ht <= THIN and w > ht:
             add_h((top + bottom) / 2, x0, x1)
         elif w <= THIN and ht > w:
@@ -299,7 +236,6 @@ def _rules(page: Any, words: list[Word]) -> tuple[list[Rule], list[Rule]]:
             add_v(x0, top, bottom)
             add_v(x1, top, bottom)
     h += [u for u in under if _meets_rule(v, u.a, u.at) and _meets_rule(v, u.b, u.at)]
-    h += _row_bars(bars, v)
     return _dedupe(h), _dedupe(v)
 
 
