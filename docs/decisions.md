@@ -3193,3 +3193,57 @@ Proposed order A, C (with a corner condition), D; skip B. Expected about +12 GRE
    and cost number reproduced from raw files; small count slips corrected here (B4 8 distinct
    values, not 7; L1 unkeyed yellow 123-131; L2 23 cross-reference lines, not 19; L3 Gemini
    $0.125, not $0.15). No assertion was weakened; the only changed assertions follow D-115.
+
+# D-122 — plan 2 item 1: judge rejections - a person row shown as the judge's evidence (KEPT, owner order 2026-12-12)
+
+1. **Patterns** (SBC, per run; `.local/eval-out/b2/J/patterns.md`): person named by the printed
+   row while the reading said a bare "unspecified" (b4bd2d27 "Per participant:" / "Per family:")
+   12; basis lost in the value text ("$65 Copay visit", the "/" dropped by the reader) 4-7;
+   "copayment/inpatient stay" basis not read 1; network/person words inside an "Answers" value
+   4; "Most services not covered" read as a plain exclusion 1 (judge right, stays rejected);
+   a min/max Rx limitation carried onto a non-network "Not covered" 0-1 (judge right).
+2. **Fix (evidence only, `ff221ea`, merged `b0bc806`).** A deductible or out-of-pocket reading
+   with no person level of its own, under a printed row that names the person, tells the judge
+   so in the printed words ("no person level claimed; shown under the printed row ...") - the
+   same kind of fix as D-100's printed column. The judge's instructions, schema, votes,
+   threshold, model and thinking level are unchanged (checked equal in code).
+3. **Measured** (3 replays from the combined runs, fresh votes only for the 12 changed facts):
+   SBC GREEN 296/291/296 = 294.3 (+12.0, noise 5); student/travel unchanged; FV 0; hidden 0;
+   all 12 changed lines faithful (3 votes each). keep_or_rollback said "rollback" only because
+   of the 4 owner-ruled D-114 lines, which BASE has too. **Kept.**
+4. Not applied: keeping the printed "/" in the value text (patch saved in the eval folder);
+   it overlaps the basis-reading fix in D-123 - owner picks one.
+
+# D-123 — plan 2 item 2: basis unclear (INVESTIGATION, no code)
+
+21 SBC key lines per run, the same 21 in all three runs (`.local/eval-out/b2/B/proposal.md`).
+Patterns: P1 a count limit with a period in the row's own limitation cell ("15 visits per
+calendar year") read as a possible basis 7; P1w "annual" describing a visit 4; P2 a basis the
+contract has no value for ("copay/prescription", "per test") 5 - must stay held under D-047;
+P3 the lead-in of an amount reaching back into the previous amount's words 2 (code bug);
+P4 short "per prescription" lines in a value column taken as headings 1 (code bug); P5 a
+limitation cell running past the drawn row line 2. Proposed fixes P3, P4, P1 (SBC only, the
+count limit still shown word for word), P5: about +5 to +12 GREEN per run, 0 wrong bases in
+the offline prototype. **Owner question:** is the period of a count limit a printed basis
+under D-047 rule 2? (If yes, drop P1/P1w: +2 to +5.) Four answer-key bases look doubtful
+(b6f371ca lines 5, 7, 21; d049e7b2 line 7): the page prints no basis there.
+
+# D-124 — plan 2 item 5: cost recorded, limit and cuts proposed
+
+1. **Recorded:** $0.068 per SBC document (three fresh runs: $1.151, $1.155, $1.155 for 17
+   documents): Gemini judge $0.051, Gemini plain-words check $0.008, Claude reader $0.009.
+   Range per document $0.031-$0.102; about $0.00085 per judged fact. 14 judge calls and
+   62 judged facts per document (median); the judge sees text only.
+2. **Limits today:** engine per-document cap $1.00 (testing value, D-043); D-036's $0.05 gate
+   is still the code default and every SBC exceeds it; web reserves $1.00 per document against
+   the daily cap (staging $2/day admits 2 documents).
+3. **Proposal:** per-SBC-document cap $0.20 (highest need seen $0.129, plus about $0.015 for
+   the hidden-instruction check, about 40 % margin; $0.15 refused 0 of 51, $0.10 refused 21);
+   set the web per-document reservation to the same value. Cuts: (a) the judge lists only the
+   fields it does not confirm (-25 to -35 %, a judge schema change: needs a paid A/B, about
+   $3); (b) 20 facts per judge call instead of 10 (-6 %, needs a paid check). Both: about
+   $0.046 per document. Votes already stop once decided (D-101); one vote only would change
+   about 7 outcomes per run - not proposed.
+4. **Risk:** Gemini's thinking tokens may not be recorded (half the judge calls report exactly
+   the visible answer size). Compare the Google billing console with the ledger before
+   trusting $0.068.
