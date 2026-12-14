@@ -182,15 +182,35 @@ def _bands(page: Any) -> list[tuple[float, float, float, float]]:
     return out
 
 
+UNDERLINE_END = 1.5  # rule D: a stroke end this close to a column rule meets it
+
+
+def _meets_rule(v: list[Rule], x: float, y: float) -> bool:
+    """A drawn vertical rule at x (within UNDERLINE_END) covers height y."""
+    return any(
+        abs(r.at - x) <= UNDERLINE_END and r.a - UNDERLINE_END <= y <= r.b + UNDERLINE_END
+        for r in v
+    )
+
+
 def _rules(page: Any, words: list[Word]) -> tuple[list[Rule], list[Rule]]:
     """Visible borders only: stroked lines, stroked rectangle sides and thin filled bars.
     The edges of large filled rectangles are backgrounds (many PDFs paint one behind
-    every line of text) and underlines are decoration; neither is a cell border."""
+    every line of text) and underlines are decoration; neither is a cell border.
+
+    Rule D (lane L5): a stroke the underline test would drop is kept as a border when its
+    two ends each meet a column rule (an underline never closes a cell, a table's top
+    border drawn right under the last line of a paragraph does)."""
     h: list[Rule] = []
     v: list[Rule] = []
+    under: list[Rule] = []  # strokes dropped as underlines, kept only by rule D
 
     def add_h(y: float, a: float, b: float) -> None:
-        if b - a >= MIN_RULE and not _is_underline(y, a, b, words):
+        if b - a < MIN_RULE:
+            return
+        if _is_underline(y, a, b, words):
+            under.append(Rule(y, a, b))
+        else:
             h.append(Rule(y, a, b))
 
     def add_v(x: float, a: float, b: float) -> None:
@@ -215,6 +235,7 @@ def _rules(page: Any, words: list[Word]) -> tuple[list[Rule], list[Rule]]:
             add_h(bottom, x0, x1)
             add_v(x0, top, bottom)
             add_v(x1, top, bottom)
+    h += [u for u in under if _meets_rule(v, u.a, u.at) and _meets_rule(v, u.b, u.at)]
     return _dedupe(h), _dedupe(v)
 
 
