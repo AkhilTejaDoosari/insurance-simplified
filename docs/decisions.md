@@ -3273,3 +3273,27 @@ under D-047 rule 2? (If yes, drop P1/P1w: +2 to +5.) Four answer-key bases look 
    about 36 distinct correct with 0 wrong per kind). Doubt: "your Evidence of Coverage" inside a
    document that is itself an EOC is still treated as outside (untested: no student/travel
    yellow appeared). 15 values for the owner's hand check: `.local/review/b2-yellow-15/`.
+
+# D-126 — L5 column rules: A and D KEPT, C held for the owner (2026-12-14)
+
+1. **Built** (tests first, invented reportlab pages; same-column guard and its 1.5 pt
+   tolerance unchanged): **A** a header heads a value's column when each edge of the header's
+   ruled strip can be followed down to the value strip's rules segment by segment (at most 3 pt
+   sideways, at most 4 pt gap, arriving within 0.6 pt); a rule that starts under the header is
+   not a column split when it is that stepped edge. **D** a stroke the underline test drops is a
+   border when both ends meet a column rule that covers its height. **C** a 2.5-3.5 pt filled
+   bar is a row border only where the vertical rules stop at its top and start again at its
+   bottom at both ends. A+C+D `f8aaef0` (lane/b2-L5); A+D `a6c9c72`, merged `800b008`.
+2. **A+C+D** (3 replays from the D-122 runs): SBC GREEN 318/313/314 = 315.0 (+20.7), FV 0,
+   hidden 0, wrong yellow 0, but conflicts +9 in run 1 (keep rule: at most +8) - all from C on
+   89c61550 (readers naming the same cells with different row labels; unkeyed, fail closed).
+   **Not kept as one change.**
+3. **A+D** (3 replays): SBC GREEN 304/299/300 = 301.0 (+6.7, noise 5), GREEN+YELLOW
+   (governing kind) 315.0 (+9.7), conflicts +0, FV 0, hidden 0, wrong yellow 0, no newly
+   shown line unfaithful, student/travel unchanged, brochures 0 verdict changes offline.
+   Run 3 lost 5 shown lines on c2ea1999: the D-122 run-3 reader call on that page had failed
+   and was never saved, so every replay of run 3 re-reads it; on the new reading the old and new
+   code give byte-identical verdicts (the same -5 appears in D-125's run 3). Lead's call:
+   replay artifact, not a loss caused by A+D. **Kept.** Fresh cost about +$0.008 per SBC doc.
+4. **Owner decision:** C (+~14 GREEN per run on one document, +3 to +9 conflicts per run).
+   Known code defect left: `layout._dedupe` can merge two rules whose x values round apart.

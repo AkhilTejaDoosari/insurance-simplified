@@ -56,6 +56,12 @@ limitation cell), L3 (several amounts); rolled back L4 (GPT judge); L5 proposal 
 FV 0, wrong yellow 0, hidden 0, rewrites 100 % with the D-114 ruling, yellow lower bound 0.78
 (need 0.90); student GREEN 49.0, travel 32.3; $0.068 per SBC doc. No bump, no tag.
 
+**beta.1 plan 2 (2026-12-14, D-122...D-126): still NOT met.** Kept: judge evidence fix (+12.0
+GREEN), column rules A+D (+6.7), outside-reference yellow (flag off). Replays on the lead code:
+SBC GREEN 301.0/454 (66.3 %, need 318); GREEN+YELLOW with both yellow kinds estimated about 331
+(need 364; not measured on one stack); FV 0, wrong yellow 0, hidden 0; yellow lower bounds 0.78
+and 0.82 (need 0.90). Open owner decisions: rule C, the count-limit basis question, cost limit.
+
 **live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
 `fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,
 and pass with them. The test calls `/api/upload`, not `/api/extract`: F-04 did not
