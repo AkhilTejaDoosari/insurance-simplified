@@ -62,6 +62,14 @@ SBC GREEN 301.0/454 (66.3 %, need 318); GREEN+YELLOW with both yellow kinds esti
 (need 364; not measured on one stack); FV 0, wrong yellow 0, hidden 0; yellow lower bounds 0.78
 and 0.82 (need 0.90). Open owner decisions: rule C, the count-limit basis question, cost limit.
 
+**Owner homework batch (2026-12-18, D-127...D-133).** Answer keys corrected (basis not
+printed), 15 yellow reviews recorded as AI-assisted (not counted); yellow bounds 0.75 and 0.80
+by source cell, both kinds off. Kept: slash (+5.0), lead-in/heading (+3.0), rule C (+14.0).
+Combined lead `lane/b3-lead`, 3 replays: **SBC GREEN 323.3/454 (71.2 %, need 318: met)**,
+basis correct 140, FV 0, wrong basis 0, hidden 0, rewrites 100 % with the D-114 ruling,
+conflicts +6/+9/+9 all on 89c61550. Compact judge rolled back (less strict). Still open for
+beta.1: GREEN+YELLOW 364 (yellow kinds off), yellow bound 0.90, fresh-run confirmation.
+
 **live.spec:437 resolved in the test environment, not by code (2026-12-12).** Both
 `fd14987^` (`900071d`) and `0dfd8f0` return 503 without the local Supabase exports,
 and pass with them. The test calls `/api/upload`, not `/api/extract`: F-04 did not
