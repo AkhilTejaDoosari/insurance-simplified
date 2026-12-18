@@ -1,13 +1,12 @@
-"""Drawn-border proofs for ruled tables (lane L5, beta.1 plan 2, rules A and D). Made-up
-words in the geometry of SBC templates; each rule test fails without its rule.
+"""Three drawn-border proofs for ruled tables (lane L5, beta.1 plan 2). Made-up words in
+the geometry of three SBC templates; each test fails without its rule.
 
 A. a column rule that steps 2.2 pt sideways where it crosses the header row's bottom
    line (63e72b0c p2-p3): the header still heads the value's column when each edge of
    its strip can be followed down to the value's strip as one drawn edge (A1), and the
    stepped rule is not a column split under the header (A2);
-C. (guards only: rule C, a 3 pt bar as a row border, is an owner decision and not built
-   here) a 3-4 pt filled bar is not a row border: a band the rules run through, a bar
-   with a rule through one end, a 4 pt bar;
+C. a 3 pt filled bar between two rows (89c61550 p3-p5) is a row border when the
+   column rules stop at its top and start again at its bottom at both of its ends;
 D. a table's top border drawn 0.5 pt under the last line of the paragraph above it
    (Highmark, 9cda3657 p1) is a border, not that line's underline, when both of its
    ends meet a column rule.
@@ -175,6 +174,16 @@ def _bar_page(*, thick: float = 3.0, through: str = "", pieces: bool = False) ->
         (210, 98, "No Charge"),
     ]
     return _pdf([(hr, vr, bars, words)])
+
+
+def test_a_three_point_bar_closing_both_cells_is_a_row_border() -> None:
+    for pieces in (False, True):
+        (page,) = read_layouts(_bar_page(pieces=pieces))
+        assert _hs_at(page, 81.5), pieces
+        for label, value in (("Gadget fee", "$300/admission"), ("Widget fee", "No Charge")):
+            v = verify(_cand(label, "Network Provider", value), page)
+            assert v.status is Status.VERIFIED, (pieces, value, v.reasons)
+            assert v.value is not None and v.value.cell_text == value
 
 
 def test_a_three_point_band_the_rules_run_through_is_not_a_border() -> None:
