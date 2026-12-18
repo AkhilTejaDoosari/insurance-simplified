@@ -349,9 +349,10 @@ def names_a_level(heading: str, levels: Iterable[str]) -> bool:
 
 def headings_above(layout: PageLayout, box: Box4) -> list[str]:
     """Heading lines above the value, in the label column (see module docstring)."""
-    x0, top, _, _ = box
+    x0, top, _, bottom = box
+    rows = _rows(layout)
     out = []
-    for row in _rows(layout):
+    for k, row in enumerate(rows):
         if max(w.box.bottom for w in row) > top + 1:
             break
         text = _text(row)
@@ -360,9 +361,24 @@ def headings_above(layout: PageLayout, box: Box4) -> list[str]:
             and len(row) <= _HEADING_WORDS
             and not _AMOUNT.search(text)
             and max(w.box.x1 for w in row) < x0
+            and _left_of_amounts(row, rows[k + 1 :], bottom)
         ):
             out.append(text)
     return out
+
+
+def _left_of_amounts(row: Sequence[Word], below: Sequence[Sequence[Word]], bottom: float) -> bool:
+    """The line ends left of every amount printed from it down to the value's row: it is in
+    the label column. A short line inside a value column (a "per prescription" line under
+    an in-network price) is a cell, not a heading (owner 2026-12-18, D-123 P4)."""
+    xs = [
+        w.box.x0
+        for r in below
+        if min(w.box.top for w in r) <= bottom
+        for w in r
+        if _AMOUNT.search(w.text)
+    ]
+    return not xs or max(w.box.x1 for w in row) < min(xs)
 
 
 def governing_lines(layouts: Iterable[PageLayout]) -> list[str]:

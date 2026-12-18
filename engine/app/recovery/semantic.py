@@ -403,6 +403,29 @@ def _lead_in_before(value: str, start: int, floor: int) -> str:
     return before[cut:].strip()
 
 
+# a network label ending the lead-in: "... Out-of-network:" (owner 2026-12-18, D-123 P3)
+_NETWORK_LEAD = re.compile(
+    r"\b(?:(?:in|out[\s-]*of|non)[\s-]*network|non[\s-]*participating|participating)"
+    r"(?:\s+providers?)?\s*:\s*$",
+    re.I,
+)
+
+
+def _own_network_lead(words: str, basis: Basis, floor: int) -> str:
+    """The lead-in without the previous amount's words when a network label starts this
+    amount's statement ("... family per calendar year Out-of-network: $4,000") and the
+    words before the label print exactly the basis this amount already reads; the whole
+    lead-in otherwise (it may define the basis: unclear, D-047). Only after a previous
+    amount (``floor`` > 0)."""
+    m = _NETWORK_LEAD.search(words) if floor else None
+    if m is None or m.start() == 0:
+        return words
+    borrowed = _printed_basis(words[: m.start()], "lead_in")
+    if borrowed is None or borrowed[0] is not basis:
+        return words
+    return words[m.start() :].strip()
+
+
 def _segments(value: str, starts: list[int]) -> list[str]:
     """The printed text from each amount to the next one (its own qualifier)."""
     bounds = [*starts, len(value)]
@@ -777,7 +800,7 @@ def interpret(
                 context=context,
                 heading_basis=heading_basis,
             )
-        lead_words = _lead_in_before(value, m.start(), floor)
+        lead_words = _own_network_lead(_lead_in_before(value, m.start(), floor), seg_basis, floor)
         read = own if not several else sentence_of(segment, 0, len(m.group(0)))
         if (
             lead_words
