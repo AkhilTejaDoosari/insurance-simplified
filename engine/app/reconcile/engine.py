@@ -77,11 +77,14 @@ def _as_printed(g: Verdict) -> bool:
 
 
 def _fact(group: list[Verdict], text: str) -> Fact | None:
-    """The cell's fact, with the text of the first candidate that spells it as printed
-    (lane J, beta.1 plan 2: a reader that drops a printed "/" never decides the value the
-    judge and the user read); the first candidate's text when none does."""
+    """The cell's fact from its first candidate, with the value text of the first candidate
+    that spells it as printed (lane J, beta.1 plan 2: a reader that drops a printed "/"
+    never decides the value the judge and the user read); the first candidate's text when
+    none does. Only the spelling is taken: the row label, header and boxes stay the first
+    candidate's (b3 2026-12-18: taking the whole candidate lost a row's limitation cell)."""
     same = [g for g in group if norm(g.candidate.value) == text]
-    v = next((g for g in same if _as_printed(g)), same[0])
+    v = same[0]
+    spelled = next((g for g in same if _as_printed(g)), v).candidate.value
     if v.value is None or v.header is None:
         return None
     box = v.value.box
@@ -91,7 +94,7 @@ def _fact(group: list[Verdict], text: str) -> Fact | None:
         group_labels=v.candidate.group_labels,
         header=column_header(v.header),
         header_page=v.header_page or v.candidate.page,
-        value=v.candidate.value,
+        value=spelled,
         value_box=(box.x0, box.top, box.x1, box.bottom),
         bounded=v.value.bounded,
         proposed_by={g.candidate.reader for g in group if norm(g.candidate.value) == text},

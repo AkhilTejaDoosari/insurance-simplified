@@ -121,3 +121,15 @@ def _pdf_with(printed: str) -> bytes:
     c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def test_only_the_value_text_comes_from_the_reader_that_kept_the_mark() -> None:
+    # b3 measurement (2026-12-18): taking the whole candidate of the reader that kept the
+    # mark also took its row label and boxes, and a row lost its limitation cell. The cell's
+    # first reader still decides everything but the value's spelling.
+    first = Candidate("text:model", 1, (), "Specialist visit", (HEADER,), "$65 Copay visit")
+    kept = Candidate("parser", 1, (), "Specialist", (HEADER,), "$65 Copay / visit")
+    result = reconcile(_pdf_with("$65 Copay / visit"), {}, candidates=[first, kept])
+    [fact] = result.facts
+    assert fact.value == "$65 Copay / visit"
+    assert fact.label == "Specialist visit"
