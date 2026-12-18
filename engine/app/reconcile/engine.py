@@ -66,8 +66,22 @@ def _cells(verdicts: list[Verdict]) -> dict[CellKey, list[Verdict]]:
     return cells
 
 
+def _squeezed(text: str) -> str:
+    return "".join(text.split())
+
+
+def _as_printed(g: Verdict) -> bool:
+    """The candidate spells its located words as printed, every mark included (spacing
+    aside): "$65 Copay / visit", not a reader's "$65 Copay visit"."""
+    return g.value is not None and _squeezed(g.candidate.value) == _squeezed(g.value.printed)
+
+
 def _fact(group: list[Verdict], text: str) -> Fact | None:
-    v = next(g for g in group if norm(g.candidate.value) == text)
+    """The cell's fact, with the text of the first candidate that spells it as printed
+    (lane J, beta.1 plan 2: a reader that drops a printed "/" never decides the value the
+    judge and the user read); the first candidate's text when none does."""
+    same = [g for g in group if norm(g.candidate.value) == text]
+    v = next((g for g in same if _as_printed(g)), same[0])
     if v.value is None or v.header is None:
         return None
     box = v.value.box

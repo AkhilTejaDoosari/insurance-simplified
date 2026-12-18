@@ -56,6 +56,9 @@ class Occurrence:
     exact: bool  # the located words spell the candidate exactly (no trailing partial word)
     bounded: bool  # cell bounds come from ruling lines, not from spacing
     cell: tuple[Word, ...] = ()
+    # the located words as printed, with the marks printed between two of them on one
+    # line ("Copay / visit": a "/" has no comparison form, so it is not a word)
+    printed: str = ""
 
 
 @dataclass(frozen=True)
@@ -119,6 +122,25 @@ def _cell_words(layout: PageLayout, start: Word) -> tuple[list[Word], bool]:
     return _lines(block), False
 
 
+def _printed(used: Sequence[Word], marks: Sequence[Word]) -> str:
+    """The located words as printed: each mark ("/", "&", "-") printed between two
+    consecutive words of one line is put back between them. A mark at a line's end or
+    before the first word is left out (the text then differs, and nothing is chosen by
+    it)."""
+    out: list[str] = []
+    for a, b in zip(used, [*used[1:], None], strict=True):
+        out.append(a.text)
+        if b is None or abs(a.box.top - b.box.top) > 2.5:
+            continue
+        between = [
+            m
+            for m in marks
+            if abs(m.box.top - a.box.top) <= 2.5 and a.box.x1 <= m.box.x0 and m.box.x1 <= b.box.x0
+        ]
+        out += [m.text for m in sorted(between, key=lambda m: m.box.x0)]
+    return " ".join(out)
+
+
 def locate(layout: PageLayout, text: str) -> list[Occurrence]:
     """Every place on the page where ``text`` is printed as one cell's run of words."""
     target = norm(text)
@@ -154,6 +176,7 @@ def locate(layout: PageLayout, text: str) -> list[Occurrence]:
                 exact=acc == target,
                 bounded=bounded,
                 cell=tuple(cell),
+                printed=_printed(used, layout.marks),
             )
         )
     return found
