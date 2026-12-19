@@ -3501,3 +3501,40 @@ fresh D-134 readings (baseline replay B0 = the fresh runs exactly: 322/311/319).
    D-114 pair plus one grader false flag in r2 (54772ac3 Answers line quotes the printed text and
    its condition word for word; 1/3 votes, a fresh key from a hyphen reading). Cost per SBC doc
    $0.079 (reader $0.008, judge $0.061, meaning check $0.009), max $0.13. Gate 2 (364): 41 short.
+
+# D-136 — Batch b5, owner decisions on b4 (2026-12-19)
+
+Replays only (caps Gemini $1, GPT $0.50, Anthropic $0.50). Baseline B0 = `lane/tap-merge` after
+item 2, replayed against the b4 fresh runs: 327/323/322 (r1 +3 over the fresh run on 85c5ad0d
+lines 17/19/21: the replay re-read that document; not a code change).
+1. **Empty limitations cell = no limitations (owner rule change to D-099, SBC only; KEPT,
+   `f49e042`).** `restrictions._proven_empty`, only when no cell was read: SBC; text-layer page
+   (not OCR, drawn objects read, enough words, image cover < 0.5); cell closed by four full-length
+   rules; no word, hidden word, mark, bullet, image, curve, stroke, annotation or fill (other than
+   a light full-width row shading) inside (`PageLayout.drawn`, from pdfplumber objects; None ->
+   held); one row, not merged, not continued across a page; the same column's printed header
+   names limitations (not "Why This Matters"); no reader proposed text for that cell. Nothing is
+   attached and the shown line is unchanged (no "no limitations" wording); the proof is stored in
+   diagnostics (`governing_empty`). Replays +12/+12/+12, all 63e72b0c (lines 4-13, 18-19), no loss.
+2. **Stricter same-document references merged (owner: safety fix; `6fbc8cb`, D-135 item 2).**
+   0 values changed (replays identical, offline probe over 6836 facts identical). An allowed
+   exception to the keep rule's gain test: it closes fail-open paths only.
+3. **Bare "see page N" tightened (owner rule change; KEPT, `3baac1a`).** A reference is located
+   only when its target text is attached and sent to the judge; a page number alone, or a named
+   chart not found, stays `cross_reference_unresolved`. Three test expectations changed with the
+   rule. Moves to held, every run: 85c5ad0d p1 "Are there other deductibles for specific
+   services?" / Answers / "No" (keyed line 2, -1), and 54772ac3 p1 "What is the overall
+   deductible?" / Answers (keyed line 0, already missed). Nothing else moved.
+4. **Y52: "Why This Matters" text read as a value (trust fix, KEPT, `95908fd`).** On b4bd2d27 p1
+   both table readers merged the first data row into the header row, so later rows' Why This
+   Matters sentences were verified as values under a sentence "header": 3 facts shown VERIFIED in
+   every run plus the Y52 yellow. The FV scorer missed them (no key line names those cells).
+   `verify._governing_refusal`: on a ruled page, a claimed header element under a governing
+   heading (Why This Matters / Limitations) in the same table is refused
+   (`header_is_governing_column_text`). Fires only on b4bd2d27 p1; no other cell in the corpus has
+   the pattern. Replays +1/0/+7 (b4bd2d27 line 7, and r3 lines 0-5 when page 1 was re-read).
+5. **Combined (`lane/b5-lead`): replays 339/334/340 = 337.7 (+13.7 vs B0), exactly the sum of
+   the steps; FV 0, wrong basis 0, hidden 0, conflicts 21/21/22, brochures unchanged.** Faithful:
+   the D-114 pair and the known 54772ac3 grader false flag (D-135 item 5) only. No fresh runs:
+   they wait for the owner's yellow-sheet answers (reviewer "owner"); the answers script is
+   `.local/eval-out/b5/yellow/owner_bounds.py` (each printed cell once).
