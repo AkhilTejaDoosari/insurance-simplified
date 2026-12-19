@@ -124,13 +124,33 @@ def _cell_words(layout: PageLayout, start: Word) -> tuple[list[Word], bool]:
 
 def _printed(used: Sequence[Word], marks: Sequence[Word]) -> str:
     """The located words as printed: each mark ("/", "&", "-") printed between two
-    consecutive words of one line is put back between them. A mark at a line's end or
-    before the first word is left out (the text then differs, and nothing is chosen by
-    it)."""
+    consecutive words of one line is put back between them. When the next word starts the
+    cell's next line, a mark printed right after the line's last word, or right before the
+    next line's first word, is put back too ("$800 Copay /" + "visit"; b4 step 5): a word
+    gap away at most, never left of the located words (another column's). A mark after the
+    last word or before the first word is left out (the text then differs, and nothing is
+    chosen by it)."""
     out: list[str] = []
+    left = min((w.box.x0 for w in used), default=0.0) - 1.0
     for a, b in zip(used, [*used[1:], None], strict=True):
         out.append(a.text)
-        if b is None or abs(a.box.top - b.box.top) > 2.5:
+        if b is None:
+            continue
+        if abs(a.box.top - b.box.top) > 2.5:
+            gap = max(a.box.bottom - a.box.top, 6.0)  # one word gap at this size
+            ends = [
+                m
+                for m in marks
+                if abs(m.box.top - a.box.top) <= 2.5 and 0 <= m.box.x0 - a.box.x1 < gap
+            ]
+            starts = [
+                m
+                for m in marks
+                if abs(m.box.top - b.box.top) <= 2.5
+                and m.box.x0 >= left
+                and 0 <= b.box.x0 - m.box.x1 < gap
+            ]
+            out += [m.text for m in sorted([*ends, *starts], key=lambda m: (m.box.top, m.box.x0))]
             continue
         between = [
             m

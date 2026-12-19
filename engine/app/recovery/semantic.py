@@ -295,13 +295,36 @@ def sentence_of(value: str, start: int, end: int) -> str:
     return value[a:].strip()
 
 
-def _printed_basis(text: str, source: str) -> tuple[Basis, str] | None:
+# A setting word printed between the "/" (or "per") and the basis noun, read only in the
+# amount's own words (its statement, column header and row label): "$200 copayment/inpatient
+# stay" prints per stay, "$115 copay/outpatient facility visit" per visit (b4 step 5, owner
+# 2026-12-19: a basis only where the printed words prove it). Closed list of place and
+# provider words; never a number, a period or a count. Governing text is read as before.
+_SETTING = (
+    r"(?:office|outpatient|inpatient|hospital|facility|specialist|physician|clinic|home"
+    r"|telehealth|virtual|er|emergency(?:\s+room)?|urgent\s+care)"
+)
+_OWN_BASIS_WORDS: tuple[tuple[Basis, re.Pattern[str]], ...] = (
+    (Basis.PER_VISIT, re.compile(rf"(?:\bper|/)\s*(?:{_SETTING}\s+){{1,3}}visits?\b", re.I)),
+    (
+        Basis.PER_ADMISSION,
+        re.compile(
+            rf"(?:\bper|/)\s*(?:{_SETTING}\s+){{1,2}}(?:admissions?|stays?|confinements?)\b", re.I
+        ),
+    ),
+)
+
+
+def _printed_basis(text: str, source: str, *, own: bool = False) -> tuple[Basis, str] | None:
     """The basis these words print, unclear when they print one the contract cannot hold
     or two different ones, None when they print none. A limit named after a period counts
-    as one of the two (``_PERIOD_NAMED_LIMITS``), never as the basis on its own."""
+    as one of the two (``_PERIOD_NAMED_LIMITS``), never as the basis on its own. ``own``:
+    the amount's own words, where a setting word before the basis noun is read too
+    (``_OWN_BASIS_WORDS``)."""
     if _UNREPRESENTED.search(text):
         return Basis.UNCLEAR, f"{source}:unrepresented"
-    found = {basis for basis, pattern in _BASIS_WORDS if pattern.search(text)}
+    words = (*_BASIS_WORDS, *_OWN_BASIS_WORDS) if own else _BASIS_WORDS
+    found = {basis for basis, pattern in words if pattern.search(text)}
     named = {basis for basis, pattern in _PERIOD_NAMED_LIMITS if pattern.search(text)}
     if len(found) > 1 or (found and len(found | named) > 1):
         return Basis.UNCLEAR, f"{source}:ambiguous"
@@ -366,7 +389,7 @@ def _basis(
     It applies only when the amount's own words, column and label print none, and any
     other line that may define the basis still makes it unclear (fail closed)."""
     for source, text in (("value", value), ("header", header), ("label", label)):
-        if (printed := _printed_basis(text, source)) is not None:
+        if (printed := _printed_basis(text, source, own=True)) is not None:
             return printed
     if (
         term_rules
