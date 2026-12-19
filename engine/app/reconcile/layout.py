@@ -74,6 +74,19 @@ class Word:
 
 
 @dataclass(frozen=True)
+class Drawn:
+    """Something drawn on the page that is not a word (D-136, the empty-cell proof): an
+    ``image``, a ``curve``, a stroked ``line`` (a stroked rectangle gives its four sides), a
+    filled rectangle (``fill``; ``light`` when its colour is known and not dark: a cell's
+    background), an annotation (``annot``) or a path pdfplumber reports neither stroked
+    nor filled (``shape``)."""
+
+    kind: str
+    box: Box
+    light: bool = False
+
+
+@dataclass(frozen=True)
 class Rule:
     """A horizontal (y, a..b along x) or vertical (x, a..b along y) line."""
 
@@ -109,6 +122,10 @@ class PageLayout:
     # D-090 item 1a: the hidden words (their own text, why hidden), for the instructions
     # check only (app.recovery.instructions); in ``words`` they are UNREADABLE
     hidden: list[tuple[str, str]] = field(default_factory=list)
+    # D-136: every drawn object of the page (``_drawn``), read from the PDF's own objects;
+    # None when the page was not read that way (an OCR page, a hand-built layout): then
+    # nothing can be proven absent from a box
+    drawn: list[Drawn] | None = None
 
     @property
     def ruled(self) -> bool:
@@ -155,22 +172,32 @@ def _is_underline(y: float, a: float, b: float, words: list[Word]) -> bool:
 DARK = 0.55  # fill luminance below this reads as a solid band, not a page tint
 
 
-def _is_dark(color: Any) -> bool:
-    """Luminance of a pdfplumber fill colour (gray, RGB or CMYK); unknown -> not dark."""
+def _luminance(color: Any) -> float | None:
+    """Luminance of a pdfplumber fill colour (gray, RGB or CMYK); None when unknown."""
     try:
         c = [float(x) for x in color] if isinstance(color, (list, tuple)) else [float(color)]
     except (TypeError, ValueError):
-        return False
+        return None
     if len(c) == 1:
-        lum = c[0]
-    elif len(c) == 3:
-        lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
-    elif len(c) == 4:
+        return c[0]
+    if len(c) == 3:
+        return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+    if len(c) == 4:
         r, g, b = ((1 - c[i]) * (1 - c[3]) for i in range(3))
-        lum = 0.299 * r + 0.587 * g + 0.114 * b
-    else:
-        return False
-    return lum < DARK
+        return 0.299 * r + 0.587 * g + 0.114 * b
+    return None
+
+
+def _is_dark(color: Any) -> bool:
+    """A fill colour below DARK; unknown -> not dark."""
+    lum = _luminance(color)
+    return lum is not None and lum < DARK
+
+
+def _is_light(color: Any) -> bool:
+    """A fill colour known to be at least DARK; unknown -> not light (fail closed)."""
+    lum = _luminance(color)
+    return lum is not None and lum >= DARK
 
 
 def _bands(page: Any) -> list[tuple[float, float, float, float]]:
@@ -327,6 +354,33 @@ def _image_cover(page: Any) -> float:
     return min(1.0, area / (width * height))
 
 
+def _drawn(page: Any) -> list[Drawn]:
+    """Every object pdfplumber reads on the page besides its characters (``Drawn``)."""
+
+    def box(o: Any) -> Box:
+        return Box(float(o["x0"]), float(o["top"]), float(o["x1"]), float(o["bottom"]))
+
+    out = [Drawn("image", box(o)) for o in page.images]
+    out += [Drawn("curve", box(o)) for o in page.curves]
+    out += [Drawn("line", box(o)) for o in page.lines]
+    out += [Drawn("annot", box(o)) for o in page.annots]
+    for r in page.rects:
+        b = box(r)
+        stroked = bool(r.get("stroke")) and float(r.get("linewidth") or 0) > 0
+        if stroked:
+            out += [
+                Drawn("line", Box(b.x0, b.top, b.x1, b.top)),
+                Drawn("line", Box(b.x0, b.bottom, b.x1, b.bottom)),
+                Drawn("line", Box(b.x0, b.top, b.x0, b.bottom)),
+                Drawn("line", Box(b.x1, b.top, b.x1, b.bottom)),
+            ]
+        if r.get("fill"):
+            out.append(Drawn("fill", b, _is_light(r.get("non_stroking_color"))))
+        elif not stroked:
+            out.append(Drawn("shape", b))
+    return out
+
+
 def _hidden_reason(w: dict[str, Any], page: Any, hidden: "list[HiddenChar]") -> str:
     """Why a text-layer word cannot be seen (any of its characters), or "" (D-090 1a)."""
     x_lo, y_lo, x_hi, y_hi = (float(v) for v in page.bbox)
@@ -376,6 +430,7 @@ def read_layouts(pdf: bytes) -> list[PageLayout]:
                     [w for w in printed if not w.key],
                     bullets,
                     hidden=hidden,
+                    drawn=_drawn(page),
                 )
             )
     return layouts

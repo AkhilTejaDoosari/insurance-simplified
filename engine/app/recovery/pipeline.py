@@ -78,7 +78,7 @@ from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
 from app.recovery.governing import Unit, exclusion_items, outside_reference, resolve, units
 from app.recovery.grid_cells import grid_candidates
-from app.recovery.identity import scanned_pages
+from app.recovery.identity import classify, scanned_pages
 from app.recovery.labelled import TIER_WORDS
 from app.recovery.ocr import OcrRead, PageOcr, hold_doubtful, hold_hidden, ocr_pages
 from app.recovery.page_context import (
@@ -141,6 +141,7 @@ from app.recovery.semantic import (
 )
 from app.recovery.visual import ReviewItem, review_items
 from app.schemas.document import Document
+from app.schemas.extraction import DocumentKind
 from app.schemas.facts import Basis, PersonLevel, ValueKind
 
 ROUTABLE = {GapKind.UNSETTLED_ROW, GapKind.CONFLICT, GapKind.TABLE_NOT_FOUND}
@@ -1941,7 +1942,9 @@ class RecoveryPipeline:
 
         extra_clauses += _unruled_lines(extra, layouts, rec)
         clauses, clause_verdicts = self._clauses(docs, layouts, rec, extra_clauses)
-        facts = link(rec.facts, layouts, rec.verdicts)
+        # D-136: only an SBC's empty limitation cell may be proven to mean no limitations
+        sbc_form = classify(layouts).kind is DocumentKind.SBC
+        facts = link(rec.facts, layouts, rec.verdicts, sbc=sbc_form)
         _governing(facts, clauses, layouts)
         self._checked(
             sha,
