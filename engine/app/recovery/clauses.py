@@ -42,6 +42,7 @@ from typing import Any
 from app.parsing.grid import has_value
 from app.reconcile.layout import Box, PageLayout, Word, norm
 from app.reconcile.verify import (
+    GOVERNING_COLUMN,
     Status,
     _cell_words,
     _continues_from,
@@ -56,7 +57,6 @@ from app.recovery.page_context import Binding
 from app.recovery.restrictions import (
     _EMPTY,
     CROSS_REFERENCE,
-    GOVERNING_COLUMN,
     _footnote,
     _markers,
 )

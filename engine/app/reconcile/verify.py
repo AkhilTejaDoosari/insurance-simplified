@@ -30,6 +30,12 @@ from app.recovery import experiment
 from app.schemas.document import Table
 
 LINE_GAP = 1.7  # unruled cells end at a vertical gap of this many line heights
+# a column that governs the value cells of its row, never a value column of its own (SBC
+# "Why This Matters", "Limitations, Exceptions, & Other Important Information", notes)
+GOVERNING_COLUMN = re.compile(
+    r"limitation|exception|important information|restriction|prior auth|notes?\b|why this matters",
+    re.I,
+)
 
 
 class Status(StrEnum):
@@ -667,6 +673,37 @@ def _lone_fragment(layout: PageLayout, head: Occurrence) -> bool:
     )
 
 
+def _under_governing_heading(layout: PageLayout, head: Occurrence) -> bool:
+    """Ruled pages: the claimed header element is a cell of a governing column - the
+    topmost cell of its ruled strip in the same table is a governing heading ("Why This
+    Matters", "Limitations ...") and the element's own cell is not one. That cell explains
+    or limits its own row; it is never the header of another cell (b5 Y52: a reader that
+    folded an SBC questions table's first row into the header row claimed the first
+    row's "Why This Matters" sentence as the column of every later row's explanation).
+    Same table: the rule on the strip's left edge runs unbroken from the heading down to
+    the element (as in ``_finer_row_above``)."""
+    if not layout.ruled or GOVERNING_COLUMN.search(column_header(head)):
+        return False
+    strip = layout.v_strip(head.box.cx, head.box.top + 1)
+    if strip is None:
+        return False
+    edges = [r for r in layout.v_rules if abs(r.at - strip[0]) < 1.5]
+    above = [
+        w
+        for w in layout.words
+        if w.box.bottom <= head.box.top + 1
+        and strip[0] <= w.box.cx <= strip[1]
+        and _same_strip(layout.v_strip(w.box.cx, w.box.top + 1), strip)
+        and any(r.a - 1 <= w.box.top and r.b + 1 >= head.box.bottom for r in edges)
+    ]
+    if not above:
+        return False
+    top = min(above, key=lambda w: (w.box.top, w.box.x0))
+    cell, _ = _cell_words(layout, top)
+    heading = " ".join(w.text for w in cell)
+    return _header_shaped(heading) and bool(GOVERNING_COLUMN.search(heading))
+
+
 def _head_refusal(page_layout: PageLayout, head: Occurrence, element: str, *, single: bool) -> str:
     """Why the printed ``head`` cannot be a column header, whatever value it heads."""
     if len(norm(element)) < 0.6 * len(norm(head.cell_text)):
@@ -679,6 +716,12 @@ def _head_refusal(page_layout: PageLayout, head: Occurrence, element: str, *, si
         return "header_not_in_header_row"
     if single and _repeats_in_row(page_layout, head, element):
         return "header_repeats_in_its_row"  # rule 2 (D-101): a data cell, not a header
+    return _governing_refusal(page_layout, head)
+
+
+def _governing_refusal(page_layout: PageLayout, head: Occurrence) -> str:
+    if _under_governing_heading(page_layout, head):
+        return "header_is_governing_column_text"
     return ""
 
 

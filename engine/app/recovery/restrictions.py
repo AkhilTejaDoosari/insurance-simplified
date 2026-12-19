@@ -58,14 +58,10 @@ from typing import Any, NamedTuple
 
 from app.reconcile.engine import Fact
 from app.reconcile.layout import Box, PageLayout, Word, norm
-from app.reconcile.verify import Status, Verdict
+from app.reconcile.verify import GOVERNING_COLUMN, Status, Verdict
 from app.recovery.labelled import generic_label
 from app.recovery.page_context import Binding
 
-GOVERNING_COLUMN = re.compile(
-    r"limitation|exception|important information|restriction|prior auth|notes?\b|why this matters",
-    re.I,
-)
 MARKERS = ("†", "‡", "§", "*")
 _EMPTY = {"", "none", "na", "notapplicable", "nolimitations"}
 CROSS_REFERENCE = re.compile(
