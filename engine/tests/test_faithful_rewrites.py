@@ -14,6 +14,7 @@ from app.recovery.plain import plain_check_request
 from app.schemas.facts import Basis, FactValue, ValueKind
 from evaluation.faithful_rewrites import (
     check_item,
+    grader_conditions,
     judge_all,
     lines_of,
     parse_verdicts,
@@ -190,3 +191,12 @@ def test_the_engine_does_not_reuse_a_plain_check_2_verdict(
     extract_pdf(PDF, "plan-a", BOTH, text_model=cached, gpt_model=FakeGPT(), policy=ALLOW,
                 cache=cache)  # fmt: skip
     assert "plain_check" not in cached.by_stage  # its own verdict is cached
+
+
+def test_an_sbc_answers_row_sends_no_why_this_matters_text_as_conditions() -> None:
+    why = ["You must pay all of the costs for these services up to the specific deductible."]
+    assert grader_conditions("sbc", "Answers", why) == []
+    assert grader_conditions("sbc", " answers ", why) == []
+    # any other column, or a document that is not an SBC, keeps its conditions
+    assert grader_conditions("sbc", "Network Provider", why) == why
+    assert grader_conditions("international_student_plan", "Answers", why) == why

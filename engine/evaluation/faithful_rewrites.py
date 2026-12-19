@@ -82,6 +82,17 @@ def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
     return printed != "" and printed in _plain_words(shown)
 
 
+def grader_conditions(document_kind: str, column_header: str, conds: list[str]) -> list[str]:
+    """The conditions the grader is told travel with a line. An SBC's "Answers" column sits
+    beside the form's "Why This Matters" column: that text is the form's standard
+    explanation of the question, not a condition of this plan, so it is not sent to the
+    grader as one (owner 2026-12-18, parked fix). The engine, its line and its own check are
+    unchanged."""
+    if document_kind == "sbc" and " ".join(column_header.split()).casefold() == "answers":
+        return []
+    return conds
+
+
 def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
     """(shown lines, verified facts shown with no line). The web shows a fact's
     ``Extraction.plain`` line under a fact it shows as VERIFIED (D-095) only when that line
@@ -121,7 +132,11 @@ def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
                 "columns": [c for c in columns if c],
                 "printed": printed.text,
                 "line": line,
-                "conditions": list(f.semantics.conditions),
+                "conditions": grader_conditions(
+                    x.document_class.kind if x.document_class else "",
+                    printed.column_header,
+                    list(f.semantics.conditions),
+                ),
             }
         )
     return shown, hidden
