@@ -3468,3 +3468,36 @@ written by code (no AI sentence writer).
 3. **Top SBC loss reasons** (mean per fresh run, of ~137 keyed lines not shown): outside
    reference 37.3, governing text unverified 23.7, same-document cross-reference unresolved
    23.0, basis unclear 18.0, judge rejected 10.3 (+2.3 vote split).
+
+# D-135 — Batch b4, beta.1 gate 1: P5 and printed-basis fixes KEPT, grader narrowed, references unchanged (2026-12-19)
+
+Owner batch b4 (caps Gemini $5, GPT $1, Anthropic $1). Each step replayed 3x against the
+fresh D-134 readings (baseline replay B0 = the fresh runs exactly: 322/311/319).
+1. **P5, limitation cell across a row line (KEPT, `e95abaf`).** `restrictions._words_in`: a
+   word whose middle is in the cell and that runs at most 0.3 of its height past a row rule
+   belongs to that cell only; a header word inside a cell blocks the read only when printed
+   above the row label; a verified cell with words on both sides of a rule across its column is
+   never attached (D-123 guard, fires 0 times today). SBC +3/+2/+3 (c2ea1999 lines 20-22), no
+   loss. **63e72b0c's 12 held lines are not this:** its limitation cells are drawn and empty;
+   D-099 item 2 keeps a blank cell open. Owner question (about +12 lines per run).
+2. **Same-document references (NOT MERGED, `lane/b4-xref` 08f066e).** All 23 held lines per run
+   point to material not printed in the PDF ("your preventive schedule", "the policy"); 0 lines
+   to gain. The branch only closes fail-open paths (any-one-located, page counters, "page N of
+   your certificate"); 0 facts differ on the corpus. Kept on its branch for the owner.
+3. **Printed basis (KEPT, `1017672`).** No basis_unclear line was a code miss (all are D-047
+   count limits, "annual" visits or contract-less bases). Two printed bases rejected by the
+   judge were fixed: a setting word between "/" or "per" and visit/stay/admission in the
+   amount's own words ("$200 copayment/inpatient stay"), and a "/" wrapped to a line end
+   (extends D-129). SBC +2/+2/+2, wrong basis 0, no loss.
+4. **Grader (evaluation only, `ed5f7b0`, `c311854`).** Narrows D-134 item 1: only a condition
+   the page prints in the "Why This Matters" column (first words nearest the answer start right
+   of that printed header) is left out; an Answers cell's own condition still goes to the
+   grader; unproven place -> sent. Flagged lines on B0: no filter 4/5/3, D-134 2/2/2, narrowed
+   2/2/2 (only the D-114 b7c1486c pair).
+5. **Combined (`lane/b4-lead`):** replays 327/315/324 (+4.7, gains exactly P5 + basis, no
+   loss). **Fresh 3x: SBC 324/323/322 = 323.0/454 (71.1 %)**, student 47/50/53 = 50.0, travel
+   50/30/40 = 40.0 (brochure code unchanged; replays identical, so fresh-reading variance). FV 0
+   (SBC with clauses and brochures), wrong basis 0, hidden 0, conflicts 21/21/22. Faithful: the
+   D-114 pair plus one grader false flag in r2 (54772ac3 Answers line quotes the printed text and
+   its condition word for word; 1/3 votes, a fresh key from a hyphen reading). Cost per SBC doc
+   $0.079 (reader $0.008, judge $0.061, meaning check $0.009), max $0.13. Gate 2 (364): 41 short.
