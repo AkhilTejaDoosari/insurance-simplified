@@ -20,7 +20,12 @@ What it does to a verified fact (table or clause):
   chart, any other second match is ambiguous); the section's first block is
   attached as governing context and the open condition is replaced by
   ``cross_reference_located`` (the judge still reads the attached text). A target that
-  cannot be located stays ``cross_reference_unresolved``.
+  cannot be located stays ``cross_reference_unresolved``. "See" and "refer to" read alike;
+  a section is the one heading that starts with the whole printed name, never one that
+  only contains it, and "… section of the Certificate / in your handbook" is a section of
+  another document. Each reference sentence must be located on its own: one located
+  reference never clears another that is not (owner, b4 step 2). A printed page counter
+  ("Page 2 of 7") points nowhere: it neither locates nor holds.
 * **cross-reference to outside material** (a URL, a phone number, "your plan
   document"): ``external_reference`` - it cannot be resolved here and stays open.
 * **proven outside** (``outside_reference``, owner 2026-12-12, beta.1 plan 2 lane X): every
@@ -59,7 +64,6 @@ _EXTERNAL = re.compile(
     r"benefit booklet|\bcall\s+(?:us\s+)?(?:at\s+)?(?:1[-\s.])?\(?\d{3}",
     re.I,
 )
-_SECTION_REF = re.compile(r"\bsee\s+(?:the\s+)?([A-Z][\w &/-]{2,60}?)\s+section\b", re.I)
 _PAGE_REF = re.compile(r"\bpage\s+(\d{1,3})\b", re.I)
 # A named chart/table/list ("See the Common Medical Events chart below"): the name is a
 # printed title, so it starts with a capital letter (no re.I on the name).
@@ -79,6 +83,14 @@ _IN_DOCUMENT = re.compile(
 _DOCUMENT_NOUN = (
     r"(?:schedule|policy|booklet|handbook|guide|formulary|contract|agreement|rider|"
     r"endorsement|certificate|document)s?"
+)
+# "see / refer to [the] <Name> section": a section of this document, unless the words
+# after it name another document ("… section of the Certificate", "… in your handbook")
+_SECTION_REF = re.compile(
+    r"\b(?:see|refer(?:s|red)?\s+to)\s+(?:the\s+)?([A-Z][\w &/-]{2,60}?)\s+section\b"
+    r"(?P<elsewhere>\s+(?:of|in)\s+(?:the|your|our)\s+(?:[\w\u2019'-]+\s+){0,3}?"
+    rf"{_DOCUMENT_NOUN}\b)?",
+    re.I,
 )
 _NAME_STOPS = frozenset(
     "for to a an at on in with and or of by from the your our see refer check".split()
@@ -332,17 +344,20 @@ def _attach(g: Governing, all_units: Sequence[Unit], target: Unit) -> None:
         g.context.append((body.page, body.text))
 
 
-def _cross_references(
-    g: Governing, joined: str, all_units: Sequence[Unit], n_pages: int, page: int | None = None
-) -> None:
+def _locate(
+    g: Governing, sentence: str, all_units: Sequence[Unit], n_pages: int, page: int | None
+) -> bool:
+    """One reference sentence points at a target printed in this document, located by
+    its printed words (attached to ``g`` for the judge); False when none is located."""
     located = False
-    for ref in _SECTION_REF.finditer(joined):
-        name = norm(ref.group(1))
-        heads = [u for u in all_units if u.is_heading and name and name in norm(u.text)]
+    for ref in _SECTION_REF.finditer(sentence):
+        if ref.group("elsewhere"):
+            continue  # a section of another document, not this one's heading
+        heads = [u for u in all_units if u.is_heading and _starts_with_phrase(u.text, ref.group(1))]
         if len(heads) == 1:  # one printed heading by that name; several -> ambiguous
             _attach(g, all_units, heads[0])
             located = True
-    for ref in _NAMED_REF.finditer(joined):
+    for ref in _NAMED_REF.finditer(sentence):
         on_page = int(ref.group("page")) if ref.group("page") else None
         target = _named_target(
             all_units, ref.group("name"), ref.group("where") or "", on_page, page
@@ -350,12 +365,26 @@ def _cross_references(
         if target is not None:
             _attach(g, all_units, target)
             located = True
-    if any(1 <= int(p.group(1)) <= n_pages for p in _PAGE_REF.finditer(joined)):
+    if any(1 <= int(p.group(1)) <= n_pages for p in _PAGE_REF.finditer(sentence)):
         located = True  # the referenced page is part of this document
+    return located
+
+
+def _cross_references(
+    g: Governing, joined: str, all_units: Sequence[Unit], n_pages: int, page: int | None = None
+) -> None:
+    """Every sentence that sends the reader elsewhere must be located in this document
+    before the row's reference condition is cleared: one located reference never clears
+    another that is not (not found -> stays held). A printed page counter ("Page 2 of 7")
+    points nowhere: it neither locates nor holds."""
+    text = " ".join(joined.split())
+    counters = bool(_PAGE_COUNTER.search(text))
+    refs = [s for s in _SENTENCE.split(_PAGE_COUNTER.sub(" ", text)) if CROSS_REFERENCE.search(s)]
+    located = [_locate(g, s, all_units, n_pages, page) for s in refs]
     if _EXTERNAL.search(joined):
         g.conditions_add.append("external_reference")  # outside material: stays open
         g.conditions_remove.append("cross_reference_unresolved")
-    elif located:
+    elif all(located) if refs else counters:
         g.conditions_add.append("cross_reference_located")
         g.conditions_remove.append("cross_reference_unresolved")
 
