@@ -57,7 +57,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from app.reconcile.engine import Fact
-from app.reconcile.layout import PageLayout, Word, norm
+from app.reconcile.layout import Box, PageLayout, Word, norm
 from app.reconcile.verify import Status, Verdict
 from app.recovery.labelled import generic_label
 from app.recovery.page_context import Binding
@@ -263,6 +263,12 @@ def _link_rows(
                 _attach_cell(values, cell)
                 _quote_proposed(values, proposed_text.get((page, group, label), {}))
             continue
+        if _crosses_row_rule(by_page.get(page), governing[0].fact):
+            # P5 (D-123): the verified text runs across a rule drawn through its column -
+            # it is more than this row's cell; the row takes its own cell from the page
+            around = _Around(by_page.get(page + 1), by_page.get(page - 1))
+            _attach_cell(values, _governing_cell(by_page.get(page), values, out, around))
+            continue
         if norm(governing[0].fact.value) in _EMPTY:
             continue  # verified "None": resolved, nothing to attach
         text = governing[0].fact.value
@@ -346,9 +352,13 @@ def _governing_cell(
         cells.add(_cell(layout, strips.pop() or (0.0, 0.0), y, v.fact.label_box))
     if len(cells) != 1 or (box := cells.pop()) is None:
         return None
-    x0, top, x1, bottom = box
-    if any(x0 <= h.box.cx <= x1 and top <= h.box.top <= bottom for h in heads):
-        return None  # the "cell" holds the column's header: an unruled column, not a cell
+    x0, top, x1, _bottom = box
+    row_top = min(v.fact.label_box[1] for v in values if v.fact.label_box is not None)
+    if any(x0 <= h.box.cx <= x1 and top <= h.box.top < row_top - 1 for h in heads):
+        # the "cell" holds the column's header, printed above the row: an unruled column,
+        # not a cell. The word "limitations" in a cell's own text, level with or below
+        # the row's label, is not a header (P5: a merged cell that mentions limitations).
+        return None
     words = _words_in(layout, box)
     if not words or _separate_blocks(words):
         # a blank cell or one a word straddles: nothing proven to attach; or text in
@@ -377,19 +387,67 @@ def _sources(layout: PageLayout, out: Sequence[VerifiedFact]) -> list[tuple[floa
 
 
 def _words_in(layout: PageLayout, box: tuple[float, float, float, float]) -> list[Word]:
-    """The cell's words; [] when a word straddles its edges or one is unreadable."""
+    """The cell's words; [] when a word straddles its edges or one is unreadable.
+
+    P5 (D-123): a line of text may run a little past the row rule under or over it (its
+    descenders, a tight cell). A word whose middle lies inside the cell and that runs at
+    most _OVERHANG of its height past the rule is the cell's; one whose middle lies in
+    the next row's cell and that reaches at most that far into this cell is that row's,
+    not this one's. Any other word across a row rule, and every word across a column
+    rule, straddles the cell: nothing is read."""
     x0, top, x1, bottom = box
     inside = []
     for w in layout.words:
         b = w.box
         if b.x1 < x0 or b.x0 > x1 or b.bottom < top or b.top > bottom:
             continue
-        if not (b.x0 >= x0 - 1 and b.x1 <= x1 + 1 and b.top >= top - 1 and b.bottom <= bottom + 1):
+        if not (b.x0 >= x0 - 1 and b.x1 <= x1 + 1):
             return []
+        mine = _in_row(b, top, bottom)
+        if mine is None:
+            return []
+        if not mine:
+            continue  # the neighbouring row's line running past the rule
         if w.hidden or w.doubtful:
             return []
         inside.append(w)
     return inside
+
+
+_OVERHANG = 0.3
+
+
+def _in_row(b: Box, top: float, bottom: float) -> bool | None:
+    """Whether a word overlapping the band ``top``..``bottom`` is printed in it (True), in
+    the row above or below it running a little over the rule (False), or across the rule
+    (None: the drawing does not say whose it is)."""
+    if b.top >= top - 1 and b.bottom <= bottom + 1:
+        return True
+    slack = _OVERHANG * (b.bottom - b.top)
+    mid = (b.top + b.bottom) / 2
+    if top < mid < bottom:
+        return True if top - b.top <= slack and b.bottom - bottom <= slack else None
+    reach = min(b.bottom, bottom) - max(b.top, top)
+    return False if reach <= slack else None
+
+
+def _crosses_row_rule(layout: PageLayout | None, cell: Fact) -> bool:
+    """A verified governing cell whose printed words fall on both sides of a horizontal
+    rule drawn across its column (inside its box): text of more than one ruled cell."""
+    if layout is None or not layout.ruled:
+        return False
+    x0, top, x1, bottom = cell.value_box
+    cx = (x0 + x1) / 2
+    mids = [
+        (w.box.top + w.box.bottom) / 2
+        for w in layout.words
+        if x0 - 1 <= w.box.cx <= x1 + 1 and top - 1 <= (w.box.top + w.box.bottom) / 2 <= bottom + 1
+    ]
+    return any(
+        any(m < r.at for m in mids) and any(m > r.at for m in mids)
+        for r in layout.h_rules
+        if r.a - 1 <= cx <= r.b + 1 and top < r.at < bottom
+    )
 
 
 def _same_column(layout: PageLayout, x: float, at: float, y: float) -> tuple[float, float] | None:
