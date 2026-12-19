@@ -63,10 +63,11 @@ def test_refer_to_the_section_is_located_and_its_text_attached() -> None:
     assert g.context == [(2, "Durable Medical Equipment"), (2, BODY)]
 
 
-def test_see_page_n_inside_the_document_is_located() -> None:
+def test_see_page_n_inside_the_document_stays_held() -> None:
+    # owner b5 ("see page N": tighten) changed this rule: a page number alone attaches no
+    # printed text for the judge, so the reference is not found (was: located)
     g = _resolve(["20% coinsurance", "See page 2 for rental rules."], _doc())
-    assert g.conditions_add == ["cross_reference_located"]
-    assert g.conditions_remove == ["cross_reference_unresolved"]
+    assert g.conditions_add == [] and g.conditions_remove == [] and g.context == []
 
 
 def test_a_page_the_document_does_not_have_stays_unresolved() -> None:
@@ -165,8 +166,12 @@ def test_a_page_or_chart_of_another_document_is_not_located_here() -> None:
 
 
 def test_a_reference_that_names_this_document_is_still_located() -> None:
-    g = _resolve(["20% coinsurance", "See page 2 of this summary for rental rules."], _doc())
+    ref = "See the Durable Medical Equipment section of this summary for rental rules."
+    g = _resolve(["20% coinsurance", ref], _doc())
     assert g.conditions_add == ["cross_reference_located"]
+    # owner b5: the page form of it attaches no text and stays held (was: located)
+    g = _resolve(["20% coinsurance", "See page 2 of this summary for rental rules."], _doc())
+    assert g.conditions_add == [] and g.conditions_remove == []
 
 
 def test_a_section_under_your_benefit_booklet_is_outside_material_never_located() -> None:
