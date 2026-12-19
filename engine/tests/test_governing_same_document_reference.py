@@ -133,3 +133,49 @@ def test_outside_material_is_unchanged() -> None:
         assert g.conditions_add == ["external_reference"], ref
         assert g.conditions_remove == ["cross_reference_unresolved"], ref
         assert g.context == [], ref
+
+
+def test_two_references_in_one_sentence_with_one_missing_stay_unresolved() -> None:
+    for ref in (
+        "See Durable Medical Equipment section and the Hospice section.",
+        "See Durable Medical Equipment section and your preventive schedule.",
+        "See Durable Medical Equipment section and page 9.",
+    ):
+        g = _resolve(["20% coinsurance", ref], _doc())
+        assert g.conditions_remove == [] and g.conditions_add == [], ref
+
+
+def test_a_page_counter_beside_a_real_reference_stays_unresolved() -> None:
+    for ref in ("For more information see below.", "Refer to the Hospice section."):
+        g = _resolve(["20% coinsurance", f"Plan SBC Page 2 of 2 {ref}"], _doc())
+        assert g.conditions_remove == [] and g.conditions_add == [], ref
+
+
+def test_a_page_or_chart_of_another_document_is_not_located_here() -> None:
+    for ref in (
+        "See page 2 of your certificate.",
+        "See page 2 in the member guide.",
+        "See the Durable Medical Equipment section under your member booklet.",
+        "See the Durable Medical Equipment section within the evidence packet.",
+        "See the Durable Medical Equipment section of a separate rider.",
+    ):
+        g = _resolve(["20% coinsurance", ref], _doc())
+        assert g.conditions_remove == [] and g.conditions_add == [], ref
+        assert g.context == [], ref
+
+
+def test_a_reference_that_names_this_document_is_still_located() -> None:
+    g = _resolve(["20% coinsurance", "See page 2 of this summary for rental rules."], _doc())
+    assert g.conditions_add == ["cross_reference_located"]
+
+
+def test_a_section_under_your_benefit_booklet_is_outside_material_never_located() -> None:
+    g = _resolve(
+        [
+            "20% coinsurance",
+            "See the Durable Medical Equipment section under your benefit booklet.",
+        ],
+        _doc(),
+    )
+    assert g.conditions_add == ["external_reference"]  # unchanged: a benefit booklet
+    assert g.context == []
