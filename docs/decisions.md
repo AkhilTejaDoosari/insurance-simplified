@@ -3449,3 +3449,22 @@ written by code (no AI sentence writer).
    Google returns. Whether the bill matches needs the Google billing console (owner).
    Batch total on 2026-12-18: Gemini $3.75 (b3 ledger $1.584 + experiment ledger $2.163),
    GPT $0.19, Claude $0.06.
+
+# D-134 — Fresh confirmation of the combined lead; grader no longer told "Why This Matters" is a condition (2026-12-19)
+
+1. **Grader input (owner, parked fix).** `evaluation/faithful_rewrites.grader_conditions`: an
+   SBC "Answers" line is sent to the GPT grader without the form's "Why This Matters" text as
+   conditions (the form's standard explanation, not a plan condition). Engine, shown line and
+   the engine's own check unchanged. Commit `2cc05fa`, 1 test. Same 3 lead replays re-graded:
+   lines flagged 4/5/4 -> 2/2/2; the 2 left are the D-114 b7c1486c lines; no new flag.
+2. **3 fresh runs per type** on `lane/tap-merge` (no saved readings or votes; own ledger,
+   Gemini hard cap $4.00, per-document cap $0.20; spent Gemini $3.946, Claude $0.501, GPT for
+   grading $0.05; 0 refused calls): SBC GREEN 322/311/319 = **317.3/454 (69.9 %)**; student
+   50/50/51 = 50.3; travel 52/43/36 = 43.7. SBC FV 0, wrong basis 0, basis correct
+   136/130/136, conflicts 18/19/19, hidden 0, faithful 100 % with the D-114 ruling (brochures
+   112/103/98 lines, all faithful). Cost per SBC doc **$0.080** (max doc $0.133); wall time per
+   doc mean 145 s, p95 208 s. The replays' 323.3 was 6 lines high; beta.1's 318 is missed by
+   0.7 on fresh runs. Travel is above the replays because the replays reused older readings.
+3. **Top SBC loss reasons** (mean per fresh run, of ~137 keyed lines not shown): outside
+   reference 37.3, governing text unverified 23.7, same-document cross-reference unresolved
+   23.0, basis unclear 18.0, judge rejected 10.3 (+2.3 vote split).
