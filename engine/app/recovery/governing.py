@@ -13,8 +13,8 @@ store and no new provider. Ranking only *finds* candidates; it is never evidence
 
 What it does to a verified fact (table or clause):
 
-* **cross-reference, in this document** ("See … section", "the chart on page N", "See
-  the <Name> chart below"): the target heading or page is located by printed text (a
+* **cross-reference, in this document** ("See … section", "See the <Name> chart
+  below"): the target heading is located by printed text (a
   named chart/table/list: the one heading or table header cell that starts with the
   whole name, in the stated direction; a header repeated on consecutive pages is one
   chart, any other second match is ambiguous); the section's first block is
@@ -28,7 +28,11 @@ What it does to a verified fact (table or clause):
   by words that place it elsewhere ("… section of the Certificate", "page 4 of your
   certificate", "… under your booklet"; only "of/in this …" names this document) is
   never located here. A printed page counter ("Page 2 of 7") points nowhere: it neither
-  locates nor clears a real reference beside it.
+  locates nor clears a real reference beside it. A reference counts as found only when
+  its target's printed text is attached here and so reaches the judge (owner, batch b5):
+  a bare page ("see page 3", "the chart starting on page 2") names no text beyond the
+  page number, so it stays held, and a named chart's stated page never stands in for
+  the chart's printed header.
 * **cross-reference to outside material** (a URL, a phone number, "your plan
   document"): ``external_reference`` - it cannot be resolved here and stays open.
 * **proven outside** (``outside_reference``, owner 2026-12-12, beta.1 plan 2 lane X): every
@@ -383,8 +387,8 @@ def _locate(
         )
         if target is not None and here(ref):
             _attach(g, all_units, target)
-        elif not (on_page is not None and 1 <= on_page <= n_pages and here(ref)):
-            ok = False  # a named chart not found (its stated page in this document counts)
+        else:
+            ok = False  # a named chart not found: its stated page alone is no proof (b5)
     for ref in _SECTION_REF.finditer(sentence):
         spans.append(ref.span())
         heads = [u for u in all_units if u.is_heading and _starts_with_phrase(u.text, ref.group(1))]
@@ -396,8 +400,9 @@ def _locate(
         if any(a <= ref.start(1) < b for a, b in spans):
             continue  # the page of a named chart above: part of that reference
         spans.append(ref.span())
-        if not (1 <= int(ref.group(1)) <= n_pages and here(ref)):
-            ok = False  # a page this document does not have, or another document's page
+        # owner b5 ("see page N": tighten): a page number names no printed text to attach,
+        # and an arbitrary block of that page is no proof -> the reference stays held
+        ok = False
     spans.sort()
     rest = sentence
     for a, b in spans:

@@ -73,8 +73,9 @@ def test_a_named_chart_starting_on_its_page_is_located_and_on_another_page_is_no
     assert on2.context[0] == (2, "Common Medical Event")
     on3 = _resolve("See the Common Medical Events chart starting on page 3.", layouts, None)
     assert on3.context == []  # page 3 is a continuation, not where the chart starts
-    # the bare page number itself still counts as in this document (unchanged rule)
-    assert on3.conditions_add == ["cross_reference_located"]
+    # owner b5 ("see page N": tighten) changed this rule: the stated page alone is not the
+    # chart, nothing is attached for the judge, so the reference stays held (was: located)
+    assert on3.conditions_add == [] and on3.conditions_remove == []
 
 
 def test_two_separate_matches_are_ambiguous_and_stay_unresolved() -> None:
