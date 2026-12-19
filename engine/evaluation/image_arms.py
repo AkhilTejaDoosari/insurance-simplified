@@ -138,6 +138,7 @@ def diagnostics(r: RecoveryResult) -> dict[str, Any]:
                 "value_box": list(vf.fact.value_box),
                 "proposed_limitation": vf.proposed_limitation,
                 "found_reason": vf.found_reason,
+                "governing_empty": vf.governing_empty,
                 "outside_reference": None
                 if vf.outside_reference is None
                 else {"page": vf.outside_reference[0], "words": list(vf.outside_reference[1])},
