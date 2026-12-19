@@ -213,8 +213,11 @@ SBC_PAGE = _page(
     ("Are there other deductibles?", 20, 130),
     ("Yes. $500 for drugs.", 150, 130),
     ("Applies to brand drugs only.", 150, 142),
-    ("You must pay all of the costs", 320, 130),
-    ("up to the specific deductible.", 320, 142),
+    ("You must pay all of the costs", 320, 124),
+    ("up to the specific deductible.", 320, 136),
+    ("What is the out-of-pocket limit?", 20, 260),
+    ("$6,000", 150, 260),
+    ("Applies to brand drugs only.", 320, 260),
 )
 OWN = "Applies to brand drugs only."
 WHY = "You must pay all of the costs up to the specific deductible."
@@ -224,6 +227,9 @@ def test_an_sbc_answers_row_sends_its_own_condition_but_not_why_this_matters() -
     # owner 2026-12-19: drop only conditions printed in the "Why This Matters" column
     assert grader_conditions("sbc", "Answers", [OWN, WHY], SBC_PAGE, 130) == [OWN]
     assert grader_conditions("sbc", " answers ", [WHY], SBC_PAGE, 130) == []
+    # the same words printed in another row's Why This Matters cell do not decide it
+    assert grader_conditions("sbc", "Answers", [OWN], SBC_PAGE, 130) == [OWN]
+    assert grader_conditions("sbc", "Answers", [OWN], SBC_PAGE, 260) == []
 
 
 def test_a_condition_is_kept_unless_the_page_proves_it_is_why_this_matters_text() -> None:

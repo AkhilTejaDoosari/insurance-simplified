@@ -84,6 +84,7 @@ def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
 
 
 _WHY = ("why", "this", "matters")
+_REACH = 60  # points above or below the value: the same row of the questions table
 
 
 def _why_this_matters_left(page: PageLayout) -> float | None:
@@ -95,7 +96,8 @@ def _why_this_matters_left(page: PageLayout) -> float | None:
 
 def _printed_left(page: PageLayout, text: str, top: float) -> float | None:
     """Where the condition's first words are printed on the page: the left edge of the
-    occurrence nearest the value's row (at or below its top), or None if not printed."""
+    occurrence nearest the value's top (a cell's text may start above a value centred in
+    its row), within one row's reach; None if not printed there."""
     keys = [k for t in text.split() if (k := norm(t))][:4]
     if not keys:
         return None
@@ -103,9 +105,9 @@ def _printed_left(page: PageLayout, text: str, top: float) -> float | None:
     starts = [
         w[i].box
         for i in range(len(w) - len(keys) + 1)
-        if [v.key for v in w[i : i + len(keys)]] == keys and w[i].box.top >= top - 5
+        if [v.key for v in w[i : i + len(keys)]] == keys and abs(w[i].box.top - top) <= _REACH
     ]
-    return min(starts, key=lambda b: b.top - top).x0 if starts else None
+    return min(starts, key=lambda b: abs(b.top - top)).x0 if starts else None
 
 
 def grader_conditions(
