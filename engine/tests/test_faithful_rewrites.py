@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from app.api.extract import extract_pdf
+from app.reconcile.layout import Box, PageLayout, Word, norm
 from app.recovery.cache import Cache
 from app.recovery.plain import plain_check_request
 from app.schemas.facts import Basis, FactValue, ValueKind
@@ -193,10 +194,52 @@ def test_the_engine_does_not_reuse_a_plain_check_2_verdict(
     assert "plain_check" not in cached.by_stage  # its own verdict is cached
 
 
-def test_an_sbc_answers_row_sends_no_why_this_matters_text_as_conditions() -> None:
-    why = ["You must pay all of the costs for these services up to the specific deductible."]
-    assert grader_conditions("sbc", "Answers", why) == []
-    assert grader_conditions("sbc", " answers ", why) == []
-    # any other column, or a document that is not an SBC, keeps its conditions
-    assert grader_conditions("sbc", "Network Provider", why) == why
-    assert grader_conditions("international_student_plan", "Answers", why) == why
+def _page(*cells: tuple[str, float, float]) -> PageLayout:
+    """A page from (text, x0, top) cells: one word after another, 5 points per character."""
+    words: list[Word] = []
+    for text, x0, top in cells:
+        x = x0
+        for t in text.split():
+            words.append(Word(t, norm(t), Box(x, top, x + 5 * len(t), top + 10)))
+            x += 5 * len(t) + 4
+    return PageLayout(number=1, width=612, height=792, words=words)
+
+
+# an SBC "Important Questions" table: Answers from x 150, Why This Matters from x 320
+SBC_PAGE = _page(
+    ("Important Questions", 20, 100),
+    ("Answers", 150, 100),
+    ("Why This Matters:", 320, 100),
+    ("Are there other deductibles?", 20, 130),
+    ("Yes. $500 for drugs.", 150, 130),
+    ("Applies to brand drugs only.", 150, 142),
+    ("You must pay all of the costs", 320, 124),
+    ("up to the specific deductible.", 320, 136),
+    ("What is the out-of-pocket limit?", 20, 260),
+    ("$6,000", 150, 260),
+    ("Applies to brand drugs only.", 320, 260),
+)
+OWN = "Applies to brand drugs only."
+WHY = "You must pay all of the costs up to the specific deductible."
+
+
+def test_an_sbc_answers_row_sends_its_own_condition_but_not_why_this_matters() -> None:
+    # owner 2026-12-19: drop only conditions printed in the "Why This Matters" column
+    assert grader_conditions("sbc", "Answers", [OWN, WHY], SBC_PAGE, 130) == [OWN]
+    assert grader_conditions("sbc", " answers ", [WHY], SBC_PAGE, 130) == []
+    # the same words printed in another row's Why This Matters cell do not decide it
+    assert grader_conditions("sbc", "Answers", [OWN], SBC_PAGE, 130) == [OWN]
+    assert grader_conditions("sbc", "Answers", [OWN], SBC_PAGE, 260) == []
+
+
+def test_a_condition_is_kept_unless_the_page_proves_it_is_why_this_matters_text() -> None:
+    # no page, a page with no "Why This Matters" header, or words not found: kept (stricter)
+    assert grader_conditions("sbc", "Answers", [OWN, WHY], None, 130) == [OWN, WHY]
+    bare = _page(("Answers", 150, 100), ("You must pay all of the costs", 320, 130))
+    assert grader_conditions("sbc", "Answers", [WHY], bare, 130) == [WHY]
+    assert grader_conditions("sbc", "Answers", ["Not printed here."], SBC_PAGE, 130) == [
+        "Not printed here."
+    ]
+    # any other column, or a document that is not an SBC, keeps every condition
+    assert grader_conditions("sbc", "Network Provider", [WHY], SBC_PAGE, 130) == [WHY]
+    assert grader_conditions("international_student_plan", "Answers", [WHY], SBC_PAGE, 130) == [WHY]

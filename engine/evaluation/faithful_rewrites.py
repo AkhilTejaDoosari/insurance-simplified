@@ -38,6 +38,7 @@ from typing import Any
 from app.api.extract import spend_ledger
 from app.providers.http import STOPPING_RUN
 from app.providers.openai import OpenAIClient, OpenAIConfig
+from app.reconcile.layout import PageLayout, norm, read_layouts
 from app.recovery.budget import BudgetExceededError, price_from_env
 from app.recovery.plain import (
     FAITHFUL_CHECK_PROMPT_VERSION,
@@ -82,18 +83,61 @@ def web_keeps_verified(quote: str, value: FactValue | None) -> bool:
     return printed != "" and printed in _plain_words(shown)
 
 
-def grader_conditions(document_kind: str, column_header: str, conds: list[str]) -> list[str]:
+_WHY = ("why", "this", "matters")
+_REACH = 60  # points above or below the value: the same row of the questions table
+
+
+def _why_this_matters_left(page: PageLayout) -> float | None:
+    """The left edge of the printed "Why This Matters" header on the page, if printed once."""
+    w = page.words
+    found = [w[i].box.x0 for i in range(len(w) - 2) if tuple(v.key for v in w[i : i + 3]) == _WHY]
+    return found[0] if len(found) == 1 else None
+
+
+def _printed_left(page: PageLayout, text: str, top: float) -> float | None:
+    """Where the condition's first words are printed on the page: the left edge of the
+    occurrence nearest the value's top (a cell's text may start above a value centred in
+    its row), within one row's reach; None if not printed there."""
+    keys = [k for t in text.split() if (k := norm(t))][:4]
+    if not keys:
+        return None
+    w = page.words
+    starts = [
+        w[i].box
+        for i in range(len(w) - len(keys) + 1)
+        if [v.key for v in w[i : i + len(keys)]] == keys and abs(w[i].box.top - top) <= _REACH
+    ]
+    return min(starts, key=lambda b: abs(b.top - top)).x0 if starts else None
+
+
+def grader_conditions(
+    document_kind: str,
+    column_header: str,
+    conds: list[str],
+    page: PageLayout | None = None,
+    top: float | None = None,
+) -> list[str]:
     """The conditions the grader is told travel with a line. An SBC's "Answers" column sits
     beside the form's "Why This Matters" column: that text is the form's standard
-    explanation of the question, not a condition of this plan, so it is not sent to the
-    grader as one (owner 2026-12-18, parked fix). The engine, its line and its own check are
-    unchanged."""
-    if document_kind == "sbc" and " ".join(column_header.split()).casefold() == "answers":
-        return []
-    return conds
+    explanation of the question, not a condition of this plan. Only a condition the page
+    proves is printed in that column (its first words, nearest the value's row, start right
+    of the column's printed header) is left out (owner 2026-12-19); the Answers cell's own
+    conditions, and any condition whose place is not proven, still reach the grader. The
+    engine, its line and its own check are unchanged."""
+    if (
+        document_kind != "sbc"
+        or " ".join(column_header.split()).casefold() != "answers"
+        or page is None
+        or top is None
+        or (left := _why_this_matters_left(page)) is None
+    ):
+        return conds
+    return [c for c in conds if (x := _printed_left(page, c, top)) is None or x < left - 2]
 
 
-def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
+def lines_of(
+    x: Extraction, pages: Sequence[PageLayout] | None = None
+) -> tuple[list[dict[str, Any]], int]:
     """(shown lines, verified facts shown with no line). The web shows a fact's
     ``Extraction.plain`` line under a fact it shows as VERIFIED (D-095) only when that line
     is the very line it rebuilds (plain-line.ts ``shownLine``: the explaining sentence or the
@@ -136,6 +180,8 @@ def lines_of(x: Extraction) -> tuple[list[dict[str, Any]], int]:
                     x.document_class.kind if x.document_class else "",
                     printed.column_header,
                     list(f.semantics.conditions),
+                    next((p for p in pages or () if p.number == ev.page), None),
+                    None if box is None else box.y0,
                 ),
             }
         )
@@ -312,6 +358,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--sample-out", type=Path)
     ap.add_argument("--seed", type=int, default=20261209)
     ap.add_argument("--votes", type=int, default=3, help="GPT votes per line, majority wins")
+    ap.add_argument("--pdfs", type=Path, help="the PDFs (<sha256>.pdf): where conditions print")
     args = ap.parse_args(argv)
     config = OpenAIConfig.from_env()
     if config is None:
@@ -324,7 +371,10 @@ def main(argv: list[str]) -> int:
         rows: list[dict[str, Any]] = []
         hidden = 0
         for path in sorted((run / "extractions").glob("*.json")):
-            shown, h = lines_of(Extraction.model_validate_json(path.read_text()))
+            x = Extraction.model_validate_json(path.read_text())
+            pdf = args.pdfs / f"{x.document_sha256}.pdf" if args.pdfs else None
+            pages = read_layouts(pdf.read_bytes()) if pdf and pdf.is_file() else None
+            shown, h = lines_of(x, pages)
             rows += shown
             hidden += h
         per_run[run] = (rows, hidden)
