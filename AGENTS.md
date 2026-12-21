@@ -8,7 +8,7 @@ the only coding tool for this repo.
 
 **Session start:** read the constitution → `git status` → the active feature (`.specify/feature.json`; if
 that file is missing, the lowest-numbered folder in `specs/` with an unticked task) → continue from the first
-unticked task in its `tasks.md`. If the constitution, the feature's files and the code disagree, STOP and report.
+unticked task in its `tasks.md`.
 
 **Workflow (Spec Kit):** `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
 `/speckit-analyze` → `/speckit-implement`. Library facts come from Context7, not from memory.
@@ -30,7 +30,7 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 | Why a rule exists (D-0xx) | `docs/decisions.md` |
 `docs/archive/` is history: never a plan, a rule or a status.
 
-## Private local data (never commit anything from it)
+## Private local data
 - Everything private lives under the git-ignored `.local/` (refused by `scripts/check-private-data.sh`):
   `corpus/` (the private corpus repo, its own remote), `corpus-pdfs/`, `fixtures/`, `pdfs/`, `SBCs/`,
   `nonstandard/`, `real-fixtures/` (`REAL_FIXTURES_DIR`), `data/object-store` (local `OBJECT_STORE_DIR`),
@@ -45,50 +45,23 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 ## How to do a task
 1. Read the task in the active `tasks.md` and the requirements it names in `spec.md`.
 2. Inspect the code and run the relevant tests BEFORE editing.
-3. Classify each requirement: EXISTS / PARTIAL / MISSING / CONFLICT. Build the smallest missing delta.
-   Reuse working code. No rewrites.
-4. Prove it (tests, measurement, screenshot, URL). No proof = not done.
+3. Classify each requirement: EXISTS / PARTIAL / MISSING / CONFLICT.
+4. Run the checks below and collect the proof.
 5. Tick the task in `tasks.md` and add one line to its Log (date · task · proof). If a fact changed: a decision →
    `docs/decisions.md`; a measured number → `README.md`; a service, port, provider or cap → `docs/operations.md`.
-6. Local commit of the task with its board update (allowed inside an owner-approved feature).
+6. Before staging, inspect the file list; never stage `.omo/`, `.opencode/`, `.local/`, logs or evidence dumps.
+7. Local commit of the task with its board update (allowed inside an owner-approved feature).
 Independent tasks may run as parallel sub-agents in their own worktrees (max 3); remove worktrees when merged.
 
-## Non-negotiable
-- **False verified = 0.** Never weaken the evidence contract: page provenance, citation verification,
-  evidence ids, the original-PDF viewer, fail-closed attribution. NOT STATED ≠ NO; different plan
-  values ≠ CONFLICTED; missing context → ask. Every accuracy change is measured: keep or roll back.
-- **AI proposes, code verifies.** The Plan Finder agent only FINDS documents; it never states a coverage
-  fact itself. Only engine-verified values are shown.
-- **Session scope before retrieval or model access.** A caller-supplied id is never authorization.
-- **No secrets** in output, logs, commits or docs. Read variable names, never values.
-- **Never commit real insurance PDFs, their page text, or derived data** (they live in `REAL_PDFS_DIR`/`.local/`).
-- **Never change a test assertion to get green.** Report SKIPPED as skipped.
-- **Never weaken a guardrail validator** in `engine/app/schemas` to get green.
-- **Don't count plans, ADR examples or screenshots as implemented** (evidence levels: `docs/quality.md` §1).
-- **Production state** is never in `/tmp`, process memory or module globals.
-  Exception, by design: user-typed agent input (age, ZIP, needs) is NOT state — it lives in memory for
-  one request only and is never persisted, logged or traced.
-- **Provider calls stay behind adapters** (`web/app/lib/llm`, `web/app/lib/rag`, `web/app/lib/storage`;
-  in the engine, one client module per provider; Bedrock gets its own adapter).
-- **Scope is frozen.** Do only what the active `tasks.md` lists. New ideas → its "Parked" list with one line:
-  worth doing or not, and why.
-
-## Needs explicit owner approval
-Push, PR, merge, tag/release, deploy, cloud or billing changes, secret rotation, paid API calls beyond
-the feature's cap, schema migrations, changes to state ownership or the session-auth model, changes to an
-authoritative rule, the constitution or AGENTS.md, and **starting the next feature**.
-New dependencies or runtime components: pre-approved ONLY if `plan.md` names them
-for the current, owner-approved feature; anything else needs a yes.
-Before staging, inspect the file list; never stage `.omo/`, `.opencode/`, `.local/`, logs, evidence dumps or secrets.
+Principles and approvals: .specify/memory/constitution.md. Never weaken them.
 
 ## Money
-- Every paid run has a hard cap (per provider and per document); never set a cap to 0 (invalid — use a small number).
-- Log every paid run in the active `tasks.md` "Spend". Stop and ask before crossing any cap.
-- AWS: the budget alert exists before any other resource. Never create EKS, RDS, NAT gateways or GPUs.
+- Never set a cap to 0 (invalid — use a small number).
+- Log every paid run in the active `tasks.md` "Spend".
 - Long runs on the owner's Mac: prefix with `caffeinate -i` so sleep doesn't cut them.
 
 ## Stop and report when
-The constitution, the feature files or the docs conflict (precedence: `operations.md` security → `evidence-core.md` →
+The constitution, the feature files, the docs or the code conflict (precedence: `operations.md` security → `evidence-core.md` →
 `product.md` → others; still stop) · the work needs an architecture change · a trust guarantee would
 weaken · a red test can't be explained · a cap would be crossed · the feature can't finish without
 starting the next one.
@@ -100,7 +73,7 @@ starting the next one.
   `bash scripts/check_licenses.sh`; `docker build engine` when runtime files change.
 - **contract** (after any change in `engine/app/schemas` or routes): `uv run python scripts/export_openapi.py`
   in `engine/`, then `npm run contract:types` in `web/`; commit both.
-- **infra/**: `terraform fmt -check && terraform validate && terraform plan` (apply only with owner yes).
+- **infra/**: `terraform fmt -check && terraform validate && terraform plan`.
 - UI work: desktop + mobile screenshots for owner review (light theme only, D-038).
 
 ## How to work with the owner (Akhil)
@@ -112,13 +85,13 @@ starting the next one.
 3. **Act on your own when it's safe.** If a step is low-risk and reversible, just do it. Don't ask
    permission and don't propose a plan and wait. Stop and ask only before something that can't be
    undone or could cause damage (deleting, overwriting, prod changes, spending money, sending things for
-   him), anything on the approval list above, or when a request truly has two valid readings.
+   him), anything on the constitution's approval list, or when a request truly has two valid readings.
 4. **Verify as you go, then keep moving.** Check each step with concrete proof: command output, test
    result, file contents, a source. Once the proof is solid, continue without stopping. No "Phase 1
    complete!", no celebrations, no recaps between steps. If a check fails, fix it before going on.
 5. **Keep him on track.** If he drifts, keeps adding scope or starts a tangent before the current work
    is done, say so in one line and bring him back. Don't follow the tangent. Write side ideas under
-   "Parked" in the active `tasks.md` and keep going.
+   "Parked" in the active `tasks.md`, one line each (worth doing or not, and why), and keep going.
 6. **Plain, direct writing.** Simple English; explain every technical term the first time. No filler,
    hype or repeated summaries. He wants to understand, not just copy: include a 5-line "what we built
    and why" at the end of each feature.

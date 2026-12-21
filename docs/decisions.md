@@ -3645,3 +3645,13 @@ Owner decision, final. Supersedes D-031 and D-138 item 11.
 7. **Uploads move to S3 in 002**, owner's choice over the recommendation to stay on Supabase Storage. It changes who
    owns the PDF bytes, so 002 has the storage contract tests, the deletion checks and the emptying of the old store.
 8. **Monitoring is CloudWatch.**
+
+### D-140 — Each rule lives in one place: principles in the constitution, method in AGENTS.md (2026-12-21)
+
+Owner decision. `AGENTS.md` and `.specify/memory/constitution.md` (2.0.0 → 2.1.0) repeated each other.
+
+1. **The constitution keeps** the principles, the spending caps and the full list of what needs the owner's yes.
+2. **`AGENTS.md` keeps** how to work: map, private data, protected refs, task steps, checks, money procedures,
+   stop cases, working with the owner, report. Its "Non-negotiable" and "Needs explicit owner approval" sections
+   are now one line that points to the constitution.
+3. **No rule was dropped.** Where the two wordings differed, the stricter one stayed.
