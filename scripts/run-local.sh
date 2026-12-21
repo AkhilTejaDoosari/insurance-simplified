@@ -63,7 +63,7 @@ fi
 
 web_env=(ENGINE_URL="http://127.0.0.1:$ENGINE_PORT")
 # the web app's own daily cap for the same calls (web/app/lib/ops/spend-cap.ts)
-[ "$AI" = 0 ] || web_env+=(OPS_COUNTER_STORE=postgrest OPS_DAILY_SPEND_CAP_USD="${LOCAL_DAILY_CAP_USD:-1.00}" OPS_COST_ENGINE_DOCUMENT_USD=0.20)
+[ "$AI" = 0 ] || web_env+=(OPS_COUNTER_STORE=postgrest OPS_DAILY_SPEND_CAP_USD="${LOCAL_DAILY_CAP_USD:-1.00}" OPS_COST_ENGINE_DOCUMENT_USD=0.20 OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY=50)
 STORAGE=$(docker ps --format '{{.Names}}' 2>/dev/null | grep '^supabase_storage_insurance-e2e$' || true)
 if [ -n "$STORAGE" ]; then
   SUPABASE_SECRET_KEY=$(docker exec "$STORAGE" printenv SERVICE_KEY)

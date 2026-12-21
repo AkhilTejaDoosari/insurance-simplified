@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { ACCURACY, mean, percent } from "../../app/accuracy/numbers";
 
 /** /accuracy ("How accurate is this?"): static, no upload, no model. */
-const headline = percent(mean(ACCURACY.sbc.confirmedPerRun), ACCURACY.sbc.keyedValues, 0);
+const headline = percent(mean(ACCURACY.sbc.confirmedPerRun), ACCURACY.sbc.keyedValues, 1);
 
 for (const vp of [
   { tag: "desktop-1440", width: 1440, height: 900 },

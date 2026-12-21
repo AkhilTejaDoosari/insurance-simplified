@@ -231,7 +231,7 @@ describe("quoted rows only: a quoted row is the results screen's cell", () => {
 describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
   const docs = [ALPHA];
   const screen = screenRows(docs);
-  const names = ["Alpha student plan", "Alpha student plan Plan"];
+  const names = ["Alpha student plan"];
   const a1 = screen.rowOf("d-alpha", "d-alpha", "a1")!;
   const base = (lines: ChatReply["lines"], citations: ChatReply["citations"]): ChatReply => ({
     route: "document_fact",
@@ -245,17 +245,17 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
 
   it("keeps an exact quoted row and its fact", () => {
     const r = enforceQuotedRows(base([rowPieces(a1, 0)], [{ documentId: "d-alpha", page: 1, quote: a1.quote }]), [a1], screen, names);
-    expect(replyText(r)).toBe('Alpha student plan Plan: Deductible: $250 per year - the document says "$250 per Policy Year" (Page 1)');
+    expect(replyText(r)).toBe('Alpha student plan: Deductible: $250 per year - the document says "$250 per Policy Year" (Page 1)');
     expect(r.factIds).toEqual(["a1"]);
     expect(quotedRowViolations(r, docs)).toEqual([]);
   });
 
   it("a free-form value is reduced to its page", () => {
-    const head = { text: "Alpha student plan Plan: ", strong: true };
+    const head = { text: "Alpha student plan: ", strong: true };
     const forged = base([[head, { text: "Deductible: about $250, you pay it once " }, { cite: 0, label: "Page 1" }]], [{ documentId: "d-alpha", page: 1, quote: "" }]);
     expect(quotedRowViolations(forged, docs)).not.toEqual([]);
     const r = enforceQuotedRows(forged, [null], screen, names);
-    expect(replyText(r)).toBe("Alpha student plan Plan: Couldn't confirm - check page 1 (Page 1)");
+    expect(replyText(r)).toBe("Alpha student plan: Couldn't confirm - check page 1 (Page 1)");
     expect(r.factIds).toEqual([]);
     expect(quotedRowViolations(r, docs)).toEqual([]);
   });
@@ -265,7 +265,7 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
     const changed = [
       rowPieces({ ...a1, value: "$250" }, 0),
       rowPieces({ ...a1, label: "Annual deductible" }, 0),
-      rowPieces({ ...a1, plan: "Alpha student plan" }, 0),
+      rowPieces({ ...a1, plan: "Alpha student plan Plan" }, 0),
       rowPieces({ ...a1, pageLabel: "Page 2" }, 0),
     ];
     for (const line of changed) {
@@ -294,7 +294,7 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
   });
 
   it("two reduced lines of one plan and page are said once; a comparison with no quoted value is not 'compared'", () => {
-    const head = { text: "Alpha student plan Plan: ", strong: true };
+    const head = { text: "Alpha student plan: ", strong: true };
     const forged: ChatReply = {
       ...base(
         [
@@ -310,7 +310,7 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
       tag: "Compared from verified values",
     };
     const r = enforceQuotedRows(forged, [null, null], screen, names);
-    expect(replyText(r)).toBe("Alpha student plan Plan: Couldn't confirm - check page 1 (Page 1)");
+    expect(replyText(r)).toBe("Alpha student plan: Couldn't confirm - check page 1 (Page 1)");
     expect(r.citations).toEqual([{ documentId: "d-alpha", page: 1, quote: "x" }]);
     expect(r.route).toBe("document_fact");
     expect(r.tag).toBe("From your documents");
@@ -318,8 +318,8 @@ describe("quoted rows only: the runtime guard (enforceQuotedRows)", () => {
 
   it("lines that state no value pass unchanged", () => {
     const lines = [
-      [{ text: "Alpha student plan Plan: ", strong: true }, { text: "Emergency Room: Couldn't confirm - check page 1 " }, { cite: 0, label: "Page 1" }],
-      [{ text: "Alpha student plan Plan: ", strong: true }, { text: "2 more lines on the same benefit: " }, { cite: 0, label: "Page 1" }],
+      [{ text: "Alpha student plan: ", strong: true }, { text: "Emergency Room: Couldn't confirm - check page 1 " }, { cite: 0, label: "Page 1" }],
+      [{ text: "Alpha student plan: ", strong: true }, { text: "2 more lines on the same benefit: " }, { cite: 0, label: "Page 1" }],
       [{ text: "Not ranked: Alpha student plan has no checked value for it." }],
     ];
     const r = enforceQuotedRows(base(lines, [{ documentId: "d-alpha", page: 1, quote: "" }]), [null, null, null], screen, names);

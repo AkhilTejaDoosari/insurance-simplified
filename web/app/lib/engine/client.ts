@@ -170,6 +170,8 @@ export interface V2Fact {
   /** The printed person column the engine proved (Student, Spouse, Child); absent when
    *  the value is not under person columns. */
   person?: string;
+  /** The engine read the value's printed column as out of network; absent for any other. */
+  outOfNetwork?: true;
   state: EngineFact["state"];
   quote: string;
   page: number;
@@ -372,6 +374,7 @@ export function toV2Documents(
         column: printed.column_header ?? "",
         ...(planLevel ? { planLevel } : {}),
         ...(person ? { person } : {}),
+        ...(fact.qualifiers?.network_tier === "out_of_network" ? { outOfNetwork: true as const } : {}),
         state,
         quote: printed.text,
         page: ev.page,

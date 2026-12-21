@@ -209,6 +209,12 @@ export function Cell({ id, k, card = false }: { id: string; k: string; card?: bo
     <>
       <StateBadge state={c.s} found={Boolean(c.r)} />
       <div className={s.val}>{c.d}</div>
+      {c.o && (
+        <div className={s.found}>
+          Out-of-network: {c.o.v}
+          <ClaimConditions conditions={c.o.c ?? []} />
+        </div>
+      )}
       {c.h && <div className={s.ex}>{c.h}</div>}
       {c.r && <div className={s.found}>{c.r}</div>}
       {c.cp && (

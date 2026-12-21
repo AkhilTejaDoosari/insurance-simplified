@@ -406,3 +406,45 @@ def test_compare_route_needs_the_service_token() -> None:
     ok = c.post("/v1/compare", json=body, headers={"Authorization": "Bearer tok"})
     assert ok.status_code == 200
     assert ok.json()["rows"][0]["section"] == "in_all"
+
+
+def _words(doc_name: str, text: str, tier: NetworkTier = NetworkTier.UNSPECIFIED) -> Fact:
+    f = verified(doc_name, "Out-of-pocket maximum", tier=tier)
+    value = FactValue(kind=ValueKind.TEXT, text=text, basis=Basis.NOT_STATED)
+    return f.model_copy(update={"value": value})
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("$3,000 person / $6,000 family.", "$3,000 person / $6,000 family", True),
+        ("$3,000 person; $6,000 family", "$3,000 person, $6,000  family", True),
+        ("Out-of-network: 40%", "Out of network 40%", True),
+        ("$3,000 person", "$3,500 person", False),
+        ("$2.5", "$25", False),
+        ("$1,500", "$15,00", False),
+        ("80/20", "8020", False),
+        ("40%", "40", False),
+        ("covered", "not covered", False),
+    ],
+)
+def test_punctuation_alone_is_not_a_difference(one: str, other: str, same: bool) -> None:
+    row = run(doc("a", [_words("a", one)]), doc("b", [_words("b", other)])).rows[0]
+    assert (RowMarker.DIFFERS not in row.markers) is same
+
+
+def test_an_out_of_network_fact_never_stands_in_for_the_in_network_one() -> None:
+    out = verified("a", "Emergency Room", "400", tier=NetworkTier.OUT_OF_NETWORK)
+    unsure = unconfirmed("a", "Emergency Room")
+    b = doc("b", [verified("b", "Emergency Room", "200", tier=NetworkTier.IN_NETWORK)])
+    # not confirmed in network: that stays the cell; the out-of-network fact is in details
+    row = run(doc("a", [out, unsure]), b).rows[0]
+    cell, details = next(iter(row.cells.values())), next(iter(row.details.values()))
+    assert cell.id == unsure.id
+    assert {f.id for f in details} == {out.id, unsure.id}
+    # confirmed in network: the cell, although the out-of-network fact is printed first
+    inn = verified("a", "Emergency Room", "100", tier=NetworkTier.IN_NETWORK)
+    assert next(iter(run(doc("a", [out, inn]), b).rows[0].cells.values())).id == inn.id
+    # the only fact stays the cell; its tier says what it is
+    only = next(iter(run(doc("a", [out]), b).rows[0].cells.values()))
+    assert only.id == out.id and only.qualifiers.network_tier is NetworkTier.OUT_OF_NETWORK

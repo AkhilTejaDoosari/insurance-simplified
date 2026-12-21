@@ -16,7 +16,7 @@ import type { V2Document } from "@/app/lib/engine/client";
 import { demoChat, type ChatEntry } from "../lib/demo-chat";
 import { askChat } from "@/app/lib/chat/client";
 import { readingEndedMessage } from "@/app/lib/jobs/busy";
-import { CUTN, TIERS, demoModel, sampleNeeds, unsetNeeds, type NeedState } from "../lib/demo-logic";
+import { CUTN, TIERS, demoModel, unsetNeeds, type NeedState } from "../lib/demo-logic";
 import type { Country } from "../lib/demo-prompt";
 import { ChatPanel } from "./ChatPanel";
 import { FindDocuments } from "./FindDocuments";
@@ -104,8 +104,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [ctry, setCtry] = useState<Country>("US");
   const [needs, setNeeds] = useState<NeedState[]>(unsetNeeds);
   // live: the session on screen is a sample comparison (POST /api/sample answered it, D-081):
-  // it opens with sampleNeeds() on so its score shows at once (owner 2026-12-04); an upload
-  // keeps no score until the user sets needs
+  // like an upload, it shows no match score until the visitor sets needs (owner 2026-12-21)
   const [isSample, setIsSample] = useState(false);
   const [viewer, setViewerState] = useState<{ t: ViewerTarget; demo: boolean } | null>(null);
   // live: the files picked, the session read from them, and the reading state
@@ -313,7 +312,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       setJobs([]);
       show(docs);
       setIsSample(true);
-      setNeeds(sampleNeeds());
+      // no match score until the visitor sets needs, as for an upload (owner 2026-12-21)
+      setNeeds(unsetNeeds());
       setPhase("done");
       remember(d.sessionId, true);
       setSample((x) => ({ ...x, busy: false }));
@@ -360,10 +360,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         }
         setSessionId(id);
         show(docs);
-        if (recallSample(id)) {
-          setIsSample(true);
-          setNeeds(sampleNeeds());
-        }
+        if (recallSample(id)) setIsSample(true);
         setPhase("done");
         setScreen("results");
       })
@@ -804,7 +801,6 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   liveDrafts={live}
                   compare={compare}
                   onRetryCompare={() => setCompareTick((t) => t + 1)}
-                  basedOn={live && isSample}
                 />
               </main>
             </div>

@@ -73,42 +73,30 @@ test("the sample opens the results at once, as the visitor's own session", async
   expect(await page.evaluate(() => sessionStorage.getItem("insurance-simplified:v2-session"))).toBe("sess-sample-1");
 });
 
-test("the sample opens with three needs on: the match score shows at once, with what it is based on (owner 2026-12-04)", async ({ page }) => {
+test("the sample opens without a match score, until the visitor sets a need (owner 2026-12-21)", async ({ page }) => {
   await mockSample(page, {
     status: 201,
     json: { sessionId: "sess-sample-2", documents: DOCS.map((d) => ({ documentId: d.documentId, filename: d.filename, pageCount: d.pages })), engine: { documents: DOCS } },
   });
+  await page.route("**/api/results/sess-sample-2", (r) => r.fulfill({ status: 200, json: { engine: { documents: DOCS } } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.getByRole("button", BUTTON).click();
-  // both plans' needs are only couldn't confirm here: each gauge shows "—", never 0% (owner 2026-12-05)
-  await expect(page.getByRole("img", { name: "No match score: not enough checked info" })).toHaveCount(2);
-  await expect(page.getByText("Not enough checked info to score")).toHaveCount(2);
-  await expect(page.getByRole("img", { name: /percent match/ })).toHaveCount(0);
-  await expect(page.getByText("Set what matters to you to see a match score.")).toHaveCount(0);
-  const line = page.getByText("Based on: yearly max, deductible and evacuation ·");
-  await expect(line).toBeVisible();
+  const score = page.getByRole("img", { name: /match score|percent match/ });
+  const invite = page.getByText("Set what matters to you to see a match score.");
   const sidebar = page.getByRole("complementary", { name: "Documents and needs" });
-  for (const [n, on] of [
-    ["Yearly max at most", true],
-    ["ER with no per-visit cap", false],
-    ["Condition I had before covered", false],
-    ["Deductible per year at most", true],
-    ["Evacuation at least", true],
-  ] as const)
-    await expect(sidebar.getByRole("checkbox", { name: n })).toBeChecked({ checked: on });
-  // Edit opens the needs editor (the sidebar), here after it was closed
-  await page.getByRole("button", { name: "Close sidebar" }).click();
-  await expect(sidebar).toHaveCount(0);
-  await line.getByRole("button", { name: "Edit" }).click();
-  await expect(sidebar.getByRole("checkbox", { name: "Yearly max at most" })).toBeVisible();
-  // a reload of the sample keeps its score
-  await page.route("**/api/results/sess-sample-2", (r) =>
-    r.fulfill({ status: 200, json: { engine: { documents: DOCS } } }),
-  );
+  await expect(invite).toBeVisible();
+  await expect(score).toHaveCount(0);
+  await expect(page.getByText("Based on:")).toHaveCount(0);
+  for (const box of await sidebar.getByRole("checkbox", { name: /Yearly max|per-visit cap|had before|Deductible per year|Evacuation/ }).all())
+    await expect(box).not.toBeChecked();
+  // a reload of the sample opens the same way
   await page.reload();
-  await expect(page.getByRole("img", { name: "No match score: not enough checked info" })).toHaveCount(2);
-  await expect(page.getByText("Based on: yearly max, deductible and evacuation ·")).toBeVisible();
+  await expect(invite).toBeVisible();
+  await expect(score).toHaveCount(0);
+  await sidebar.getByRole("checkbox", { name: "Yearly max at most" }).check();
+  await expect(score).toHaveCount(2);
+  await expect(invite).toHaveCount(0);
 });
 
 test("a failing sample (server error) is a plain message too, and can be tried again", async ({ page }) => {

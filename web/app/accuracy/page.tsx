@@ -19,7 +19,7 @@ export default function AccuracyPage() {
   const { sbc, student, travel, measuredOn } = ACCURACY;
   const confirmed = mean(sbc.confirmedPerRun);
   const runs = sbc.confirmedPerRun.length;
-  const share = percent(confirmed, sbc.keyedValues, 0);
+  const share = percent(confirmed, sbc.keyedValues, 1);
 
   return (
     <div className={s.root}>
@@ -43,7 +43,7 @@ export default function AccuracyPage() {
           <div>
             <h1>How accurate is this?</h1>
             <p className={s.lede}>
-              In our tests, the app confirmed about {share} of the values we checked on a Summary of Benefits and
+              In our tests, the app confirmed {share} of the values we checked on a Summary of Benefits and
               Coverage (SBC). When it finds a value but can&apos;t confirm it, it says so and gives you the page.
             </p>
           </div>
@@ -53,7 +53,7 @@ export default function AccuracyPage() {
             </p>
             <p className={a.figureLabel}>of SBC values confirmed</p>
             <div className={a.bar} aria-hidden="true">
-              <span style={{ width: percent(confirmed, sbc.keyedValues, 1) }} />
+              <span style={{ width: share }} />
             </div>
             <p className={a.caption}>
               {count(confirmed)} of {count(sbc.keyedValues)} values, on average, per test run
@@ -70,8 +70,8 @@ export default function AccuracyPage() {
               as deductibles and copays.
             </p>
             <p>
-              We did {runs} fresh test runs. The app confirmed {list(sbc.confirmedPerRun)} values correctly. That is{" "}
-              {percent(confirmed, sbc.keyedValues, 1)} on average. Last measured {longDate(measuredOn)}.
+              We did {runs} fresh test runs. The app confirmed {list(sbc.confirmedPerRun)} values correctly. That is {share} on
+              average. Last measured {longDate(measuredOn)}.
             </p>
             <p>
               <b>The limit of this test:</b> these are documents we also used while building the app. A new document can do
@@ -122,6 +122,20 @@ export default function AccuracyPage() {
               </li>
             </ol>
             <p>If any of these checks fails, the value is not shown as confirmed.</p>
+          </div>
+        </section>
+
+        <section className={a.row}>
+          <h2>When you upload your own plan</h2>
+          <div className={a.body}>
+            <p>
+              These numbers are for documents read with the AI checks on. You choose that when you upload. Without it, almost
+              every value says &quot;Couldn&apos;t confirm&quot;.
+            </p>
+            <p>
+              AI reading has a daily limit, for each visitor and for the whole site. When a limit is reached, the app asks you
+              to come back later. It never shows a value as confirmed because a check was skipped.
+            </p>
           </div>
         </section>
 

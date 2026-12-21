@@ -4,7 +4,10 @@
 // with no checked value is "not mentioned" only when no selected document prints its wording.
 import { describe, expect, it } from "vitest";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
-import { demoModel, sampleNeeds } from "@/app/demo/lib/demo-logic";
+import { NEED_DEFS, demoModel, initialNeeds } from "@/app/demo/lib/demo-logic";
+
+/** The three amount needs on, presets unchanged. */
+const amountNeeds = () => initialNeeds().map((n, i) => ({ ...n, on: ["oop", "ded", "evac"].includes(NEED_DEFS[i].k) }));
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 
 const CATS = [
@@ -30,8 +33,8 @@ describe("a need with no checked value is never called unmentioned when it is pr
   const ids = Object.keys(B.PLANS);
 
   it("lists printed needs with their pages, not as unmentioned", () => {
-    expect(M.unscoredNeeds(ids, sampleNeeds())).toEqual([]);
-    expect(M.unconfirmedNeeds(ids, sampleNeeds())).toEqual([
+    expect(M.unscoredNeeds(ids, amountNeeds())).toEqual([]);
+    expect(M.unconfirmedNeeds(ids, amountNeeds())).toEqual([
       { need: "yearly max at most", at: [{ doc: "suny", family: expect.any(String), page: 2 }] },
       {
         need: "evacuation at least",
@@ -48,14 +51,14 @@ describe("a need with no checked value is never called unmentioned when it is pr
     const B2 = bundleFromEngine([doc("only", [ded], { oop: null, evac: null })]);
     const M2 = demoModel(B2);
     const ids2 = Object.keys(B2.PLANS);
-    expect(M2.unscoredNeeds(ids2, sampleNeeds())).toEqual(["yearly max at most", "evacuation at least"]);
-    expect(M2.unconfirmedNeeds(ids2, sampleNeeds())).toEqual([]);
+    expect(M2.unscoredNeeds(ids2, amountNeeds())).toEqual(["yearly max at most", "evacuation at least"]);
+    expect(M2.unconfirmedNeeds(ids2, amountNeeds())).toEqual([]);
     // a plan whose own document prints nothing is not credited with another's page
-    expect(M.unconfirmedNeeds([suny], sampleNeeds()).map((x) => x.at.map((a) => a.doc))).toEqual([["suny"], ["suny"]]);
+    expect(M.unconfirmedNeeds([suny], amountNeeds()).map((x) => x.at.map((a) => a.doc))).toEqual([["suny"], ["suny"]]);
   });
 
   it("the deductible is scored as before", () => {
-    const s = M.score(ids[0], ids, sampleNeeds());
+    const s = M.score(ids[0], ids, amountNeeds());
     expect(s.li).toEqual([{ mark: "met", text: "Deductible per year at most $500 — $100" }]);
   });
 });

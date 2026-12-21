@@ -25,7 +25,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const paid = (await store.list(sessionId)).filter(
       (j) => j.cloudConsent && (j.status === "failed" || j.status === "cancelled"),
     ).length;
-    if (paid > 0) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", paid);
+    if (paid > 0) {
+      const over = await (await import("@/app/lib/ops/visitor-limit")).visitorAiLimit(request.headers, paid);
+      if (over) return over;
+      await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", paid);
+    }
     const jobs = await store.retry(sessionId);
     const names = new Map(session.documents.map((d) => [d.documentId, d.filename] as const));
     return NextResponse.json({ sessionId, jobs: jobs.map((j) => jobView(j, names.get(j.documentId) ?? j.documentId)) });

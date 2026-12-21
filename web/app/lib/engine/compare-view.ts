@@ -13,6 +13,7 @@
  */
 import type { components } from "@/app/lib/engine/contract.gen";
 import type { Extraction, V2Document, V2Fact } from "@/app/lib/engine/client";
+import { headlineOf } from "@/app/lib/engine/headline";
 
 type EngineComparison = components["schemas"]["Comparison"];
 type EngineCell = components["schemas"]["Fact"];
@@ -24,8 +25,9 @@ export type CompareMarker = "differs" | "different_basis";
 
 export type CompareCellView =
   /** The plan states it: a fact that passed the read-back gate (its state may have been
-   *  lowered to couldn't confirm there). */
-  | { kind: "fact"; fact: V2Fact }
+   *  lowered to couldn't confirm there). `out`: the in-network price wasn't confirmed, and
+   *  this is the out-of-network fact shown under that headline (headline.ts). */
+  | { kind: "fact"; fact: V2Fact; out?: V2Fact }
   /** Couldn't confirm: the engine found the benefit printed on this page (or a value it
    *  could not settle there). */
   | { kind: "check"; page: number }
@@ -190,7 +192,13 @@ export function toCompareView(
       if (fact && (!fact.planLevel || fact.planLevel === b.level)) {
         if (fact.state === cell.state || fact.state === "couldnt_confirm") {
           if (cell.state === "verified" && fact.state !== "verified") lowered = true;
-          cells[b.planId] = { kind: "fact", fact };
+          const details = (row.details?.[b.request.plan_id] ?? [])
+            .map((d) => doc.facts.find((f) => f.id === d.id && f.state === d.state))
+            .filter((f): f is V2Fact => Boolean(f?.outOfNetwork) && (!f!.planLevel || f!.planLevel === b.level));
+          const out = headlineOf([fact, ...details])?.out;
+          // "Differs" is about prices the row no longer headlines side by side
+          if (out) lowered = true;
+          cells[b.planId] = { kind: "fact", fact, ...(out ? { out } : {}) };
           continue;
         }
         // the saved fact and the engine disagree: never the stronger of the two

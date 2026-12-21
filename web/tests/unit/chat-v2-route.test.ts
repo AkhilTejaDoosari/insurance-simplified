@@ -60,7 +60,7 @@ describe("POST /api/chat (V2)", () => {
     const body = await res.json();
     expect(body).toMatchObject({ schemaVersion: "v2", route: "document_fact", tag: "From your documents" });
     // owner order 2026-12-02: the results screen's own row
-    expect(body.text).toContain('Alpha student plan Plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
+    expect(body.text).toContain('Alpha student plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
     expect(body.citations).toHaveLength(1);
     const [c] = body.citations;
     expect(c).toMatchObject({ documentId: "d-alpha", page: 1, quote: "$250 per Policy Year" });

@@ -44,7 +44,7 @@ describe("document fact", () => {
     expect(r.route).toBe("document_fact");
     expect(r.tag).toBe(ROUTE_TAG.document_fact);
     // owner order 2026-12-02: the results screen's own row - plan, label, value, printed words, page
-    expect(text(r)).toContain('Alpha student plan Plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
+    expect(text(r)).toContain('Alpha student plan: Deductible: $250 per year - the document says "$250 per Policy Year"');
     expect(r.factIds).toEqual(["a1"]);
     expect(r.citations).toEqual([{ documentId: "d-alpha", page: 1, quote: "$250 per Policy Year" }]);
     citesEveryStatement(r);

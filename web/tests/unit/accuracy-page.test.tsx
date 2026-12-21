@@ -31,7 +31,6 @@ describe("accuracy page", () => {
     const t = text(renderToStaticMarkup(createElement(AccuracyPage)));
     const { sbc } = ACCURACY;
     const confirmed = mean(sbc.confirmedPerRun);
-    expect(t).toContain(percent(confirmed, sbc.keyedValues, 0));
     expect(t).toContain(percent(confirmed, sbc.keyedValues, 1));
     for (const run of sbc.confirmedPerRun) expect(t).toContain(String(run));
     expect(t).toContain(`${sbc.documents} public SBC documents`);
@@ -58,7 +57,7 @@ describe("accuracy page", () => {
     }));
     const { default: Page } = await import("@/app/accuracy/page");
     const t = text(renderToStaticMarkup(createElement(Page)));
-    for (const shown of ["March 5, 2027", "62%", "62.0%", "1,000", "21 public", "4 fresh", "$0.123", "23%", "29%"])
+    for (const shown of ["March 5, 2027", "62.0%", "1,000", "21 public", "4 fresh", "$0.123", "23%", "29%"])
       expect(t).toContain(shown);
     expect(t).toMatch(/\b7 wrong values shown as confirmed/i);
     expect(t).toMatch(/\b9 confirmed values shown without/i);
@@ -74,5 +73,11 @@ describe("accuracy page", () => {
     expect(t).toContain("is not a promise");
     expect(t).toContain("documents we also used while building");
     expect(t).toContain("Information, not advice");
+  });
+
+  it("says the numbers hold for AI-checked uploads, and that AI reading is limited (owner 2026-12-21)", () => {
+    const t = text(renderToStaticMarkup(createElement(AccuracyPage)));
+    expect(t).toContain("documents read with the AI checks on");
+    expect(t).toContain("daily limit, for each visitor and for the whole site");
   });
 });

@@ -30,6 +30,7 @@ import {
 } from "@/app/lib/engine/client";
 import { evidenceIdFor } from "@/app/lib/evidence-ids";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
+import { BUSY_MESSAGE, SpendCapError } from "@/app/lib/ops/spend-cap";
 import { loadSession } from "@/app/lib/session-store";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
 import type { ComparisonTable } from "@/app/lib/extraction/types";
@@ -138,6 +139,16 @@ export async function POST(request: NextRequest) {
   const useLlm =
     cloudConsent && (body.engine === "llm" || (body.engine !== "fallback" && isLlmConfigured()));
 
+  if (useEngine && cloudConsent) {
+    try {
+      const over = await (await import("@/app/lib/ops/visitor-limit")).visitorAiLimit(request.headers, session.documents.length);
+      if (over) return over;
+    } catch (err) {
+      logFailure(requestId, "extract.visitorLimit", err);
+      return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true, message: BUSY_MESSAGE });
+    }
+  }
+
   // WP5: with ENGINE_JOBS=1 the engine reads in the background - one durable job per
   // document; the client follows GET /api/jobs/[sessionId]. Flag off: the synchronous
   // read below (the rollback path).
@@ -156,6 +167,8 @@ export async function POST(request: NextRequest) {
       );
     } catch (err) {
       logFailure(requestId, "extract.enqueue", err);
+      if (err instanceof SpendCapError)
+        return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true, message: BUSY_MESSAGE });
       return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true });
     }
   }

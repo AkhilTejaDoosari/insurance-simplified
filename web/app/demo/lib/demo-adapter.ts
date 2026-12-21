@@ -11,6 +11,7 @@
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
+import { IN_NETWORK_NOT_CONFIRMED, headlineOf, type Headline } from "@/app/lib/engine/headline";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
 import { carried, FOUND_REASONS, foundReasonText, shownConditions, yellowLimitationText, yellowReasonText, yellowReferenceText } from "@/app/lib/engine/shown-claim";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
@@ -82,6 +83,16 @@ export interface DemoFact {
    *  fully confirmed" (yellow, owner 2026-12-12) - never in a comparison cell, never scored
    *  (the fact stays `s: "u"`, `n: 0`). */
   y?: DemoYellow;
+  /** Uploaded documents only: the in-network price wasn't confirmed (the headline says so)
+   *  and this is what the document states out of network, with its conditions. Never scored:
+   *  the fact stays `s: "u"`, `n: 0` (app/lib/engine/headline.ts). */
+  o?: DemoOutOfNetwork;
+}
+
+export interface DemoOutOfNetwork {
+  /** The value as shown, or "Not covered" / "couldn't confirm, check page N". */
+  v: string;
+  c?: string[];
 }
 
 /** A yellow value as the card shows it: the value, why it is not verified, the limitations
@@ -264,6 +275,13 @@ export function parseDemoBundle(input: unknown): DemoBundle {
         if (!Array.isArray(f.cp) || f.cp.length < 2 || f.s !== "k") fail(`${at}.cp`, "must be two or more pages, on a conflicting value only");
         f.cp.forEach((x, j) => num(x, `${at}.cp[${j}]`));
       }
+      if (f.o !== undefined) {
+        if (!isObj(f.o) || f.s !== "u" || !str(f.o.v, `${at}.o.v`)) fail(`${at}.o`, "must be words, on a couldn't-confirm value only");
+        if (f.o.c !== undefined) {
+          if (!Array.isArray(f.o.c)) fail(`${at}.o.c`, "must be a list");
+          f.o.c.forEach((x, j) => str(x, `${at}.o.c[${j}]`));
+        }
+      }
       if (f.bx !== undefined && !validBox(f.bx)) fail(`${at}.bx`, "must be an ordered box {x0,y0,x1,y1}");
       num(f.n, `${at}.n`);
       num(f.p, `${at}.p`);
@@ -396,6 +414,21 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
   };
 }
 
+/** A row's cell from its headline fact (headline.ts): the fact itself, or "In-network price
+ *  not confirmed" with the out-of-network fact named under it. */
+function headlineFact({ fact, out }: Headline<V2Fact>, flagged?: V2Document["instructionsFlagged"]): DemoFact {
+  if (!out) return factOf(fact, STATE[fact.state] as DemoState, flagged);
+  const shown = factOf(out, STATE[out.state] as DemoState, flagged);
+  const o: DemoOutOfNetwork = {
+    v: shown.s === "v" || shown.s === "x" ? shown.d : `couldn't confirm, check page ${out.page}`,
+    ...(shown.c ? { c: shown.c } : {}),
+  };
+  // by id: over the network the two are separate copies
+  if (fact.id !== out.id) return { ...factOf(fact, "u", flagged), d: IN_NETWORK_NOT_CONFIRMED, o };
+  // no other fact: the page and column to look at are the out-of-network one's
+  return { s: "u", d: IN_NETWORK_NOT_CONFIRMED, n: 0, b: "", w: "", p: shown.p, pl: "", look: shown.look, ...(shown.bx ? { bx: shown.bx } : {}), k: "", o };
+}
+
 function yellowOf(f: V2Fact, y: NonNullable<V2Fact["yellow"]>): DemoYellow {
   const conditions = (y.conditions ?? []).map((c) => c.replace(/\s+/g, " ").trim()).filter((c) => c && !carried(c, f.quote));
   const outside = y.reason === "outside_reference" && y.referencePage ? y.referencePage : 0;
@@ -499,14 +532,19 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       const mine: Partial<Record<string, DemoFact>> = (facts[plan.id] = {});
       // a shared value belongs to every level; a level's value to that level only
       const here = ranked.filter((x) => !x.f.planLevel || x.f.planLevel === plan.level);
-      const extra: { f: V2Fact; s: DemoState; i: number }[] = [];
-      for (const x of here) {
-        const key = x.f.categoryKey;
-        if (key && dictionary.has(key) && !mine[key] && !x.f.person) {
-          mine[key] = factOf(x.f, x.s, doc.instructionsFlagged);
-          used.add(key);
-        } else extra.push(x);
+      const groups = new Map<string, V2Fact[]>();
+      for (const { f } of here)
+        if (f.categoryKey && dictionary.has(f.categoryKey) && !f.person)
+          groups.set(f.categoryKey, [...(groups.get(f.categoryKey) ?? []), f]);
+      const taken = new Set<V2Fact>();
+      for (const [key, group] of groups) {
+        const h = headlineOf(group)!;
+        mine[key] = headlineFact(h, doc.instructionsFlagged);
+        used.add(key);
+        // an out-of-network fact keeps a row of its own, as it does beside a confirmed one
+        if (h.fact !== h.out) taken.add(h.fact);
       }
+      const extra = here.filter((x) => !taken.has(x.f));
       for (const { f, s, i } of extra.sort((a, b) => a.i - b.i)) {
         // one row per printed fact of the document (its index), shared by its levels
         const key = `p:${id}:${i}`;
@@ -588,7 +626,7 @@ export function bundleFromComparison(docs: V2Document[], view: CompareView): Dem
       const page = cell.kind === "fact" ? cell.fact.page : cell.page;
       mine[row.key] =
         cell.kind === "fact" && s
-          ? factOf(cell.fact, s, flaggedOf(docs, cell.fact.id))
+          ? headlineFact({ fact: cell.fact, out: cell.out }, flaggedOf(docs, cell.fact.id))
           : { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
     }
   }

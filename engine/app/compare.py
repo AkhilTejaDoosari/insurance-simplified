@@ -25,18 +25,21 @@ states the benefit.
   that row.
 * **Cells.** A plan that states the benefit shows its first fact in document order
   (verified first, then not covered, conflicting, couldn't confirm) and lists every fact
-  under ``details``. A plan that does not is searched first (search before "not
-  mentioned"): the dictionary search the extraction recorded (``category_search``) and
-  the row's printed names in the document's page text. Found on a page -> **couldn't
-  confirm, check page N**; not found, and every page has text -> **not mentioned in this
-  document**; a scanned page left unread -> couldn't confirm on that page.
+  under ``details``. An out-of-network fact is the cell only when the plan states no other
+  (owner 2026-12-21): an in-network value that couldn't be confirmed stays the cell, so a
+  verified out-of-network price never stands in for it. A plan that does not is searched
+  first (search before "not mentioned"): the dictionary search the extraction recorded
+  (``category_search``) and the row's printed names in the document's page text. Found on a page
+  -> **couldn't confirm, check page N**; not found, and every page has text -> **not
+  mentioned in this document**; a scanned page left unread -> couldn't confirm on that page.
 * **Section** from how many plans state the benefit (couldn't confirm counts as stated:
   the document prints its words): in all / in some / only one.
 * **Markers** from verified values only. ``different_basis``: two plans state a basis
   (other than not stated / unclear / not applicable) for the same network tier, or with no
   shared tier for the benefit as a whole, and the sets of bases differ - never "same",
   never merged. ``differs``: the verified values (kind, number, currency, text, basis)
-  differ for a shared tier, or one plan's verified fact is not covered in another.
+  differ for a shared tier, or one plan's verified fact is not covered in another. Printed
+  words that differ in punctuation or spacing only are the same value (owner 2026-12-21).
 * **Order and weight**: importance group (dictionary tier; unrecognized = good to know),
   then weight (tier weight, x1.5 when plans differ), then first appearance.
 """
@@ -501,9 +504,28 @@ def _bases(facts: list[Fact]) -> frozenset[Basis]:
     )
 
 
+# punctuation that is not between two digits ("$1,500", "80/20" and "2.5" keep theirs);
+# signs that change a value ($ % + < > and their kin) are never punctuation here
+_PUNCTUATION = re.compile(r"(?<!\d)[^\w\s$€£%+<>≤≥=]|[^\w\s$€£%+<>≤≥=](?!\d)")
+
+
+def _bare(text: str | None) -> str | None:
+    return None if text is None else " ".join(_PUNCTUATION.sub(" ", text).split())
+
+
+def _shown(facts: list[Fact]) -> list[Fact]:
+    """One plan's facts of a row, the cell's first: verified first, then not covered,
+    conflicting, couldn't confirm, in document order inside each state (sorted is stable);
+    then the first that is not out of network moves to the front, if there is one."""
+    ordered = sorted(facts, key=lambda f: STATE_ORDER.get(f.state, 9))
+    out = NetworkTier.OUT_OF_NETWORK
+    first = next((f for f in ordered if f.qualifiers.network_tier is not out), ordered[0])
+    return [first, *(f for f in ordered if f is not first)]
+
+
 def _values(facts: list[Fact]) -> frozenset[tuple[object, ...]]:
     return frozenset(
-        (f.value.kind, f.value.number, f.value.currency, f.value.text, f.value.basis)
+        (f.value.kind, f.value.number, f.value.currency, _bare(f.value.text), f.value.basis)
         for f in facts
         if f.state is FactState.VERIFIED and f.value
     )
@@ -555,12 +577,7 @@ def compare(request: CompareRequest) -> Comparison:
         label = category.name if category and shared_category else row.names[0]
         tier = category.tier if category else 3
         row_id = _ident(row.category or "", *row.names[:1])
-        # verified first, then not covered, conflicting, couldn't confirm; document order
-        # inside each state (sorted is stable)
-        details = {
-            pid: sorted(fs, key=lambda f: STATE_ORDER.get(f.state, 9))
-            for pid, fs in row.facts.items()
-        }
+        details = {pid: _shown(fs) for pid, fs in row.facts.items()}
         stating = [pid for pid in plan_ids if pid in details]
         cells: dict[str, Fact] = {}
         for plan in request.plans:
