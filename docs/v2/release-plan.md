@@ -1,41 +1,68 @@
-# Merge and deploy plan: V2.0, reduced scope (prepared 2026-12-21, NOT run)
+# Deploy plan: V2.0 (rewritten 2026-12-21, owner decisions D-138; NOTHING here has been run)
 
-Nothing here has been run. Each step needs the owner's yes. Names only, never values.
+**Where things go:** the web app stays on **Vercel**. The engine goes to **AWS** in Phase 5
+(`PROGRESS.md` 5.1 to 5.7): Terraform, one EC2 server, Docker Compose, HTTPS. The database and files
+stay on **Supabase**. The Starkwolf server is **retired: never deploy there.** Names only below,
+never values. Every step needs the owner's yes.
 
-**What is live now:** web https://insurance-simplified-demo.vercel.app (Vercel Hobby, the old home
-page); engine https://starkwolf-insurance.duckdns.org (Starkwolf, light mode, **no AI keys**);
-Supabase project `insurance-simplified-demo`, recorded as migrated to 0010; sample = two student
-plans. No Vercel deployment is triggered by a push: GitHub lists none, so the web goes up by hand.
+**Done already:** `main` was fast-forwarded to `lane/tap-merge` on 2026-12-21. The way back is the tag
+`checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests only. It deploys nothing (proof: D-138).
 
-## Decide first
+**What the public site runs until Phase 5:** https://insurance-simplified-demo.vercel.app is still the
+old version, and it still sends uploads to the engine on Starkwolf. Keep that server switched on until
+step 6 passes. If it is switched off sooner, uploads on the public site fail.
 
-**AI for visitor uploads: on or off?** The live engine has no AI keys, so a visitor's own upload
-confirms almost nothing, while the accuracy page says about 70%. Either:
-- **A. On (recommended):** the measured setup, about $0.08 per SBC, with a daily cap; or
-- **B. Off:** then the accuracy page must say that uploads on this site run without AI checks.
-  One extra sentence, before the deploy.
+## Settings decided by the owner (D-138)
 
-## 1. Merge (about 10 minutes, reversible)
+| Setting | Where | Value |
+| --- | --- | --- |
+| AI for visitor uploads | engine | on, only for a visitor who ticks the consent box |
+| `OPS_DAILY_SPEND_CAP_USD` | web | `2` (US dollars per UTC day, all visitors together) |
+| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.20`, the most one document may cost; at least 10 documents a day |
+| `OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY` | web | `5` (also the default) |
+| `ENGINE_SPEND_CAP_USD` | engine | `2` (per UTC day; a second lock behind the web's) |
+| `ENGINE_DOCUMENT_COST_CAP_USD` | engine | `0.20`, equal to the web's number (highest measured: $0.127) |
+| `ENGINE_JOBS` | web | `1` (background reading; an SBC takes about 2.6 minutes, too long for one web request) |
 
-`lane/tap-merge` contains this whole batch. `main` is its direct ancestor, so the
-merge is a fast-forward: no conflicts are possible.
+When a limit is reached, the visitor is told so. Nothing is ever shown as confirmed because a check
+was skipped.
 
-```sh
-cd /Users/akhiltejadoosari/Repositories/insurance-simplified
-git fetch origin && git status --short                    # expect: clean
-git tag checkpoint/pre-v2.0 main                          # the way back (51622c4)
-git merge --ff-only lane/tap-merge
-bash scripts/check-private-data.sh
-git push origin main checkpoint/pre-v2.0
-```
+## 1. AWS, from Terraform (5.1 to 5.3)
 
-Wait until CI is green on GitHub. Then, if wanted: version 2.0.0 and tag `v2.0.0`.
-**Undo:** `git revert` the range and push. Never force-push `main`.
+1. Budget alert first ($10, email). Nothing else is created before it exists.
+2. `infra/terraform` gets an AWS module in place of `modules/engine-host`, which only records the
+   Starkwolf choice. Resources: `INFRASTRUCTURE.md` §4. `terraform plan` is reviewed by the owner before
+   `apply`.
+3. An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
+   comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when
+   uploads are read by the background worker.
 
-## 2. Database (before the web: the new web code expects it)
+**Undo:** `terraform destroy`.
 
-Migration `0011_value_reports` adds one table, for "Report a wrong value". Closing a session, and
-the hourly 24-hour deletion, also touch that table, so **the deletion fails if it is missing.**
+## 2. Engine on the EC2 server (5.4, 5.5)
+
+Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
+tied to the old server. Keys come from AWS Secrets Manager, never from a file in git.
+
+Names to fill (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
+`ENGINE_WEB_URL`, `ENGINE_PUBLIC_HOST`; `ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5),
+`_EFFORT` (low); `ENGINE_GEMINI_PAID_API_KEY`, `_MODEL` (gemini-3.8-flash), `_THINKING` (low); the four
+`ENGINE_PRICE_*` of those two; `ENGINE_CLOUD_PROVIDERS` and `ENGINE_CLOUD_RETENTION_REVIEWED`
+(both `anthropic,gemini_paid`, after reading each account's retention terms);
+`ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`; and the two caps above. Set a spending limit in both
+provider consoles too.
+
+**Before AI is on:** `docs/privacy-notice-draft.md` must name Anthropic (direct), Google (paid
+Gemini) and AWS. Today it names KodeKey and the old server.
+
+**Undo:** `docker compose up -d` with the previous image. To stop AI only: empty
+`ENGINE_SPEND_CAP_USD` and restart.
+
+## 3. Database (before the web)
+
+Migration `0011_value_reports` adds the table for "Report a wrong value". Closing a session and the
+hourly 24-hour deletion also touch it, so **deletion fails if it is missing.** The hosted database is
+recorded at 0010.
 
 ```sh
 psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations ORDER BY 1;"
@@ -44,35 +71,10 @@ psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0011_value_reports.s
 
 **Undo:** `0011_value_reports.down.sql`, only after the web is rolled back.
 
-## 3. Engine on Starkwolf
-
-```sh
-cd ~/insurance-simplified && git fetch origin && git checkout --detach <sha>
-cat infra/engine-vps/.deployed-image                      # write down the current image
-cd infra/engine-vps && ./deploy.sh <sha>
-curl -s https://starkwolf-insurance.duckdns.org/health    # expect {"ok":true}
-```
-
-For option A, first fill these names in `.env` (chmod 600) from `providers/direct.env.example`:
-`ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5), `_EFFORT` (low);
-`ENGINE_GEMINI_PAID_API_KEY`, `_MODEL` (gemini-3.8-flash), `_THINKING` (low); the four
-`ENGINE_PRICE_*` for those two; `ENGINE_CLOUD_PROVIDERS` and `ENGINE_CLOUD_RETENTION_REVIEWED`
-(both `anthropic,gemini_paid`, after reading each account's retention terms);
-`ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`; `ENGINE_DOCUMENT_COST_CAP_USD=0.20`;
-`ENGINE_SPEND_CAP_USD`.
-- The engine's cap is a **total, not per day**: when it is used up, AI stops until the ledger is
-  reset. $5 is about 60 SBCs.
-- Set the same limit in both provider consoles.
-- Add Anthropic (direct) and paid Gemini to `docs/privacy-notice-draft.md` before turning it on.
-
-**Undo:** `deploy.sh` returns to the previous image by itself if the new one is unhealthy. By
-hand: `./deploy.sh <previous sha>`. To stop AI only: empty `ENGINE_SPEND_CAP_USD` and redeploy.
-
 ## 4. Sample (after the engine, before the web)
 
-This replaces the two student plans with the two State Health Plan SBCs. Run it from the merged
-`main`, with the hosted project's `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and
-`SUPABASE_STORAGE_BUCKET` typed into the shell:
+Replaces the two student plans with the two State Health Plan SBCs. Needs the hosted project's
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_STORAGE_BUCKET` in the shell.
 
 ```sh
 cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \
@@ -81,13 +83,14 @@ cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \
   --doc b2ee39c5="State Health Plan - Standard Plan.pdf"
 ```
 
-This saved reading (same engine code) has both deductibles and both in-network ER prices; each final
-run missed one of them. Expect `documents=2 pages=12`. This overwrites the hosted sample. **Undo:** seed the old pair again
-from its saved extractions.
+This saved reading has both deductibles; each of the final three runs missed a value the demo uses.
+Expect `documents=2 pages=12`. It overwrites the hosted sample. **Undo:** seed the old pair again.
 
-## 5. Web on Vercel
+## 5. Web on Vercel (after steps 2 to 4)
 
-The Vercel CLI is not installed on this Mac (`npm i -g vercel`, then `vercel login`).
+The Vercel CLI is not installed on this Mac (`npm i -g vercel`, then `vercel login`). Set `ENGINE_URL`
+to the new HTTPS address, `ENGINE_SERVICE_TOKEN` to the engine's token, and the web names in the table
+above. All names: `infra/web-vercel/production.env.example`.
 
 ```sh
 cd web && vercel link            # project insurance-simplified-demo, root web/
@@ -95,19 +98,15 @@ vercel env ls production         # names only
 vercel deploy --prod
 ```
 
-Check two names. `ENGINE_JOBS` should be `1`: with AI on, an SBC takes two to three minutes, which
-is too close to Vercel's time limit for a page to wait on. For option A, `OPS_DAILY_SPEND_CAP_USD`
-(for example 2) and `OPS_COST_ENGINE_DOCUMENT_USD` (0.20) must be set.
-**Undo:** Vercel dashboard > Deployments > the previous one > Promote.
+**Undo:** Vercel dashboard > Deployments > the previous one > Promote (it needs its old `ENGINE_URL`).
 
 ## 6. Check the live site (10 minutes)
 
 1. `/api/health` and `/api/ready` answer 200.
 2. Follow [`demo-script.md`](demo-script.md) on a laptop and on a phone.
-3. Upload one public SBC. Option A: values are confirmed and the cost shows in both consoles.
-   Option B: the "read without AI checks" line shows.
-4. Close the session. Expect no error (this proves migration 0011).
-5. Run the `expire-sessions` GitHub workflow by hand. Expect HTTP 200.
-6. The accuracy page shows the numbers in the README.
+3. Upload one public SBC with AI checks on: values are confirmed, and the cost shows in both consoles.
+4. Close the session: no error (this proves migration 0011).
+5. Run the `expire-sessions` GitHub workflow by hand: HTTP 200.
+6. The accuracy page shows the README's numbers (69.8%).
 
-If 1, 3 or 4 fails: undo step 5, then step 3.
+If 1, 3 or 4 fails: undo step 5, then step 2. When all pass, switch Starkwolf off and tag `v2.0.0` (5.7).

@@ -13,7 +13,7 @@ Tested · Verified). Update this file at every milestone close.
 
 ## 0. V2 — current plan (2026-11-26)
 
-**Reduced scope for V2.0 (owner 2026-12-20, D-137):** SBC-first; see the first section of [`PROGRESS.md`](../PROGRESS.md).
+**Reduced scope for V2.0 (owner 2026-12-20, D-137):** SBC-first; current status: [`PROGRESS.md`](../PROGRESS.md) (new board, 2026-12-21, D-138).
 
 **The owner locked V2 on 2026-11-26** (`docs/v2/scope.md`, decisions D-032…D-039).
 V2 replaces the remaining milestones of this file: **M8–M11 are superseded** by

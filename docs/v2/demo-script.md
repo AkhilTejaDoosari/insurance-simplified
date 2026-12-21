@@ -23,11 +23,11 @@ original page opens with a box around "$515 individual $1,030 family". "This isn
 summary. It's the insurer's own page."
 
 **1:15 · What it does when it isn't sure.** Close the PDF. Scroll to **ER visit**. The Standard
-Plan says **Couldn't confirm** and gives the page. "The page prints two amounts in one box,
-$193 and then 20%. The app shows you the words and the page. It won't pick one and sound sure."
+Plan says **In-network price not confirmed** and gives the page. "The page prints two amounts in one
+box, $193 and then 20%. The app shows you the words and the page. It won't pick one and sound sure."
 
 **1:35 · Accuracy page.** Click **How accurate is this?** at the top. "On 17 of these documents
-it confirmed about 70% of the values, and in three fresh runs none of the values we
+it confirmed 69.8% of the values, and in three fresh runs none of the values we
 checked was wrong. An AI reads, a second AI from another company checks the meaning, and code
 proves the value against the page."
 
@@ -36,10 +36,9 @@ plan."
 
 ## If someone asks
 
-- **"Most you pay in a year" says "Differs", but the numbers match.** Known flaw: one PDF ends the
-  sentence with a full stop and the other doesn't. Both print $3,000 individual in network.
-- **Two gauges show "—".** The match score needs one amount per value. These plans print
-  individual and family amounts together, so the app doesn't guess which one is yours.
+- **Where is the match score?** Press **Your needs** and say what matters to you first. Some gauges then
+  show "—": these plans print individual and family amounts together, so the app doesn't guess which
+  one is yours.
 - **Is it always right?** No promise. 0 wrong were found among the 454 values in our answer keys,
   on documents also used while building the app. No blind test has been run.
 - **Student and travel plans?** They open, labelled experimental.

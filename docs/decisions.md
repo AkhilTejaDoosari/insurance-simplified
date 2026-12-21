@@ -3587,3 +3587,32 @@ lines 17/19/21: the replay re-read that document; not a code change).
    that wording.
 7. **"Extraction failed" on the local app (2026-12-20):** the engine half was not running (web log
    `ENGINE_UNREACHABLE`). No engine change.
+
+### D-138 — Owner decisions on the V2.0 report: one number, AI on with limits, honest headline, Starkwolf retired (2026-12-21)
+
+1. **One public number: 69.8 %**, the on-screen share of SBC values (D-137 item 3), everywhere.
+2. **AI is on for visitor uploads**, for visitors who tick the consent box, with two limits: $2 per UTC
+   day for the whole site, and 5 documents per visitor per UTC day (`visitor-limit.ts`; the visitor is a
+   salted hash of the IP address, never the address). Each document reserves $0.20, the engine's own
+   per-document cap. If the counter can't be read, no AI read starts. The accuracy page says when its
+   numbers apply to an upload. **Configured in code; it starts when the engine is deployed (Phase 5).**
+3. **The headline is never an out-of-network price** (closes D-137 item 6a). It shows the plan's
+   in-network price, or says "In-network price not confirmed" as "Couldn't confirm", with the
+   out-of-network price named under it together with its conditions. In the engine, a plan's first fact in a comparison
+   is one that is not out of network, if there is one. Such a cell is never scored or marked as differing.
+4. **"Differs" ignores punctuation** (6b). Numbers, words, minus signs and decimal points still count.
+5. **"Plan Plan" is said once** (6c). The 11 chat tests that pinned it were updated with the owner's yes.
+6. **The sample opens without a match score.** Nobody has said what matters to them yet.
+7. **Measured again on the same saved readings (free):** SBC on screen 315/317/318, engine
+   334/336/336, every value in the same state as before. False verified 0.
+8. **Starkwolf is retired: no deploy there.** Web stays on Vercel; engine goes to AWS in Phase 5
+   (Terraform, one EC2, Docker Compose, HTTPS). Replaces the owner's VPS as
+   the engine host (`operations.md` §4). The old public site still uses that server until Phase 5 is live.
+9. **Pushing `main` deploys nothing.** Checked before the push: GitHub has 0 deployments, no webhooks
+   and no Vercel app; `ci.yml` is the only workflow a push starts, and it has no deploy step; the live
+   site is still the old version although `main` moved on 2026-12-09; the Supabase app on the
+   repo has run nothing (migration 0011 reached `main` on 2026-12-07, and the hosted database is at 0010).
+10. **Correction:** `ENGINE_SPEND_CAP_USD` counts per UTC day in code (`SpendLedger(daily=True)`, owner
+    #46). The release plan, `infra/README.md` and `operations.md` called it cumulative.
+11. **New board:** `AGENTS.md`, `CONTEXT.md`, `PROGRESS.md`, `INFRASTRUCTURE.md` at the root, written by the
+    owner. The old board is `docs/archive/PROGRESS-2026-12-21.md`, unchanged.

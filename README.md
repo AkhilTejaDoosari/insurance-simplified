@@ -32,7 +32,22 @@ Three fresh test runs, 2026-12-21, compared with answer keys made from the print
   been run.
 
 The app shows the same numbers on its "How accurate is this?" page (`/accuracy`). Method:
-[`docs/quality.md`](docs/quality.md) §0. Decision: D-137 in [`docs/decisions.md`](docs/decisions.md).
+[`docs/quality.md`](docs/quality.md) §0. Decisions: D-137 and D-138 in [`docs/decisions.md`](docs/decisions.md).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on Vercel"]
+  web <-->|"sessions, PDFs<br/>(deleted after 24 h)"| db[("Supabase<br/>Postgres + Storage")]
+  web <-->|"PDF in, values with proof out"| engine["Engine<br/>Python"]
+  engine -->|"1. suggest values"| reader["Reader AI<br/>Claude"]
+  engine -->|"2. check the meaning"| judge["Judge AI<br/>Gemini"]
+  engine -->|"3. prove it in code"| page["The printed page"]
+```
+
+The public site still runs an older version. The engine moves to AWS in Phase 5
+([`PROGRESS.md`](PROGRESS.md)).
 
 ## How a value is checked
 
@@ -92,9 +107,11 @@ private Storage): `web/` (Next.js, React, TypeScript) and `engine/` (Python, Fas
 
 | Need | Go to |
 | --- | --- |
+| What the product is, rules, numbers | [`CONTEXT.md`](CONTEXT.md) |
 | Status and what is next | [`PROGRESS.md`](PROGRESS.md) |
+| Services, ports, caps, hosting | [`INFRASTRUCTURE.md`](INFRASTRUCTURE.md) |
 | Two-minute demo | [`docs/v2/demo-script.md`](docs/v2/demo-script.md) |
-| Merge and deploy steps | [`docs/v2/release-plan.md`](docs/v2/release-plan.md) |
+| Deploy steps | [`docs/v2/release-plan.md`](docs/v2/release-plan.md) |
 | Scope, design, audit | [`docs/v2/`](docs/v2/scope.md) |
 | Product requirements and UX | [`docs/product.md`](docs/product.md), [`docs/experience.md`](docs/experience.md) |
 | Architecture and code map | [`docs/architecture.md`](docs/architecture.md) |

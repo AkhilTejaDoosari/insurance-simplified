@@ -222,7 +222,7 @@ Cloud Run text above describes the V1 single-service deployment.
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
 | `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only; AI-training opt-out in Team Settings > Data Preferences, owner #45, `infra/README.md` §3) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
-| `engine/` | **Docker on the owner's VPS ("Starkwolf")**: engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
+| `engine/` | **AWS in Phase 5** (owner 2026-12-21, D-138: one EC2 + Docker Compose + HTTPS, `docs/v2/release-plan.md`). **Starkwolf is retired, never deploy there**; the VPS text below describes it. Until 2026-12-21: Docker on the owner's VPS ("Starkwolf"), engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
 - **Engine light mode (D-080).** `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
@@ -399,7 +399,9 @@ removes them to prove "no cap → refused".
 
 **Cap values (configuration, owner 2026-11-29).** Staging: `OPS_DAILY_SPEND_CAP_USD=2`
 ($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
-Production: not decided (unset = $0 = no paid call). The per-call estimates
+Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2`,
+`OPS_COST_ENGINE_DOCUMENT_USD=0.20`, and at most 5 AI documents per visitor per UTC day
+(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`). The per-call estimates
 `OPS_COST_*` are still owner decisions; an unset LLM estimate refuses that call. Upload
 makes no paid call (no model, no embedding), so it is never refused for spend.
 
@@ -408,9 +410,8 @@ cancelled job before resetting anything (503 "busy" at the cap); a consented job
 attempt 2+ reserves one document, and at the cap ends as failed `spend_cap_busy` (worker gets 204).
 Known gap: a job that fails between the retry's list and its reset is reset without a reservation
 (closing it needs the retry function to return its rows: schema change). The engine refuses every model
-call without `ENGINE_SPEND_CAP_USD` (D-053), but its ledger is **cumulative**, not per day:
-on the VPS it is the total paid budget until the owner resets the ledger file, while the
-web's cap is per UTC day (owner §4 #46). A used-up engine ledger reports
+call without `ENGINE_SPEND_CAP_USD` (D-053), and counts it **per UTC day**, like the
+web's cap (`SpendLedger(daily=True)`, owner §4 #46). A used-up engine ledger reports
 `evaluation_budget_reservation`, shown as "busy, try again later" (D-066,
 `ENGINE_BUDGET_SPENT_REASONS`); the token ledger's `evaluation_token_reservation` is not mapped
 to busy yet (§4 #52).
