@@ -415,13 +415,13 @@ is withheld.
 **Revisit when:** a structure-free method shows zero S1 on the validation split
 with better recall.
 
-# D-031 — One documentation set and one roadmap
+# D-031 — One documentation set and one plan
 
-**Status: Proposed (awaiting owner approval)**
+**Status: Superseded by D-139** (Spec Kit; the plan is `specs/`)
 
 **Decision (proposed from the owner's 2026-11-15 cleanup instructions):** eight authoritative documents in
-`docs/` plus `AGENTS.md`/`CLAUDE.md`/`README.md`; one roadmap
-(`docs/roadmap.md`) replaces PLAN phases, V1.1 milestones, spec-kit and agent
+`docs/` plus `AGENTS.md`/`CLAUDE.md`/`README.md`; one plan
+file (now archived; the plan is `specs/`) replaces PLAN phases, V1.1 milestones, spec-kit and agent
 plans; history lives in git (`79be9a5:docs/archive/`) and is not authoritative. Health V1
 is finished before auto, pet or home.
 **Revisit when:** a document grows past what one reader can hold, or a second
@@ -437,8 +437,8 @@ before this repository's history was checked). It is a re-architecture after
 V1 (Sep–Oct 2026) and V1.1, so this repository names it **V2**. The entries
 below record it. On 2026-11-26 18:54 the owner delegated these calls ("all
 permissions granted, make all changes that need to be aligned to our current
-locked plan"), so they are **Accepted**. The audit behind them:
-`docs/v2/audit-2026-11-26.md`.
+locked plan"), so they are **Accepted**. The audit behind them
+is archived (D-139).
 
 # D-032 — V2 is two services: web (TypeScript) + engine (Python)
 
@@ -597,7 +597,7 @@ The web app remains the only holder of the database and storage keys: the engine
 claims jobs, fetches PDFs and reports through the web app's internal job API with the
 shared service token, and only the lease holder may. `ENGINE_JOBS=1` turns it on; off is
 the synchronous read (rollback). Amends architecture.md's "no separate workers" for V2
-(scope.md: durable jobs).
+(V2 scope, archived: durable jobs).
 
 
 # D-045 — Free test providers: Gemini reads, gpt-oss on Groq judges, public documents only
@@ -658,7 +658,7 @@ exclusion shown as "not covered" - and both free judges passed them.
    Elsewhere a basis is printed with the amount (its statement, row label with its group
    and section headings, or column heading) or it is not filled in.
    **The copay/coinsurance → per incident term rule is removed everywhere**, SBCs included:
-   per incident means per illness or injury (`docs/v2/scope.md`); scored against the SBC
+   per incident means per illness or injury (V2 scope, archived); scored against the SBC
    keys with the basis added, the rule gave 97 wrong bases (a $30 copay, a 20% coinsurance
    shown "per illness or injury"), and the owner's "SBC must stay 0 false verified" holds
    only without it. "Per prescription / service / test" has no contract value: unclear.
@@ -790,7 +790,7 @@ injury and/or illness") is **not** mapped to `per_incident`. A contradiction is 
 `evaluation/score_brochures.py` and `evaluation/score_basis.py`.
 **Why:** a basis the contract cannot express must never be shown as a different basis.
 **Open:** the engine still reads "per illness/injury/accident/occurrence" as `per_incident`
-(`docs/v2/scope.md`); under this rule such a verified fact would score as wrong basis. None is
+(V2 scope, archived); under this rule such a verified fact would score as wrong basis. None is
 shown today; owner to decide whether those words read as unclear.
 
 # D-053 — The engine refuses model calls without a spend cap
@@ -826,7 +826,7 @@ evaluation budget with their own engine ledger.
    a cap and an in-memory store from `web/tests/setup/spend-guard.ts`.
 5. **Web:** "Not covered" text colour #B42536 (AA 5.5:1 on its tint); the engine's
    `spend_cap_*` refusals (D-053) show as "busy", never as a document result.
-**Why:** `docs/v2/scope.md` promises deletion after 24 hours; the 2026-11-29 review found the
+**Why:** the V2 scope (archived) promises deletion after 24 hours; the 2026-11-29 review found the
 delete route skipped DELETING, deleted rows before objects, could leave PDFs and job results
 behind and kept the context answers.
 **Not proven:** hosted Supabase backups and storage soft-delete windows; the sweep has never run
@@ -875,7 +875,7 @@ sweep finds and deletes the object.
 
 # D-057 — V2 chat: router in the web app, from saved engine facts, no model (WP10)
 
-**Status: Accepted (owner, 2026-11-29)** · amends `docs/v2/scope.md` (chat routing in the engine)
+**Status: Accepted (owner, 2026-11-29)** · amends the V2 scope, archived (chat routing in the engine)
 for V2-preview. No contract change (`ChatRoute` already in the contract).
 
 **Decision** (`web/app/api/chat/**`, `web/app/lib/chat/**`):
@@ -951,7 +951,7 @@ no chunk row even with `EMBEDDING_*` set.
 
 # D-060 — P4 round 4: "per accident" unclear; a heading's person level for deductibles
 
-**Status: Accepted (owner rules 2026-11-29, PROGRESS §4 #34 and #35)** · no contract change; keys
+**Status: Accepted (owner rules 2026-11-29, items #34 and #35 on the board of that time)** · no contract change; keys
 corpus `cb468d4`. Amends D-051 rule 1 and D-058 rule 4.
 
 **Decision** (`app/recovery/semantic.py`, `pipeline._person_carried`, `page_context.heading_person_level`):
@@ -1393,7 +1393,7 @@ extractions (paid replies + Groq, $0, 0 tokens) through a local stand-in `/v1/ex
 
 **Evidence:** 30 new tests (made-up words); 20/20 mutations fail a test. Old pinned set (182, `3cae86bf…`,
 extractions-38, no database) main vs branch: 0 outcome, route or text changes (93 correct, 85
-abstained, 3 wrong, 1 not refused). Fresh set: the honest number stays the one run of 2026-12-02 (PROGRESS P6);
+abstained, 3 wrong, 1 not refused). Fresh set: the honest number stays the one run of 2026-12-02 (board of that time, P6);
 a **tuned offline replay** (not honest, labelled) moves false "not mentioned" 44 → 23, refusals 32 → 40
 of 42, supported 28/40 → 32/43, nothing correct became wrong. Lead after rebase on `2baf986`: `npm test`
 1542 passed / 33 skipped (real-PDF suites), tsc ok, build ok; `next lint` does not start (ESLint patch
@@ -1709,7 +1709,7 @@ engine, contract, migration or store change; no trust rule loosened.
   mentions it" while the engine's wording search found both printed (SUNY p2 / p1, ISI p7). A need
   with no checked value now says "no checked value; printed on page N of <plan>" (page links);
   "no selected document mentions it" stays for needs whose wording no selected document prints
-  (scope.md's rule, unchanged). Regression test `not-scored-printed.test.ts`.
+  (the V2 scope's rule, unchanged). Regression test `not-scored-printed.test.ts`.
 - **Assertions changed by the order:** `ready-route.test.ts` bodies gain the `engine` check and the
   unconfigured case reads `llm: "off"` (still 503); `ready-no-vector.test.ts` sets `ENGINE_URL`.
 - **Accuracy backlog (owner 2026-12-05, not started):** D-083 narrowing, engine duplicate fact id,
@@ -1788,7 +1788,7 @@ schema or validator change.
   judge reply); "in excess of" no longer reads as the deductible in chat (page 15 → page 6); an
   extraction never repeats a fact id (1 duplicate in 36 documents → 0); "examination" = "exam"
   (grouping errors 23 → 22). Every frozen score is unchanged or better; 0 false verified.
-- **Left for the owner (not built):** (1) PROGRESS #78 asks for "Period of Coverage Limit" →
+- **Left for the owner (not built):** (1) item #78 on the board of that time asks for "Period of Coverage Limit" →
   plan maximum and "Trip Interruption" ↔ "Return Travel", but the final grouping keys (G1,
   2026-12-02) keep them apart; (2) "Per family/participant" → out-of-pocket under an OOP heading
   contradicts `test_sbc_categories.py` and the frozen category scorer's table. Which one stands
@@ -2110,7 +2110,7 @@ judge, and 0 cached replies. Every run had 0 false verified. Output is in
 # D-093 — Owner charter: product vision written down; the shown plain line is checked by a judge
 
 **Status: Accepted (owner order 2026-12-09, Part A/B)** · changes `product.md` (new §0; A-042/A-043
-retired), `evidence-core.md` (D-062 note), `PROGRESS.md` (CHARTER the only open phase, A8 backlog),
+retired), `evidence-core.md` (D-062 note), the board of that time (CHARTER the only open phase, A8 backlog),
 `CLAUDE.md` (pointer). Contract unchanged: the engine's `Extraction.plain` map is reused.
 
 **Decision:**
@@ -2184,8 +2184,8 @@ retired), `evidence-core.md` (D-062 note), `PROGRESS.md` (CHARTER the only open 
 | 11 | Public claim | "0 wrong in N, verifies X % per type" | `quality.md` §6: "no incorrect verified claims in 30 unseen documents" | **Done** | S | no |
 | 12 | Test sets | 82 = development; 37 keyed accuracy set; 45 draft keys; no blind batches | Held-out / blind rules in `quality.md` §4–§6; batches never opened. **Only 22 of the 37 validation PDFs have keys** | **Done**: `quality.md` §0 records both | S | — |
 | 13 | KEEP rule | All 37; 100 % faithful rewrites; D-092 speed path | Runs used 15 documents; no faithful gate; no speed path | **Done** (D-094) | S | yes |
-| 14 | Charter | Accuracy is the only work | `PROGRESS.md`: ACCURACY, SPRINT, P9, P10 open | **Done**: CHARTER the only open phase | S | no |
-| 15 | A8 backlog | Recorded, not built | Not recorded | **Done**: `PROGRESS.md` backlog | S | no |
+| 14 | Charter | Accuracy is the only work | Board of that time: ACCURACY, SPRINT, P9, P10 open | **Done**: CHARTER the only open phase | S | no |
+| 15 | A8 backlog | Recorded, not built | Not recorded | **Done**: backlog on the board of that time | S | no |
 | 16 | `CLAUDE.md` | Points to the charter | No pointer | **Done** | S | no |
 
 # D-094 — Accuracy defined: three metrics per type, test sets, KEEP rules
@@ -3544,7 +3544,7 @@ lines 17/19/21: the replay re-read that document; not a code change).
 1. **New definition of done.** V2.0 is an SBC-first product, "Understand and compare US health
    plans", measured at about 71 % of SBC values confirmed, with false verified 0 and hidden
    material conditions 0. Student and travel ship labelled "experimental". This replaces the
-   beta.1, beta.2 and 2.0.0 conditions in `PROGRESS.md` and, for the release, the coverage
+   beta.1, beta.2 and 2.0.0 conditions on the board of that time and, for the release, the coverage
    targets in `quality.md` §0. The trust rules do not change.
 2. **Moved to future work, no code deleted:** gate 2 (80 % GREEN+YELLOW); yellow, which stays off;
    the yellow check sheet; the student/travel 80 % target; the ML roadmap; the judge-cost
@@ -3614,5 +3614,34 @@ lines 17/19/21: the replay re-read that document; not a code change).
    repo has run nothing (migration 0011 reached `main` on 2026-12-07, and the hosted database is at 0010).
 10. **Correction:** `ENGINE_SPEND_CAP_USD` counts per UTC day in code (`SpendLedger(daily=True)`, owner
     #46). The release plan, `infra/README.md` and `operations.md` called it cumulative.
-11. **New board:** `AGENTS.md`, `CONTEXT.md`, `PROGRESS.md`, `INFRASTRUCTURE.md` at the root, written by the
-    owner. The old board is `docs/archive/PROGRESS-2026-12-21.md`, unchanged.
+11. **New board:** `AGENTS.md` plus three files at the root (context, progress, infrastructure), written by the
+    owner. Replaced the same day by Spec Kit (D-139); all are in `docs/archive/`.
+
+### D-139 — Spec Kit is the plan; Phases 1–3 are done; decisions for the last two features (2026-12-21)
+
+Owner decision, final. Supersedes D-031 and D-138 item 11.
+
+1. **One workflow:** `AGENTS.md` (how to work) + Spec Kit 1.5.1 (principles, specs, tasks) + Context7
+   (library facts). Claude Code is the only coding tool. Principles: `.specify/memory/constitution.md`
+   (2.0.0). Plan and progress: `specs/NNN-*/`; the active feature's `tasks.md` is the only board.
+2. **Old boards are history**, in `docs/archive/`: roadmap, scope, implementation-progress, audit-2026-11-26,
+   CONTEXT, PROGRESS, INFRASTRUCTURE and PROGRESS-2026-12-21.
+3. **Done, from the old board:**
+
+   | Phase | What | Proof |
+   | --- | --- | --- |
+   | 1 Engine | local "Extraction failed" cause, batch b5, 3 fresh runs per type, reduced scope, merge plan | D-136, D-137: SBC on screen 69.8 %, false verified 0 on keyed values |
+   | 2 Product | sample plan, accuracy page, "See it in the PDF", experimental notice, home wording | D-137 item 5, D-138 |
+   | 3 Docs | README, demo script, screenshot set | `README.md`, `docs/v2/demo-script.md` |
+
+   **Still open, both the owner's:** the "explain why false verified stays 0" checkpoint (old 1.7), now T040, and the
+   demo video (Phase 3 was closed with screenshots), now T041, both in `specs/001-plan-finder-agent/tasks.md`.
+4. **Two features are left:** `001-plan-finder-agent` (old Phase 4), then `002-aws-launch` (old Phase 5). Both are
+   specified, planned and analysed. Neither is started; each needs the owner's yes.
+5. **Scope change made visible:** the first constitution (1.0.0, 2026-09-16) allowed uploaded documents only. The
+   owner's definition of done now includes HealthCare.gov plans. `docs/product.md`, SEC-9 in `docs/operations.md` and
+   `docs/architecture.md` still have the old rule until 001 T003 changes them, before any code.
+6. **Plan Finder asks for age, ZIP code and needs only.** No income, so prices are shown before any tax credit.
+7. **Uploads move to S3 in 002**, owner's choice over the recommendation to stay on Supabase Storage. It changes who
+   owns the PDF bytes, so 002 has the storage contract tests, the deletion checks and the emptying of the old store.
+8. **Monitoring is CloudWatch.**

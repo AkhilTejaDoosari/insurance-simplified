@@ -50,7 +50,7 @@ state with retry.
   remaining metadata → DELETED. Any failure leaves DELETING with a retryable
   error and the identifiers needed to finish.
 - **Lifetime: 24 hours** for everything a session holds (owner, 2026-11-29;
-  `docs/v2/scope.md` "Data"). One constant, `web/app/lib/ops/session-lifetime.ts`:
+  constitution, principle V; plan: `specs/`). One constant, `web/app/lib/ops/session-lifetime.ts`:
   capability cookie `maxAge`, the capability check, `loadSession`, the export check,
   `comparison_results.expires_at` and `extraction_jobs.expires_at` (set by the web on
   insert; the 0008 column default of 30 days is not used).

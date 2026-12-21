@@ -19,4 +19,4 @@ plan, levels in document order, score arithmetic). Never weaken one to get a
 test green.
 
 Status: WP3 skeleton (health, readiness, version metadata, trace-id logs,
-service auth). Parsing and the rest arrive in WP4 onward (`docs/roadmap.md` §0).
+service auth). Parsing and the rest arrive in WP4 onward (old plan; the plan is `specs/`).

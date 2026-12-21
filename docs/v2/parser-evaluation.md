@@ -232,7 +232,7 @@ corrupt PDF raises a clean error. No network service is added. Not wired in yet.
    keys without engine output, owner verifies, score once.
 
 ## Round 4a — verifier deficiencies (2026-11-27, in progress)
-Progress record: `docs/v2/implementation-progress.md`. Baseline R6: 348/454, 0 false
+Progress record: archived (D-139). Baseline R6: 348/454, 0 false
 verified; 89 missed keys were read correctly by some reader (verifier gap), 17 by none.
 
 | Iteration | Change | Correct keys | False verified | Precision |

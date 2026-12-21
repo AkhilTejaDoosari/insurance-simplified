@@ -443,7 +443,7 @@ The client mapper (`describeExtractFailure`) is gone. The V2 screen shows the se
 
 | Test | Trust property | V2 test |
 |---|---|---|
-| produces what-to-look-for items and documents to collect | the no-documents path gives guidance | N/A: behaviour removed (V1 checklist; V2 has no checklist, `docs/v2/scope.md`). The V2 no-documents path: P7A › find my documents: guide, prompt from a template, then back to upload; FP › the guide tells where documents usually are ... |
+| produces what-to-look-for items and documents to collect | the no-documents path gives guidance | N/A: behaviour removed (V1 checklist; V2 has no checklist, V2 scope, archived). The V2 no-documents path: P7A › find my documents: guide, prompt from a template, then back to upload; FP › the guide tells where documents usually are ... |
 | tailors items to supplied context without recommending plans | never recommends or ranks plans | FP › demands official sources, links actually opened, honesty about browsing, and no ranking; P7A › find my documents ... ("Do not rank or recommend", no API call) |
 | invites users back with one document to understand it | path back to upload | P7A › find my documents: guide, prompt from a template, then back to upload |
 
@@ -473,7 +473,7 @@ selection parser (`selection-request.ts`) keeps its tests (`adaptive-selection`)
 | does not assign a plan from a filename and rejects alien tiers | fail-closed plan attribution; a caller id is not authorization | T › rejects a selection that names a plan outside this session's results; R › plans › uses the results screen's own plan ids: one per printed level, else the document |
 | retains document-scoped legacy tiers only while the verified result is unchanged; invalidates selected plan and tier choices that no longer exist after reconcile; preserves only still-valid plan and tier choices after a context-only result refresh; keeps section changes independent while plan changes and replacements invalidate stale choices and keys | stale selection after a result change | T › 409 when the saved result was made for other documents than the session holds now; T › rejects a selection that names a plan outside this session's results |
 | counts one sourced plan across two documents as one logical view; lists document and tiers for a proven plan independently of the shortlist | V1 view counting | N/A: behaviour removed (V1 screens) |
-| maintains a plan shortlist of at most three selected proven plans | V1 ≤3-plan shortlist | N/A: behaviour removed (retired, `docs/v2/audit-2026-11-26.md`); the chat answers every selected plan: R › plan names › answers every selected plan, each line naming its plan |
+| maintains a plan shortlist of at most three selected proven plans | V1 ≤3-plan shortlist | N/A: behaviour removed (retired, V2 audit, archived); the chat answers every selected plan: R › plan names › answers every selected plan, each line naming its plan |
 | defaults proven plans to verified alphabetical order (Phase C); moves a selected plan left and right ...; preserves manual order across tier changes and context-only refreshes; resets a manual order back to the verified A–Z default ... | V1 column order | N/A: behaviour removed (V1 screens) |
 
 ### Deleted: `tests/unit/m7f-authority-c4.test.ts` (32) and `m7f-authority-order.test.ts` (5)

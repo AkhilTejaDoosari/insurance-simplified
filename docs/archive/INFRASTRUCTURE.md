@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # INFRASTRUCTURE — Insurance Simplified
 
 **Hosting: web on Vercel, engine on AWS (Phase 5).** Database and files on Supabase. Starkwolf is retired.

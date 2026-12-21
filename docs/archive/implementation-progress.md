@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # V2 implementation progress — extraction accuracy workstream
 
 Concise running record. One entry per session; newest first. Benchmark numbers come only

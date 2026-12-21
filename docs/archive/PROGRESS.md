@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # PROGRESS — Insurance Simplified (the one board)
 
 > Agents: after EVERY finished task, tick it here and add one line to the Log (date · what · proof).

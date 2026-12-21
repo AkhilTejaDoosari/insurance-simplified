@@ -44,8 +44,8 @@ validates, the original PDF is the source of truth.
 medical (free-form, with tiers side by side). The same pipeline handles all three. Type
 differences exist only where they were measured (e.g. SBC row-name categories).
 
-Accuracy is defined and measured in `quality.md` §0; the only open work is accuracy
-(`PROGRESS.md`). Retired by this section: A-042 and A-043 below (a "core" fact checklist
+Accuracy is defined and measured in `quality.md` §0; open work is listed
+only in `specs/`. Retired by this section: A-042 and A-043 below (a "core" fact checklist
 contradicts "no fixed checklist"), and the five fixed containers of the V1.1 workspace
 (§2); the V2 screens follow `experience.md` and `docs/v2/`.
 
@@ -66,7 +66,7 @@ sharpest case) evaluating plans against personal constraints: age,
 residency/country, visa/status, location, coverage dates. Desktop-first.
 
 **V1 is health insurance only.** Auto, pet, home and renters come after V1
-(see `roadmap.md`, "After V1").
+(any such work needs its own feature in `specs/`).
 
 ### Non-goals (V1)
 
@@ -153,7 +153,7 @@ incomplete; otherwise FAILED.
 
 ## 5. Acceptance criteria
 
-Each criterion is observable behaviour. Status lives in `roadmap.md`.
+Each criterion is observable behaviour. Status lives in `specs/`.
 
 **Welcome & intake**
 - A-001/A-002 Both entry paths are clearly offered on Welcome.

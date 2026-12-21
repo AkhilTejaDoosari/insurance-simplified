@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # Roadmap and status — the single plan
 
 Status: Authoritative · Created 2026-11-15. Replaces `PLAN.md` phases, V1.1

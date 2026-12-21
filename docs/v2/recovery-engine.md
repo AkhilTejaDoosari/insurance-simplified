@@ -129,7 +129,7 @@ workspace); OpenDataLoader also run live here (identical result).
 | `recovery/present.py` | engine facts → contract `Fact` | contract validators (two keys) |
 
 Measured on the 17 SBCs: 395/454 correct keys, 0 false verified; 0 facts presentable
-until the judge runs. Progress record: `implementation-progress.md`.
+until the judge runs. Progress record: archived (D-139).
 
 ## 4c. Key 2 inside `/v1/extract` (2026-11-28, owner decisions)
 

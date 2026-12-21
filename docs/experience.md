@@ -6,7 +6,7 @@ and the 2026-11-15 feasibility review §4 (in git history at `79be9a5:docs/archi
 Product-level requirements and their IDs live in `product.md`; this document
 defines how the surfaces behave.
 
-## 1. Dashboard model (target, roadmap M8)
+## 1. Dashboard model (target; built only if a feature in `specs/` lists it)
 
 The dashboard is **schema-driven**: the server builds a view model from
 verified provisions; the frontend renders whatever the view model contains and
@@ -87,7 +87,7 @@ evidence and chat scope without re-upload and without assigning an unproven
 plan id) and *Compare policies* (shortlist of up to three proven plans). Each
 mode keeps its own selection. An About panel explains purpose, modes and limits.
 
-## 3. Grounded chat (target, roadmap M9)
+## 3. Grounded chat (target; built only if a feature in `specs/` lists it)
 
 Current (V2, D-057): answers from the session's saved engine facts only, no retrieval and no
 model call (`app/lib/chat/**`); six routes, label-match guard, every stated value cites its page,

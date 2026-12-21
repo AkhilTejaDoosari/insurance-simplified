@@ -119,7 +119,7 @@ full runs (noise) and faithful rewrites (GPT judge, 198 distinct shown lines in 
 
 ## 1. Evidence levels
 
-Every status claim in `roadmap.md` uses exactly one of these, with evidence:
+Every status claim in `specs/` uses exactly one of these, with evidence:
 
 | Level | Meaning | Evidence required |
 | --- | --- | --- |
@@ -205,7 +205,7 @@ reconsidered only if FILT-1/RET-1 show a gap that pgvector (exact, iterative
 scan, or a Postgres BM25 extension) cannot close. A paid run needs owner
 approval (D-020).
 
-## 5. Evaluation corpus (to build, roadmap M6)
+## 5. Evaluation corpus (target; built only if a feature in `specs/` lists it)
 
 About 70 documents grouped by document (no document crosses splits):
 25 dev / 15 validation / 30 held-out initially.

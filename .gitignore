@@ -1,4 +1,8 @@
-.claude/
+# Claude Code: local state stays out; the Spec Kit skills are shared (D-139)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/speckit-*/
 node_modules/
 .next/
 .next-e2e/
@@ -23,7 +27,6 @@ service-account*.json
 .omo/
 .opencode/
 .gitnexus/
-.specify/
 .cursor/
 .aider*
 .continue/

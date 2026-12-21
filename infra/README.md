@@ -5,7 +5,7 @@ deploy job. Creating these files is not permission to deploy, push, change cloud
 resources or enable billing (`docs/operations.md` §4 "Approval boundary").
 
 **Owner 2026-12-21 (D-138): Starkwolf is retired; never deploy there.** The engine goes to AWS in
-Phase 5 (`../INFRASTRUCTURE.md` §4, `../docs/v2/release-plan.md`). The VPS steps below stay as reference
+Phase 5 (`../specs/002-aws-launch/`, commands in `../docs/v2/release-plan.md`). The VPS steps below stay as reference
 for the Docker Compose setup, which AWS reuses.
 
 **Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on the owner's

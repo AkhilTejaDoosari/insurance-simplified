@@ -5,25 +5,25 @@
 #   bash scripts/clean_local.sh --apply    # move it to ~/.Trash/insurance-simplified-<time>/
 #
 # Only untracked or git-ignored paths on a fixed list are touched: local agent and tool
-# state (.omo, .opencode, .gitnexus/GitNexus, .specify), stale V1 Spec Kit specs/, audit
-# output folders, build and test leftovers, logs, and older .env.local backups (the
+# state (.omo, .opencode, .gitnexus/GitNexus), audit output folders,
+# build and test leftovers, logs, and older .env.local backups (the
 # newest backup is kept). Everything is moved to the Trash, not deleted.
 #
 # Never touched: .env.local / engine/.env.local / web/.env.local, real-document folders
-# (SBCs/, nonstandard/, real-fixtures/), node_modules/ and .venv/, .git/, .claude/, and
+# (SBCs/, nonstandard/, real-fixtures/), node_modules/ and .venv/, .git/, .claude/, .specify/, specs/, and
 # anything git tracks. Other untracked top-level items are listed for you, not moved.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 APPLY=0
 [ "${1:-}" = "--apply" ] && APPLY=1
 
-CANDIDATES=".omo .opencode .gitnexus GitNexus gitnexus .specify specs audit audits .audit
+CANDIDATES=".omo .opencode .gitnexus GitNexus gitnexus audit audits .audit
 complete-audit full-audit .playwright-mcp test-results playwright-report coverage .next
 .next-e2e out dist build .debug-journal.md web/.next web/.next-e2e web/test-results
 web/playwright-report web/coverage engine/.pytest_cache engine/.mypy_cache engine/.ruff_cache
 engine/htmlcov"
 PROTECTED=".env.local engine/.env.local web/.env.local SBCs nonstandard real-fixtures
-node_modules web/node_modules .venv engine/.venv .git .claude"
+node_modules web/node_modules .venv engine/.venv .git .claude .specify specs"
 
 is_tracked() { [ -n "$(git ls-files -- "$1" | head -1)" ]; }
 targets=""

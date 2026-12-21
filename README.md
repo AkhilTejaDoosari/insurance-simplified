@@ -47,7 +47,7 @@ flowchart LR
 ```
 
 The public site still runs an older version. The engine moves to AWS in Phase 5
-([`PROGRESS.md`](PROGRESS.md)).
+([`specs/002-aws-launch/`](specs/002-aws-launch/spec.md)).
 
 ## How a value is checked
 
@@ -107,12 +107,12 @@ private Storage): `web/` (Next.js, React, TypeScript) and `engine/` (Python, Fas
 
 | Need | Go to |
 | --- | --- |
-| What the product is, rules, numbers | [`CONTEXT.md`](CONTEXT.md) |
-| Status and what is next | [`PROGRESS.md`](PROGRESS.md) |
-| Services, ports, caps, hosting | [`INFRASTRUCTURE.md`](INFRASTRUCTURE.md) |
+| Principles that never bend | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) |
+| Plan, status and what is next | [`specs/`](specs/), one folder per feature; `tasks.md` is the board |
+| Hosting plan (AWS) | [`specs/002-aws-launch/plan.md`](specs/002-aws-launch/plan.md) |
 | Two-minute demo | [`docs/v2/demo-script.md`](docs/v2/demo-script.md) |
 | Deploy steps | [`docs/v2/release-plan.md`](docs/v2/release-plan.md) |
-| Scope, design, audit | [`docs/v2/`](docs/v2/scope.md) |
+| Screen design | [`docs/v2/design.md`](docs/v2/design.md) |
 | Product requirements and UX | [`docs/product.md`](docs/product.md), [`docs/experience.md`](docs/experience.md) |
 | Architecture and code map | [`docs/architecture.md`](docs/architecture.md) |
 | Evidence core (trust boundary) | [`docs/evidence-core.md`](docs/evidence-core.md) |

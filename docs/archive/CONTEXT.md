@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # CONTEXT — Insurance Simplified (read this first, every session)
 
 > Agents: read CONTEXT.md → PROGRESS.md → INFRASTRUCTURE.md before any work.

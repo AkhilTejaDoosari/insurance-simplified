@@ -1,8 +1,8 @@
 # Deploy plan: V2.0 (rewritten 2026-12-21, owner decisions D-138; NOTHING here has been run)
 
 **Where things go:** the web app stays on **Vercel**. The engine goes to **AWS** in Phase 5
-(`PROGRESS.md` 5.1 to 5.7): Terraform, one EC2 server, Docker Compose, HTTPS. The database and files
-stay on **Supabase**. The Starkwolf server is **retired: never deploy there.** Names only below,
+(`specs/002-aws-launch/`): Terraform, one EC2 server, Docker Compose, HTTPS. The database
+stays on **Supabase**; uploaded files and the sample move to a private **S3** bucket (owner, D-139). The Starkwolf server is **retired: never deploy there.** Names only below,
 never values. Every step needs the owner's yes.
 
 **Done already:** `main` was fast-forwarded to `lane/tap-merge` on 2026-12-21. The way back is the tag
@@ -31,7 +31,7 @@ was skipped.
 
 1. Budget alert first ($10, email). Nothing else is created before it exists.
 2. `infra/terraform` gets an AWS module in place of `modules/engine-host`, which only records the
-   Starkwolf choice. Resources: `INFRASTRUCTURE.md` §4. `terraform plan` is reviewed by the owner before
+   Starkwolf choice. Resources: `specs/002-aws-launch/plan.md`. `terraform plan` is reviewed by the owner before
    `apply`.
 3. An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
    comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when

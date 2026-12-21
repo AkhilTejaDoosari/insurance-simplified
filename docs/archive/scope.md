@@ -1,3 +1,5 @@
+HISTORY — not a plan; the plan is specs/
+
 # Insurance Simplified — V2 scope (LOCKED 2026-11-26)
 
 **Version note (19:10):** this plan was written as "V1" in the planning documents of 2026-11-25/26. The repository already had a V1 (Sep–Oct 2026) and V1.1 milestones on a TypeScript-only architecture, so the plan is **V2** (decision D-039). Same content; only the name changed. Checkpoints: **V2-preview** and **V2.0**.

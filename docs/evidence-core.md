@@ -101,7 +101,7 @@ verifier, store and renderers so other insurance domains can be added later.
 
 These four are **required application acceptance tests**. They must exist in
 `tests/integration/trust-boundary.test.ts` against application code and pass
-before V1 can claim the evidence core (roadmap M7). They are not satisfied by
+before V1 can claim the evidence core (milestone M7, done; the plan is `specs/`). They are not satisfied by
 the reference implementation. Numbering matches the owner's test template
 (kit v2/v2.1). `INV-EC-09` below is the kit's invariant id; in this document
 it is EC-13 (unrelated to EC-9 above).

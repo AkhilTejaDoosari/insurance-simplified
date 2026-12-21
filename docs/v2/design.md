@@ -1,6 +1,6 @@
 # Insurance Simplified — V2 interface design (LOCKED 2026-11-26, D-038)
 
-The owner approved the HTML demo as the visual and interaction reference for the V2 screens. Behaviour rules live in `docs/v2/scope.md`; this file fixes how it looks. Changes need an owner decision recorded here.
+The owner approved the HTML demo as the visual and interaction reference for the V2 screens. Behaviour rules live in `docs/product.md`, `docs/experience.md` and `specs/`; this file fixes how it looks. Changes need an owner decision recorded here.
 
 ## Theme
 - Light theme only (`color-scheme: only light`). The page does not follow the OS dark mode: in dark mode a yellow highlight became light text on yellow and was unreadable. A dark theme is on the Not-now list.
