@@ -23,6 +23,14 @@ export const LB: Record<DemoState, string> = {
   u: "Couldn't confirm",
   k: "Conflicting",
 };
+/** What the page link under a value says, by state: only a confirmed value is there to
+ *  "see"; the others are for the reader to check, and never imply proof (owner 2026-12-20). */
+export const PROOF: Record<DemoState, string> = {
+  v: "See it in the PDF",
+  x: "See it in the PDF",
+  u: "Check it in the PDF",
+  k: "Check it in the PDF",
+};
 export const GN: Record<DemoTier, string> = { 1: "Must know", 2: "Important", 3: "Good to know", 4: "Admin" };
 export const CUTN: Record<DemoCut, string> = {
   1: "Must know only",
@@ -372,12 +380,15 @@ export function demoModel(B: DemoBundle) {
   }
 
   /** What the screen must say about a document before its values (D-063): it only covers
-   *  what it prints (certificate / ID card), it is scanned, or some pages were not read. */
+   *  what it prints (certificate / ID card), its kind is experimental (student / travel,
+   *  owner 2026-12-20), it is scanned, or some pages were not read. */
   function docNotices(docId: string): string[] {
     const d = docById(docId);
     const out: string[] = [];
     if (d.kind == "certificate_or_id_card")
       out.push("This document only covers what it prints — upload the full plan document for the rest.");
+    if (d.kind == "international_student_plan" || d.kind == "travel_medical_plan")
+      out.push("Experimental: fewer details are found for this kind of document.");
     if (d.scanned) out.push("Scanned document — it has no text we can read.");
     else if (d.scannedPages?.length) {
       const ps = d.scannedPages;

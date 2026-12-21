@@ -286,6 +286,20 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
+/* the page link under a value: a full-size tap target; a confirmed value's stands out */
+.proof {
+  min-height: 40px;
+  margin-right: var(--s3);
+  line-height: 1.35;
+}
+.proofSee {
+  padding: var(--s1) var(--s3);
+  background: var(--cobalt-soft);
+  border-radius: var(--r-sm);
+}
+.proofSee:hover {
+  background: var(--marker);
+}
 .page {
   max-width: 1240px;
   margin: 0 auto;
@@ -1870,6 +1884,18 @@
   }
   .val {
     font-size: 16px;
+  }
+  .proof {
+    min-height: 44px;
+    margin-right: 0;
+    font-size: 13px;
+  }
+  /* a comparison column is about 110px: the words take its room, in two lines */
+  .swipe .proof .icon {
+    display: none;
+  }
+  .proofSee {
+    padding: var(--s1) 6px;
   }
   .gaugesSwipe {
     grid-template-columns: repeat(var(--n, 1), 50%);
