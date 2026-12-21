@@ -97,9 +97,9 @@ Built before the launch, so the first live day is visible.
 - [ ] T026 [US1] **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys into the secret store and points the domain at the fixed address (FR-002, FR-007)
 - [ ] T027 [US1] **Owner yes**: push, publish the first image and deploy the engine with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: apply `db/migrations/0011_value_reports.sql` to the hosted database, before the web (FR-015)
-- [ ] T029 [US1] **Owner yes**: seed the sample into S3 with `web/scripts/seed-demo/seed.ts` (commands in `docs/v2/release-plan.md` step 4)
+- [ ] T029 [US1] **Owner yes**: seed the sample into S3 with `web/scripts/seed-demo/seed.ts` (commands in `specs/002-aws-launch/runbook.md` step 4)
 - [ ] T030 [US1] **Owner yes**: set the names of `infra/web-vercel/production.env.example` in Vercel, deploy the web app and note the time of the switch in the Log (FR-015)
-- [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result (SC-001, SC-002, SC-004, SC-008); on a failure follow the undo steps in `docs/v2/release-plan.md` (FR-017, FR-018)
+- [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result (SC-001, SC-002, SC-004, SC-008); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
 **Checkpoint**: live.
 

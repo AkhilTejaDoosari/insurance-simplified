@@ -1,16 +1,14 @@
-# Deploy plan: V2.0 (rewritten 2026-12-21, owner decisions D-138; NOTHING here has been run)
+# Runbook: launch commands and undo steps
 
-**Where things go:** the web app stays on **Vercel**. The engine goes to **AWS** in Phase 5
-(`specs/002-aws-launch/`): Terraform, one EC2 server, Docker Compose, HTTPS. The database
-stays on **Supabase**; uploaded files and the sample move to a private **S3** bucket (owner, D-139). The Starkwolf server is **retired: never deploy there.** Names only below,
-never values. Every step needs the owner's yes.
+Used by T026 to T031. Names only, never values. Nothing here has been run. If a step differs from `tasks.md`,
+`tasks.md` wins. Checks after the launch: [quickstart.md](./quickstart.md).
 
-**Done already:** `main` was fast-forwarded to `lane/tap-merge` on 2026-12-21. The way back is the tag
-`checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests only. It deploys nothing (proof: D-138).
+**The way back for the code** is the tag `checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests only and
+deploys nothing (D-138).
 
-**What the public site runs until Phase 5:** https://insurance-simplified-demo.vercel.app is still the
-old version, and it still sends uploads to the engine on Starkwolf. Keep that server switched on until
-step 6 passes. If it is switched off sooner, uploads on the public site fail.
+**Until the launch**, https://insurance-simplified-demo.vercel.app is still the old version and still sends
+uploads to the engine on Starkwolf. Keep that server on until the quickstart passes; switched off sooner,
+uploads on the public site fail.
 
 ## Settings decided by the owner (D-138)
 
@@ -27,19 +25,15 @@ step 6 passes. If it is switched off sooner, uploads on the public site fail.
 When a limit is reached, the visitor is told so. Nothing is ever shown as confirmed because a check
 was skipped.
 
-## 1. AWS, from Terraform (5.1 to 5.3)
+## 1. AWS, from Terraform (T026)
 
-1. Budget alert first ($10, email). Nothing else is created before it exists.
-2. `infra/terraform` gets an AWS module in place of `modules/engine-host`, which only records the
-   Starkwolf choice. Resources: `specs/002-aws-launch/plan.md`. `terraform plan` is reviewed by the owner before
-   `apply`.
-3. An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
-   comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when
-   uploads are read by the background worker.
+An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
+comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when
+uploads are read by the background worker.
 
-**Undo:** `terraform destroy`.
+**Undo:** `terraform destroy` on the main stack. The budget stack stays.
 
-## 2. Engine on the EC2 server (5.4, 5.5)
+## 2. Engine on the EC2 server (T027)
 
 Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
 tied to the old server. Keys come from AWS Secrets Manager, never from a file in git.
@@ -58,7 +52,7 @@ Gemini) and AWS. Today it names KodeKey and the old server.
 **Undo:** `docker compose up -d` with the previous image. To stop AI only: empty
 `ENGINE_SPEND_CAP_USD` and restart.
 
-## 3. Database (before the web)
+## 3. Database, before the web (T028)
 
 Migration `0011_value_reports` adds the table for "Report a wrong value". Closing a session and the
 hourly 24-hour deletion also touch it, so **deletion fails if it is missing.** The hosted database is
@@ -71,10 +65,11 @@ psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0011_value_reports.s
 
 **Undo:** `0011_value_reports.down.sql`, only after the web is rolled back.
 
-## 4. Sample (after the engine, before the web)
+## 4. Sample, after the engine and before the web (T029)
 
 Replaces the two student plans with the two State Health Plan SBCs. Needs the hosted project's
-`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_STORAGE_BUCKET` in the shell.
+`SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the shell, and the S3 names and seeding option that T017 adds
+(before T017 the script writes to `SUPABASE_STORAGE_BUCKET`).
 
 ```sh
 cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \
@@ -86,7 +81,7 @@ cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \
 This saved reading has both deductibles; each of the final three runs missed a value the demo uses.
 Expect `documents=2 pages=12`. It overwrites the hosted sample. **Undo:** seed the old pair again.
 
-## 5. Web on Vercel (after steps 2 to 4)
+## 5. Web on Vercel, after steps 2 to 4 (T030)
 
 The Vercel CLI is not installed on this Mac (`npm i -g vercel`, then `vercel login`). Set `ENGINE_URL`
 to the new HTTPS address, `ENGINE_SERVICE_TOKEN` to the engine's token, and the web names in the table
@@ -100,13 +95,6 @@ vercel deploy --prod
 
 **Undo:** Vercel dashboard > Deployments > the previous one > Promote (it needs its old `ENGINE_URL`).
 
-## 6. Check the live site (10 minutes)
+## If the live check fails
 
-1. `/api/health` and `/api/ready` answer 200.
-2. Follow [`demo-script.md`](demo-script.md) on a laptop and on a phone.
-3. Upload one public SBC with AI checks on: values are confirmed, and the cost shows in both consoles.
-4. Close the session: no error (this proves migration 0011).
-5. Run the `expire-sessions` GitHub workflow by hand: HTTP 200.
-6. The accuracy page shows the README's numbers (69.8%).
-
-If 1, 3 or 4 fails: undo step 5, then step 2. When all pass, switch Starkwolf off and tag `v2.0.0` (5.7).
+Undo step 5, then step 2.

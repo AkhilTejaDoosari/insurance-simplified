@@ -3625,7 +3625,8 @@ Owner decision, final. Supersedes D-031 and D-138 item 11.
    (library facts). Claude Code is the only coding tool. Principles: `.specify/memory/constitution.md`
    (2.0.0). Plan and progress: `specs/NNN-*/`; the active feature's `tasks.md` is the only board.
 2. **Old boards are history**, in `docs/archive/`: roadmap, scope, implementation-progress, audit-2026-11-26,
-   CONTEXT, PROGRESS, INFRASTRUCTURE and PROGRESS-2026-12-21.
+   CONTEXT, PROGRESS, INFRASTRUCTURE and PROGRESS-2026-12-21. Also the V2 release plan; its commands and undo
+   steps, still needed, are now `specs/002-aws-launch/runbook.md`.
 3. **Done, from the old board:**
 
    | Phase | What | Proof |
@@ -3653,5 +3654,5 @@ Owner decision. `AGENTS.md` and `.specify/memory/constitution.md` (2.0.0 → 2.1
 1. **The constitution keeps** the principles, the spending caps and the full list of what needs the owner's yes.
 2. **`AGENTS.md` keeps** how to work: map, private data, protected refs, task steps, checks, money procedures,
    stop cases, working with the owner, report. Its "Non-negotiable" and "Needs explicit owner approval" sections
-   are now one line that points to the constitution.
+   are now one line that imports the constitution (`@` path), so it loads in every session.
 3. **No rule was dropped.** Where the two wordings differed, the stricter one stayed.

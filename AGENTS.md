@@ -53,7 +53,7 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 7. Local commit of the task with its board update (allowed inside an owner-approved feature).
 Independent tasks may run as parallel sub-agents in their own worktrees (max 3); remove worktrees when merged.
 
-Principles and approvals: .specify/memory/constitution.md. Never weaken them.
+Principles and approvals, never weaken them: @.specify/memory/constitution.md
 
 ## Money
 - Never set a cap to 0 (invalid — use a small number).

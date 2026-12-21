@@ -111,7 +111,7 @@ private Storage): `web/` (Next.js, React, TypeScript) and `engine/` (Python, Fas
 | Plan, status and what is next | [`specs/`](specs/), one folder per feature; `tasks.md` is the board |
 | Hosting plan (AWS) | [`specs/002-aws-launch/plan.md`](specs/002-aws-launch/plan.md) |
 | Two-minute demo | [`docs/v2/demo-script.md`](docs/v2/demo-script.md) |
-| Deploy steps | [`docs/v2/release-plan.md`](docs/v2/release-plan.md) |
+| Deploy steps | [`specs/002-aws-launch/runbook.md`](specs/002-aws-launch/runbook.md) |
 | Screen design | [`docs/v2/design.md`](docs/v2/design.md) |
 | Product requirements and UX | [`docs/product.md`](docs/product.md), [`docs/experience.md`](docs/experience.md) |
 | Architecture and code map | [`docs/architecture.md`](docs/architecture.md) |
@@ -120,4 +120,4 @@ private Storage): `web/` (Next.js, React, TypeScript) and `engine/` (Python, Fas
 | Security, deployment, operations | [`docs/operations.md`](docs/operations.md) |
 | Decision log | [`docs/decisions.md`](docs/decisions.md) |
 | Agent rules | [`AGENTS.md`](AGENTS.md) (Claude Code: [`CLAUDE.md`](CLAUDE.md)) |
-| History (not authoritative) | removed 2026-11-27; git history at `79be9a5:docs/archive/` |
+| History (not authoritative) | [`docs/archive/`](docs/archive/); older files: git history at `79be9a5:docs/archive/` |

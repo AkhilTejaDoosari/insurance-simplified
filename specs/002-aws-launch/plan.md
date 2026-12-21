@@ -9,7 +9,7 @@ private S3 bucket for uploads, the secret store, the image registry, and CloudWa
 alerts. A small separate stack holds the budget alert and the state file and is built first and never removed. The web
 app stays on Vercel; it gets an S3 adapter behind the existing storage interfaces and reaches S3 with short-lived
 access from Vercel's own identity. GitHub Actions scans, builds and publishes images and deploys after the
-owner's approval. Commands and undo steps come from `docs/v2/release-plan.md`.
+owner's approval. Commands and undo steps come from [runbook.md](./runbook.md).
 
 ## Technical Context
 
@@ -60,7 +60,7 @@ bytes), `docs/operations.md` §2–4 (storage, hosting, alerts).
 
 ```text
 specs/002-aws-launch/
-├── spec.md · plan.md · research.md · data-model.md · quickstart.md (the live-site checklist)
+├── spec.md · plan.md · research.md · data-model.md · quickstart.md (the live-site checklist) · runbook.md (commands and undo)
 ├── contracts/   aws-resources.md, storage.md, alerts.md
 ├── checklists/requirements.md
 └── tasks.md     the board: tasks, Log, Spend, Parked
