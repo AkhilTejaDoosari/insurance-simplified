@@ -1,0 +1,174 @@
+/* /accuracy. Tokens (--ink, --s6, ...) come from .root in ../demo/demo.module.css. */
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s16);
+  align-items: center;
+  padding: var(--s16) 0;
+}
+.top h1 {
+  font-size: clamp(38px, 3.6vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  margin-bottom: var(--s5);
+}
+.result {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  padding: var(--s8);
+}
+.figure {
+  font-size: clamp(72px, 8vw, 112px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.result .figureLabel {
+  margin: var(--s1) 0 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+.bar {
+  height: 12px;
+  margin-top: var(--s6);
+  border-radius: 6px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--cobalt);
+}
+.result .caption {
+  margin: var(--s3) 0 0;
+  color: var(--ink2);
+  font-size: 15px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--s4) var(--s16);
+  padding: var(--s10) 0;
+  border-top: 1px solid var(--rule);
+}
+.row h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.body {
+  max-width: 64ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.counts,
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* one figure column, as wide as the widest figure */
+.counts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2) var(--s4);
+}
+.counts li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.counts b {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.steps {
+  counter-reset: step;
+}
+.steps li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 54px;
+}
+.steps li + li {
+  margin-top: var(--s5);
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--cobalt);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--cobalt);
+  font-weight: 700;
+}
+.steps b,
+.steps span {
+  display: block;
+}
+.steps span,
+.terms dd {
+  color: var(--ink2);
+}
+
+.terms {
+  margin-bottom: 0;
+}
+.terms > div {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--s4);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--rule);
+}
+.terms > div:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.terms dt {
+  font-weight: 700;
+}
+.terms dd {
+  margin: 0;
+}
+
+/* after the lists' own margin resets, so it wins over them */
+.body > * + * {
+  margin-top: var(--s4);
+}
+
+@media (max-width: 900px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s8);
+    padding: var(--s10) 0;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s8) 0;
+  }
+}
+@media (max-width: 700px) {
+  .result {
+    padding: var(--s5);
+  }
+  .terms > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
