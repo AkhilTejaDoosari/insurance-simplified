@@ -5,7 +5,7 @@ import { CircleAlert, CircleCheck, CircleDashed, CircleX, FileText, Flag, Triang
 import s from "../demo.module.css";
 import type { DemoState } from "../lib/demo-adapter";
 import type { EvidenceBox } from "@/app/lib/pdf/evidence-box";
-import { LB, type DemoModel } from "../lib/demo-logic";
+import { LB, PROOF, type DemoModel } from "../lib/demo-logic";
 import { glossaryPieces } from "@/app/lib/glossary";
 import { cardConditions, conflictText } from "@/app/lib/engine/shown-claim";
 
@@ -86,6 +86,25 @@ export function SourceButton({ id, k, label }: { id: string; k: string; label: s
     <button type="button" className={s.srcl} onClick={(e) => openSource(id, k, e.currentTarget)}>
       <FileText size={14} aria-hidden className={s.icon} />
       {label}
+    </button>
+  );
+}
+
+/** The page link under a value: what a click does, in words, then the page. A confirmed
+ *  value says "See it in the PDF"; any other says "Check it in the PDF" (PROOF). */
+function ProofLink({ id, k, state, page }: { id: string; k: string; state: DemoState; page: string }) {
+  const { openSource } = useDemo();
+  const confirmed = state === "v" || state === "x";
+  return (
+    <button
+      type="button"
+      className={cx(s.srcl, s.proof, confirmed && s.proofSee)}
+      onClick={(e) => openSource(id, k, e.currentTarget)}
+    >
+      <FileText size={14} aria-hidden className={s.icon} />
+      <span>
+        {PROOF[state]} · {page}
+      </span>
     </button>
   );
 }
@@ -173,7 +192,7 @@ export function Cell({ id, k, card = false }: { id: string; k: string; card?: bo
             In the document: <mark>{c.w}</mark>
           </div>
         )}
-        <SourceButton id={id} k={k} label={M.pageLabel(id, c.p)} />
+        <ProofLink id={id} k={k} state={c.s} page={M.pageLabel(id, c.p)} />
         <ReportButton id={id} k={k} state={c.s} />
       </>
     );
@@ -209,7 +228,7 @@ export function Cell({ id, k, card = false }: { id: string; k: string; card?: bo
           In the document: <mark>{c.w}</mark>
         </div>
       )}
-      <SourceButton id={id} k={k} label={M.pageLabel(id, c.p)} />
+      <ProofLink id={id} k={k} state={c.s} page={M.pageLabel(id, c.p)} />
       <ReportButton id={id} k={k} state={c.s} />
     </>
   );
