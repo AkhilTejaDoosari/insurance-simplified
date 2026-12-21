@@ -1,13 +1,30 @@
 # PROGRESS — the one board
 
-**Updated:** 2026-12-09 · **Goal now:** the owner charter (below): engine accuracy only, measured by `docs/quality.md` §0.
+**Updated:** 2026-12-21 · **Goal now:** ship V2.0 with reduced scope (D-137, next section).
 This file is the only plan and status board. Every coding agent reads it first and updates
 **only its own phase block**. History of finished sessions lives in
 `docs/v2/implementation-progress.md`; rules live in `docs/`. `docs/roadmap.md` §0 points here.
 
 ---
 
-## Milestones to V2.0 (owner 2026-12-11)
+## V2.0, reduced scope (owner 2026-12-20, D-137) — this section wins over everything below
+
+**Done means:** an SBC-first product, "Understand and compare US health plans", measured at about
+71 % of SBC values confirmed, false verified 0, hidden material conditions 0. Student and travel
+ship labelled "experimental".
+
+| Step | Status (2026-12-21) |
+| --- | --- |
+| Local "Extraction failed" | Done: the engine half was not running; `scripts/run-local.sh` starts both |
+| Batch b5 (empty limitations cell, stricter references, "see page N", Y52) | Done 2026-12-19, all kept (D-136) |
+| Sample plan, accuracy page, "See it in the PDF", experimental notice, home page | Done on `lane/tap-merge`, tested locally, not deployed |
+| Final numbers, 3 fresh runs per type | SBC on screen **315/317/318 = 316.7 (69.8 %)** of 454; engine GREEN 334/336/336 = 335.3 (73.9 %); FV 0, wrong basis 0, hidden 0; $0.08 per SBC; student 40/48/48 = 45.3 (15.2 %), travel 28/31/32 = 30.3 (13.0 %) on screen |
+| Merge and deploy | Prepared in `docs/v2/release-plan.md`; **waiting for the owner's yes** |
+
+**Future work (moved out, no code deleted):** gate 2 (80 %) · yellow values (off) and their check
+sheet · student/travel 80 % · ML roadmap · judge-cost bake-off · beta.2 plan view · holdout test.
+
+## Milestones to V2.0 (owner 2026-12-11) — history, replaced by D-137
 
 **Current version:** 2.0.0a1 (engine) / 2.0.0-alpha.1 (web), tag `v2.0.0-alpha.1` (local, 2026-12-12, D-114). V2.0 = release after the holdout test.
 

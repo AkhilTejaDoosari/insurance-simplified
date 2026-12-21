@@ -3538,3 +3538,52 @@ lines 17/19/21: the replay re-read that document; not a code change).
    the D-114 pair and the known 54772ac3 grader false flag (D-135 item 5) only. No fresh runs:
    they wait for the owner's yellow-sheet answers (reviewer "owner"); the answers script is
    `.local/eval-out/b5/yellow/owner_bounds.py` (each printed cell once).
+
+# D-137 — V2.0 with reduced scope: SBC-first (owner 2026-12-20)
+
+1. **New definition of done.** V2.0 is an SBC-first product, "Understand and compare US health
+   plans", measured at about 71 % of SBC values confirmed, with false verified 0 and hidden
+   material conditions 0. Student and travel ship labelled "experimental". This replaces the
+   beta.1, beta.2 and 2.0.0 conditions in `PROGRESS.md` and, for the release, the coverage
+   targets in `quality.md` §0. The trust rules do not change.
+2. **Moved to future work, no code deleted:** gate 2 (80 % GREEN+YELLOW); yellow, which stays off;
+   the yellow check sheet; the student/travel 80 % target; the ML roadmap; the judge-cost
+   bake-off; the beta.2 plan view; the holdout test. No AWS.
+3. **The public number is the on-screen number.** GREEN (`evaluation.missing_reasons`) counts what
+   the engine verifies. The web then shows a value as "Couldn't confirm" when its cell holds
+   several amounts (D-083), so a visitor sees fewer. `evaluation.on_screen` with
+   `web/scripts/on-screen/run.ts` counts the same key lines with the same matchers after the
+   web's own gate. Found on the D-136 replays: engine 339/334/340, on screen 320/315/321 (19
+   fewer in every run). So the owner's "about 71 %" is 73.9 % in the engine and **69.8 % on
+   screen** in the final runs. README and `/accuracy` state the on-screen number; earlier entries state
+   GREEN.
+4. **Final fresh runs**, 3 per type, on `lane/tap-merge` `bb22934` (2026-12-21):
+
+   | Type | Engine GREEN | On screen | FV | Wrong basis | Hidden |
+   | --- | --- | --- | --- | --- | --- |
+   | SBC (454) | 334/336/336 = 335.3 (73.9 %) | 315/317/318 = **316.7 (69.8 %)** | 0 | 0 | 0 |
+   | student (298) | 40/50/48 = 46.0 (15.4 %) | 40/48/48 = 45.3 (15.2 %) | 0 | 0 | 0 |
+   | travel (234) | 28/31/32 = 30.3 (13.0 %) | 28/31/32 = 30.3 (13.0 %) | 0 | 0 | 0 |
+
+   Cost per SBC document $0.08 (max $0.127). Faithful rewrites: 616/618, 625/627, 631/633; the 2 flagged
+   lines per run are the D-114 b7c1486c pair the owner ruled faithful; brochures 100 %. Spent
+   Gemini $4.20, Anthropic $0.54, GPT $0.09.
+   **Not one unbroken pass:** the Mac slept with its lid closed on battery, and 3 of the 6 runs
+   stopped. By a rule set after the partial scores were seen but before any re-read, only the 3 readings cut by a dropped
+   connection (r1 b7c1486c, r2 f7a68cbc, r3 ef887f57) and the 7 never started were read again, on
+   mains power, with the same code; every reading that finished was kept. The brochure code did
+   not change since D-135 (student 50.0, travel 40.0), so the lower means are most likely reading
+   variance; the travel number is soft.
+   **Limit:** FV is judged on keyed values only. Y52 (D-136 item 4) showed that unkeyed verified
+   values can be wrong without the scorer seeing them, so the public text says what the 0 covers.
+5. **Web (local, not deployed):** "Try a sample plan" (two State Health Plan SBCs through the D-081
+   sample mechanism; nothing in git), the SBC-first home page, `/accuracy`, "See it in the PDF ·
+   Page N" under a confirmed value ("Check it in the PDF" otherwise), and the experimental notice
+   on student and travel documents. `scripts/run-local.sh` starts both halves.
+6. **Found while checking the screens, not fixed (owner to decide).** (a) When a plan's in-network
+   price was not read, its comparison row headlines the verified out-of-network price; the network
+   is named only in the line below (4, 2 and 0 of about 87 benefit rows per run). (b) "Differs"
+   fires on punctuation alone. (c) A plan name ending in "Plan" shows "Plan Plan"; chat tests pin
+   that wording.
+7. **"Extraction failed" on the local app (2026-12-20):** the engine half was not running (web log
+   `ENGINE_UNREACHABLE`). No engine change.

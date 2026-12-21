@@ -1,6 +1,7 @@
 /** Every measured number on /accuracy. The page, its unit test and its e2e spec read them from
  *  here: replace a value in this file and nowhere else. Percentages and means are computed.
- *  Current values: the fresh runs of docs/decisions.md D-135 item 5 (2026-12-19). */
+ *  Current values: the final fresh runs of docs/decisions.md D-137 item 4 (2026-12-21),
+ *  counted on screen (engine/evaluation/on_screen.py), after the web's own checks. */
 export interface AccuracyNumbers {
   /** Day of the last fresh runs, YYYY-MM-DD. */
   measuredOn: string;
@@ -8,7 +9,7 @@ export interface AccuracyNumbers {
     documents: number;
     /** Values in the answer keys of those documents. */
     keyedValues: number;
-    /** Keyed values shown confirmed and correct, one entry per fresh run. */
+    /** Keyed values a visitor sees as confirmed, and correct; one entry per fresh run. */
     confirmedPerRun: readonly number[];
     /** Keyed values shown as confirmed but wrong, all runs together. */
     wrongShownAsConfirmed: number;
@@ -29,17 +30,17 @@ export interface ExperimentalNumbers {
 }
 
 export const ACCURACY: AccuracyNumbers = {
-  measuredOn: "2026-12-19",
+  measuredOn: "2026-12-21",
   sbc: {
     documents: 17,
     keyedValues: 454,
-    confirmedPerRun: [324, 323, 322],
+    confirmedPerRun: [315, 317, 318],
     wrongShownAsConfirmed: 0,
     hiddenConditions: 0,
-    aiCostPerDocumentUsd: 0.079,
+    aiCostPerDocumentUsd: 0.08,
   },
-  student: { documents: 2, keyedValues: 298, confirmedMean: 50.0 },
-  travel: { documents: 3, keyedValues: 234, confirmedMean: 40.0 },
+  student: { documents: 2, keyedValues: 298, confirmedMean: 45.3 },
+  travel: { documents: 3, keyedValues: 234, confirmedMean: 30.3 },
 };
 
 export const mean = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0) / values.length;

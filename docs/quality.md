@@ -9,6 +9,11 @@ git history `79be9a5:docs/archive/`).
 
 This section wins over §4–§7 where they differ.
 
+**For the V2.0 release (owner 2026-12-20, D-137)** the coverage targets below and the holdout test
+are future work: V2.0 ships SBC-first at its measured coverage. False verified 0 and hidden
+material conditions 0 stay release conditions. Public numbers are counted on screen
+(`evaluation.on_screen`), not in the engine only.
+
 **Three metrics, reported per document type (SBC, student, travel):**
 
 1. **COVERAGE** = keyed values shown VERIFIED and correct ÷ all keyed values. This is the
