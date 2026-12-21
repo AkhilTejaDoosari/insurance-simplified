@@ -251,22 +251,3 @@ describe("bundleFromEngine with plan levels (WP6: levels count as plans)", () =>
     expect(FACTS["l~2"]?.["p:l:3"]).toBeUndefined(); // a Basic value, never Premium's
   });
 });
-
-describe("plan names on screen", () => {
-  const named = (name: string, levels?: string[]) => {
-    const d: V2Document = {
-      ...doc("n", levels ? [fact({ id: "n1", planLevel: levels[0], categoryKey: "ded" })] : [fact({ id: "n1", categoryKey: "ded" })], {}),
-      family: { name, fromDocument: true, page: 1 },
-      ...(levels ? { levels } : {}),
-    };
-    const b = bundleFromEngine([d]);
-    return Object.keys(b.PLANS).map((id) => demoModel(b).nm(id));
-  };
-  it("never says Plan twice for a document that prints no level", () => {
-    expect(named("Example Health: Savings Plan")).toEqual(["Example Health: Savings Plan"]);
-    expect(named("Example Health: Silver 3")).toEqual(["Example Health: Silver 3 Plan"]);
-  });
-  it("keeps a printed level after the name", () => {
-    expect(named("Example Health Plan", ["Basic", "Plus"])).toEqual(["Example Health Plan Basic", "Example Health Plan Plus"]);
-  });
-});

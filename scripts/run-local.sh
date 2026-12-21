@@ -89,7 +89,7 @@ for _ in $(seq 60); do
 done
 curl -fs "http://127.0.0.1:$ENGINE_PORT/health" >/dev/null || { echo "The engine did not answer within 60 s." >&2; exit 1; }
 
-(cd "$ROOT/web" && unset ENGINE_ANTHROPIC_API_KEY ENGINE_GEMINI_PAID_API_KEY && exec env "${web_env[@]}" ./node_modules/.bin/next dev -p "$WEB_PORT") &
+(cd "$ROOT/web" && unset ENGINE_ANTHROPIC_API_KEY ENGINE_GEMINI_PAID_API_KEY && exec env "${web_env[@]}" ./node_modules/.bin/next dev -H 127.0.0.1 -p "$WEB_PORT") &
 pids+=($!)
 echo "Open http://127.0.0.1:$WEB_PORT  (AI for uploads: $([ "$AI" = 1 ] && echo "on, with consent" || echo off)). Ctrl-C stops both."
 while kill -0 "${pids[0]}" 2>/dev/null && kill -0 "${pids[1]}" 2>/dev/null; do sleep 2; done

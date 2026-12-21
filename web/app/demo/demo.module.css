@@ -1767,6 +1767,13 @@
   .topright .tagline {
     display: none;
   }
+  /* the title keeps whole words: the two buttons sit on their own line */
+  .vheadRow {
+    flex-wrap: wrap;
+  }
+  .vheadRow > div:first-child {
+    flex: 1 0 100%;
+  }
   .topright .accLink {
     font-size: 13px;
     text-align: right;
