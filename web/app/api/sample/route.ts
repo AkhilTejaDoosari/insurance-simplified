@@ -1,4 +1,4 @@
-// "Try a sample comparison" (owner order 2026-12-04, demo-first).
+// "Try a sample plan" (owner order 2026-12-04, demo-first).
 //
 // POST -> a brand-new normal session for this visitor, filled from the read-only sample
 //         template (app/lib/samples/create-session.ts): the usual HttpOnly capability cookie,

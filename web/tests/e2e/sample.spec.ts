@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockCompare } from "./compare-mock";
 
-/** "Try a sample comparison" on the live landing (owner order 2026-12-04, demo-first). The
+/** "Try a sample plan" on the live landing (owner order 2026-12-04, demo-first). The
  *  server side (template, sessions, deletion) is proven on the local stack by
  *  tests/integration/sample-session.db.test.ts; here /api/sample is mocked with invented
  *  documents: the landing asks nothing of the server before the click; the button opens the
@@ -46,7 +46,7 @@ const NOT_SEEDED = {
   json: { error: { code: "NOT_FOUND", message: "The sample comparison isn't available right now.", retryable: false, requestId: "r" } },
 };
 
-const BUTTON = { name: "Try a sample comparison" };
+const BUTTON = { name: "Try a sample plan" };
 
 test("the landing asks nothing before the click; with no sample seeded the click says so plainly", async ({ page }) => {
   const calls = await mockSample(page, NOT_SEEDED);
@@ -55,7 +55,7 @@ test("the landing asks nothing before the click; with no sample seeded the click
   expect(calls.posts() + calls.others()).toBe(0);
   await page.getByRole("button", BUTTON).click();
   await expect(page.getByRole("status").filter({ hasText: "The sample comparison isn't available right now." })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your insurance fine print, in plain words." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Understand and compare US health plans (Summary of Benefits and Coverage)." })).toBeVisible();
   expect(calls.posts()).toBe(1);
   expect(calls.others()).toBe(0);
 });
@@ -119,6 +119,17 @@ test("a failing sample (server error) is a plain message too, and can be tried a
   await page.getByRole("button", BUTTON).click();
   await expect.poll(calls.posts).toBe(2);
 });
+
+for (const [name, width] of [["desktop", 1440], ["phone", 390]] as const)
+  test(`the home page says who it is for, offers the sample and links to the accuracy page (${name}, owner 2026-12-20)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Understand and compare US health plans (Summary of Benefits and Coverage).");
+    await expect(page.getByRole("button", BUTTON)).toBeVisible();
+    await expect(page.getByText("the sample compares two public plans from the same employer")).toBeVisible();
+    await expect(page.locator("main, [data-demo-root]").getByRole("link", { name: "How accurate is this?" }).first()).toHaveAttribute("href", "/accuracy");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
 
 test("/demo never offers the sample", async ({ page }) => {
   await mockSample(page, { status: 500, json: {} });

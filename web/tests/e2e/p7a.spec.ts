@@ -118,7 +118,7 @@ test.describe("desktop 1440", () => {
   // upload screen's words (its "You upload" step); before, the landing expected toHaveCount(0).
   test("the live landing and the upload screen say files are deleted after 24 hours", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Your insurance fine print, in plain words." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Understand and compare US health plans (Summary of Benefits and Coverage)." })).toBeVisible();
     await expect(page.getByText(/^One to five plan PDFs\. Deleted after 24 hours\.$/)).toBeVisible();
     // Owner 2026-12-04 (demo-first): the demo notice on every page also says "Deleted after 24
     // hours."; the page itself still says it once, outside that notice.

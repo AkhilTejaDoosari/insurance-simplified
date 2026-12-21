@@ -10,7 +10,8 @@ import { SourceButton, cx } from "./shared";
  *  hours." in the upload screen's words (owner, 2026-11-29): reads refuse a session at 24 hours
  *  and the hourly sweep deletes it (app/lib/ops/session-lifetime.ts, docs/operations.md §2).
  *  /demo keeps the approved copy. */
-/** The live landing's "Try a sample comparison" (owner order 2026-12-04, demo-first). When no
+/** The live landing's "Try a sample plan" (owner orders 2026-12-04 and 2026-12-20: two public
+ *  SBCs from the same employer, opened as a comparison). When no
  *  sample is seeded (or anything fails) the click says so in plain words: fail closed. */
 export interface SampleOffer {
   busy: boolean;
@@ -31,7 +32,15 @@ export function Landing({
     <div className={s.page}>
       <section className={s.hero}>
         <div>
-          <h1>Your insurance fine print, in plain words.</h1>
+          {live ? (
+            // owner 2026-12-20: SBC-first
+            <h1 className={s.heroLong}>
+              Understand and compare US health plans{" "}
+              <span className={s.heroSub}>(Summary of Benefits and Coverage).</span>
+            </h1>
+          ) : (
+            <h1>Your insurance fine print, in plain words.</h1>
+          )}
           <p className={s.lede}>
             Upload up to five plan documents. We pull out what you&apos;ll pay, what&apos;s covered and what isn&apos;t,
             explain every term, and link each fact to the page it came from.
@@ -40,15 +49,20 @@ export function Landing({
             <button type="button" className={s.btn} onClick={() => go("upload")}>
               Compare my documents
             </button>
+            {live && sample && (
+              <button type="button" className={cx(s.btn, s.sec)} onClick={sample.onTry} disabled={sample.busy} aria-busy={sample.busy}>
+                {sample.busy ? "Opening the sample…" : "Try a sample plan"}
+              </button>
+            )}
             <button type="button" className={cx(s.btn, s.sec)} onClick={() => go("find")}>
               I don&apos;t have my documents
             </button>
-            {live && sample && (
-              <button type="button" className={cx(s.btn, s.sec)} onClick={sample.onTry} disabled={sample.busy} aria-busy={sample.busy}>
-                {sample.busy ? "Opening the sample…" : "Try a sample comparison"}
-              </button>
-            )}
           </div>
+          {live && sample && (
+            <p className={s.sampleNote}>
+              No upload needed: the sample compares two public plans from the same employer, as at open enrollment.
+            </p>
+          )}
           {live && sample?.error && (
             <p className={s.assurance} role="status">
               {sample.error}
@@ -56,6 +70,14 @@ export function Landing({
           )}
           <p className={s.assurance}>
             If something can&apos;t be confirmed from your document, we say so and show you where to look.
+            {live && (
+              <>
+                {" "}
+                <a className={s.accLink} href="/accuracy">
+                  How accurate is this?
+                </a>
+              </>
+            )}
           </p>
         </div>
         <div

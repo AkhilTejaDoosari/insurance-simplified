@@ -1,4 +1,4 @@
-// "Try a sample comparison" end to end on a LOCAL Supabase stack (scripts/e2e-local-supabase.sh:
+// "Try a sample plan" end to end on a LOCAL Supabase stack (scripts/e2e-local-supabase.sh:
 // Postgres + PostgREST + Storage, db/migrations applied). SKIPS (never fake-passes) unless
 // SUPABASE_URL points at this machine and a bucket is set: a hosted project is never touched.
 // Made-up data only: the synthetic tests/fixtures PDFs and made-up engine extractions.
