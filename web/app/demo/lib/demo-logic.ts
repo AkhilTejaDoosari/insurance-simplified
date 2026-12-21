@@ -2,6 +2,7 @@
  * Pure logic of the /demo screens, ported 1:1 from the owner-approved demo
  * (docs/v2/demo/template.html). Nothing here touches the DOM, so it is unit-tested.
  */
+import { ENGINE_LEVEL } from "./demo-adapter";
 import type { DemoBasis, DemoBundle, DemoCut, DemoFact, DemoState, DemoTier, LiveContact } from "./demo-adapter";
 import { printedAmountCount } from "@/app/lib/engine/shown-value";
 import { conditionsText } from "@/app/lib/engine/shown-claim";
@@ -205,7 +206,12 @@ export function demoModel(B: DemoBundle) {
     return d;
   };
   const docOf = (id: string) => docById(PLANS[id][0]);
-  const nm = (id: string) => docOf(id).family + " " + PLANS[id][1];
+  // "State Health Plan: Savings Plan", never "... Savings Plan Plan": the placeholder level of
+  // a document that prints none adds nothing to a name that already ends in "Plan"
+  const nm = (id: string) => {
+    const { family } = docOf(id);
+    return PLANS[id][1] === ENGINE_LEVEL && /\bplan$/i.test(family) ? family : family + " " + PLANS[id][1];
+  };
   const lv = (id: string) => PLANS[id][1];
   const F = (id: string, k: string): DemoFact | undefined => FACTS[id]?.[k];
   const printed = (id: string, p: number): number | null => {

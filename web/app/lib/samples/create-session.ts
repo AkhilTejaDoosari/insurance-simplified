@@ -1,4 +1,4 @@
-// "Try a sample comparison" (owner order 2026-12-04, demo-first): a brand-new NORMAL session
+// "Try a sample plan" (owner order 2026-12-04, demo-first): a brand-new NORMAL session
 // for the visitor, filled from the read-only sample template with 0 engine and 0 model calls.
 //
 // The session-auth model and state ownership are unchanged: the session row, its capability

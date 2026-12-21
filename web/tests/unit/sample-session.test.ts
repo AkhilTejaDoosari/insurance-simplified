@@ -1,5 +1,5 @@
 /**
- * "Try a sample comparison" (owner order 2026-12-04, demo-first), with fakes: a read-only
+ * "Try a sample plan" (owner order 2026-12-04, demo-first), with fakes: a read-only
  * template outside `sessions/`, and a brand-new normal session per visitor. Made-up PDFs
  * (tests/fixtures) and made-up results only. The real-stack run is
  * tests/integration/sample-session.db.test.ts.

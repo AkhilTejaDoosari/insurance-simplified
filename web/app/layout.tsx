@@ -8,7 +8,7 @@ import DemoBanner from "@/app/components/DemoBanner";
 export const metadata: Metadata = {
   title: "Insurance Simplified",
   description:
-    "Understand insurance documents or compare plans with source evidence.",
+    "Understand and compare US health plans (Summary of Benefits and Coverage), with every value linked to its page.",
   icons: { icon: "/insurance-simplified-icon.png" },
 };
 

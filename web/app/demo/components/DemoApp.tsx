@@ -293,7 +293,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     };
   }, [live, isSample, screen]);
 
-  /* ---------- live: "Try a sample comparison" (owner order 2026-12-04, demo-first) ---------- */
+  /* ---------- live: "Try a sample plan" (owner order 2026-12-04, demo-first) ---------- */
   // POST /api/sample makes a brand-new normal session for this visitor (its own capability
   // cookie, 24 hours, closed like any upload) and answers its saved results through the
   // read-back gate, so the results screen opens at once. Nothing is asked of the server
@@ -630,6 +630,11 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             </button>
             <div className={s.topright}>
               <span className={s.tagline}>Document-first. Evidence-led.</span>
+              {live && (
+                <a className={s.accLink} href="/accuracy">
+                  How accurate is this?
+                </a>
+              )}
               {!live && (
                 <span className={s.headerTag}>
                   <FlaskConical size={14} aria-hidden />
@@ -848,7 +853,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
 }
 
 const SESSION_KEY = "insurance-simplified:v2-session";
-// Which session in this tab came from "Try a sample comparison": a display choice only
+// Which session in this tab came from "Try a sample plan": a display choice only
 // (which needs the screen opens with), never authorization - the capability cookie is.
 const SAMPLE_KEY = "insurance-simplified:v2-sample";
 function remember(id: string, sample = false) {
