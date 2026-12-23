@@ -8,8 +8,8 @@ resources or enable billing (`docs/operations.md` §4 "Approval boundary").
 Phase 5 (`../specs/002-aws-launch/`, commands in `../specs/002-aws-launch/runbook.md`). The VPS steps below stay as reference
 for the Docker Compose setup, which AWS reuses.
 
-**AWS (002, in progress; nothing applied).** One Region, us-east-2. Look with `--profile aws-view`; run Terraform with
-`AWS_PROFILE=deploy`; never as admin, except the one bootstrap apply by the owner (002 T005). Limits and prices:
+**AWS (002, in progress; nothing applied).** One Region, us-east-2. Look with `--profile aws-view`; changes run
+only in GitHub Actions after the owner clicks Approve (002 T004); never as admin, except the one bootstrap apply by the owner (002 T005). Limits and prices:
 `docs/operations.md` §4 "AWS hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
 
 **Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on the owner's
@@ -218,13 +218,15 @@ activity; failure e-mails go to whoever last changed the workflow's cron line.
 
 ### 6. Terraform plan (stops here without the owner's credentials)
 
+Vercel and Supabase parts only. The AWS part is planned and applied in GitHub Actions, never from a computer
+(`../specs/002-aws-launch/contracts/deployer-role.md`).
+
 ```bash
 cd infra/terraform
 read -rs VERCEL_API_TOKEN && export VERCEL_API_TOKEN
 read -rs SUPABASE_ACCESS_TOKEN && export SUPABASE_ACCESS_TOKEN
 read -rs TF_VAR_supabase_db_password && export TF_VAR_supabase_db_password
 export TF_VAR_ops_check_token="$(cat ~/.is-ops-check-token)"
-export AWS_PROFILE=deploy                     # exists after 002 T005; never an admin profile
 cp staging.tfvars.example staging.tfvars      # untracked; add the secret web_env values
 terraform init
 terraform plan -var-file=staging.tfvars -var enable_web=true -var enable_supabase=true \

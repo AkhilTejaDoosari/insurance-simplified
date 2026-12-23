@@ -29,8 +29,8 @@ it can be removed and rebuilt by command.
 - Q: How is the server paid for? → A: at most $20 a month in total, AI included: $5 for AI, $15 for AWS. The server sleeps and wakes when a visitor needs it.
 - Q: Who creates the budget? → A: it exists: $20 a month, plus an anomaly alert at $5, both made by hand. Terraform must not
   make a second one.
-- Q: Who runs Terraform? → A: a `terraform-deployer` role with only the needed services. The owner's admin user applies the
-  bootstrap stack once.
+- Q: Who runs Terraform? → A: only GitHub Actions, after the owner clicks Approve, as a `terraform-deployer` role with only the
+  needed services. The Mac can only look. The owner's admin user applies the bootstrap stack once.
 - Q: Where do keys live? → A: SSM Parameter Store, SecureString (free), not Secrets Manager.
 - Q: Is about 2 minutes of waiting for a sleeping server acceptable? → A: yes.
 
@@ -108,7 +108,7 @@ approves, and goes back by itself if it isn't healthy.
 **Acceptance Scenarios**:
 
 1. **Given** a change with a failing test or a serious known weakness, **When** it is pushed, **Then** nothing is published.
-2. **Given** a published version, **When** the owner approves it, **Then** it goes live and the live check passes.
+2. **Given** a version that passed its scan, **When** the owner approves it, **Then** it is published, goes live and the live check passes.
 3. **Given** a version that never becomes healthy, **When** it is deployed, **Then** the previous one is running again.
 
 ---
@@ -160,7 +160,8 @@ email.
 - **FR-026**: The server MUST be off when nobody needs it: it wakes on a visitor's action, stops after 20 minutes without use, and
   runs at most 6 hours per UTC day. Health checks MUST NOT wake it.
 - **FR-027**: Terraform MUST run as a role limited to the services this feature uses, in us-east-2, with EKS, RDS, NAT gateways and
-  GPUs refused. The admin user is used only for the bootstrap stack, after the owner's yes.
+  GPUs refused. It MUST run only from the GitHub workflow, after the owner's approval there; no AWS credentials that can change
+  anything live on the owner's computer. The admin user is used only for the bootstrap stack, after the owner's yes.
 
 **Engine on AWS**
 
@@ -196,7 +197,7 @@ email.
 **Changes and scans**
 
 - **FR-019**: Every push MUST run the existing checks plus a scan of dependencies for known weaknesses.
-- **FR-020**: Changes on the main branch MUST build the engine image, scan it, and publish it without a long-lived AWS key.
+- **FR-020**: Changes on the main branch MUST build the engine image and scan it. After the owner's approval it is published, without a long-lived AWS key.
 - **FR-021**: A deploy MUST need the owner's approval, check health, and return to the previous version on failure.
 
 **Seeing**

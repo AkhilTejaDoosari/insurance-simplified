@@ -57,7 +57,8 @@ Independent tasks may run as parallel sub-agents in their own worktrees (max 3);
 Principles and approvals, never weaken them: @.specify/memory/constitution.md
 
 ## AWS
-AWS: default `--profile aws-view`; Terraform `--profile deploy`; never admin.
+AWS: `--profile aws-view` for looking; changes only through the approved GitHub workflow; never admin. The Approve click is the
+owner's: never approve a run or change the `production` environment, through `gh` or any other tool.
 
 ## Money
 - Never set a cap to 0 (invalid — use a small number).

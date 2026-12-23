@@ -6,13 +6,13 @@
 | bootstrap | Budget stop at $14 actual: two actions and their role | refuses new wakes and stops the server; attached to the existing budget |
 | bootstrap | `terraform-deployer` role, `insurance-boot-boundary` policy | [deployer-role.md](./deployer-role.md) |
 | bootstrap | State bucket | private, encrypted, versioned, locking on |
-| bootstrap | GitHub and Vercel identity providers; GitHub role | only this repository, `main` and the `production` environment |
+| bootstrap | GitHub and Vercel identity providers; GitHub roles for plan, apply and release | plan: `main`, read-only; apply and release: only the approved `production` environment ([deployer-role.md](./deployer-role.md)) |
 | main | VPC, one public subnet, internet gateway | no NAT gateway |
 | main | Firewall group | in: 443 and 80 from anywhere; nothing else |
 | main | EC2 server (t3.medium, `standard` CPU credits), 20 GB encrypted disk, Elastic IP | off unless used; shutdown means stop, not delete; identity service version 2 required; no key pair |
 | main | Server role | exactly the permissions in research §3 |
 | main | ECR repository | tags cannot be overwritten; keeps the last 3 images |
-| by hand | Parameter Store keys, `/insurance-app/...`, SecureString, standard tier (free) | typed by the owner with `infra/ops/put-key.sh`; not in Terraform, because Terraform would keep the values in its state file |
+| approved workflow | Parameter Store keys, `/insurance-app/...`, SecureString, standard tier (free) | typed by the owner into GitHub's `production` secrets, stored by `infra/ops/put-key.sh` in an approved run, then deleted from GitHub; not in Terraform, because Terraform would keep the values in its state file |
 | main | Uploads bucket | private, encrypted, public access blocked, versioning off, 1-day rule on `sessions/` |
 | main | Vercel role | this project's production only; read, write, delete, list on the uploads bucket; start this one server and read its state; it cannot stop or change it |
 | main | CloudWatch log groups (14 days), dashboard, alarms, SNS email topic | see [alerts.md](./alerts.md) |

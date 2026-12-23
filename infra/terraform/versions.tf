@@ -30,9 +30,8 @@ provider "vercel" {
 
 provider "supabase" {}
 
-# us-east-2 only (D-141); the deployer role refuses every other Region. No profile is written
-# here: run Terraform with AWS_PROFILE=deploy, never as admin (AGENTS.md "AWS"). Without one it
-# stops, because this Mac has no default AWS credentials.
+# us-east-2 only (D-141); the deployer role refuses every other Region. It gets
+# its access from GitHub Actions after the owner's approval, never from a profile on a computer (D-145).
 provider "aws" {
   region = "us-east-2"
 

@@ -3704,3 +3704,17 @@ Owner decision. Changes D-142 items 1 and 2; the rest of D-142 stays.
 2. **The demo video and the explain checkpoint** are moved to later and belong to no feature now; parked in 002's board.
 3. **Every feature ends with a 5-line "what we built and why"** in its `tasks.md` Log. Required by `AGENTS.md`, so the owner can learn
    from it later.
+
+### D-145 — AWS changes run only from GitHub, after the owner clicks Approve; the Mac can only look (2026-12-22)
+
+Owner decision. Replaces D-141 item 4. Nothing is applied.
+
+1. **`aws-view` stays view-only.** No role trusts it, so it needs no MFA device. The planned path from `aws-view` to `terraform-deployer`
+   with an MFA code is removed, and there is no `deploy` profile.
+2. **The path:** a workflow plans on `main`; the apply job waits in the GitHub environment `production` until the owner clicks Approve;
+   its GitHub role then assumes `terraform-deployer`. Permissions, us-east-2 lock, deny list and the $14 stop are unchanged.
+3. **Planning has its own read-only role,** because the plan runs before any approval.
+4. **No AWS credentials that can change anything live on the Mac.** So storing keys, copying the sample to S3, publishing images, stopping
+   and destroying also run as approved workflows.
+5. **Bootstrap** is still applied once as `akhil-admin`, after the owner's yes; then the owner signs out.
+6. **Known limit:** the Mac's GitHub login could approve through GitHub's API. Claude never does (`AGENTS.md`).

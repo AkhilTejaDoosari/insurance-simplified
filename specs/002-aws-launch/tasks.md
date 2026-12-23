@@ -14,7 +14,7 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 - [ ] T001 Owner: answers for the start:
   - yes to start this feature: **given** 2026-12-22
   - the site is non-commercial: **confirmed** 2026-12-22
-  - MFA device on `aws-view`: **owner is adding it**; needed by T005, checked there
+  - who changes AWS: **decided** 2026-12-22 (D-145): only the approved GitHub workflow; `aws-view` only looks
   - the engine's domain name: **OPEN**. Remind the owner before T026, which cannot start without it
 - [x] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
 - [x] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
@@ -23,11 +23,11 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T004 Create the bootstrap stack (state bucket, `terraform-deployer` role and boundary as in `contracts/deployer-role.md`, GitHub and Vercel identities, budget stop at $14) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; the $20 budget and $5 anomaly alert are read, never created or imported; settle the "To confirm (T004)" points; `fmt`, `validate`, `plan` clean (FR-001, FR-025, FR-027)
-- [ ] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, then signs out of it; set up profile `deploy`; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
-- [ ] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`
+- [ ] T004 Create the bootstrap stack (state bucket, `terraform-deployer` role and boundary as in `contracts/deployer-role.md`, GitHub roles for plan, apply and release, GitHub and Vercel identities, budget stop at $14) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; `terraform-deployer` trusts only the apply role, never `aws-view`. Create `.github/workflows/infra.yml` (plan on `main` with the read-only role; `apply`, `destroy`, `stop` and `proof` only in the `production` environment; skipped with a notice until it is configured) and test its text in `web/tests/ops/infra-workflow.test.ts` (no stored AWS key, no job outside `production` can use the apply role, plan file never an artifact, pinned actions); the $20 budget and $5 anomaly alert are read, never created or imported; settle the "To confirm (T004)" points; `fmt`, `validate`, `plan` clean (FR-001, FR-025, FR-027)
+- [ ] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, then signs out of it; the owner creates the GitHub environment `production` with the settings in `contracts/deployer-role.md`; show that no AWS login on the Mac can change anything; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
+- [ ] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`; the first plan runs in GitHub, for the AWS part only (Vercel and Supabase stay switched off there)
 
-From here on Terraform runs with `--profile deploy` only.
+From here on Terraform changes AWS only through `.github/workflows/infra.yml`, after the owner clicks Approve.
 
 **Checkpoint**: the budget stop and the Region lock exist and nothing that runs does.
 
@@ -39,7 +39,7 @@ From here on Terraform runs with `--profile deploy` only.
 
 **Independent test**: budget stop shown; `terraform plan` lists only what `contracts/aws-resources.md` allows.
 
-- [ ] T007 [US2] Create network, firewall, server, role, fixed address and registry, all removable by one command as in `specs/002-aws-launch/research.md` §9, in `infra/terraform/modules/engine-aws/`; remove `infra/terraform/modules/engine-host/` and its use in `infra/terraform/main.tf`, `variables.tf` and `outputs.tf`; write `infra/ops/put-key.sh`, which stores one key in Parameter Store with hidden input (never on the command line, in the shell history or in output) and is tested with a fake `aws` in `web/tests/ops/put-key.test.ts` (FR-002, FR-003, FR-005, FR-006, FR-007)
+- [ ] T007 [US2] Create network, firewall, server, role, fixed address and registry, all removable by one command as in `specs/002-aws-launch/research.md` §9, in `infra/terraform/modules/engine-aws/`; remove `infra/terraform/modules/engine-host/` and its use in `infra/terraform/main.tf`, `variables.tf` and `outputs.tf`; write `infra/ops/put-key.sh`, which an approved workflow run uses to copy the keys from GitHub's `production` secrets to Parameter Store (never on a command line or in output) and is tested with a fake `aws` in `web/tests/ops/put-key.test.ts` (FR-002, FR-003, FR-005, FR-006, FR-007)
 - [ ] T008 [US2] Add a test that reads the plan and fails on any resource type not in `contracts/aws-resources.md`, in `web/tests/ops/aws-plan.test.ts` (FR-003, FR-006)
 - [ ] T009 [US2] Make `infra/engine-vps/docker-compose.yml` and `infra/engine-vps/deploy.sh` pull the image by commit from the registry, read keys from Parameter Store into a memory-only file, keep spending records on the disk volume and send logs to CloudWatch; update `web/tests/ops/engine-vps.test.ts` for the new behaviour without loosening a rule (FR-005, FR-007, FR-008)
 - [ ] T040 [US2] Write `infra/engine-vps/boot.sh` (keys and Compose after every wake) and `infra/engine-vps/idle-stop.sh` (20 minutes idle, 6 hours a day, never during a job) as in `specs/002-aws-launch/research.md` §10; test both with a fake clock and fake Docker in `web/tests/ops/engine-sleep.test.ts` (FR-005, FR-026)
@@ -67,7 +67,7 @@ From here on Terraform runs with `--profile deploy` only.
 - [ ] T014 [US3] Create the S3 adapter for the three interfaces in `web/app/lib/storage/s3-objects.ts`, with the rules of `data-model.md` (`StoredObject.key`, `StoredObject.type`, `StoredObject.size`, `StoredObject.age`) and the pinned packages in `web/package.json`; the suite of T011 passes (FR-009, FR-010, FR-013)
 - [ ] T015 [US3] Choose the store by `OBJECT_STORE_PROVIDER` with no silent change to another store in `web/app/lib/storage/objects.ts`, `web/app/lib/storage/sample-objects.ts` and `web/app/lib/ops/session-objects.ts`; `/api/ready` checks the chosen store in `web/app/api/ready/route.ts` (FR-010)
 - [ ] T016 [US3] Run the deletion, failed-upload and sweep tests with S3 chosen: extend `web/tests/ops/session-deletion.test.ts`, `web/tests/ops/session-expiry.test.ts`, `web/tests/ops/session-objects.test.ts` and `web/tests/ops/upload-failure-cleanup.test.ts` (FR-010)
-- [ ] T017 [US3] Add the S3 names to `infra/web-vercel/production.env.example` and `web/.env.example`, and the sample seeding option to `web/scripts/seed-demo/seed.ts`
+- [ ] T017 [US3] Add the S3 names to `infra/web-vercel/production.env.example` and `web/.env.example`, and a way to seed the sample without AWS access on the Mac: `web/scripts/seed-demo/seed.ts` writes it to the Supabase bucket as today, and an approved workflow run copies `samples/` from there to S3
 
 **Checkpoint**: everything passes locally with either store.
 
@@ -94,7 +94,7 @@ Built before the launch, so the first live day is visible.
 **Independent test**: the workflows pass on a branch without publishing.
 
 - [ ] T021 [P] [US4] Add `pip-audit` and `npm audit` (high and critical) to `.github/workflows/ci.yml`; fix or record what they find (FR-019)
-- [ ] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, publish through GitHub's identity, wait for approval in the `production` environment, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
+- [ ] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, wait for approval in the `production` environment, publish through GitHub's identity, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
 - [ ] T023 [US4] Test the workflow text (no stored AWS key, approval needed, pinned actions) in `web/tests/ops/engine-release.test.ts` (FR-020, FR-021)
 
 ---
@@ -107,10 +107,10 @@ Built before the launch, so the first live day is visible.
 
 - [ ] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
 - [ ] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
-- [ ] T026 [US1] **Before starting: ask the owner for the domain name (open in T001).** **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys with `infra/ops/put-key.sh` and points the domain at the fixed address (FR-002, FR-007)
-- [ ] T027 [US1] **Owner yes**: push, publish the first image and deploy the engine with `infra/engine-vps/deploy.sh` (wake the server first); lines 1–4 of the checklist that concern the engine pass
+- [ ] T026 [US1] **Before starting: ask the owner for the domain name (open in T001).** **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner types the keys into GitHub's `production` secrets, approves the run that stores them, deletes them from GitHub and points the domain at the fixed address (FR-002, FR-007)
+- [ ] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: apply `db/migrations/0011_value_reports.sql` to the hosted database, before the web (FR-015)
-- [ ] T029 [US1] **Owner yes**: seed the sample into S3 with `web/scripts/seed-demo/seed.ts` (commands in `specs/002-aws-launch/runbook.md` step 4)
+- [ ] T029 [US1] **Owner yes**: seed the sample with `web/scripts/seed-demo/seed.ts`, then approve the run that copies it to S3 (commands in `specs/002-aws-launch/runbook.md` step 4)
 - [ ] T030 [US1] **Owner yes**: set the names of `infra/web-vercel/production.env.example` in Vercel, deploy the web app and note the time of the switch in the Log (FR-015)
 - [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result; time 5 wakes and one read (SC-001, SC-002, SC-004, SC-008, SC-009); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
@@ -123,8 +123,8 @@ Built before the launch, so the first live day is visible.
 - [ ] T032 [US3] **Owner yes**: 24 hours after T030, delete what is left under `sessions/` in the old Supabase bucket and show it is empty; check both stores on 3 days in a row for files older than 26 hours; note the counts in the Log of `specs/002-aws-launch/tasks.md` (FR-014, SC-005)
 - [ ] T033 [US5] Cause one test alert and note when the email arrives; screenshot of the dashboard in `.local/review/` (SC-006)
 - [ ] T034 [US4] **Owner yes**: deploy a version that fails its health check, with `.github/workflows/engine-release.yml`; time the return to the previous one (SC-007)
-- [ ] T035 [US2] **Owner yes**: destroy and rebuild the main stack from `infra/terraform/`, following the rebuild list in `specs/002-aws-launch/research.md` §9 (address, image, sample), time it, run the checklist again; the budget and its stop stayed (FR-002, SC-003)
-- [ ] T043 [US2] **Owner yes**: test the budget stop: run its actions by hand, show that a wake is refused and the server is stopped, then undo; note the first full month's total (AWS, Anthropic, Google) in Spend (FR-025, SC-010)
+- [ ] T035 [US2] **Owner yes**: destroy and rebuild the main stack with approved runs of `.github/workflows/infra.yml`, following the rebuild list in `specs/002-aws-launch/research.md` §9 (address, image, sample), time it, run the checklist again; the budget and its stop stayed (FR-002, SC-003)
+- [ ] T043 [US2] **Owner yes**: test the budget stop: the owner runs its actions in the AWS console as `akhil-admin` (it belongs to bootstrap) and signs out, show that a wake is refused and the server is stopped, then undo; note the first full month's total (AWS, Anthropic, Google) in Spend (FR-025, SC-010)
 - [ ] T036 [US1] Owner: switch off the Starkwolf server after T031 passes; remove its steps from `infra/README.md` and `docs/operations.md`
 
 ---
@@ -155,9 +155,10 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · T001, T004, T005 rewritten: AWS changes only through the approved GitHub workflow; `aws-view` trusted by no role; no MFA code; nothing applied · D-145
 - 2026-12-22 · T003 · Terraform `>= 1.10`, `hashicorp/aws ~> 6.75` (6.75.0 in the lock file), us-east-2; `fmt` and `validate` pass; `plan` SKIPPED: no AWS resource yet and it needs the owner's Vercel and Supabase credentials
 - 2026-12-22 · T002 · rules recorded before any code: `docs/architecture.md` §1 and §3, `docs/operations.md` §2–4; prices and CPU credits confirmed from AWS's price files and EC2 guide (research §1)
-- 2026-12-22 · T001 · started; non-commercial confirmed; domain name still open, MFA being added
+- 2026-12-22 · T001 · started; non-commercial confirmed; domain name still open
 - 2026-12-22 · Demo video and explain checkpoint moved to later; they no longer belong to this feature · D-144
 - 2026-12-22 · Active feature; $20 is now the total with $5 for AI; keys in Parameter Store; waiting about 2 minutes accepted; Plan Finder parts moved to 001; nothing applied · D-142, D-143
 - 2026-12-22 · Hosting revised before the start: us-east-2, sleeping server, $20 a month, deployer role, Region lock; nothing applied · this folder, D-141

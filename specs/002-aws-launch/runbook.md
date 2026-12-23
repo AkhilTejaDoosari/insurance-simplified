@@ -29,23 +29,31 @@ was skipped.
 
 ## 1. AWS, from Terraform (T026)
 
-Run as `deploy`, never as admin. The bootstrap stack is the one exception: the owner applies it once as `akhil-admin` (T005).
+Nothing on the Mac can change AWS. Every change goes the same way:
+
+1. Push to `main`. GitHub → **Actions** → the `infra` run shows the plan.
+2. Read it. Anything not in [contracts/aws-resources.md](./contracts/aws-resources.md) means: reject.
+3. Open the waiting run → **Review deployments** → `production` → **Approve and deploy**.
+
+The bootstrap stack is the one exception: the owner applies it once as `akhil-admin`, then signs out (T005).
+Looking: `--profile aws-view`.
 
 An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
 comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when
 uploads are read by the background worker.
 
-**Undo:** `terraform destroy` on the main stack. The bootstrap stack, the budget and the anomaly alert stay.
+**Undo:** run the `infra` workflow with `destroy` and approve it. It removes the main stack only. The bootstrap stack, the budget and the anomaly alert stay.
 
-**To stop all server cost at once:** stop the server in the EC2 console and disable the Vercel role's start permission. The
+**To stop all server cost at once:** run the `infra` workflow with `stop` and approve it. It removes the Vercel role's start permission
+and stops the server. The
 address, disk and images still cost about $5.40 a month until the stack is destroyed.
 
 ## 2. Engine on the EC2 server (T027)
 
 Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
 tied to the old server. The server sleeps when unused, so wake it before a deploy. Keys come from SSM Parameter
-Store (`/insurance-app/...`, SecureString). Type each one once with `infra/ops/put-key.sh` and `--profile deploy`; after a change,
-restart the engine.
+Store (`/insurance-app/...`, SecureString). To set or change one: type it in GitHub → Settings → Environments →
+`production` → Environment secrets, approve the run that stores it (`infra/ops/put-key.sh`), delete it from GitHub, restart the engine.
 
 Names to fill (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
 `ENGINE_WEB_URL`, `ENGINE_PUBLIC_HOST`; `ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5),
@@ -78,7 +86,7 @@ psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0011_value_reports.s
 
 Replaces the two student plans with the two State Health Plan SBCs. Needs the hosted project's
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in the shell, and the S3 names and seeding option that T017 adds
-(before T017 the script writes to `SUPABASE_STORAGE_BUCKET`).
+(the script writes to `SUPABASE_STORAGE_BUCKET`; an approved workflow run then copies `samples/` to S3, so the Mac needs no AWS access).
 
 ```sh
 cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \

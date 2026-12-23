@@ -189,8 +189,8 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 
 **Added by 002 (names decided, code not built yet).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
 behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
-engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, typed by the owner with
-`infra/ops/put-key.sh`; they never reach Terraform's state, and the server holds them in memory only.
+engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, typed by the owner into GitHub's `production` secrets,
+stored by an approved run of `infra/ops/put-key.sh`, then deleted from GitHub; they never reach Terraform's state, and the server holds them in memory only.
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
@@ -245,7 +245,7 @@ Cloud Run text above describes the V1 single-service deployment.
 | Money | $20 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $5 |
 | Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
 | Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
-| Who | `aws-view` looks; `terraform-deployer` (profile `deploy`, MFA code) changes the main stack; admin applies bootstrap once |
+| Who | `aws-view` looks and can change nothing; AWS changes run only in GitHub Actions after the owner clicks Approve, as `terraform-deployer`; admin applies bootstrap once |
 | Never | EKS, RDS, NAT gateway, GPU |
 | Alerts | by email: 5xx above 5% for 5 minutes, more than 300 requests in 5 minutes, server on 6 hours in a day, a wake that fails, AI spend at 80% of the day or month cap. A sleeping engine is healthy and must not alert |
 | Logs | CloudWatch, 14 days, numbers and route names only |

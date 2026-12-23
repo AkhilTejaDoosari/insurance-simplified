@@ -53,8 +53,8 @@ measured document really cost was $0.127, but reservations are not given back.
 ## 3. Admin access and keys
 
 - **Decision**: SSM Session Manager for admin, no SSH port. Keys in SSM Parameter Store as SecureString, standard tier
-  (free; Secrets Manager costs $0.40 a secret). The owner types each value once into `infra/ops/put-key.sh`, which hides the input;
-  Terraform never handles them, so they cannot reach the state file. The server reads them into a memory-only file.
+  (free; Secrets Manager costs $0.40 a secret). The owner types each value into GitHub's `production` secrets; an approved run stores it with
+  `infra/ops/put-key.sh`, and the owner then deletes it from GitHub. Terraform never handles them, so they cannot reach the state file. The server reads them into a memory-only file.
 - **To confirm (T007)**: the default AWS key for SecureString needs no extra permission or cost.
 - **Server role**: read the parameters under `/insurance-app/`, pull images, write logs, SSM. No S3 access: the worker gets PDFs from the web app.
 - **Note**: containers need the server's identity service, so its hop limit is 2 and version 2 is required.
@@ -84,8 +84,8 @@ measured document really cost was $0.127, but reservations are not given back.
 ## 6. Releases
 
 - **Decision**: a push runs today's checks plus `pip-audit` and `npm audit`. On `main`, a second workflow builds the image,
-  scans it with Trivy, pushes it to ECR through GitHub's identity, then waits in the GitHub environment `production` for
-  the owner's approval and runs `deploy.sh` on the server through SSM. The script's existing health check and rollback stay.
+  scans it with Trivy, then waits in the GitHub environment `production` for the owner's approval, pushes it to ECR through
+  GitHub's identity and runs `deploy.sh` on the server through SSM. The script's existing health check and rollback stay.
 - **Blocking level**: high and critical weaknesses that have a fix. Exceptions need a dated line in the scan's ignore file.
 
 ## 7. Monitoring
@@ -135,6 +135,8 @@ These points are known AWS behaviour, not looked up for this plan; T007 checks t
 
 ## 12. Who may change AWS
 
-- **Decision**: [contracts/deployer-role.md](./contracts/deployer-role.md). Looking uses `aws-view`; Terraform uses `deploy` and an MFA
-  code; admin applies bootstrap once.
+- **Decision**: [contracts/deployer-role.md](./contracts/deployer-role.md). Looking uses `aws-view`, which no role trusts. Changes run
+  only in GitHub Actions after the owner's Approve; admin applies bootstrap once (D-145).
+- **Checked 2026-12-22** in GitHub's documentation: required reviewers are free for public repositories; the identity of a job with an
+  environment names the environment, not the branch; repositories created after 2026-07-15 use the format with numeric IDs (this one does).
 - **Why a boundary**: a role that can create roles could otherwise create a stronger one and escape its own limits.

@@ -6,7 +6,7 @@
 
 Terraform builds one small EC2 server, off until a visitor needs it, that runs the existing Docker Compose setup (engine, worker, Caddy for HTTPS), a
 private S3 bucket for uploads, the image registry, and CloudWatch for logs, dashboard and
-alerts. A small separate stack holds the state file, the deployer role, the Region lock and the budget stop; it is built first and
+alerts. Terraform changes AWS only from GitHub Actions, after the owner clicks Approve. A small separate stack holds the state file, the deployer and GitHub roles, the Region lock and the budget stop; it is built first and
 never removed. The $20 budget and the anomaly alert already exist, made by hand. The web
 app stays on Vercel; it gets an S3 adapter behind the existing storage interfaces and reaches S3 with short-lived
 access from Vercel's own identity. GitHub Actions scans, builds and publishes images and deploys after the
@@ -35,7 +35,7 @@ and Playwright; the live-site checklist
 **Performance Goals**: an SBC read in about the time measured today (157 s); asleep to ready in under 3 minutes (to be measured)
 
 **Constraints**: ports 443 and 80 only; no SSH; no long-lived AWS keys; no EKS, RDS, NAT gateway or GPU; at most $20 a
-month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions; Terraform runs as `deploy`, never admin
+month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions; AWS changes only through the approved GitHub workflow, never from the Mac, never admin
 
 **Scale/Scope**: one server, at most 6 hours a day, at least 25 AI-read documents a month under the $5 cap
 
@@ -52,7 +52,7 @@ month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions;
 | VI. Spending | The budget alert exists before any other resource. The server sleeps when unused, is limited to 6 hours a day, and is stopped at $14. AI: $5 a month, $2 a day, $0.20 a document. |
 | VII. Small changes | Compose file, Caddy, deploy script and storage interfaces are reused. No new service of our own. |
 | Fixed boundaries | Web on Vercel, engine on AWS, database on Supabase; Starkwolf is switched off. |
-| Approvals | Every `terraform apply`, migration, deploy, tag and push is its own task that waits for the owner's yes. |
+| Approvals | `terraform apply` waits for the owner's click on Approve in GitHub. Every apply, migration, deploy, tag and push is its own task that waits for the owner's yes. |
 
 **Rules in `docs/` that this feature changes** (T002 records them first): `docs/architecture.md` §1 and §3 (owner of PDF
 bytes), `docs/operations.md` §2–4 (storage, hosting, alerts).
@@ -73,7 +73,7 @@ specs/002-aws-launch/
 
 ```text
 infra/
-├── terraform/bootstrap/               NEW  state bucket, deployer role, Region lock, budget stop, identities; never destroyed
+├── terraform/bootstrap/               NEW  state bucket, deployer and GitHub roles, Region lock, budget stop, identities; never destroyed
 ├── terraform/modules/engine-aws/      NEW  network, firewall, server, role, address, registry
 ├── terraform/modules/uploads-s3/      NEW  bucket, deletion rule, CORS, role for Vercel
 ├── terraform/modules/monitoring/      NEW  log groups, metrics, dashboard, alarms, email topic
@@ -81,7 +81,7 @@ infra/
 ├── terraform/{main,variables,outputs,versions}.tf  EDIT
 ├── engine-vps/docker-compose.yml, deploy.sh, Caddyfile  EDIT pull from the registry, CloudWatch logs, secrets
 ├── engine-vps/boot.sh, idle-stop.sh  NEW  fetch keys and start after each wake; stop when idle or at the daily limit
-├── ops/put-key.sh                     NEW  type a key into Parameter Store with hidden input
+├── ops/put-key.sh                     NEW  approved run: copy a key from GitHub's secrets to Parameter Store
 └── ops/live-check.sh                  NEW  automatic part of the checklist
 web/
 ├── app/lib/storage/s3-objects.ts      NEW  the three storage interfaces on S3
@@ -89,7 +89,7 @@ web/
 └── tests/unit/storage-contract.test.ts  NEW  one suite, every adapter
 web/app/lib/engine/wake.ts, web/app/api/engine/wake/route.ts  NEW  start the server, report its state
 engine/app/core/metrics.py             NEW  one log line shape that CloudWatch turns into numbers
-.github/workflows/{ci,engine-release}.yml  EDIT / NEW
+.github/workflows/{ci,infra,engine-release}.yml  EDIT / NEW / NEW
 ```
 
 **Structure Decision**: keep the folder name `infra/engine-vps/` (tests and scripts name it); its content becomes the AWS
