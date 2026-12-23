@@ -84,6 +84,17 @@ describe("bootstrap stack", () => {
     expect(tf).not.toMatch(/resource "aws_(budgets_budget"|ce_anomaly)|^import /m);
   });
 
+  it("needs one budget limit of 20 USD; 'monthly' is checked in the runbook, because the provider never fills in time_unit", () => {
+    const code = tf.replace(/^\s*#.*$/gm, "");
+    expect(code).toContain("length(self.budget_limit) == 1");
+    expect(code).toContain('alltrue([for l in self.budget_limit : tonumber(l.amount) == 20 && l.unit == "USD"])');
+    expect(code).not.toContain("time_unit");
+    const step0 = readFileSync(path.join(REPO, "specs/002-aws-launch/runbook.md"), "utf8").split("## 0. ")[1];
+    const check = step0.indexOf("aws budgets describe-budget --profile aws-view");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(step0.indexOf("terraform plan"));
+  });
+
   it("keeps key values out of state: write-only, and no plain value", () => {
     const keys = readFileSync(path.join(BOOT, "keys.tf"), "utf8").replace(/^\s*#.*$/gm, "");
     expect(keys).toMatch(/^\s*value_wo\s+= "PLACEHOLDER"$/m);

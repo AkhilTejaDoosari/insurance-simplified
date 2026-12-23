@@ -29,7 +29,18 @@ was skipped.
 
 ## 0. Bootstrap, once, by the owner (T005)
 
-In your own Terminal, not through Claude. Needs Terraform 1.11 or later.
+First show that the budget is monthly and $20. Terraform checks only the $20: its AWS provider does not read the period. Looking is enough, so
+this uses `aws-view` (when its session has expired: `aws login --profile aws-view`):
+
+```sh
+aws budgets describe-budget --profile aws-view --budget-name "My Monthly Cost Budget" \
+  --account-id "$(aws sts get-caller-identity --profile aws-view --query Account --output text)" \
+  --query 'Budget.[TimeUnit,BudgetLimit.Amount,BudgetLimit.Unit]' --output text   # expect: MONTHLY  20.0  USD
+```
+
+Anything else than MONTHLY, 20 and USD: stop, no plan.
+
+The rest in your own Terminal, not through Claude. Needs Terraform 1.11 or later.
 
 ```sh
 cd infra/terraform/bootstrap

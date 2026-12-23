@@ -2,17 +2,18 @@ data "aws_caller_identity" "current" {}
 
 # FR-001: the owner's $20 budget must exist before anything else. Read only: Terraform never
 # creates, changes or imports it, nor the $5 anomaly alert.
+# "Monthly" is checked in runbook step 0 before the plan, not here: the provider (6.75.0, and its
+# main branch on 2026-12-23) declares time_unit for this lookup but never fills it in.
 data "aws_budgets_budget" "monthly" {
   name = var.budget_name
 
   lifecycle {
     postcondition {
       condition = (
-        self.time_unit == "MONTHLY" &&
         length(self.budget_limit) == 1 &&
         alltrue([for l in self.budget_limit : tonumber(l.amount) == 20 && l.unit == "USD"])
       )
-      error_message = "The owner's monthly budget must exist and be 20 USD. Nothing is created without it."
+      error_message = "The owner's budget must have one limit, 20 USD. Nothing is created without it."
     }
   }
 }
