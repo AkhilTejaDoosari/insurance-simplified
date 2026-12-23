@@ -120,8 +120,8 @@ Nothing is typed on the server. The approved release workflow (002 T022) wakes i
 | models, prices, providers, caps (per document, UTC day and UTC month) | `engine-vps/live.settings`, committed |
 | `ENGINE_PUBLIC_HOST`, `ENGINE_WEB_URL` | the release workflow, kept in `/var/lib/insurance-app/host.env` |
 
-- **Before AI can run** the owner reads each account's data-retention terms and fills in `ENGINE_CLOUD_RETENTION_REVIEWED` in
-  `live.settings`. While it is empty the engine calls no model.
+- **AI runs only** for the providers in `ENGINE_CLOUD_RETENTION_REVIEWED` in `live.settings`: the owner accepted their
+  data-retention terms (2026-12-23). While it is empty the engine calls no model.
 - **Never** `docker compose config` on the server: it prints the keys.
 - Docker keeps a container's keys on its disk, so containers are removed before every stop and again at every start. The
   `engine-state` volume stays (spending ledgers).

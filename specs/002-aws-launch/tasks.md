@@ -19,9 +19,9 @@ table only says who does what next.
 | 1 | T001 | Name the **engine's domain**. Recommended: a subdomain of a domain already owned. Blocks row 7 |
 | 2 | T005 | Runbook steps 0 and 1a: apply bootstrap once, create the `production` environment, add the secret and the variables, paste the 3 keys, run the key check, sign out. Set `AWS_INFRA_READY` last. Then run and approve `proof` |
 | 3 | T006 | Run the `infra` workflow and read its first plan. Don't approve it yet |
-| 4 | T044 | Set the monthly limits: $3 at Anthropic, $2 at Google. In the same visit read both accounts' **data-retention terms**, then say yes to filling in `ENGINE_CLOUD_RETENTION_REVIEWED` in `infra/engine-vps/live.settings`. While it is empty no AI model runs, so do this before row 8 |
+| 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
 | 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
-| 6 | T025 | Approve the **privacy notice draft**, `docs/privacy-notice-draft.md`. Give a contact address; confirm that Supabase is still on the free plan with no manual export; opt out of AI training in Vercel. Claude then builds the page |
+| 6 | T025 | Approve the **privacy notice draft**, `docs/privacy-notice-draft.md`. Give a contact address; confirm that Supabase is still on the free plan with no manual export; opt out of AI training in Vercel. Claude then builds the page. Also decide: "for adults 18 and over" in the notice and beside the AI consent box (Google's terms forbid sites likely used by minors), and one line that AI providers may process text outside the US |
 | 7 | T026 | Approve the AWS apply, click the confirmation email, check that no key is still the placeholder, point the domain at the fixed address, set the GitHub variable `ENGINE_PUBLIC_HOST` |
 | 8 | T027 | Approve the Engine release run |
 | 9 | T028 | Say yes to database migration 0011 |
@@ -35,9 +35,9 @@ table only says who does what next.
 | 17 | T036 | Switch off the Starkwolf server, only after T031 passes |
 | 18 | T037–T039 | Claude finishes the README and the final checks; the owner says yes to the `v2.0.0` tag |
 
-**What the providers' public pages say** (read 2026-12-23; the owner still reads the terms of the two accounts): Anthropic does not train on
-the content and deletes it within 30 days, flagged content after up to 2 years. Google's paid Gemini does not use it to improve products and logs prompts for
-"a limited period", with no number of days.
+**What the providers' public pages say** (read 2026-12-23, accepted by the owner the same day): Anthropic does not train on the content and deletes it
+within 30 days; flagged content up to 2 years, its safety scores up to 7. Google's paid Gemini does not use it to improve products and keeps it 55 days
+to detect abuse, where Google employees may review flagged content. Both longer if the law requires it.
 
 **Smaller decisions, each with a recommendation:**
 
@@ -84,7 +84,7 @@ From here on Terraform changes AWS only through `.github/workflows/infra.yml`, a
 - [x] T041 [US2] Start the server and report `EngineState` in `web/app/lib/engine/wake.ts` and `web/app/api/engine/wake/route.ts`, with the rate limits and the 40 wakes a day; call it from upload and comparison; pinned `@aws-sdk/client-ec2` in `web/package.json`; tests: opening a page never wakes, a refused start says unavailable (FR-025, FR-026)
 - [x] T042 [US2] Make a sleeping engine normal: `web/app/lib/engine/meta.ts` (AI consent appears once awake), `web/app/api/compare/route.ts` (wait and repeat), `web/app/api/ready/route.ts` and `infra/ops/health-alert.mjs` (asleep is healthy, a failed wake is not); show the "reader is starting" line in the upload and comparison screens; desktop and phone screenshots for the owner (FR-023, FR-026)
 - [x] T010 [US2] Set the owner's limits in `infra/web-vercel/production.env.example` and `infra/engine-vps/providers/direct.env.example`; test the values in `web/tests/ops/vercel-env.test.ts` (FR-004)
-- [ ] T044 [US2] Owner: set monthly spend limits at both AI companies, as a backstop behind the app's own $5 (FR-004). Use a separate Anthropic workspace and a separate Google project for the live site, so paid test runs don't use up its limit. Start with $3 and $2 (together $5) and change the split after the first month. Note "set" and the date in the Log, no account details:
+- [x] T044 [US2] Owner: set monthly spend limits at both AI companies, as a backstop behind the app's own $5 (FR-004). Use a separate Anthropic workspace and a separate Google project for the live site, so paid test runs don't use up its limit. Start with $3 and $2 (together $5) and change the split after the first month. Note "set" and the date in the Log, no account details:
   - **Anthropic, $3**: open `platform.claude.com/spending/spend-limits` → "Workspace limits" → choose the live site's workspace → next to "Monthly spend limit" click **Set limit** → `3`. (The organization's own limit on the same page would stop your test runs too.) When it is reached, calls are refused.
   - **Google, $2**: `aistudio.google.com/spend` → choose the live site's project → "Monthly spend cap" → **Edit spend cap** → `2`. Google calls it experimental and about 10 minutes late, so it can go slightly over.
 - [x] T045 [US2] Add the $5 monthly AI cap to the daily and per-document ones, as in `data-model.md`: `OPS_MONTHLY_SPEND_CAP_USD` in `web/app/lib/ops/spend-cap.ts`, `ENGINE_MONTHLY_SPEND_CAP_USD` in `engine/app/recovery/budget.py`, 80% alert in `infra/ops/spend-alert.sh`; tests: missing cap = no paid call, daily above monthly = no paid call, a full day does not use up the month, a new month opens again, the visitor gets the existing "busy" answer (FR-004, FR-023)
@@ -193,6 +193,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T044 · owner: separate Anthropic workspace ($3 a month) and Google project ($2 a month, billing on), both limits set; one live key in each; retention terms accepted (Anthropic 30 days, Google 55) and `ENGINE_CLOUD_RETENTION_REVIEWED` filled in. **Google logs every request of a new project for 55 days by default: switched off**, also in the test project. Google's prepaid balance is shared with test runs: check it before a big run. Proof: the owner's screenshots and statement
 - 2026-12-23 · T042 · asleep and waking are healthy, a wake without an answer for 10 minutes is not; upload, reading and comparison wait and go on by themselves; 8 browser tests. 14 screenshots wait for the owner in `.local/review/002-t042/`
 - 2026-12-23 · T041 · POST `/api/engine/wake` starts the server, GET only looks; one start per sleep, 40 a day, 8 of them per visitor; a counter that fails means no wake. Fake AWS only: the real start is proven at the launch. `rate-limit.test.ts`: the new route was added to the list of limited routes
 - 2026-12-23 · T019 · log groups, filters, dashboard, 3 alarms, email topic; a test ties every filter to a field the engine really writes. The month's AI spend comes from the engine's own ledger (`app.recovery.month_spend`), sent by `idle-stop.sh`. Not tried against CloudWatch (`aws-view` may not test filters)

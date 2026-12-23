@@ -59,7 +59,7 @@ state with retry.
   erasure. On the Supabase **free** plan there are no automatic backups and no PITR, and a
   deleted Storage object is permanent unless bucket versioning is on (Supabase docs, read
   2026-11-30; `docs/privacy-notice-draft.md`); model providers keep what they received
-  under their own terms (e.g. up to 30 days); legacy tmp-fallback `*.result.json` files are not
+  under their own terms (Anthropic 30 days, Google 55 days, longer if flagged or required by law); legacy tmp-fallback `*.result.json` files are not
   wiped at close.
 - Third-party document handling: real PDFs that were authorized only for local
   processing must not be sent to an external LLM, telemetry, storage or

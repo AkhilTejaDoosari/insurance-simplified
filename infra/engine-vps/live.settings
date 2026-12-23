@@ -28,7 +28,8 @@ ENGINE_CLOUD_PROVIDERS=anthropic,gemini_paid
 ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved
 # ONLY THE OWNER fills this in, after reading each account's data-retention terms:
 # anthropic,gemini_paid. While it is empty no AI model is called.
-ENGINE_CLOUD_RETENTION_REVIEWED=
+# Accepted by the owner on 2026-12-23: Anthropic 30 days, Google 55 days (docs/privacy-notice-draft.md).
+ENGINE_CLOUD_RETENTION_REVIEWED=anthropic,gemini_paid
 
 # --- spending, USD (specs/002-aws-launch/runbook.md): an empty cap = no paid call -----------
 ENGINE_SPEND_CAP_USD=2

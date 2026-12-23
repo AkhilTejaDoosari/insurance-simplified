@@ -128,9 +128,8 @@ publishes the image, wakes the server and runs `infra/engine-vps/deploy.sh` ther
 
 1. GitHub → **Settings → Secrets and variables → Actions → Variables**: `ENGINE_PUBLIC_HOST` = the engine's host name, without `https://`.
    Without it the run ends after the scan. The name must already point at the fixed address (step 1).
-2. The settings (models, prices, providers, caps) are in `infra/engine-vps/live.settings`, in git. **`ENGINE_CLOUD_RETENTION_REVIEWED` is
-   empty there, so no AI model is called.** After reading each account's data-retention terms the owner has it set to
-   `anthropic,gemini_paid`. A changed setting goes live with the next approved release.
+2. The settings (models, prices, providers, caps) are in `infra/engine-vps/live.settings`, in git. `ENGINE_CLOUD_RETENTION_REVIEWED` is
+   `anthropic,gemini_paid` since the owner accepted both accounts' data-retention terms (T044); emptied, no AI model is called. A changed setting goes live with the next approved release.
 3. The three keys come from Parameter Store at every start (step 1a). The monthly limits in both provider consoles are T044.
 4. GitHub → **Actions** → **Engine release** → the newest run on `main` (or **Re-run all jobs**) → **Review deployments** → approve.
 

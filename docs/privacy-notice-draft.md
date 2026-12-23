@@ -47,8 +47,8 @@ What this does **not** cover:
 - **Stored files.** PDFs are in a private, encrypted store at Amazon (S3) that keeps no old versions, so a deleted
   file is gone. A second rule at Amazon deletes any file left after a day; it can run up to a day late.
 - **Model providers.** Text sent to a model provider (below) is kept by that provider
-  under its own terms (for example up to 30 days for abuse monitoring), and our deletion
-  cannot reach it.
+  under its own terms, and our deletion cannot reach it: Anthropic up to 30 days, Google
+  55 days, longer in the cases listed under "Model training and how long AI providers keep text".
 
 ## Who handles your data
 
@@ -70,16 +70,17 @@ refuses to send an uploaded document to them; no setting can turn that off. (Goo
 unpaid Gemini terms allow using inputs to improve products, with human review — that is
 why.)
 
-## Model training
+## Model training and how long AI providers keep text
 
 As far as each provider's published terms say:
 
 - **Anthropic:** its Commercial Terms say it may not train models on customer content from its
-  services. It deletes inputs and outputs within 30 days, unless they are flagged under its usage
-  policy (kept up to 2 years) or the law requires otherwise.
+  services. It deletes inputs and outputs within 30 days. If its safety systems flag content, it may keep
+  that content for up to 2 years and its safety scores for up to 7 years.
 - **Google (paid Gemini API):** its terms say it does not use prompts or responses of the paid service to
-  improve its products. It logs them "for a limited period of time" to detect abuse; the terms do not
-  give the number of days.
+  improve its products. To detect abuse it keeps prompts, context and answers for 55 days, and authorized
+  Google employees may review flagged content. We have turned off the extra request log in our own Google project.
+- **Both** may keep data longer if the law requires it.
 - **Amazon Web Services:** says it does not access or use customer content without the customer's
   agreement, and does not move it out of the chosen Region.
 - **Supabase:** its terms say it will not use customer data to train AI models without
@@ -117,5 +118,6 @@ This draft changes with the site. The published version will carry its date.
 - Anthropic retention:
   https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data
 - Gemini API terms (paid and unpaid services): https://ai.google.dev/gemini-api/terms
+- Gemini API abuse monitoring (55 days, human review): https://aistudio.google.com/docs/usage-policies
 - AWS data privacy: https://aws.amazon.com/compliance/data-privacy-faq/
 - Groq services agreement: https://console.groq.com/docs/legal/services-agreement
