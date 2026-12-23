@@ -66,6 +66,7 @@ In GitHub → **Settings**:
 2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID` (a secret only so that logs hide it).
 3. On the same page under **Variables**, two names, no secrets: `VERCEL_TEAM_SLUG` (the same as above) and `VERCEL_PROJECT` =
    `insurance-simplified-demo`. `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
+   For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` = `2` and `OPS_MONTHLY_SPEND_CAP_USD` = `5`.
 4. **Last**, there too: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
    itself, without any approval rule. Until T006 is done, run only `proof`.
 
@@ -122,24 +123,23 @@ address, disk and images still cost about $5.40 a month until the stack is destr
 
 ## 2. Engine on the EC2 server (T027)
 
-Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
-tied to the old server. The server sleeps when unused, so wake it before a deploy. Keys come from SSM Parameter
-Store (`/insurance-app/...`, SecureString). To set or change one: step 1a, then restart the engine.
+Nothing is typed on the server. The run of **Engine release** that starts with every push to `main` that changes the engine builds, scans and, after your approval,
+publishes the image, wakes the server and runs `infra/engine-vps/deploy.sh` there.
 
-The three keys are in Parameter Store; the other names are settings, not secrets.
-All names (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
-`ENGINE_WEB_URL`, `ENGINE_PUBLIC_HOST`; `ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5),
-`_EFFORT` (low); `ENGINE_GEMINI_PAID_API_KEY`, `_MODEL` (gemini-3.8-flash), `_THINKING` (low); the four
-`ENGINE_PRICE_*` of those two; `ENGINE_CLOUD_PROVIDERS` and `ENGINE_CLOUD_RETENTION_REVIEWED`
-(both `anthropic,gemini_paid`, after reading each account's retention terms);
-`ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`; and the three caps above. The monthly limits in both
-provider consoles are T044.
+1. GitHub → **Settings → Secrets and variables → Actions → Variables**: `ENGINE_PUBLIC_HOST` = the engine's host name, without `https://`.
+   Without it the run ends after the scan. The name must already point at the fixed address (step 1).
+2. The settings (models, prices, providers, caps) are in `infra/engine-vps/live.settings`, in git. **`ENGINE_CLOUD_RETENTION_REVIEWED` is
+   empty there, so no AI model is called.** After reading each account's data-retention terms the owner has it set to
+   `anthropic,gemini_paid`. A changed setting goes live with the next approved release.
+3. The three keys come from Parameter Store at every start (step 1a). The monthly limits in both provider consoles are T044.
+4. GitHub → **Actions** → **Engine release** → the newest run on `main` (or **Re-run all jobs**) → **Review deployments** → approve.
 
-**Before AI is on:** `docs/privacy-notice-draft.md` must name Anthropic (direct), Google (paid
-Gemini) and AWS. Today it names KodeKey and the old server.
+**Before AI is on:** the privacy page is public (T025).
 
-**Undo:** `docker compose up -d` with the previous image. To stop AI only: empty
-`ENGINE_SPEND_CAP_USD` and restart.
+After the 360 minutes of a day are used up, a wake lasts about a minute, so release on the next day.
+
+**Undo:** a release that does not become healthy goes back to the previous version by itself. Otherwise revert the commit, push and approve
+that release. To stop AI only: empty `ENGINE_SPEND_CAP_USD` in `live.settings` and release.
 
 ## 3. Database, before the web (T028)
 

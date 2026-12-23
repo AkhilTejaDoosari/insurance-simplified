@@ -21,5 +21,7 @@ Run after the first launch, after the rebuild test and after every deploy. `infr
 | 13 | Leave the site alone for 25 minutes, then look in AWS | server stopped; `/api/ready` still 200 |
 | 14 | Open the home page, then start an upload | the page alone wakes nothing; the upload does, and shows the starting line |
 
+One computer can start the server at most 8 times a day (the site 40). After a refused start, wait 5 minutes before the next try.
+
 Local checks that need no account: `terraform fmt -check -recursive`, `terraform validate` in both stacks,
 `docker compose config -q`, `shellcheck infra/engine-vps/deploy.sh infra/ops/*.sh`, and the test suites in `AGENTS.md`.
