@@ -43,14 +43,15 @@ export async function uploadFiles(files: File[], fetchImpl: typeof fetch = fetch
       body: JSON.stringify({ step: "start", files: declared }),
     }),
   );
-  const started = start.body as { sessionId?: string; uploads?: { url: string }[] } | null;
+  const started = start.body as { sessionId?: string; uploads?: { url: string; headers?: Record<string, string> }[] } | null;
   if (!start.ok || !started?.sessionId || started.uploads?.length !== files.length) return start;
   // straight to Storage: no cookie and no app header goes with the file
   await Promise.all(
     files.map((f, i) =>
       fetchImpl(started.uploads![i].url, {
         method: "PUT",
-        headers: { "content-type": "application/pdf" },
+        // S3 signs these headers into the address and refuses the file without them
+        headers: started.uploads![i].headers ?? { "content-type": "application/pdf" },
         body: f,
         credentials: "omit",
       }).catch(() => null),

@@ -1,4 +1,4 @@
-// Direct upload to Supabase Storage (owner §4 #68, 2026-12-02). A Vercel function takes a
+// Direct upload to the object store, Supabase Storage or S3 (owner §4 #68, 2026-12-02). A Vercel function takes a
 // request body of at most 4.5 MB (https://vercel.com/docs/functions/limitations#request-body-size);
 // the 20 MiB opt-in needs the Performance (4 GB) memory setting, which Hobby doesn't have.
 // So a PDF never passes through a function body: POST /api/upload "start" checks what it
@@ -134,13 +134,13 @@ export async function startDirectUpload(
     console.error("[UPLOAD] createSessionDb failed", { requestId });
     return errorResponse("INTERNAL_ERROR", 503, { requestId, retryable: true });
   }
-  const uploads: { documentId: string; filename: string; url: string }[] = [];
+  const uploads: { documentId: string; filename: string; url: string; headers?: Record<string, string> }[] = [];
   try {
     for (const [i, f] of files.entries()) {
       const documentId = `doc-${i + 1}`;
       // the row first: it names the key before the browser can write the object
       const { objectKey } = await recordDocumentRow(sessionId, { documentId, filename: f.name, sha256: f.sha256 });
-      uploads.push({ documentId, filename: f.name, url: await signDocumentUpload(sessionId, objectKey) });
+      uploads.push({ documentId, filename: f.name, ...(await signDocumentUpload(sessionId, objectKey, f.size)) });
     }
   } catch (err) {
     // never the message or a URL: it can hold a token

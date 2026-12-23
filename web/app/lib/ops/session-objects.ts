@@ -17,7 +17,7 @@
 // Prefix operations are not on the ObjectStore seam (app/lib/storage/objects.ts, lane B):
 // Supabase Storage is driven here over its REST API (POST /object/list/{bucket}, DELETE
 // /object/{bucket} with the exact names), the local disk store (development) over the file
-// system. Logs counts only: never session ids, object keys or filenames.
+// system. The S3 store (app/lib/storage/s3-objects.ts) brings its own prefix operations. Logs counts only: never session ids, object keys or filenames.
 
 import { readdir, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -204,7 +204,7 @@ export function localPrefixObjects(rootDir: string): PrefixObjects {
   };
 }
 
-/** Prefix operations for the store that holds the objects; null when it has none (a
+/** Prefix operations for the store that holds the objects (S3: the store itself); null when it has none (a
  *  store this module does not know: deletion by key still works). */
 export function prefixObjectsFor(
   store: ObjectStore,

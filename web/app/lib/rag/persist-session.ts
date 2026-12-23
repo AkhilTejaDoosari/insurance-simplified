@@ -6,7 +6,7 @@ import {
 } from "@/app/lib/rag/postgres-vector";
 import {
   getDefaultObjectStore,
-  isSupabaseStorageConfigured,
+  isObjectStoreConfigured,
   putDocumentBytes,
   sessionObjectKeyFor,
   sha256Hex,
@@ -36,8 +36,9 @@ export class PersistenceError extends Error {
   }
 }
 
+/** The database and the chosen object store both have every name they need. */
 export function isDurableConfigured(): boolean {
-  return isPostgresConfigured() && isSupabaseStorageConfigured();
+  return isPostgresConfigured() && isObjectStoreConfigured();
 }
 
 export function durableDocumentId(

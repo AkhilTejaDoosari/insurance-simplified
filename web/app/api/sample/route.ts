@@ -15,7 +15,7 @@ import { errorResponse, newRequestId } from "@/app/lib/api-errors";
 import { createSessionDb, updateSessionStatusDb } from "@/app/lib/session-db";
 import { isDurableConfigured, recordDocumentRow, writeSessionPages } from "@/app/lib/rag/persist-session";
 import { saveEngineResults } from "@/app/lib/jobs/assemble";
-import { supabaseSampleObjects } from "@/app/lib/storage/sample-objects";
+import { resolveSampleObjects } from "@/app/lib/storage/sample-objects";
 import { createSampleSession, type SampleSessionDeps } from "@/app/lib/samples/create-session";
 import { setCapabilityCookie } from "@/app/lib/ingestion/direct-upload";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
@@ -27,7 +27,7 @@ const UNAVAILABLE = "The sample comparison isn't available right now.";
 
 function realDeps(): SampleSessionDeps {
   return {
-    samples: supabaseSampleObjects(),
+    samples: resolveSampleObjects(),
     durable: isDurableConfigured,
     createSession: createSessionDb,
     recordDocumentRow,

@@ -7,7 +7,7 @@
 // DURABILITY GAP: session files live under os.tmpdir() and do not survive
 // process restarts / tmp eviction. This module stores ORIGINAL bytes in a
 // durable object store (local directory by default, Supabase Storage when
-// configured) keyed by content hash, while the DB/session metadata stays
+// configured, S3 when OBJECT_STORE_PROVIDER=s3: s3-objects.ts) keyed by content hash, while the DB/session metadata stays
 // authoritative for object_key + sha256.
 //
 // TRANSPORT: no new vendor — Supabase is already the chosen platform, so the
@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { requireScopeId } from "@/app/lib/rag/ownership";
+import { resolveS3Config, S3ObjectStore, type SignedUpload } from "@/app/lib/storage/s3-objects";
 
 // ------------------------------------------------------------------ hashing
 /** Full lowercase hex sha256 of raw bytes (DB `documents.sha256` format). */
@@ -400,13 +401,44 @@ export class SupabaseStorageAdapter implements ObjectStore {
 // ---------------------------------------------------------------- factory
 let defaultStore: ObjectStore | undefined;
 
+/** What OBJECT_STORE_PROVIDER says. Anything but the two known names is "unknown", never a guess. */
+export function objectStoreProvider(env: NodeJS.ProcessEnv = process.env): "s3" | "supabase" | "unset" | "unknown" {
+  const value = env.OBJECT_STORE_PROVIDER;
+  if (!value) return "unset";
+  return value === "s3" || value === "supabase" ? value : "unknown";
+}
+
+/** True when the chosen durable store has every name it needs; uploads answer 503 otherwise. */
+export function isObjectStoreConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  switch (objectStoreProvider(env)) {
+    case "s3":
+      return resolveS3Config(env) !== null;
+    case "unknown":
+      return false;
+    default:
+      return isSupabaseStorageConfigured(env);
+  }
+}
+
+/** A store was named in OBJECT_STORE_PROVIDER and cannot be used: never replaced by another one. */
+export class ObjectStoreChoiceError extends Error {
+  constructor() {
+    super("OBJECT_STORE_PROVIDER names a store that is unknown or not fully configured");
+    this.name = "ObjectStoreChoiceError";
+  }
+}
+
 /**
- * Default store: Supabase Storage ONLY when SUPABASE_URL + SERVICE_KEY +
+ * The store OBJECT_STORE_PROVIDER names, or an error when it cannot be used (no silent change to
+ * another store). Unset: Supabase Storage ONLY when SUPABASE_URL + SERVICE_KEY +
  * SUPABASE_STORAGE_BUCKET are all set, otherwise the durable local store.
  * Auth-before-retrieval and scope gating live with the callers (routes pass
  * requireScopeId-checked session ids before touching bytes).
  */
 export function resolveObjectStore(): ObjectStore {
+  const provider = objectStoreProvider();
+  if (provider !== "unset" && !isObjectStoreConfigured()) throw new ObjectStoreChoiceError();
+  if (provider === "s3") return new S3ObjectStore();
   if (isSupabaseStorageConfigured()) return new SupabaseStorageAdapter();
   return new LocalFileObjectStore();
 }
@@ -477,18 +509,22 @@ export async function getDocumentBytes(
 
 /**
  * A one-time upload URL for a key of this session (owner §4 #68). Scope is validated
- * BEFORE signing; only the Supabase store can sign (the local store has no URL to give).
+ * BEFORE signing; the local store has no URL to give. S3 signs the declared size, the type and
+ * write-once into the address, and `headers` are what the browser must then send. Supabase's
+ * address fixes the key only; "finish" checks the stored bytes for both.
  */
 export async function signDocumentUpload(
   scopeId: unknown,
   objectKey: string,
+  size: number,
   store: ObjectStore = getDefaultObjectStore(),
-): Promise<string> {
+): Promise<{ url: string; headers?: SignedUpload["headers"] }> {
   const scope = requireScopeId(scopeId, "signDocumentUpload");
   const key = requireSessionOwnedKey(scope, objectKey, "signDocumentUpload");
   if (!key.startsWith(`sessions/${scope}/`)) throw new Error("signDocumentUpload: key is not this session's");
+  if (store instanceof S3ObjectStore) return store.signUpload(key, size);
   if (!(store instanceof SupabaseStorageAdapter)) throw new SupabaseStorageUnconfiguredError();
-  return store.signUpload(key);
+  return { url: await store.signUpload(key) };
 }
 
 /** A chunk size for streaming bytes already in memory (local store, legacy cache). */
@@ -503,7 +539,7 @@ export async function getDocumentStream(
 ): Promise<ReadableStream<Uint8Array> | undefined> {
   const scope = requireScopeId(scopeId, "getDocumentStream");
   const key = requireSessionOwnedKey(scope, objectKey, "getDocumentStream");
-  if (store instanceof SupabaseStorageAdapter) return store.stream(key);
+  if (store instanceof SupabaseStorageAdapter || store instanceof S3ObjectStore) return store.stream(key);
   const bytes = await store.get(key);
   return bytes === undefined ? undefined : bytesStream(bytes);
 }

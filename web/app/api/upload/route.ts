@@ -14,6 +14,7 @@ import {
 import {
   deleteDocumentObjects,
   getDefaultObjectStore,
+  objectStoreProvider,
 } from "@/app/lib/storage/objects";
 import { readUploadedPdf, type ReadUpload } from "@/app/lib/ingestion/read-upload";
 import {
@@ -236,7 +237,9 @@ export async function DELETE(request: NextRequest) {
   // second call finishes a deletion an earlier one left DELETING. An already deleted
   // session still verifies (its capability hash is kept) and deletes again as a no-op.
   const { isDurableConfigured } = await import("@/app/lib/rag/persist-session");
-  if (isDurableConfigured()) {
+  // A store that is named but not usable goes this way too: the deletion stops at the files and
+  // answers 503 (the sweep retries it), never "deleted" while they are still there.
+  if (isDurableConfigured() || objectStoreProvider() !== "unset") {
     const { deleteSessionData } = await import("@/app/lib/ops/session-deletion");
     const result = await deleteSessionData(sessionId);
     if (!result.ok) {

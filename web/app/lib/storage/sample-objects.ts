@@ -17,7 +17,16 @@
 // server only, never a public or signed download URL. Errors carry an operation and status,
 // never a key, URL or body.
 
-import { isObjectKey, isSha256Hex, resolveSupabaseStorageConfig, type SupabaseStorageConfig } from "@/app/lib/storage/objects";
+import {
+  getDefaultObjectStore,
+  isObjectKey,
+  isObjectStoreConfigured,
+  isSha256Hex,
+  objectStoreProvider,
+  resolveSupabaseStorageConfig,
+  type SupabaseStorageConfig,
+} from "@/app/lib/storage/objects";
+import { S3ObjectStore } from "@/app/lib/storage/s3-objects";
 
 /** The one sample set the app offers. */
 export const SAMPLE_SET = "v1";
@@ -64,6 +73,15 @@ export interface SampleObjectStore {
 function requireSampleKey(key: unknown): string {
   if (!isSampleObjectKey(key)) throw new SampleStoreError("key check");
   return key;
+}
+
+/** The sample in the store OBJECT_STORE_PROVIDER names (the same one the sessions use: the copy is
+ *  made inside it). Null = that store is not configured; never another one instead. */
+export function resolveSampleObjects(): SampleObjectStore | null {
+  if (!isObjectStoreConfigured()) return null;
+  if (objectStoreProvider() !== "s3") return supabaseSampleObjects();
+  const store = getDefaultObjectStore();
+  return store instanceof S3ObjectStore ? store.samples() : null;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getDefaultObjectStore, isObjectStoreConfigured, objectStoreProvider } from "@/app/lib/storage/objects";
+import { S3ObjectStore } from "@/app/lib/storage/s3-objects";
 
 // "off": the AI model is intentionally not configured (light mode: neither LLM_BASE_URL nor
 // LLM_API_KEY is set). Nothing in the demo needs it, so it never fails readiness; one of the
@@ -32,7 +34,24 @@ async function checkSupabase(): Promise<Check> {
   }
 }
 
+/** S3 with the web app's own role: the whole way is tried, Vercel's token included. */
+async function checkS3(ms = 3000): Promise<Check> {
+  try {
+    const store = getDefaultObjectStore();
+    if (!(store instanceof S3ObjectStore)) return "unconfigured";
+    const signal = AbortSignal.timeout(ms);
+    const late = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new Error("timeout"))));
+    await Promise.race([store.check(signal), late]);
+    return "reachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/** The store the uploads use (OBJECT_STORE_PROVIDER), never another one. */
 async function checkStorage(): Promise<Check> {
+  if (!isObjectStoreConfigured()) return "unconfigured";
+  if (objectStoreProvider() === "s3") return checkS3();
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
   const bucket = process.env.SUPABASE_STORAGE_BUCKET;
