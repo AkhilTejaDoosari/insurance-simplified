@@ -94,8 +94,8 @@ Built before the launch, so the first live day is visible.
 **Independent test**: the workflows pass on a branch without publishing.
 
 - [ ] T021 [P] [US4] Add `pip-audit` and `npm audit` (high and critical) to `.github/workflows/ci.yml`; fix or record what they find (FR-019)
-- [ ] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, wait for approval in the `production` environment, publish through GitHub's identity, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
-- [ ] T023 [US4] Test the workflow text (no stored AWS key, approval needed, pinned actions) in `web/tests/ops/engine-release.test.ts` (FR-020, FR-021)
+- [x] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, wait for approval in the `production` environment, publish through GitHub's identity, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
+- [x] T023 [US4] Test the workflow text (no stored AWS key, approval needed, pinned actions) in `web/tests/ops/engine-release.test.ts` (FR-020, FR-021)
 
 ---
 
@@ -105,7 +105,7 @@ Built before the launch, so the first live day is visible.
 
 **Independent test**: `specs/002-aws-launch/quickstart.md` passes on a laptop and a phone.
 
-- [ ] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
+- [x] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
 - [ ] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
 - [ ] T026 [US1] **Before starting: ask the owner for the domain name (open in T001).** **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
 - [ ] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
@@ -155,6 +155,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T024 · `live-check.sh`, 10 tests against a fake site; the real engine image answers 401 without its token. The full port scan needs `nmap` on the Mac
+- 2026-12-23 · T022, T023 · `engine-release.yml` and `release.sh`; 12 tests. Local Trivy scan of today's engine image: 0 high or critical weaknesses with a fix. Publishing stays off until `AWS_INFRA_READY` and `ENGINE_PUBLIC_HOST` are set
 - 2026-12-23 · T006 code half: S3 backend in `versions.tf`; the first plan in GitHub waits for T005. Found by a scratch plan: the switched-off Vercel and Supabase providers still ask for a token and would have failed that first plan; `infra.sh` now gives placeholders
 - 2026-12-23 · T008 · `allowed-resources.txt`; `infra.sh` refuses any other type before anything can be approved; `aws-plan.test.ts` 14 tests pass, with NAT gateway, RDS and EKS refused
 - 2026-12-23 · T007, T012 · `engine-aws`, `uploads-s3` (and `monitoring`, T019, open until its log lines exist); `engine-host` removed. `fmt`, `validate` pass; scratch `plan` as `aws-view`: 44 to add, 0 to change, types equal the allowed list (budget and image lookups replaced, because `aws-view` may not read them). **Bootstrap policy changed before its first apply:** the boundary now names KMS (`contracts/deployer-role.md`)

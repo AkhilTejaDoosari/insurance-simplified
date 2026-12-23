@@ -1,7 +1,7 @@
 # Quickstart: the live-site checklist
 
 Run after the first launch, after the rebuild test and after every deploy. `infra/ops/live-check.sh` does the lines marked
-(auto). Undo steps: [runbook.md](./runbook.md), step by step from the end.
+(auto): `SITE_URL=https://... ENGINE_URL=https://... S3_BUCKET=... bash infra/ops/live-check.sh` (needs `nmap`). Undo steps: [runbook.md](./runbook.md), step by step from the end.
 
 | # | Check | Pass |
 |---|---|---|
