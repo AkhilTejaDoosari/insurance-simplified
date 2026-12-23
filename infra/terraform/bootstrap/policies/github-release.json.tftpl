@@ -1,0 +1,88 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RegistryLogin",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "PushImage",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:CompleteLayerUpload",
+        "ecr:DescribeImages",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:InitiateLayerUpload",
+        "ecr:PutImage",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": "arn:aws:ecr:us-east-2:${account}:repository/insurance-app-*"
+    },
+    {
+      "Sid": "SeeServer",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus",
+        "ssm:DescribeInstanceInformation",
+        "ssm:GetCommandInvocation"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "WakeEngine",
+      "Effect": "Allow",
+      "Action": "ec2:StartInstances",
+      "Resource": "arn:aws:ec2:us-east-2:${account}:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Name": "insurance-app-engine"
+        }
+      }
+    },
+    {
+      "Sid": "DeployOnEngine",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:us-east-2:${account}:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Name": "insurance-app-engine"
+        }
+      }
+    },
+    {
+      "Sid": "DeployWithShell",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:us-east-2::document/AWS-RunShellScript"
+    },
+    {
+      "Sid": "DenyKeys",
+      "Effect": "Deny",
+      "Action": [
+        "ssm:GetParameter*",
+        "ssm:PutParameter",
+        "ssm:DeleteParameter*"
+      ],
+      "Resource": "arn:aws:ssm:*:${account}:parameter/insurance-app/*"
+    },
+    {
+      "Sid": "DenyOtherRegions",
+      "Effect": "Deny",
+      "NotAction": [
+        "sts:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "us-east-2"
+        }
+      }
+    }
+  ]
+}

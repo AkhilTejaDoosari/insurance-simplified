@@ -73,7 +73,7 @@ specs/002-aws-launch/
 
 ```text
 infra/
-├── terraform/bootstrap/               NEW  state bucket, deployer and GitHub roles, Region lock, budget stop, identities; never destroyed
+├── terraform/bootstrap/               NEW  state bucket, deployer and GitHub roles, Region lock, budget stop, identities, key names; never destroyed
 ├── terraform/modules/engine-aws/      NEW  network, firewall, server, role, address, registry
 ├── terraform/modules/uploads-s3/      NEW  bucket, deletion rule, CORS, role for Vercel
 ├── terraform/modules/monitoring/      NEW  log groups, metrics, dashboard, alarms, email topic
@@ -81,7 +81,7 @@ infra/
 ├── terraform/{main,variables,outputs,versions}.tf  EDIT
 ├── engine-vps/docker-compose.yml, deploy.sh, Caddyfile  EDIT pull from the registry, CloudWatch logs, secrets
 ├── engine-vps/boot.sh, idle-stop.sh  NEW  fetch keys and start after each wake; stop when idle or at the daily limit
-├── ops/put-key.sh                     NEW  approved run: copy a key from GitHub's secrets to Parameter Store
+├── ops/infra.sh, aws-proof.sh         NEW  steps of the approved workflow; proof that the limits hold
 └── ops/live-check.sh                  NEW  automatic part of the checklist
 web/
 ├── app/lib/storage/s3-objects.ts      NEW  the three storage interfaces on S3

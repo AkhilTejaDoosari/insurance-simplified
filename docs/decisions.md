@@ -3718,3 +3718,16 @@ Owner decision. Replaces D-141 item 4. Nothing is applied.
    and destroying also run as approved workflows.
 5. **Bootstrap** is still applied once as `akhil-admin`, after the owner's yes; then the owner signs out.
 6. **Known limit:** the Mac's GitHub login could approve through GitHub's API. Claude never does (`AGENTS.md`).
+
+### D-146 — The engine's keys are pasted in the AWS console; Terraform only makes their names (2026-12-22)
+
+Owner decision. Replaces the GitHub route for keys in D-145 item 4; `infra/ops/put-key.sh` is dropped before it was written.
+
+1. **Terraform creates** `/insurance-app/ENGINE_SERVICE_TOKEN`, `ENGINE_ANTHROPIC_API_KEY` and `ENGINE_GEMINI_PAID_API_KEY` as SecureString with a
+   placeholder, and ignores later changes to the value. **The owner pastes** the real ones as `akhil-admin`, then signs out
+   (`specs/002-aws-launch/runbook.md` step 1a).
+2. **How, and why:** with an ordinary value, `ignore_changes` stops Terraform from overwriting a key but not from reading it back into the state
+   file. So the placeholder uses the write-only field `value_wo`, and the parameters are in the bootstrap stack, which only the owner
+   applies. Every GitHub role is denied reading or writing them.
+3. **The $14 stop is split** (found in T004): bootstrap holds its role and policy; the two budget actions are created in the main stack,
+   because each must name an existing role or server.

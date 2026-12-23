@@ -42,19 +42,23 @@ measured document really cost was $0.127, but reservations are not given back.
 
 - **Fact**: the owner made a $20 monthly budget and a $5 anomaly alert by hand on 2026-12-22.
 - **Decision**: leave both outside Terraform. Importing would put them at risk in a later destroy for no gain. The `bootstrap`
-  stack reads the budget by name, fails if it is missing, and attaches two actions at $14 actual: one adds a policy that
+  stack reads the budget by name and fails if it is missing. Two actions at $14 actual are attached to it by the main stack: one adds a policy that
   refuses `ec2:StartInstances` to the Vercel role, the other stops the server.
 - **Limit of this**: AWS updates billing data some hours late, so the stop can be late. One more day costs at most $0.25 for the
   server, plus $0.17 for the fixed parts; $14 leaves $1 below the $15 that AWS may use. The budget itself counts AWS only: it does
   not see Claude or Gemini, whose own limits are T044.
-- **To confirm (T004)**: the action types and that they reset with the new month, in the provider's and AWS's documentation.
+- **Confirmed (T004)**: the action types (`APPLY_IAM_POLICY`, `RUN_SSM_DOCUMENTS` with `STOP_EC2_INSTANCES`); both must name an existing role
+  or server. **Not documented**: that a finished action undoes itself in the new month; `resume` in `infra.yml` does it if not (T043).
 - **Rationale**: FR-001 and FR-002 together need two stacks. S3 locking needs Terraform 1.10; today's files say 1.9.
 
 ## 3. Admin access and keys
 
 - **Decision**: SSM Session Manager for admin, no SSH port. Keys in SSM Parameter Store as SecureString, standard tier
-  (free; Secrets Manager costs $0.40 a secret). The owner types each value into GitHub's `production` secrets; an approved run stores it with
-  `infra/ops/put-key.sh`, and the owner then deletes it from GitHub. Terraform never handles them, so they cannot reach the state file. The server reads them into a memory-only file.
+  (free; Secrets Manager costs $0.40 a secret). The bootstrap stack creates each one with a placeholder, and the
+  owner pastes the real value in the AWS console as admin (D-146). The server reads them into a memory-only file.
+- **Checked in the provider's code (6.75.0)**: a plain `value` with `ignore_changes` is not enough, because every refresh reads the real
+  key and saves it in the state file. `value_wo` (write-only) never saves it, but Terraform must still be allowed to read the
+  parameter. So the keys are in bootstrap, which only the owner applies, and every GitHub role is denied reading them.
 - **To confirm (T007)**: the default AWS key for SecureString needs no extra permission or cost.
 - **Server role**: read the parameters under `/insurance-app/`, pull images, write logs, SSM. No S3 access: the worker gets PDFs from the web app.
 - **Note**: containers need the server's identity service, so its hop limit is 2 and version 2 is required.

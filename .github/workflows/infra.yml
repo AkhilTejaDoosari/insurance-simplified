@@ -1,0 +1,132 @@
+# The only way AWS changes (D-145; specs/002-aws-launch/contracts/deployer-role.md):
+#   push to main  -> plan with a read-only role -> the owner clicks Approve -> apply that exact plan
+#   run by hand   -> apply, destroy, stop, resume or proof, with the same Approve
+# No AWS key is stored: GitHub's identity token is exchanged for access of at most 1 hour.
+# The repository is public, so logs are too: they show resource names and actions only, and the
+# plan file goes to the private state bucket, never to a GitHub artifact.
+# Off (a notice) until the owner has applied the bootstrap stack and set AWS_INFRA_READY (T005).
+name: Infra
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - "!infra/terraform/bootstrap/**"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "apply | destroy the main stack | stop the server and block waking | resume waking | proof of the limits"
+        type: choice
+        options: [apply, destroy, stop, resume, proof]
+        default: apply
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+env:
+  MODE: ${{ inputs.mode || 'apply' }}
+  AWS_REGION: us-east-2
+
+jobs:
+  ready:
+    name: Is AWS set up?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          READY: ${{ vars.AWS_INFRA_READY }}
+        run: |
+          if [ "$READY" = "true" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Infra skipped::AWS_INFRA_READY is not true, or this is not main. Nothing was planned."
+          fi
+
+  # No approval yet, so no power: this role can only read, and save the plan file.
+  plan:
+    name: Plan (read-only)
+    needs: ready
+    if: needs.ready.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      sha256: ${{ steps.plan.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        if: env.MODE == 'apply' || env.MODE == 'destroy'
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: us-east-2
+          mask-aws-account-id: true
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/insurance-boot-github-plan
+      - id: plan
+        if: env.MODE == 'apply' || env.MODE == 'destroy'
+        env:
+          STATE_BUCKET: insurance-boot-state-${{ secrets.AWS_ACCOUNT_ID }}
+        run: bash infra/ops/infra.sh plan "$MODE"
+      - if: env.MODE == 'proof'
+        run: bash infra/ops/aws-proof.sh plan
+
+  # GitHub holds this job until the owner clicks Approve in the production environment. Only then
+  # does it issue the identity that insurance-boot-github-apply trusts.
+  change:
+    name: Change AWS (after Approve)
+    needs: plan
+    if: needs.plan.outputs.changes == 'true' || contains(fromJSON('["stop", "resume", "proof"]'), inputs.mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        if: env.MODE == 'apply' || env.MODE == 'destroy'
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: us-east-2
+          mask-aws-account-id: true
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/insurance-boot-github-apply
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: us-east-2
+          mask-aws-account-id: true
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/terraform-deployer
+      - if: env.MODE == 'apply' || env.MODE == 'destroy'
+        env:
+          STATE_BUCKET: insurance-boot-state-${{ secrets.AWS_ACCOUNT_ID }}
+          PLAN_KEY: ${{ needs.plan.outputs.key }}
+          PLAN_SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: bash infra/ops/infra.sh apply
+      - if: env.MODE == 'stop' || env.MODE == 'resume'
+        run: bash infra/ops/infra.sh "$MODE"
+      - if: env.MODE == 'proof'
+        run: bash infra/ops/aws-proof.sh deployer

@@ -30,6 +30,8 @@ Free Groq/Gemini never see an upload (D-045, enforced in code).
 | `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
 | `ops/supabase-keepalive.sh`, `ops/spend-alert.sh`, `ops/daily-upload-check.mjs` | Run by `.github/workflows/supabase-keepalive.yml` (daily), `spend-alert.yml` (hourly), `daily-upload-check.yml` (daily); each skips with a notice until configured |
 | `terraform/` | Root module: Vercel project (+ firewall bot protection), Supabase free project, engine host record. Every part **off** by default (`enable_web`, `enable_supabase`, `enable_engine`) |
+| `terraform/bootstrap/` | AWS, applied once by the owner (002 T005): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names. Not applied yet |
+| `ops/infra.sh`, `ops/aws-proof.sh` | Steps of `.github/workflows/infra.yml` (plan, Approve, apply; stop, resume, destroy) and the proof that the limits hold |
 | `terraform/modules/web-vercel/` | `vercel_project` (root `web/`), one sensitive server variable per name (refuses `NEXT_PUBLIC_*`), `vercel_firewall_config`: Bot Protection managed ruleset (`challenge`), bypass for `/api/internal/*` and the daily check header |
 | `terraform/modules/supabase-prod/` | `supabase_project`, free tier (no `instance_size`), `prevent_destroy` |
 | `terraform/modules/engine-host/` | Documented null module: the VPS is not managed by Terraform (no provider, no resource) |

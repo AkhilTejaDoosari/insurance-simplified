@@ -27,6 +27,69 @@ uploads on the public site fail.
 When a limit is reached, the visitor is told so. Nothing is ever shown as confirmed because a check
 was skipped.
 
+## 0. Bootstrap, once, by the owner (T005)
+
+In your own Terminal, not through Claude. Needs Terraform 1.11 or later.
+
+```sh
+cd infra/terraform/bootstrap
+aws login --profile bootstrap-once --region us-east-2      # pick akhil-admin in the browser
+export AWS_PROFILE=bootstrap-once
+export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
+export TF_VAR_vercel_team_slug=<the part after vercel.com/ in your team's address>
+terraform init
+terraform plan -out=boot.tfplan                            # expect: 22 to add, 0 to change, 0 to destroy
+terraform apply boot.tfplan
+```
+
+Then move its state into the new bucket, so that it does not live only on the Mac (git ignores `*_override.tf`):
+
+```sh
+cat > backend_override.tf <<EOF
+terraform {
+  backend "s3" {
+    bucket       = "$(terraform output -raw state_bucket)"
+    key          = "boot/terraform.tfstate"
+    region       = "us-east-2"
+    use_lockfile = true
+  }
+}
+EOF
+terraform init -migrate-state
+rm boot.tfplan terraform.tfstate terraform.tfstate.backup  # only after "terraform state list" still shows everything
+```
+
+In GitHub → **Settings**:
+
+1. **Environments → New environment** → `production`. Required reviewers: you. "Prevent self-review": off. "Allow administrators to
+   bypass": **off**. Deployment branches: **Selected branches**, `main` only.
+2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID` (a secret only so that logs hide it).
+3. **Last**, on the same page under Variables: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
+   itself, without any approval rule. Until T006 is done, run only `proof`.
+
+Do step 1a now, then sign out: `aws logout --profile bootstrap-once`, delete that profile from `~/.aws/config`, and sign out in the browser.
+
+**Undo:** none needed; what it creates costs a few cents a month at most.
+
+## 1a. Paste the keys (T005, and whenever a key changes)
+
+Three parameters exist after bootstrap, each holding the word PLACEHOLDER:
+
+- `/insurance-app/ENGINE_SERVICE_TOKEN`
+- `/insurance-app/ENGINE_ANTHROPIC_API_KEY`
+- `/insurance-app/ENGINE_GEMINI_PAID_API_KEY`
+
+1. Sign in to the AWS console as `akhil-admin`. Top right: Region **US East (Ohio) us-east-2**.
+2. Search for **Systems Manager** → **Parameter Store** (left menu).
+3. Click the parameter's name → **Edit**.
+4. Leave Tier **Standard** and Type **SecureString** as they are. Replace **Value** with the key, with no space or line break after it.
+5. **Save changes**. Repeat for the other two.
+6. Check: each one shows **Version 2** or higher. Don't click "Show decrypted value" while sharing your screen.
+7. **Sign out.**
+
+`ENGINE_SERVICE_TOKEN` must be the same value as in Vercel. A running engine uses a changed key only after a restart. Terraform never puts the
+placeholder back and never stores a real value.
+
 ## 1. AWS, from Terraform (T026)
 
 Nothing on the Mac can change AWS. Every change goes the same way:
@@ -52,10 +115,10 @@ address, disk and images still cost about $5.40 a month until the stack is destr
 
 Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
 tied to the old server. The server sleeps when unused, so wake it before a deploy. Keys come from SSM Parameter
-Store (`/insurance-app/...`, SecureString). To set or change one: type it in GitHub → Settings → Environments →
-`production` → Environment secrets, approve the run that stores it (`infra/ops/put-key.sh`), delete it from GitHub, restart the engine.
+Store (`/insurance-app/...`, SecureString). To set or change one: step 1a, then restart the engine.
 
-Names to fill (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
+The three keys are in Parameter Store; the other names are settings, not secrets.
+All names (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
 `ENGINE_WEB_URL`, `ENGINE_PUBLIC_HOST`; `ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5),
 `_EFFORT` (low); `ENGINE_GEMINI_PAID_API_KEY`, `_MODEL` (gemini-3.8-flash), `_THINKING` (low); the four
 `ENGINE_PRICE_*` of those two; `ENGINE_CLOUD_PROVIDERS` and `ENGINE_CLOUD_RETENTION_REVIEWED`

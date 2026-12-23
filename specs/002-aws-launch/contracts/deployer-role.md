@@ -45,80 +45,19 @@ API or change the environment. Claude never does either (`AGENTS.md`).
 
 ## Permissions of `terraform-deployer`
 
-Allow is a list, so anything not named is refused. The denies repeat the owner's hard limits, so that a later wider allow
-cannot open them. `insurance-app-*` is the main stack's name prefix; `insurance-boot-*` is bootstrap's.
+The exact text is `infra/terraform/bootstrap/policies/deployer.json.tftpl`. Allow is a list, so anything not named is refused.
+`insurance-app-*` is the main stack's name prefix; `insurance-boot-*` is bootstrap's.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    { "Sid": "Read", "Effect": "Allow",
-      "Action": ["ec2:Describe*", "ecr:Describe*", "ecr:List*", "ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy",
-        "logs:Describe*", "logs:List*", "cloudwatch:Describe*", "cloudwatch:Get*", "cloudwatch:List*", "sns:Get*", "sns:List*",
-        "ssm:DescribeParameters", "iam:Get*", "iam:List*", "budgets:ViewBudget"],
-      "Resource": "*" },
-    { "Sid": "Network", "Effect": "Allow",
-      "Action": ["ec2:CreateVpc", "ec2:DeleteVpc", "ec2:ModifyVpcAttribute", "ec2:CreateSubnet", "ec2:DeleteSubnet",
-        "ec2:ModifySubnetAttribute", "ec2:CreateInternetGateway", "ec2:DeleteInternetGateway", "ec2:AttachInternetGateway",
-        "ec2:DetachInternetGateway", "ec2:CreateRouteTable", "ec2:DeleteRouteTable", "ec2:CreateRoute", "ec2:DeleteRoute",
-        "ec2:AssociateRouteTable", "ec2:DisassociateRouteTable", "ec2:CreateSecurityGroup", "ec2:DeleteSecurityGroup",
-        "ec2:AuthorizeSecurityGroup*", "ec2:RevokeSecurityGroup*", "ec2:AllocateAddress", "ec2:ReleaseAddress",
-        "ec2:AssociateAddress", "ec2:DisassociateAddress", "ec2:CreateTags", "ec2:DeleteTags"],
-      "Resource": "*" },
-    { "Sid": "Server", "Effect": "Allow",
-      "Action": ["ec2:RunInstances", "ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances",
-        "ec2:ModifyInstanceAttribute", "ec2:ModifyInstanceMetadataOptions", "ec2:ModifyInstanceCreditSpecification",
-        "ec2:AssociateIamInstanceProfile", "ec2:DisassociateIamInstanceProfile", "ec2:ModifyVolume"],
-      "Resource": "*" },
-    { "Sid": "ImageName", "Effect": "Allow", "Action": "ssm:GetParameter*",
-      "Resource": "arn:aws:ssm:us-east-2::parameter/aws/service/ami-amazon-linux-latest/*" },
-    { "Sid": "Buckets", "Effect": "Allow", "Action": "s3:*",
-      "Resource": ["arn:aws:s3:::insurance-app-*", "arn:aws:s3:::insurance-app-*/*"] },
-    { "Sid": "State", "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": ["arn:aws:s3:::insurance-boot-state-*", "arn:aws:s3:::insurance-boot-state-*/main/*",
-        "arn:aws:s3:::insurance-boot-state-*/plans/*"] },
-    { "Sid": "NamedServices", "Effect": "Allow",
-      "Action": ["ecr:*", "logs:*", "sns:*", "ssm:PutParameter", "ssm:DeleteParameter",
-        "ssm:AddTagsToResource", "ssm:RemoveTagsFromResource", "ssm:ListTagsForResource",
-        "cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:TagResource", "cloudwatch:PutDashboard",
-        "cloudwatch:DeleteDashboards"],
-      "Resource": ["arn:aws:ecr:us-east-2:<ACCOUNT>:repository/insurance-app-*",
-        "arn:aws:logs:us-east-2:<ACCOUNT>:log-group:/insurance-app/*", "arn:aws:sns:us-east-2:<ACCOUNT>:insurance-app-*",
-        "arn:aws:ssm:us-east-2:<ACCOUNT>:parameter/insurance-app/*",
-        "arn:aws:cloudwatch:us-east-2:<ACCOUNT>:alarm:insurance-app-*",
-        "arn:aws:cloudwatch::<ACCOUNT>:dashboard/insurance-app-*"] },
-    { "Sid": "RolesOnlyInsideTheBoundary", "Effect": "Allow",
-      "Action": ["iam:CreateRole", "iam:PutRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:DeleteRolePolicy"],
-      "Resource": "arn:aws:iam::<ACCOUNT>:role/insurance-app-*",
-      "Condition": { "StringEquals": { "iam:PermissionsBoundary": "arn:aws:iam::<ACCOUNT>:policy/insurance-boot-boundary" } } },
-    { "Sid": "RoleUpkeep", "Effect": "Allow",
-      "Action": ["iam:DeleteRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateAssumeRolePolicy", "iam:CreateInstanceProfile",
-        "iam:DeleteInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"],
-      "Resource": ["arn:aws:iam::<ACCOUNT>:role/insurance-app-*", "arn:aws:iam::<ACCOUNT>:instance-profile/insurance-app-*"] },
-    { "Sid": "GiveRoleToServerOnly", "Effect": "Allow", "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::<ACCOUNT>:role/insurance-app-*",
-      "Condition": { "StringEquals": { "iam:PassedToService": "ec2.amazonaws.com" } } },
-    { "Sid": "DenyNeverList", "Effect": "Deny",
-      "Action": ["eks:*", "rds:*", "ec2:CreateNatGateway"], "Resource": "*" },
-    { "Sid": "DenyReadingKeys", "Effect": "Deny", "Action": "ssm:GetParameter*",
-      "Resource": "arn:aws:ssm:us-east-2:<ACCOUNT>:parameter/insurance-app/*" },
-    { "Sid": "DenyOtherServerTypes", "Effect": "Deny", "Action": "ec2:RunInstances",
-      "Resource": "arn:aws:ec2:*:*:instance/*",
-      "Condition": { "StringNotEquals": { "ec2:InstanceType": ["t3.small", "t3.medium"] } } },
-    { "Sid": "DenyResizeToOtherTypes", "Effect": "Deny", "Action": "ec2:ModifyInstanceAttribute", "Resource": "*",
-      "Condition": { "Null": { "ec2:Attribute/InstanceType": "false" },
-        "StringNotEquals": { "ec2:Attribute/InstanceType": ["t3.small", "t3.medium"] } } },
-    { "Sid": "DenyOtherRegions", "Effect": "Deny", "NotAction": ["iam:*", "sts:*", "budgets:*"], "Resource": "*",
-      "Condition": { "StringNotEquals": { "aws:RequestedRegion": "us-east-2" } } },
-    { "Sid": "DenyTouchingTheLock", "Effect": "Deny",
-      "Action": ["iam:DeleteRolePermissionsBoundary", "iam:PutRolePermissionsBoundary", "iam:CreatePolicyVersion",
-        "iam:SetDefaultPolicyVersion", "iam:DeletePolicy*", "iam:CreateUser", "iam:CreateAccessKey", "budgets:ModifyBudget"],
-      "Resource": "*" }
-  ]
-}
-```
+| May | Only |
+|---|---|
+| network, one server and its disk, fixed address | us-east-2; server types t3.small and t3.medium, so no GPU can ever run |
+| buckets, registry, logs, alarms, dashboard, email topic | names starting with `insurance-app-` |
+| create roles | named `insurance-app-*` and carrying the boundary below |
+| read and write its state and the saved plans | `main/` and `plans/` in the state bucket; bootstrap's `boot/` is out of reach |
+| create, change and remove the two $14 actions | on the owner's budget, with the role `insurance-boot-budget-stop`; the budget itself cannot be changed |
 
-GPUs are refused by the two server-type rules: only t3.small and t3.medium can ever run, and neither has a GPU.
+**Denied, whatever is allowed later:** EKS, RDS, NAT gateways, other server types, other Regions, reading or writing the keys,
+changing the boundary, creating users or access keys, changing the budget.
 
 ## The Region lock on everything the stack creates
 
@@ -130,28 +69,33 @@ carries this lock:
   alone; the `us.` profile is called in us-east-2 and AWS may send the call to another US Region. The `global.` profile is
   refused, so text never leaves the US.
 
-```json
-[
-  { "Sid": "RegionLock", "Effect": "Deny", "NotAction": ["iam:*", "sts:*", "bedrock:InvokeModel*"], "Resource": "*",
-    "Condition": { "StringNotEquals": { "aws:RequestedRegion": "us-east-2" } } },
-  { "Sid": "BedrockUsOnly", "Effect": "Deny", "Action": "bedrock:InvokeModel*", "Resource": "*",
-    "Condition": { "StringNotEquals": { "aws:RequestedRegion": ["us-east-1", "us-east-2", "us-west-2"] } } }
-]
-```
+The exact text is `infra/terraform/bootstrap/policies/boundary.json.tftpl`.
 
 Source for the three Regions: the Claude Haiku 5.5 page of the Bedrock user guide, "Geo inference details", source Region
-us-east-2 (read 2026-12-22). T004 checks it again, because AWS can change the list.
+us-east-2 (read 2026-12-22), and AWS's own list of the profile's models (checked in T004).
 
-## Permissions of the plan role
+## Permissions of the other roles
 
-The `Read` and `ImageName` statements above; the settings (not the files) of `insurance-app-*` buckets; read on `main/*` and write on
-`plans/*` in the state bucket; the same denies. It plans without taking the state lock, so it needs no other write. T004 settles the exact list.
+Texts: `github-plan.json.tftpl` and `github-release.json.tftpl` in the same folder.
+
+- **Plan:** reads settings (never the files in `insurance-app-*` buckets) and the main state; its only write is a saved plan under `plans/`.
+  It plans without taking the state lock.
+- **Release:** pushes images, starts the server named `insurance-app-engine` and runs the deploy on it.
+- Neither can read a key or act outside us-east-2.
+
+## The $14 stop
+
+Bootstrap holds its power: the role `insurance-boot-budget-stop` and the policy `insurance-boot-no-wake`. The two budget actions are in the
+main stack, because an action must name the exact web role (T012) and server (T007), which do not exist at bootstrap.
+AWS documents no automatic undo in the new month. If waking is still blocked then, the owner approves an `infra.yml` run with `resume` (T043 checks).
 
 ## Proof (T005)
 
+The script is `infra/ops/aws-proof.sh` (`deployer`, `plan` or `view`).
+
 - An approved run of `infra.yml` in `proof` mode, as `terraform-deployer`: each of these is refused: create an EKS cluster, an RDS
   database, a NAT gateway; start a GPU server (`--dry-run`); list servers in us-east-1; create a role without the boundary; read a
-  stored key's value (writing one is allowed).
+  stored key's value.
 - The plan role is refused when it tries to assume `terraform-deployer` or to create anything.
 - On the Mac, `aws-view` is refused when it tries to assume each of the four roles, create anything or read a stored key.
 - Without Approve, the apply job stays waiting and nothing changes.

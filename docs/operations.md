@@ -189,8 +189,8 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 
 **Added by 002 (names decided, code not built yet).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
 behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
-engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, typed by the owner into GitHub's `production` secrets,
-stored by an approved run of `infra/ops/put-key.sh`, then deleted from GitHub; they never reach Terraform's state, and the server holds them in memory only.
+engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, created by the bootstrap
+stack with a placeholder and pasted by the owner in the AWS console (`specs/002-aws-launch/runbook.md` step 1a); they never reach Terraform's state, and the server holds them in memory only.
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
