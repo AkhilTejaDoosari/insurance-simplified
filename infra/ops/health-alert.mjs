@@ -6,13 +6,18 @@
 // the owner, and closes it once a later run passes. No new service, no document, no model
 // call, nothing spent.
 //
+// The engine's server sleeps when unused (002): "asleep" and "waking" are healthy, and this job only
+// looks (GET), so it never wakes it. It learns of a failed wake from /api/ready: the app notes when a
+// wake was asked for and when the engine answered; 10 minutes without an answer is engine=wake_failed
+// and 503, until a wake works again.
+//
 // Env: APP_BASE_URL (https origin; http only for localhost tests), optional OPS_CHECK_TOKEN
 // (sent as x-ops-check, the Vercel firewall bypass, never printed), HEALTH_TIMEOUT_MS
-// (10000), HEALTH_ATTEMPTS (2: one retry, so a single dropped request is not an outage).
+// (20000: with a sleeping engine /api/ready also asks AWS), HEALTH_ATTEMPTS (2: one retry, so a single dropped request is not an outage).
 // APP_BASE_URL unset -> a "skipped" notice and success.
 // Output: route, HTTP status and the ready check names with their states only.
 const env = process.env;
-const timeoutMs = Number(env.HEALTH_TIMEOUT_MS || 10000);
+const timeoutMs = Number(env.HEALTH_TIMEOUT_MS || 20000);
 const attempts = Math.max(1, Number(env.HEALTH_ATTEMPTS || 2));
 
 function origin(raw) {
@@ -76,6 +81,9 @@ for (const route of ["/api/health", "/api/ready"]) {
   console.log(`${route} ${r.status || "-"} ${r.ok ? "ok" : "FAIL"}${r.detail ? ` (${r.detail})` : ""}`);
   if (!r.ok) {
     failed = true;
+    if (/\bengine=wake_failed\b/.test(r.detail)) {
+      console.log("::error title=Engine does not wake::a wake was asked for and the engine does not answer within 10 minutes");
+    }
     console.log(`::error title=Health alert::${route} answered ${r.status || r.detail}${r.detail && r.status ? ` (${r.detail})` : ""}`);
   }
 }

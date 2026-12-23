@@ -23,7 +23,8 @@ import { FindDocuments } from "./FindDocuments";
 import { Landing } from "./Landing";
 import { DEMO_PDF_NOTE, PdfViewer, demoPdfUrl, type ViewerTarget } from "./PdfViewer";
 import { uploadFiles } from "../lib/upload-files";
-import { consentToSend, fetchCloudUploads, fetchUploadOptions, type UploadJudge } from "../lib/upload-options";
+import { consentToSend, fetchUploadOptions, type UploadJudge } from "../lib/upload-options";
+import { READER_UNAVAILABLE, engineWatch, waitForEngine } from "../lib/engine-wake";
 import {
   ChecksNotice,
   LiveReading,
@@ -32,6 +33,7 @@ import {
   showUploadNoAiNote,
   type JobView,
   type ReadPhase,
+  type ReaderState,
 } from "./LiveScreens";
 import { checkFilesDeep, inspectPdf, type Rejected } from "../lib/pdf-check";
 import { ResultsMain, type CompareState } from "./ResultsMain";
@@ -119,6 +121,18 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   // opens (the landing makes no request); any doubt keeps it hidden and consent unsent.
   const [cloudUploads, setCloudUploads] = useState(false);
   const [uploadJudge, setUploadJudge] = useState<UploadJudge>(null);
+  // the choice as it is now: reading may start minutes after the click, once the engine is awake
+  const consentRef = useRef(false);
+  consentRef.current = consentToSend(cloudUploads, consent);
+  // live: the reading engine sleeps when unused (002 US2). Asked for when files are chosen and
+  // again when they are read, never when a screen opens.
+  const [reader, setReader] = useState<ReaderState>("unknown");
+  const readerWait = useRef<{ stop: AbortController; done: Promise<"awake" | "unavailable" | "stopped"> } | null>(null);
+  const undecided = useRef(false);
+  const offered = useRef(false);
+  const starting = useRef(false);
+  const retrying = useRef(false);
+  const [queuedWaking, setQueuedWaking] = useState(false);
   const [phase, setPhase] = useState<ReadPhase>("uploading");
   const [readError, setReadError] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -178,6 +192,11 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const follow = useCallback(
     async (sid: string, seq: number) => {
       remember(sid); // a reload mid-read picks the reading up again
+      // The engine may have gone to sleep with these documents still queued (002 US2): then nothing
+      // would ever pick them up, so it is woken for them.
+      const engine = engineWatch();
+      let queued = 0;
+      setQueuedWaking(false);
       for (;;) {
         const r = await fetch(`/api/jobs/${encodeURIComponent(sid)}`, { credentials: "include", cache: "no-store" });
         const d = (await r.json().catch(() => null)) as {
@@ -196,6 +215,16 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
           setPhase("done");
           return;
         }
+        const all = d?.jobs ?? [];
+        if (!all.some((j) => j.status === "uploaded") || all.some((j) => /^(parsing|extracting|verifying)$/.test(j.status))) {
+          queued = 0;
+          setQueuedWaking(false);
+        } else if (++queued % 3 === 2) {
+          const state = await engine();
+          if (seq !== readSeq.current) return;
+          if (state === "unavailable") throw new Error(READER_UNAVAILABLE);
+          setQueuedWaking(state === "waking");
+        }
         await new Promise((res) => setTimeout(res, 2000));
         if (seq !== readSeq.current) return;
       }
@@ -209,7 +238,52 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     if (d?.jobs) setJobs(d.jobs);
   }, [sessionId]);
 
-  const read = useCallback(async () => {
+  /** Asks what the upload screen may offer. True: AI reading is offered. */
+  const loadOptions = useCallback(async (on: () => boolean) => {
+    const o = await fetchUploadOptions();
+    if (!on()) return false;
+    undecided.current = o.undecided === true;
+    setCloudUploads(o.cloudUploads);
+    setUploadJudge(o.uploadJudge);
+    if (!o.cloudUploads) setConsent(false);
+    return o.cloudUploads;
+  }, []);
+
+  /** Wakes the engine if it sleeps and waits for it; one wait at a time. The engine decides whether
+   *  AI reading is offered, so what it could not say asleep is asked before the wait ends. */
+  const wakeReader = useCallback(() => {
+    if (readerWait.current) return readerWait.current.done;
+    const stop = new AbortController();
+    let waited = false;
+    offered.current = false;
+    setReader("asking");
+    const done = waitForEngine({
+      signal: stop.signal,
+      onWaking: () => {
+        waited = true;
+        setReader("waking");
+      },
+    }).then(async (state) => {
+      if (state === "awake" && undecided.current) offered.current = await loadOptions(() => !stop.signal.aborted);
+      if (stop.signal.aborted || state === "stopped") return "stopped" as const;
+      readerWait.current = null;
+      setReader(state === "awake" && waited ? "ready" : state);
+      return state;
+    });
+    readerWait.current = { stop, done };
+    return done;
+  }, [loadOptions]);
+  // Leaving the upload screen ends the wait; the chosen files stay chosen.
+  useEffect(() => {
+    if (!live || screen !== "upload") return;
+    return () => {
+      readerWait.current?.stop.abort();
+      readerWait.current = null;
+      setReader("unknown");
+    };
+  }, [live, screen]);
+
+  const upload = useCallback(async () => {
     const seq = ++readSeq.current;
     setJobs([]);
     setBundle(null);
@@ -220,7 +294,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     go("reading");
     try {
       // one form for a small set; straight to Storage for a larger one (owner §4 #68)
-      const up = await uploadFiles(files);
+      const up = await uploadFiles(filesRef.current);
       const ud = up.body as { sessionId?: string } | null;
       if (seq !== readSeq.current) return;
       const refused = up.status === 422 ? uploadFailures(ud) : [];
@@ -238,7 +312,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ sessionId: ud.sessionId, cloudConsent: consentToSend(cloudUploads, consent) }),
+        body: JSON.stringify({ sessionId: ud.sessionId, cloudConsent: consentRef.current }),
       });
       const ed = (await ex.json().catch(() => null)) as {
         engine?: { documents?: V2Document[] };
@@ -262,21 +336,52 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       setReadError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
       setPhase("error");
     }
-  }, [files, consent, cloudUploads, go, show, follow]);
+  }, [go, show, follow]);
+
+  /** "Read my documents": the files are sent once the engine is awake. If AI reading could only be
+   *  offered now, the visitor chooses first and clicks again. */
+  const read = useCallback(async () => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      if ((await wakeReader()) !== "awake" || offered.current || !filesRef.current.length) return;
+    } finally {
+      starting.current = false;
+    }
+    await upload();
+  }, [wakeReader, upload]);
+
+  /** After an error. Documents that still wait for the engine are followed again, not sent twice;
+   *  else reading starts again from the upload screen, where a wait can be seen. */
+  const retryRead = useCallback(() => {
+    if (!sessionId || !jobs.some((j) => j.status === "uploaded")) {
+      retrying.current = true;
+      go("upload");
+      return;
+    }
+    const seq = ++readSeq.current;
+    setReadError("");
+    setPhase("reading");
+    follow(sessionId, seq).catch((e) => {
+      if (seq !== readSeq.current) return;
+      setReadError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      setPhase("error");
+    });
+  }, [sessionId, jobs, follow, go]);
+  useEffect(() => {
+    if (screen !== "upload" || !retrying.current) return;
+    retrying.current = false;
+    void read();
+  }, [screen, read]);
 
   useEffect(() => {
     if (!live || screen !== "upload") return;
     let on = true;
-    void fetchUploadOptions().then(({ cloudUploads: yes, uploadJudge: judge }) => {
-      if (!on) return;
-      setCloudUploads(yes);
-      setUploadJudge(judge);
-      if (!yes) setConsent(false);
-    });
+    void loadOptions(() => on);
     return () => {
       on = false;
     };
-  }, [live, screen]);
+  }, [live, screen, loadOptions]);
 
   // live upload results: whether uploads here are read by an AI provider (owner 2026-12-05, D).
   // Asked when an upload's results open; null until answered, so the note never flashes.
@@ -284,8 +389,9 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   useEffect(() => {
     if (!live || isSample || screen !== "results") return;
     let on = true;
-    void fetchCloudUploads().then((yes) => {
-      if (on) setResultsAi(yes);
+    void fetchUploadOptions().then((o) => {
+      // an engine that sleeps can't say: unknown, so no note
+      if (on) setResultsAi(o.undecided ? null : o.cloudUploads);
     });
     return () => {
       on = false;
@@ -543,9 +649,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     }
     setCompared({ key, state: { status: "loading" } });
     let gone = false;
+    const stop = new AbortController();
     const t = setTimeout(async () => {
       let state: CompareState = { status: "unavailable" };
-      try {
+      const ask = async () => {
         const r = await fetch("/api/compare", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -553,7 +660,23 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
           cache: "no-store",
           body: JSON.stringify({ sessionId, planIds: key.split("|") }),
         });
-        const d = (await r.json().catch(() => null)) as { comparison?: CompareView } | null;
+        return { r, d: (await r.json().catch(() => null)) as { comparison?: CompareView; state?: string } | null };
+      };
+      try {
+        let { r, d } = await ask();
+        // 202: the engine's server is starting (002 US2). Asked again once it is awake.
+        for (let i = 0; r.status === 202 && i < 3; i++) {
+          if (gone) return;
+          setCompared({ key, state: { status: "waking" } });
+          const engine = await waitForEngine({ signal: stop.signal });
+          if (gone) return;
+          if (engine !== "awake") {
+            setCompared({ key, state: { status: "unavailable", asleep: true } });
+            return;
+          }
+          ({ r, d } = await ask());
+        }
+        if (d?.state === "unavailable") state = { status: "unavailable", asleep: true };
         if (r.ok && d?.comparison) {
           state = { status: "ready", M: demoModel(bundleFromComparison(engineDocs, d.comparison)) };
           compareCache.current.set(key, state);
@@ -565,6 +688,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     }, 150);
     return () => {
       gone = true;
+      stop.abort();
       clearTimeout(t);
     };
   }, [comparing, engineDocs, sessionId, idsKey, compareTick]);
@@ -656,10 +780,13 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               consent={consent}
               cloudUploads={cloudUploads}
               uploadJudge={uploadJudge}
+              reader={reader}
               onAdd={async (added) => {
                 setChecking((n) => n + 1);
                 try {
+                  const before = filesRef.current.length;
                   const r = await checkFilesDeep(filesRef.current, added, inspectPdf);
+                  if (r.files.length > before) void wakeReader(); // an upload begins: the engine is needed soon
                   filesRef.current = r.files;
                   setFiles(r.files);
                   setRejected(r.rejected);
@@ -680,6 +807,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             <LiveReading
               names={jobs.length ? jobs.map((j) => j.filename) : files.map((f) => f.name)}
               jobs={jobs}
+              waking={queuedWaking}
               onCancel={cancelRead}
               phase={phase}
               error={readError}
@@ -687,7 +815,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               incomplete={incomplete}
               busy={checksBusy}
               onResults={() => go("results")}
-              onRetry={read}
+              onRetry={retryRead}
               onStartOver={() => go("upload")}
             />
           ) : (

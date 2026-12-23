@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
+import { engineHealth, type EngineHealth } from "@/app/lib/engine/wake";
 import { getDefaultObjectStore, isObjectStoreConfigured, objectStoreProvider } from "@/app/lib/storage/objects";
 import { S3ObjectStore } from "@/app/lib/storage/s3-objects";
 
 // "off": the AI model is intentionally not configured (light mode: neither LLM_BASE_URL nor
 // LLM_API_KEY is set). Nothing in the demo needs it, so it never fails readiness; one of the
 // two set without the other is a misconfiguration and stays "unconfigured".
-type Check = "reachable" | "unreachable" | "unconfigured" | "off";
+// The engine alone may also be "asleep" or "waking" (002 US2): both are healthy, and asking here
+// never wakes it. "wake_failed": a wake was asked for and nothing answered within 10 minutes.
+type Check = "reachable" | "unreachable" | "unconfigured" | "off" | EngineHealth;
 
 async function withTimeout(path: string, init: RequestInit, ms = 3000): Promise<Response> {
   const controller = new AbortController();
@@ -87,15 +90,7 @@ async function checkLlm(): Promise<Check> {
 
 async function checkEngine(): Promise<Check> {
   // The engine's unauthenticated readiness probe: no document, no model call.
-  const base = process.env.ENGINE_URL?.replace(/\/+$/, "");
-  if (!base) return "unconfigured";
-  try {
-    const res = await withTimeout(`${base}/ready`, {});
-    await res.body?.cancel().catch(() => undefined);
-    return res.ok ? "reachable" : "unreachable";
-  } catch {
-    return "unreachable";
-  }
+  return process.env.ENGINE_URL ? engineHealth() : "unconfigured";
 }
 
 export async function GET() {
@@ -111,7 +106,8 @@ export async function GET() {
   ]);
   const checks = { supabase, storage, engine, llm };
   const ready =
-    [supabase, storage, engine].every((c) => c === "reachable") &&
+    [supabase, storage].every((c) => c === "reachable") &&
+    (engine === "reachable" || engine === "asleep" || engine === "waking") &&
     (llm === "reachable" || llm === "off");
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });
 }

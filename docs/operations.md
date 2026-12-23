@@ -320,7 +320,10 @@ Cloud Run text above describes the V1 single-service deployment.
 - **Health alert.** `.github/workflows/health-alert.yml` (every 15 minutes) runs
   `infra/ops/health-alert.mjs`: the deployed app's `/api/health` and `/api/ready` (which
   includes the engine's `/ready`; the engine publishes no port) must answer 200, with one
-  retry. A failure fails the run and opens one GitHub issue "[ops] Production health check
+  retry. A sleeping or waking engine is healthy and the job never wakes it (002). A wake that was
+  asked for and not answered within 10 minutes is `engine=wake_failed` and 503 until the engine
+  answers again (`ops_counters` keys `wake:asked`, `wake:answered:<second>`; to clear it by hand after
+  a repair, run the daily test upload). A failure fails the run and opens one GitHub issue "[ops] Production health check
   failing" (or comments on the open one), which e-mails the owner; the next passing run
   closes it. Prints routes, statuses and ready check states only. Evidence: fake-app tests
   (`web/tests/ops/health-alert.test.ts`); production answered 200 on both routes

@@ -12,9 +12,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const options = await uploadOptions();
   // { cloudUploads, uploadJudge } when an upload can reach a model (#44: the consent text
-  // names the judge); otherwise exactly { cloudUploads: false }, as before
+  // names the judge); otherwise exactly { cloudUploads: false }, as before, plus `undecided`
+  // while the engine sleeps (002 US2)
   return NextResponse.json(
-    options.cloudUploads ? options : { cloudUploads: false },
+    options.cloudUploads ? options : { cloudUploads: false, ...(options.undecided ? { undecided: true } : {}) },
     {
       headers: { "cache-control": "no-store" },
     },

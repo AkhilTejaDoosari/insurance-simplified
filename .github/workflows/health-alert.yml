@@ -3,6 +3,8 @@
 # (infra/ops/health-alert.mjs). A failure fails the run and opens one GitHub issue titled
 # HEALTH_ISSUE_TITLE (or comments on the open one): GitHub e-mails the owner. The first
 # passing run after that closes the issue. No document, no model call, nothing spent.
+# A sleeping engine is healthy and is never woken by this job; a wake that nobody saw answered
+# within 10 minutes is not (002).
 #
 # Configuration (repository settings, names only):
 #   variable APP_BASE_URL     the deployed app's https origin (shared with the other jobs)

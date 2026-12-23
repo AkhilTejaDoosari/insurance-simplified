@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CLOUD_UPLOADS_CACHE_S, cloudUploadsAvailable } from "@/app/lib/engine/meta";
+import { CLOUD_UPLOADS_CACHE_S, cloudUploadsAvailable, uploadOptions } from "@/app/lib/engine/meta";
 
 /** Owner order 2026-12-04 (live demo, lane B8): the upload consent checkbox shows only when
  *  the engine says a consented upload can reach a cloud model (GET /v1/meta
@@ -84,5 +84,25 @@ describe("cloudUploadsAvailable", () => {
     const started = Date.now();
     expect(await cloudUploadsAvailable({ env: ENV, fetchImpl, timeoutMs: 30 })).toBe(false);
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  // 002: the engine's server sleeps when unused
+  it("a sleeping engine is 'undecided', never remembered as 'no AI', and asked fresh once awake", async () => {
+    const env = { ...ENV, AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web" };
+    const asleep = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    });
+    const undecided = { cloudUploads: false, uploadJudge: null, undecided: true };
+    expect(await uploadOptions({ env, fetchImpl: asleep })).toEqual(undecided);
+    expect(await uploadOptions({ env, fetchImpl: answer(502, "starting") })).toEqual(undecided);
+    const awake = answer(200, { ...META, cloud_uploads: true });
+    expect(await uploadOptions({ env, fetchImpl: awake })).toEqual({ cloudUploads: true, uploadJudge: null });
+    const init = (awake.mock.calls[0] as unknown as [string, RequestInit & { next?: unknown }])[1];
+    expect(init.cache).toBe("no-store");
+    expect(init.next).toBeUndefined();
+    // an engine that answers "no" has decided
+    expect(await uploadOptions({ env, fetchImpl: answer(200, { ...META, cloud_uploads: false }) })).toEqual({ cloudUploads: false, uploadJudge: null });
+    // without a sleeping server: as before
+    expect(await uploadOptions({ env: ENV, fetchImpl: asleep })).toEqual({ cloudUploads: false, uploadJudge: null });
   });
 });

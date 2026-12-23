@@ -4,12 +4,14 @@
 // Uploads ONE public synthetic fixture (web/tests/fixtures/plan-a.pdf, generated, in git -
 // never a real insurance PDF) to the deployed app exactly as the browser does, asks for a
 // read WITHOUT cloud consent (local readers only: no model call, nothing reserved, nothing
-// spent), waits until every job has ended, checks the result, then closes the session
+// spent), wakes the engine if its server sleeps (002: this also proves once a day that waking works;
+// the queued read waits for it), waits until every job has ended, checks the result, then closes the session
 // (DELETE /api/upload) and checks it is gone. The session is closed even when a step fails.
 //
 // Env: APP_BASE_URL (https origin; http only for localhost tests), optional OPS_CHECK_TOKEN
 // (sent as x-ops-check so the Vercel firewall bypass rule lets this script through bot
-// protection; never printed), DAILY_CHECK_FIXTURE (path), DAILY_CHECK_TIMEOUT_S (600),
+// protection; never printed), DAILY_CHECK_FIXTURE (path), DAILY_CHECK_WAKE_TIMEOUT_S (720: the app
+// itself gives up after 10 minutes), DAILY_CHECK_TIMEOUT_S (600, counted once the engine is awake),
 // DAILY_CHECK_POLL_MS (3000). APP_BASE_URL unset -> a "skipped" notice and success.
 // Output: step names, statuses, counts and seconds only. Node 20+, no dependency.
 import { readFile } from "node:fs/promises";
@@ -20,6 +22,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
 const fixture = env.DAILY_CHECK_FIXTURE || path.join(here, "../../web/tests/fixtures/plan-a.pdf");
 const timeoutMs = Number(env.DAILY_CHECK_TIMEOUT_S || 600) * 1000;
+const wakeTimeoutMs = Number(env.DAILY_CHECK_WAKE_TIMEOUT_S || 720) * 1000;
 const pollMs = Number(env.DAILY_CHECK_POLL_MS || 3000);
 const started = Date.now();
 const secs = () => ((Date.now() - started) / 1000).toFixed(1);
@@ -69,6 +72,27 @@ async function main() {
     return { status: res.status, body, res };
   };
 
+  /** Wakes the engine and waits until it answers. An app from before 002 has no such route. */
+  const wakeEngine = async () => {
+    const until = Date.now() + wakeTimeoutMs;
+    let method = "POST";
+    let asks = 0;
+    for (;;) {
+      if (method === "POST" && ++asks > 3) fail("the engine did not wake: it stays asleep");
+      const w = await call(method, "/api/engine/wake", { cache: "no-store" });
+      const state = w.body?.state;
+      if (w.status === 404 && method === "POST") return say("no wake route: the engine is always on");
+      if (w.status !== 200) fail(`the wake answered ${w.status}`);
+      if (state === "awake") return say("engine awake");
+      if (state === "unavailable") fail("the engine did not wake: unavailable");
+      if (state !== "waking" && state !== "asleep") fail("the wake answered no state");
+      if (Date.now() > until) fail(`the engine did not wake within ${wakeTimeoutMs / 1000}s`);
+      await new Promise((r) => setTimeout(r, pollMs));
+      // asleep: it was still stopping before and can be started now
+      method = state === "asleep" ? "POST" : "GET";
+    }
+  };
+
   let sessionId = "";
   try {
     // 1. upload, as the browser does (multipart field "documents")
@@ -95,8 +119,10 @@ async function main() {
       say("read ok (synchronous)");
     } else if (ex.status === 202) {
       say(`read queued: ${ex.body?.jobs?.length ?? 0} job(s)`);
+      await wakeEngine();
+      const awakeAt = Date.now();
       for (;;) {
-        if (Date.now() - started > timeoutMs) fail(`jobs did not end within ${timeoutMs / 1000}s`);
+        if (Date.now() - awakeAt > timeoutMs) fail(`jobs did not end within ${timeoutMs / 1000}s`);
         await new Promise((r) => setTimeout(r, pollMs));
         const j = await call("GET", `/api/jobs/${sid}`, { cache: "no-store" });
         if (j.status !== 200) fail(`job status answered ${j.status}`);

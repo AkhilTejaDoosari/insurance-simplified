@@ -31,14 +31,18 @@ import {
   type NeedState,
 } from "../lib/demo-logic";
 import { MAILTO_SAFE_LENGTH, buildDrafts } from "../lib/email-drafts";
+import { ReaderStatus } from "./LiveScreens";
 import { BenefitLabel, Cell, DemoContext, PdfButton, SourceButton, cx, useDemo, type DemoActions } from "./shared";
 
 /** The engine's comparison of the plans on screen (live results, 2+ plans; D-070). */
 export type CompareState =
   | { status: "loading" }
   | { status: "ready"; M: DemoModel }
-  /** The engine is not connected, refused, or its answer couldn't be proven. */
-  | { status: "unavailable" };
+  /** The engine's server is starting (002 US2); the comparison is asked again once it is awake. */
+  | { status: "waking" }
+  /** The engine is not connected, refused, or its answer couldn't be proven. `asleep`: its server
+   *  can't be started now. */
+  | { status: "unavailable"; asleep?: boolean };
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -666,8 +670,17 @@ export function ResultsMain({
               </div>
             ))}
           </div>
+        ) : compare?.status === "waking" ? (
+          <>
+            <ReaderStatus state="waking" />
+            <p className={cx(s.muted, s.small)} style={{ marginBottom: "var(--s4)" }}>
+              Your comparison appears here by itself. Until then, each plan&apos;s own values are below, with their pages.
+            </p>
+            <OwnValues ids={ids} cut={cut} />
+          </>
         ) : (
           <>
+            {compare?.status === "unavailable" && compare.asleep && <ReaderStatus state="unavailable" />}
             <div className={s.checksNotice} role="status">
               <CircleAlert size={18} aria-hidden className={s.icon} />
               <div>

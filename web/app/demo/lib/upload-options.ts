@@ -12,15 +12,17 @@ export async function fetchCloudUploads(fetchImpl: FetchLike = fetch): Promise<b
 }
 
 /** The checkbox gate plus which provider double-checks the values (#44: the consent text
- *  names it). An unknown judge is null. */
+ *  names it). An unknown judge is null. `undecided`: the engine sleeps, so ask again once it
+ *  is awake; until then the checkbox stays hidden. */
 export async function fetchUploadOptions(
   fetchImpl: FetchLike = fetch,
-): Promise<{ cloudUploads: boolean; uploadJudge: UploadJudge }> {
+): Promise<{ cloudUploads: boolean; uploadJudge: UploadJudge; undecided?: true }> {
   try {
     const r = await fetchImpl("/api/upload-options", { cache: "no-store" });
     if (!r.ok) return { cloudUploads: false, uploadJudge: null };
-    const d = (await r.json()) as { cloudUploads?: unknown; uploadJudge?: unknown } | null;
-    if (d?.cloudUploads !== true) return { cloudUploads: false, uploadJudge: null };
+    const d = (await r.json()) as { cloudUploads?: unknown; uploadJudge?: unknown; undecided?: unknown } | null;
+    if (d?.cloudUploads !== true)
+      return { cloudUploads: false, uploadJudge: null, ...(d?.undecided === true ? { undecided: true as const } : {}) };
     const j = d.uploadJudge;
     return { cloudUploads: true, uploadJudge: j === "gemini_paid" || j === "openai" ? j : null };
   } catch {

@@ -1982,6 +1982,46 @@
   line-height: 1.45;
 }
 
+/* The reading engine's server is starting, or can't be started */
+.readerLine {
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  margin: var(--s4) 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--cobalt);
+  border-radius: var(--r-md);
+  background: var(--cobalt-soft);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.readerLine > svg {
+  flex: none;
+}
+.readerOff {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+.readerDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cobalt);
+  animation: readerPulse 1.6s ease-in-out infinite;
+}
+@keyframes readerPulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .readerDot {
+    animation: none;
+  }
+}
+
 /* Some model checks couldn't run (provider refused, timed out, cap reached) */
 .checksNotice {
   display: flex;

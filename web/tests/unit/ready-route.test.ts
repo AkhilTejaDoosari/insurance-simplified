@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/ready/route";
+import { setEngineServerControl, wakeEngine, type EngineServer } from "@/app/lib/engine/wake";
 
 const VARS = [
   "SUPABASE_URL",
@@ -201,6 +202,40 @@ describe("GET /api/ready", () => {
       expect(res.status).toBe(503);
       expect((await res.json()).checks.engine).toBe("unconfigured");
     } finally {
+      restore(prev);
+    }
+  });
+
+  // 002 (FR-023, FR-026): the engine's server sleeps when unused
+  it("a sleeping engine is ready and is not woken; a wake not answered within 10 minutes is not ready", async () => {
+    const prev = snapshot();
+    lightMode();
+    vi.stubEnv("AWS_ROLE_ARN", "arn:aws:iam::111122223333:role/insurance-app-web");
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (String(input).includes("engine.test")) throw new TypeError("fetch failed");
+      return new Response("[]", { status: 200 });
+    });
+    const server: EngineServer = { id: "i-made-up", phase: "stopped", launchedAt: Date.now() - 90 * 60_000 };
+    const start = vi.fn(async () => true);
+    setEngineServerControl({ find: async () => server, start });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const engine = async () => {
+        const res = await GET();
+        return [res.status, (await res.json()).checks.engine];
+      };
+      expect(await engine()).toEqual([200, "asleep"]);
+      expect(start).not.toHaveBeenCalled();
+      await wakeEngine(new Headers());
+      Object.assign(server, { phase: "running", launchedAt: Date.now() });
+      expect(await engine()).toEqual([200, "waking"]);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      expect(await engine()).toEqual([503, "wake_failed"]);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      setEngineServerControl(undefined);
+      vi.unstubAllEnvs();
       restore(prev);
     }
   });

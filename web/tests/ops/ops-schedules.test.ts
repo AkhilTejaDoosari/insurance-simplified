@@ -178,6 +178,8 @@ let base = "";
 let seen: Seen[] = [];
 let jobStatus = "completed";
 let pollsBeforeDone = 1;
+/** What /api/engine/wake answers, call by call (the last one stays); empty = no such route. */
+let wakeStates: string[] = [];
 const SID = "s-daily-1";
 const CAP = "cap-zz-secret";
 
@@ -197,6 +199,8 @@ beforeAll(async () => {
       return json(201, { sessionId: SID }, { "set-cookie": `sid_cap=${CAP}; Path=/; HttpOnly; Secure; SameSite=Lax` });
     }
     if (!authed) return json(401, {});
+    if (req.url === "/api/engine/wake" && wakeStates.length)
+      return json(200, { state: wakeStates.length > 1 ? wakeStates.shift() : wakeStates[0] });
     if (req.method === "POST" && req.url === "/api/extract") return json(202, { sessionId: SID, jobs: [{ status: "uploaded" }] });
     if (req.method === "GET" && req.url === `/api/jobs/${SID}`) {
       if (pollsBeforeDone-- > 0) return json(200, { done: false, jobs: [{ status: "parsing" }] });
@@ -259,6 +263,38 @@ describe("daily-upload-check.mjs (fake app)", () => {
     expect(r.out).not.toContain("zz-bypass-zz");
     expect(r.out).not.toContain(CAP);
     expect(r.out).toContain("session closed");
+  });
+
+  it("wakes a sleeping engine, waits for it, asks again for one that was still stopping, then reads (002)", async () => {
+    jobStatus = "completed";
+    pollsBeforeDone = 1;
+    wakeStates = ["waking", "asleep", "waking", "waking", "awake"];
+    try {
+      const r = await runCheck({ APP_BASE_URL: base });
+      expect(r.status, r.out).toBe(0);
+      expect(r.out).toContain("engine awake");
+      const steps = seen.map((s) => `${s.method} ${s.url}`);
+      expect(steps.filter((s) => s.endsWith("/api/engine/wake"))).toEqual(["POST", "GET", "POST", "GET", "GET"].map((m) => `${m} /api/engine/wake`));
+      expect(steps.indexOf(`GET /api/jobs/${SID}`)).toBeGreaterThan(steps.lastIndexOf("GET /api/engine/wake"));
+    } finally {
+      wakeStates = [];
+    }
+  });
+
+  it.each([
+    ["unavailable", ["waking", "unavailable"], {}],
+    ["never answering", ["waking"], { DAILY_CHECK_WAKE_TIMEOUT_S: "0.05" }],
+    ["always asleep", ["asleep"], {}],
+  ])("an engine that does not wake (%s) fails the run, and the session is still closed", async (_name, states, env) => {
+    wakeStates = [...states];
+    try {
+      const r = await runCheck({ APP_BASE_URL: base, ...env });
+      expect(r.status).not.toBe(0);
+      expect(r.out).toContain("the engine did not wake");
+      expect(seen.some((s) => s.method === "DELETE")).toBe(true);
+    } finally {
+      wakeStates = [];
+    }
   });
 
   it("fails the run when a job does not complete, and still closes the session", async () => {

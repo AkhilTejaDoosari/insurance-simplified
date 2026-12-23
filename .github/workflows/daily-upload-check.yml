@@ -1,7 +1,7 @@
 # Daily test upload (P8; the P9 gate "daily test upload passes 7 days running"). Uploads
 # the public synthetic fixture web/tests/fixtures/plan-a.pdf (generated, in git - never a
 # real insurance PDF) to the deployed app, reads it WITHOUT cloud consent (local readers
-# only: no model call, no spend), waits for every job to complete, checks the result and
+# only: no model call, no spend), wakes the engine if its server sleeps (002), waits for every job to complete, checks the result and
 # closes the session (infra/ops/daily-upload-check.mjs). A failed run notifies the owner.
 #
 # Configuration (repository settings, names only):
@@ -27,7 +27,7 @@ jobs:
   upload:
     name: Upload, read, check, close
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30 # up to 12 to wake the engine, 10 to read
     steps:
       - uses: actions/checkout@v7
         with:

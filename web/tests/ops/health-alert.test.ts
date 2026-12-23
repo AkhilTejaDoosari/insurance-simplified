@@ -15,7 +15,7 @@ const TOKEN = "zz-bypass-zz";
 
 let server: Server;
 let base = "";
-let seen: { url: string; check?: string }[] = [];
+let seen: { method?: string; url: string; check?: string }[] = [];
 let ready = { status: 200, body: { ready: true, checks: { supabase: "reachable", engine: "reachable" } } as unknown };
 let health = 200;
 let dropFirst = 0;
@@ -23,7 +23,7 @@ let hang = false;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
-    seen.push({ url: req.url!, check: req.headers["x-ops-check"] as string | undefined });
+    seen.push({ method: req.method, url: req.url!, check: req.headers["x-ops-check"] as string | undefined });
     if (hang) return; // never answers: the script's timeout must fire
     if (dropFirst > 0) {
       dropFirst--;
@@ -116,6 +116,26 @@ describe("health-alert.mjs (fake app)", () => {
     expect(r.status).not.toBe(0);
     expect(r.out).toContain("::error");
     expect(r.out).toContain("engine=unreachable");
+  });
+
+  it("a sleeping or waking engine is healthy, and the job only looks: it never wakes it (002)", async () => {
+    health = 200;
+    for (const engine of ["asleep", "waking"]) {
+      ready = { status: 200, body: { ready: true, checks: { supabase: "reachable", engine } } };
+      const r = await run({ APP_BASE_URL: base });
+      expect(r.status, r.out).toBe(0);
+      expect(r.out).toContain(`engine=${engine}`);
+      expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual(["GET /api/health", "GET /api/ready"]);
+    }
+  });
+
+  it("a failed wake fails the run and says so (002, contracts/alerts.md)", async () => {
+    health = 200;
+    ready = { status: 503, body: { ready: false, checks: { supabase: "reachable", engine: "wake_failed" } } };
+    const r = await run({ APP_BASE_URL: base });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain("a wake was asked for and the engine does not answer within 10 minutes");
+    expect(seen.every((s) => s.method === "GET" && !s.url.includes("wake"))).toBe(true);
   });
 
   it("fails when the web app itself is down", async () => {

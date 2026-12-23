@@ -6,11 +6,37 @@ import s from "../demo.module.css";
 import { READING_STAGES, type DemoModel } from "../lib/demo-logic";
 import { LIMITS_LINE, type Rejected } from "../lib/pdf-check";
 import { cx } from "./shared";
+import { READER_STARTING, READER_UNAVAILABLE } from "../lib/engine-wake";
 import { BUSY_MESSAGE } from "@/app/lib/ops/spend-cap";
 
 export { checkFiles, type Rejected } from "../lib/pdf-check";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/* ---------- the reading engine's server sleeps when unused (002 US2) ---------- */
+/** `ready`: awake after a wait. `asking`: not known yet, nothing to show. */
+export type ReaderState = "unknown" | "asking" | "waking" | "ready" | "awake" | "unavailable";
+
+/** Always in the page, so a screen reader hears the line when it appears. */
+export function ReaderStatus({ state }: { state: ReaderState }) {
+  return (
+    <div role="status">
+      {state === "waking" && (
+        <p className={s.readerLine}>
+          <span className={s.readerDot} aria-hidden />
+          {READER_STARTING}
+        </p>
+      )}
+      {state === "unavailable" && (
+        <p className={cx(s.readerLine, s.readerOff)}>
+          <CircleAlert size={18} aria-hidden className={s.icon} />
+          {READER_UNAVAILABLE}
+        </p>
+      )}
+      {state === "ready" && <span className={s.srOnly}>The reader is ready.</span>}
+    </div>
+  );
+}
 
 /* ---------- Step 1: upload (real files) ---------- */
 export function LiveUpload(p: {
@@ -25,6 +51,8 @@ export function LiveUpload(p: {
   /** Who double-checks the values (#44, owner 2026-12-07): the paid Gemini account names
    *  Google in the consent text; anything else keeps the Claude + GPT text. */
   uploadJudge?: "gemini_paid" | "openai" | null;
+  /** The reading engine, asked for once files are chosen. While it starts the files wait here. */
+  reader?: ReaderState;
   onAdd: (added: File[]) => void;
   onRemove: (i: number) => void;
   onConsent: (v: boolean) => void;
@@ -113,6 +141,7 @@ export function LiveUpload(p: {
             </div>
           </div>
         ))}
+        <ReaderStatus state={p.reader ?? "unknown"} />
         {p.cloudUploads && (
           <label className={s.consent}>
             <input type="checkbox" checked={p.consent} onChange={(e) => p.onConsent(e.target.checked)} />
@@ -151,7 +180,7 @@ export function LiveUpload(p: {
           <span>Deleted after 24 hours. Text inside your files is treated as data, never as instructions. Information, not advice.</span>
         </div>
         <div className={s.actions}>
-          <button type="button" className={s.btn} onClick={p.onRead} disabled={!p.files.length || p.checking}>
+          <button type="button" className={s.btn} onClick={p.onRead} disabled={!p.files.length || p.checking || p.reader === "waking"}>
             Read my documents
           </button>
           <button type="button" className={cx(s.btn, s.sec)} onClick={() => p.go("find")}>
@@ -233,6 +262,8 @@ export function LiveReading(p: {
   busy?: boolean;
   /** Background reads: each document's real stage (else the stages advance on a timer). */
   jobs?: JobView[];
+  /** The queued documents wait for the reading engine to start. */
+  waking?: boolean;
   onCancel?: () => void;
   onResults: () => void;
   onRetry: () => void;
@@ -340,6 +371,7 @@ export function LiveReading(p: {
             </div>
           );
         })}
+        <ReaderStatus state={p.waking ? "waking" : "unknown"} />
         <div className={cx(s.muted, s.small)} style={{ marginTop: "var(--s3)" }}>
           Reading takes up to a few minutes per document. Keep this page open.
         </div>
