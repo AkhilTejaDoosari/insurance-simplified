@@ -5,7 +5,8 @@
 #   infra.sh stop | resume        stop the server and block waking | allow waking again
 #
 # The logs are public. Terraform's own output (values, addresses, ids) goes to a file on the
-# runner; only resource names, actions and error titles are printed, account numbers removed.
+# runner; only resource names, actions and error titles are printed, account numbers and
+# email addresses removed.
 # Env: STATE_BUCKET; for apply also PLAN_KEY and PLAN_SHA256; GITHUB_OUTPUT, GITHUB_RUN_ID.
 set -euo pipefail
 
@@ -13,7 +14,7 @@ log=$(mktemp)
 plan_file="${RUNNER_TEMP:-/tmp}/main.tfplan"
 trap 'rm -f "$log" "$plan_file"' EXIT
 
-hide() { sed -E 's/[0-9]{12}/<account>/g'; }
+hide() { sed -E 's/[0-9]{12}/<account>/g; s/[[:alnum:]._%+-]+@[[:alnum:].-]+/<email>/g'; }
 fail() {
   echo "::error title=Infra::$1"
   grep -E '^(│ )?Error: ' "$log" | hide >&2 || true

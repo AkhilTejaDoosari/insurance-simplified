@@ -70,7 +70,13 @@ In GitHub → **Settings**:
 
 1. **Environments → New environment** → `production`. Required reviewers: you. "Prevent self-review": off. "Allow administrators to
    bypass": **off**. Deployment branches: **Selected branches**, `main` only.
-2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID` (a secret only so that logs hide it).
+   Check it before anything else below. It must print `AkhilTejaDoosari | self-review blocked: false | admin bypass: false`, then `main (branch)` alone:
+   ```sh
+   E=repos/AkhilTejaDoosari/insurance-simplified/environments/production
+   gh api $E --jq '(.protection_rules[] | select(.type == "required_reviewers")) as $r | "\([$r.reviewers[].reviewer.login] | join(", ")) | self-review blocked: \($r.prevent_self_review) | admin bypass: \(.can_admins_bypass)"'
+   gh api $E/deployment-branch-policies --jq '.branch_policies[] | "\(.name) (\(.type))"'
+   ```
+2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID`, 12 digits without dashes (a secret only so that the public logs hide it).
 3. On the same page under **Variables**, two names, no secrets: `VERCEL_TEAM_SLUG` (the same as above) and `VERCEL_PROJECT` =
    `insurance-simplified-demo`. `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
    For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` = `2` and `OPS_MONTHLY_SPEND_CAP_USD` = `5`.

@@ -161,6 +161,7 @@ describe("infra.sh", () => {
   const output = path.join(work, "output");
   const stored = path.join(work, "stored-plan");
   const ACCOUNT = "111122223333"; // AWS's documentation account
+  const EMAIL = "some.owner+alerts@mail.example.com";
   const fake = (name: string, body: string) => {
     writeFileSync(path.join(work, name), `#!/usr/bin/env bash\necho "${name} $*" >> "${calls}"\n${body}\n`);
     chmodSync(path.join(work, name), 0o755);
@@ -169,9 +170,9 @@ describe("infra.sh", () => {
     "terraform",
     `case "$2" in
   plan) for a in "$@"; do case "$a" in -out=*) echo saved > "\${a#-out=}";; esac; done
-        echo 'private-value-xyz'; [ "\${FAKE_PLAN}" = 1 ] && echo 'Error: no access for ${ACCOUNT}'; exit "\${FAKE_PLAN}";;
+        echo 'private-value-xyz'; [ "\${FAKE_PLAN}" = 1 ] && echo 'Error: no access for ${ACCOUNT}, subscriber ${EMAIL}'; exit "\${FAKE_PLAN}";;
   show) echo '{"resource_changes":[{"address":"aws_vpc.main","type":"aws_vpc","change":{"actions":["create"],"after":{"x":"private-value-xyz"}}},{"address":"aws_eip.same","type":"aws_eip","change":{"actions":["no-op"]}}]}';;
-  apply) echo 'aws_vpc.main: Creation complete after 1s [id=vpc-private-value-xyz]'; echo 'Apply complete! Resources: 1 added.'; exit "\${FAKE_APPLY:-0}";;
+  apply) echo 'aws_vpc.main: Creation complete after 1s [id=vpc-private-value-xyz]'; [ "\${FAKE_APPLY:-0}" = 0 ] || echo 'Error: ${ACCOUNT}: Invalid parameter: ${EMAIL}'; echo 'Apply complete! Resources: 1 added.'; exit "\${FAKE_APPLY:-0}";;
 esac`,
   );
   fake(
@@ -213,6 +214,8 @@ esac`,
     expect(r.code).toBe(1);
     expect(r.log).toContain("Error: no access for <account>");
     expect(r.log).not.toMatch(/private-value-xyz|111122223333/);
+    expect(r.log).toContain("subscriber <email>");
+    expect(r.log).not.toMatch(/owner|@|example\.com/);
   });
 
   it("plans a removal only when asked", () => {
@@ -236,6 +239,10 @@ esac`,
       expect(r.calls).not.toMatch(/terraform \S+ apply/);
     }
     expect(run(["apply"], { ...approved, FAKE_APPLY: "1" }).code).toBe(1);
+    // An AWS refusal can repeat the alert address or the account number.
+    const refused = run(["apply"], { ...approved, FAKE_APPLY: "1" }).log;
+    expect(refused).toContain("Error: <account>: Invalid parameter: <email>");
+    expect(refused).not.toMatch(/111122223333|owner|@/);
   });
 
   it("stop blocks waking before it stops the server; resume undoes the block", () => {
