@@ -9,6 +9,44 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
+## What needs the owner, in order (saved 2026-12-23)
+
+All code that needs no owner step is on `main`. Start at row 1. Commands: [runbook.md](./runbook.md). The checkboxes below stay the status; this
+table only says who does what next.
+
+| # | Task | What the owner does |
+|---|---|---|
+| 1 | T001 | Name the **engine's domain**. Recommended: a subdomain of a domain already owned. Blocks row 7 |
+| 2 | T005 | Runbook steps 0 and 1a: apply bootstrap once, create the `production` environment, add the secret and the variables, paste the 3 keys, run the key check, sign out. Set `AWS_INFRA_READY` last. Then run and approve `proof` |
+| 3 | T006 | Run the `infra` workflow and read its first plan. Don't approve it yet |
+| 4 | T044 | Set the monthly limits: $3 at Anthropic, $2 at Google. In the same visit read both accounts' **data-retention terms**, then say yes to filling in `ENGINE_CLOUD_RETENTION_REVIEWED` in `infra/engine-vps/live.settings`. While it is empty no AI model runs, so do this before row 8 |
+| 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
+| 6 | T025 | Approve the **privacy notice draft**, `docs/privacy-notice-draft.md`. Give a contact address; confirm that Supabase is still on the free plan with no manual export; opt out of AI training in Vercel. Claude then builds the page |
+| 7 | T026 | Approve the AWS apply, click the confirmation email, check that no key is still the placeholder, point the domain at the fixed address, set the GitHub variable `ENGINE_PUBLIC_HOST` |
+| 8 | T027 | Approve the Engine release run |
+| 9 | T028 | Say yes to database migration 0011 |
+| 10 | T029 | Say yes to seeding the sample, set the GitHub variable `SUPABASE_STORAGE_BUCKET`, approve Copy samples. Not confirmed yet: that the existing Supabase key can read those files |
+| 11 | T030 | Set the Vercel values (runbook step 5), then say yes to the web deploy |
+| 12 | T031 | Try the site on a laptop and a phone; Claude runs the rest of the checklist |
+| 13 | T032 | 24 hours after row 11, say yes to deleting the old uploads in Supabase |
+| 14 | T033 | Say when the test alert email arrives |
+| 15 | T034, T035 | Approve the release that fails on purpose, then the destroy and the rebuild |
+| 16 | T043 | Run the budget stop in the AWS console, then undo it |
+| 17 | T036 | Switch off the Starkwolf server, only after T031 passes |
+| 18 | T037–T039 | Claude finishes the README and the final checks; the owner says yes to the `v2.0.0` tag |
+
+**What the providers' public pages say** (read 2026-12-23; the owner still reads the terms of the two accounts): Anthropic does not train on
+the content and deletes it within 30 days, flagged content after up to 2 years. Google's paid Gemini does not use it to improve products and logs prompts for
+"a limited period", with no number of days.
+
+**Smaller decisions, each with a recommendation:**
+
+- **Gemini price:** keep the higher price that starts January 1 in `live.settings`, so spending is never undercounted. Some reads may then reach the $0.20 document cap and lose checks (not measured).
+- **`transformers` security fix:** wait. The flaw is in a command that is never run, the package is not in the live image, and the fix adds two packages.
+- **Alarm after the $14 stop:** leave it. The health job fails every 15 minutes until the stop is lifted.
+
+---
+
 ## Phase 1: Setup
 
 - [ ] T001 Owner: answers for the start:
