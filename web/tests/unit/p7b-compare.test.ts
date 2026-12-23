@@ -508,6 +508,7 @@ describe("POST /api/compare", () => {
       expect(await waking.json()).toEqual({ state: "waking" });
       expect(start).toHaveBeenCalledTimes(1);
 
+      server.launchedAt -= 60_000; // another sleep: each is started once
       start.mockRejectedValueOnce(new Error("refused i-made-up"));
       const refused = await post(sessionId, capability, ["da~1", "db"]);
       expect(refused.status).toBe(503);

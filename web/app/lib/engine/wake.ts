@@ -14,6 +14,7 @@
 
 import type { EC2Client } from "@aws-sdk/client-ec2";
 import { resolveCounterStore, type CounterStore } from "@/app/lib/ops/counter-store";
+import { clientIp, opaqueKey } from "@/app/lib/ops/rate-limit";
 
 export type EngineState = "asleep" | "waking" | "awake" | "unavailable";
 /** What /api/ready says about the engine. Asleep and waking are healthy. */
@@ -25,6 +26,11 @@ export const ENGINE_SERVER_NAME = "insurance-app-engine";
 export const ENGINE_REGION = "us-east-2";
 /** Real wakes per UTC day, for all visitors together (FR-026). */
 export const WAKES_PER_DAY = 40;
+/** Of those, by one visitor (hashed IP). The daily test upload needs 1, a live check 1, and measuring
+ *  the wake time on launch day 5; and it still takes 5 visitors to use up the day. */
+export const WAKES_PER_VISITOR = 8;
+/** After a start that failed, the next one is tried no sooner than this. */
+export const RETRY_START_S = 5 * 60;
 /** A started engine that has not answered after this long is not coming. */
 export const ANSWER_WITHIN_MS = 10 * 60_000;
 /** The server runs at least 20 minutes before it sleeps by itself. One that stopped sooner was
@@ -57,7 +63,8 @@ export interface ServerControl {
 
 /** The operation and AWS's short code only: AWS's messages hold ids, roles and addresses. */
 export class EngineServerError extends Error {
-  constructor(operation: string, readonly code: string) {
+  /** `certain`: AWS (or our own limit) said no. Without an answer the start may have worked. */
+  constructor(operation: string, readonly code: string, readonly certain = true) {
     super(`engine server ${operation} failed: ${code}`);
     this.name = "EngineServerError";
   }
@@ -95,8 +102,9 @@ export class Ec2ServerControl implements ServerControl {
       this.client ??= this.options.client ? Promise.resolve(this.options.client) : connect(this.options.roleArn);
       return await run(await this.client, await import("@aws-sdk/client-ec2"), AbortSignal.timeout(AWS_MS));
     } catch (err) {
-      const name = (err as { name?: unknown } | null)?.name;
-      throw new EngineServerError(operation, typeof name === "string" && /^[A-Za-z.]{1,60}$/.test(name) ? name : "unknown");
+      const e = err as { name?: unknown; $metadata?: { httpStatusCode?: number } } | null;
+      const code = typeof e?.name === "string" && /^[A-Za-z.]{1,60}$/.test(e.name) ? e.name : "unknown";
+      throw new EngineServerError(operation, code, e?.$metadata?.httpStatusCode !== undefined);
     }
   }
 
@@ -236,6 +244,68 @@ async function noteAnswered(d: WakeDeps): Promise<void> {
   }
 }
 
+// ------------------------------------------------------------------ one start per sleep
+
+// Many requests can see the same sleeping server. One of them takes a claim named after this sleep
+// (the server's last start) and is the only one that starts it and is counted. After a start that
+// worked the server has a new last start, so the claim is spent. After one that failed the claim
+// ends by itself and the next request may try again; until then `refused` tells the others.
+const released = (sleep: number) => `wake:released:${sleep}`;
+const claimed = (sleep: number, turn: number) => `wake:claim:${sleep}:${turn}`;
+const refused = (sleep: number, turn: number) => `wake:refused:${sleep}:${turn}`;
+const failed = (key: string) => `${key}:failed`;
+/** "Still stopping" gives the claim back at once, but not endlessly. */
+const MAX_TURNS = 5;
+
+/** Counted before the start, so a counter that fails means no wake. A start that AWS then refuses is
+ *  added to a second counter that lifts the limit by one: only real starts use up the day. */
+async function count(store: CounterStore, key: string, limit: number): Promise<boolean> {
+  return (await store.hit(key, 1, limit + (await store.read(failed(key))), 2 * DAY_S)).allowed;
+}
+
+async function startOnce(d: WakeDeps, store: CounterStore, server: EngineServer, visitor: string): Promise<{ state: EngineState; started: boolean }> {
+  const is = (state: EngineState, started = false) => ({ state, started });
+  const sleep = Math.floor(server.launchedAt / 1000);
+  const day = new Date(d.now()).toISOString().slice(0, 10);
+  const perDay = `wake:day:${day}`;
+  const perVisitor = `wake:visitor:${visitor}:${day}`;
+  const turn = await store.read(released(sleep));
+  const others = async () => is((await store.read(refused(sleep, turn))) > 0 ? "unavailable" : "waking");
+
+  // Before the claim: a visitor at the limit must not hold it against the others.
+  const [used, given] = await Promise.all([store.read(perVisitor), store.read(failed(perVisitor))]);
+  if (used >= WAKES_PER_VISITOR + given) {
+    if ((await store.read(claimed(sleep, turn))) > 0) return others();
+    logRefused("start", "visitor_limit");
+    return is("unavailable");
+  }
+  // Only now: a visitor over the limit is not a failed wake for the health alert.
+  await noteAsked(store, d.now());
+  const claimedAt = d.now();
+  if (!(await store.hit(claimed(sleep, turn), 1, 1, RETRY_START_S)).allowed) return others();
+
+  const charged: string[] = [];
+  const undo = async () => {
+    for (const key of charged) await store.hit(failed(key), 1, Number.MAX_SAFE_INTEGER, 2 * DAY_S).catch(() => undefined);
+  };
+  try {
+    for (const [key, limit] of [[perDay, WAKES_PER_DAY], [perVisitor, WAKES_PER_VISITOR]] as const) {
+      if (!(await count(store, key, limit))) throw new EngineServerError("start", key === perDay ? "daily_limit" : "visitor_limit");
+      charged.push(key);
+    }
+    if (await d.control.start(server.id)) return is("waking", true);
+    await undo();
+    await store.hit(released(sleep), 1, MAX_TURNS, DAY_S);
+    return is("waking");
+  } catch (err) {
+    if (err instanceof EngineServerError && err.certain) await undo();
+    // Ends with the claim, never after it: the next try starts clean.
+    const left = Math.max(1, RETRY_START_S - Math.ceil((d.now() - claimedAt) / 1000) - 1);
+    await store.hit(refused(sleep, turn), 1, 1, left).catch(() => undefined);
+    throw err;
+  }
+}
+
 // ------------------------------------------------------------------ what callers use
 
 /** Only looks: never starts anything. */
@@ -257,8 +327,9 @@ export async function readEngineState(over: Partial<WakeDeps> = {}): Promise<Eng
 }
 
 /** Starts the server if it sleeps. Call it only for something a visitor asked for that needs the
- *  engine, never when a page opens. `started`: this call started it. */
-export async function wakeEngine(over: Partial<WakeDeps> = {}): Promise<{ state: EngineState; started: boolean }> {
+ *  engine, never when a page opens. `headers`: the visitor's request, for the limit per visitor.
+ *  `started`: this call started it. */
+export async function wakeEngine(headers: Headers, over: Partial<WakeDeps> = {}): Promise<{ state: EngineState; started: boolean }> {
   const d = defaults(over);
   const is = (state: EngineState, started = false) => ({ state, started });
   if (!engineSleeps(d.env)) return is("awake");
@@ -267,27 +338,17 @@ export async function wakeEngine(over: Partial<WakeDeps> = {}): Promise<{ state:
     return is("awake");
   }
   const store = d.store;
-  const noted = store
-    ? await noteAsked(store, d.now()).then(
-        () => true,
-        () => false,
-      )
-    : false;
   try {
     const { server, state } = await look(d);
     if (state === "awake") await noteAnswered(d);
+    else if (state !== "asleep" && store) await noteAsked(store, d.now()).catch(() => undefined);
     if (state !== "asleep" || !server) return is(state);
-    // No count, no wake (fail closed).
-    if (!store || !noted) {
-      logRefused("start", "counter_store");
+    if (!store) {
+      logRefused("start", "counter_store"); // no count, no wake (fail closed)
       return is("unavailable");
     }
-    const day = new Date(d.now()).toISOString().slice(0, 10);
-    if (!(await store.hit(`wake:day:${day}`, 1, WAKES_PER_DAY, 2 * DAY_S)).allowed) {
-      logRefused("start", "daily_limit");
-      return is("unavailable");
-    }
-    return is("waking", await d.control.start(server.id));
+    const visitor = await opaqueKey(`ip:${clientIp(headers) ?? "unknown"}`, d.env.OPS_COUNTER_KEY_SALT);
+    return await startOnce(d, store, server, visitor);
   } catch (err) {
     logRefused("start", err); // the $14 stop, no free server at AWS, AWS or the counters down
     return is("unavailable");

@@ -5,16 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: vi.fn() }));
 
-import { after } from "next/server";
+import { after, NextRequest } from "next/server";
 import { GET, POST } from "@/app/api/engine/wake/route";
 import {
   ENGINE_REGION,
   engineHealth,
+  EngineServerError,
   noteWhenAwake,
   readEngineState,
   setEngineServerControl,
   wakeEngine,
   WAKES_PER_DAY,
+  WAKES_PER_VISITOR,
   type WakeDeps,
 } from "@/app/lib/engine/wake";
 import { MemoryCounterStore } from "../ops/memory-counter-store";
@@ -62,7 +64,8 @@ afterEach(async () => {
   await ec2.stop();
 });
 
-const wake = () => wakeEngine(deps);
+const from = (ip: string) => new Headers({ "x-forwarded-for": ip });
+const wake = (ip = "203.0.113.1") => wakeEngine(from(ip), deps);
 const read = () => readEngineState(deps);
 const health = () => engineHealth(deps);
 
@@ -163,6 +166,8 @@ describe("waking", () => {
     ec2.set("stopped", 90);
     ec2.refuse = { StartInstances: "IncorrectInstanceState" };
     expect(await wake()).toEqual({ state: "waking", started: false });
+    ec2.refuse = {};
+    expect(await wake()).toEqual({ state: "waking", started: true }); // the very next call
   });
 
   it.each(["UnauthorizedOperation", "InsufficientInstanceCapacity"])("a start refused with %s is unavailable; the log has the code only", async (code) => {
@@ -176,12 +181,14 @@ describe("waking", () => {
   it(`starts at most ${WAKES_PER_DAY} times per UTC day, and again the next day`, async () => {
     for (let i = 0; i < WAKES_PER_DAY; i++) {
       ec2.set("stopped", 90);
-      expect((await wake()).started).toBe(true);
+      expect((await wake(`203.0.113.${i}`)).started).toBe(true);
+      clock += 1000; // each sleep has its own last start
     }
     ec2.set("stopped", 90);
-    expect(await wake()).toEqual({ state: "unavailable", started: false });
+    expect(await wake("203.0.113.200")).toEqual({ state: "unavailable", started: false });
     expect(ec2.starts).toBe(40);
     clock += 12 * 60 * MIN;
+    ec2.set("stopped", 90);
     expect((await wake()).started).toBe(true);
   });
 
@@ -193,7 +200,7 @@ describe("waking", () => {
     store.failNext = 1; // the first read
     expect((await wake()).state).toBe("unavailable");
     const hit = store.hit.bind(store);
-    for (const broken of ["wake:asked", "wake:day"]) {
+    for (const broken of ["wake:asked", "wake:claim", "wake:day", "wake:visitor"]) {
       store.values.clear();
       store.hit = async (key, ...rest) => {
         if (key.startsWith(broken)) throw new Error("down");
@@ -202,6 +209,81 @@ describe("waking", () => {
       expect((await wake()).state, broken).toBe("unavailable");
     }
     expect(ec2.starts).toBe(0);
+  });
+
+  it("30 requests at once, of 10 visitors: one start, one charge, everybody waits", async () => {
+    ec2.set("stopped", 90);
+    ec2.onStart = () => {};
+    const all = await Promise.all(Array.from({ length: 30 }, (_, i) => wake(`203.0.113.${i % 10}`)));
+    expect(all.every((a) => a.state === "waking")).toBe(true);
+    expect(all.filter((a) => a.started)).toHaveLength(1);
+    expect(ec2.starts).toBe(1);
+    expect(await store.read("wake:day:2026-12-23")).toBe(1);
+  });
+
+  it("AWS still calling the server stopped after a start is not a second start", async () => {
+    ec2.set("stopped", 90);
+    ec2.onStart = (s) => Object.assign(s, { phase: "stopped", launchedAt: clock - 90 * MIN });
+    expect((await wake()).started).toBe(true);
+    expect(await wake()).toEqual({ state: "waking", started: false });
+    expect(ec2.starts).toBe(1);
+  });
+
+  it("a failed start: everybody is told, nothing is tried for 5 minutes, then it is, and the day is not used up", async () => {
+    ec2.set("stopped", 90);
+    ec2.refuse = { StartInstances: "InsufficientInstanceCapacity" };
+    for (let i = 0; i < 60; i++) {
+      expect((await wake()).state).toBe("unavailable");
+      expect((await wake("198.51.100.7")).state).toBe("unavailable");
+      expect(ec2.starts).toBe(i + 1);
+      clock += 5 * MIN;
+    }
+    ec2.refuse = {};
+    expect(await wake()).toEqual({ state: "waking", started: true });
+  });
+
+  it("a start AWS never answered may have worked, so it counts", async () => {
+    ec2.set("stopped", 90);
+    const control = ec2.control();
+    deps.control = { find: () => control.find(), start: async () => Promise.reject(new EngineServerError("start", "TimeoutError", false)) };
+    expect((await wake()).state).toBe("unavailable");
+    expect(await store.read("wake:day:2026-12-23")).toBe(1);
+    expect(await store.read("wake:day:2026-12-23:failed")).toBe(0);
+  });
+
+  it("a start that never came back does not hold visitors for ever", async () => {
+    ec2.set("stopped", 90);
+    const control = ec2.control();
+    deps.control = { find: () => control.find(), start: () => new Promise(() => {}) }; // the function was cut off
+    void wake();
+    await vi.waitFor(async () => expect([...store.values.keys()].some((k) => k.startsWith("wake:visitor:"))).toBe(true));
+    deps.control = control;
+    expect((await wake()).state).toBe("waking");
+    clock += 5 * MIN;
+    expect((await wake()).started).toBe(true);
+  });
+
+  it(`one visitor starts it at most ${WAKES_PER_VISITOR} times a day, and that stops nobody else`, async () => {
+    for (let i = 0; i < WAKES_PER_VISITOR; i++) {
+      ec2.set("stopped", 90);
+      expect((await wake()).started).toBe(true);
+      clock += 1000;
+    }
+    ec2.set("stopped", 90);
+    expect((await wake()).state).toBe("unavailable");
+    expect(ec2.starts).toBe(WAKES_PER_VISITOR);
+    engineUp = true;
+    await read(); // the last good wake was answered
+    engineUp = false;
+    clock += 1000;
+    expect((await wake()).state).toBe("unavailable");
+    clock += 30 * MIN;
+    ec2.set("stopped", 90);
+    expect(await health()).toBe("asleep"); // a visitor over the limit is no failed wake
+    ec2.onStart = (s) => Object.assign(s, { phase: "stopped", launchedAt: clock - 90 * MIN });
+    expect(await wake("198.51.100.7")).toEqual({ state: "waking", started: true });
+    expect((await wake()).state).toBe("waking"); // someone else's wake serves this visitor too
+    expect([...store.values.keys()].join()).not.toContain("203.0.113.1");
   });
 
   it("the daily running limit: the server shuts down right after the wake, and the visitor ends at unavailable", async () => {
@@ -320,7 +402,7 @@ describe("the route", () => {
     expect(await looked.json()).toEqual({ state: "asleep" });
     expect(ec2.starts).toBe(0);
     expect(after).not.toHaveBeenCalled();
-    const woke = await POST();
+    const woke = await POST(new NextRequest("http://localhost/api/engine/wake", { method: "POST" }));
     expect(woke.status).toBe(200);
     expect(await woke.json()).toEqual({ state: "waking" });
     expect(woke.headers.get("cache-control")).toBe("no-store");
@@ -329,9 +411,9 @@ describe("the route", () => {
   });
 
   it("a refusal is 200 { state: unavailable }, with nothing of AWS in it", async () => {
-    ec2.set("stopped", 90);
+    ec2.set("stopped", 120); // another sleep than the test above
     ec2.refuse = { StartInstances: "UnauthorizedOperation" };
-    const res = await POST();
+    const res = await POST(new NextRequest("http://localhost/api/engine/wake", { method: "POST" }));
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('{"state":"unavailable"}');
   });

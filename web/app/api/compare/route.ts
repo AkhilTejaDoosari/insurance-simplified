@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     // the same read-back gate as GET /api/results: only facts the pages still print
     const docs = confirmSavedEngineDocuments(engine.documents, session.documents);
     const { bindings, documents } = bindPlans(planIds, docs, engine.extractions ?? {}, session.documents);
-    const { state, started } = await wakeEngine();
+    const { state, started } = await wakeEngine(request.headers);
     if (started) after(() => noteWhenAwake());
     if (state === "waking") return NextResponse.json({ state }, { status: 202, headers: { "cache-control": "no-store" } });
     if (state !== "awake")

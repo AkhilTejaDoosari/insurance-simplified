@@ -397,7 +397,8 @@ upload 10/IP, 5/session; extraction 20/10; chat 60/30; compare 60/30, enough for
 selection of 2 or more of 5 plans; `OPS_RATE_*` change them, an invalid value keeps the
 default). POST `/api/engine/wake` (002) is counted the same way, 40/IP and 20/session, and all
 visitors together start the engine's server at most 40 times per UTC day (`ops_counters` key
-`wake:day:<UTC day>`, `web/app/lib/engine/wake.ts`). Production without the counter store answers every one of them 503 (fail
+`wake:day:<UTC day>`, `web/app/lib/engine/wake.ts`), 8 of them for one IP. Each sleep is started and
+counted once however many requests ask; a failed start is not counted and is retried after 5 minutes. Production without the counter store answers every one of them 503 (fail
 closed). The comparison is model-free, so it is never refused for spend. **A direct
 upload counts as one upload** (D-076): a set over 4 MB is two JSON POSTs to `/api/upload`
 ("start", "finish") instead of one form POST. The middleware gets no body, so it tells
