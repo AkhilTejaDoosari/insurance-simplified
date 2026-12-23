@@ -11,7 +11,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { postToEngine } from "@/app/lib/engine/http";
+import { setEngineServerControl, type EngineServer } from "@/app/lib/engine/wake";
 
+vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: vi.fn() }));
 vi.mock("@/app/lib/engine/http", async (orig) => ({
   ...(await orig<typeof import("@/app/lib/engine/http")>()),
   postToEngine: vi.fn(),
@@ -481,5 +483,42 @@ describe("POST /api/compare", () => {
     vi.mocked(postToEngine).mockResolvedValueOnce(reply(200, { plan_ids: ["p1", "p2"], rows: [row("r", { cells: {} })] }));
     expect((await post(sessionId, capability, ["da~1", "db"])).status).toBe(409);
     expect((await post(sessionId, capability, [])).status).toBe(400);
+  });
+
+  it("a sleeping engine is started and the answer is 'waking', not an error; a refused start says so", async () => {
+    engineOn();
+    vi.stubEnv("AWS_ROLE_ARN", "arn:aws:iam::111122223333:role/insurance-app-web");
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const server: EngineServer = { id: "i-made-up", phase: "stopped", launchedAt: Date.now() - 90 * 60_000 };
+    const start = vi.fn(async () => true);
+    const find = vi.fn(async () => server);
+    setEngineServerControl({ find, start });
+    try {
+      const { sessionId, capability } = await seed();
+      // the session check comes first: nobody else can wake it from here
+      expect([401, 403]).toContain((await post(sessionId, null, ["da~1", "db"])).status);
+      expect((await post(sessionId, capability, ["zz"])).status).toBe(409);
+      expect(find).not.toHaveBeenCalled();
+
+      const waking = await post(sessionId, capability, ["da~1", "db"]);
+      expect(waking.status).toBe(202);
+      expect(await waking.json()).toEqual({ state: "waking" });
+      expect(start).toHaveBeenCalledTimes(1);
+
+      start.mockRejectedValueOnce(new Error("refused i-made-up"));
+      const refused = await post(sessionId, capability, ["da~1", "db"]);
+      expect(refused.status).toBe(503);
+      const body = await refused.json();
+      expect(body.state).toBe("unavailable");
+      expect(JSON.stringify(body)).not.toContain("i-made-up");
+      expect(postToEngine).not.toHaveBeenCalled();
+    } finally {
+      setEngineServerControl(undefined);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });

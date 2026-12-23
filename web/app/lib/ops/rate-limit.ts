@@ -12,7 +12,7 @@
 
 import type { CounterStore } from "@/app/lib/ops/counter-store";
 
-export type RateBucket = "upload" | "extract" | "chat" | "compare" | "sample";
+export type RateBucket = "upload" | "extract" | "chat" | "compare" | "sample" | "wake";
 
 export interface RateRule {
   /** Requests allowed per client IP per window. */
@@ -32,6 +32,9 @@ export const DEFAULT_RATE_RULES: Readonly<Record<RateBucket, RateRule>> = Object
   compare: { perIp: 60, perSession: 30, windowSeconds: 600 },
   // a whole new session copied from the seeded template (D-081): the same allowance as an upload
   sample: { perIp: 10, perSession: 5, windowSeconds: 600 },
+  // starts the sleeping engine (002): asked when files are chosen, when they are read, and again
+  // while it wakes; the real starts have their own daily limit (app/lib/engine/wake.ts)
+  wake: { perIp: 40, perSession: 20, windowSeconds: 600 },
 });
 
 /** Must equal SESSION_CAPABILITY_COOKIE (app/lib/session-capability.ts imports node:crypto,
@@ -77,6 +80,8 @@ export function bucketFor(method: string, pathname: string): RateBucket | null {
   if (path === "/api/compare") return "compare";
   // makes a whole session from the sample template (D-081)
   if (path === "/api/sample") return "sample";
+  // may start the engine's server (002 US2); GET only looks and is not counted
+  if (path === "/api/engine/wake") return "wake";
   return null;
 }
 

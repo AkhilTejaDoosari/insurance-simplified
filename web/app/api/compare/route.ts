@@ -3,20 +3,24 @@
 // session's own saved extractions and page text. What is returned is joined back onto the
 // session's facts after the read-back gate (compare-view.ts). When the engine is not
 // connected, refuses, or its answer can't be proven, this says so (503 / 409) and the
-// screen shows "couldn't compare" - never a grouping of the web's own.
+// screen shows "couldn't compare" - never a grouping of the web's own. When the engine's server
+// sleeps (002 US2) it is started and the answer is 202 { state: "waking" }: the screen asks again
+// once it is awake, so no request waits two minutes. A server that can't be started is a 503 that
+// also says { state: "unavailable" }.
 //
 // Requires valid session capability (cookie / Authorization: Bearer / x-session-capability).
 // Session ID alone is insufficient for authorization. Returns only what this session's
 // results already show: printed words, pages and states - never PDF bytes, page text or
 // capability material.
 
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { documentFingerprint, loadComparisonResult } from "@/app/lib/comparison-result-db";
 import { isEngineConfigured } from "@/app/lib/engine/client";
 import { compareViaEngine } from "@/app/lib/engine/compare";
 import { bindPlans, CompareRefused, toCompareView } from "@/app/lib/engine/compare-view";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
+import { noteWhenAwake, wakeEngine } from "@/app/lib/engine/wake";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { loadSession } from "@/app/lib/session-store";
@@ -51,6 +55,11 @@ export async function POST(request: NextRequest) {
     // the same read-back gate as GET /api/results: only facts the pages still print
     const docs = confirmSavedEngineDocuments(engine.documents, session.documents);
     const { bindings, documents } = bindPlans(planIds, docs, engine.extractions ?? {}, session.documents);
+    const { state, started } = await wakeEngine();
+    if (started) after(() => noteWhenAwake());
+    if (state === "waking") return NextResponse.json({ state }, { status: 202, headers: { "cache-control": "no-store" } });
+    if (state !== "awake")
+      return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true, message: COULDNT_COMPARE, extra: { state } });
     const cmp = await compareViaEngine({ documents, plans: bindings.map((b) => b.request) });
     return NextResponse.json(
       { sessionId, comparison: toCompareView(cmp, bindings, docs) },

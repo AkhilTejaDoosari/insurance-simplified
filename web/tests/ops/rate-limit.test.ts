@@ -40,6 +40,7 @@ function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): 
       chat: { perIp: 4, perSession: 2, windowSeconds: 600 },
       compare: { perIp: 3, perSession: 2, windowSeconds: 600 },
       sample: { perIp: 3, perSession: 2, windowSeconds: 600 },
+      wake: { perIp: 3, perSession: 2, windowSeconds: 600 },
     },
     env: {},
     nowMs: () => NOW,
@@ -64,6 +65,7 @@ describe("which requests are limited", () => {
   it("the middleware matcher covers exactly the limited routes", () => {
     // owner §4 #66 (2026-12-02): /api/compare joined the limited routes
     // owner 2026-12-04 (demo-first, D-081): /api/sample makes a whole session like an upload
+    // 002 T041 (FR-026): /api/engine/wake may start the engine's server
     expect(middlewareConfig.matcher).toEqual([
       "/api/upload",
       "/api/extract",
@@ -71,7 +73,19 @@ describe("which requests are limited", () => {
       "/api/jobs/:sessionId/retry",
       "/api/compare",
       "/api/sample",
+      "/api/engine/wake",
     ]);
+  });
+
+  it("counts POST /api/engine/wake in its own bucket; looking (GET) is not limited, and a used-up AI budget does not stop a wake", async () => {
+    expect(bucketFor("POST", "/api/engine/wake")).toBe("wake");
+    expect(bucketFor("GET", "/api/engine/wake")).toBeNull();
+    const store = new MemoryCounterStore(() => NOW);
+    await store.hit(spendKey(NOW), 5_000_000, 5_000_000, 86_400);
+    const d = deps(store, { env: { OPS_DAILY_SPEND_CAP_USD: "1" } });
+    const ask = () => opsGuard(req("/api/engine/wake", { ip: "203.0.113.9" }), d);
+    for (let i = 0; i < 3; i++) expect(await ask()).toBeNull();
+    expect((await ask())?.status).toBe(429);
   });
 
   it("counts POST /api/sample in its own bucket with upload's allowance (D-081); other methods are not limited", () => {

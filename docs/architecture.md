@@ -142,6 +142,7 @@ identity needed by retained citations.
 | `POST /api/export` | PDF report from the stored validated result (never recomputed) |
 | `GET /api/document/[sessionId]/[documentId]/[filename]` | Authorized original-PDF bytes |
 | `/view/[sessionId]/[documentId]/[filename]` | Evidence viewer page (capability-checked before any read) |
+| `GET /api/engine/wake` / `POST …` | `{ state }` of the reading engine: `asleep`, `waking`, `awake`, `unavailable` / the same, and start its server if it sleeps (002; at most 40 starts a day) |
 | `GET /api/health` / `GET /api/ready` | Liveness / dependency readiness |
 
 Every protected route resolves the session capability first; a caller-supplied
