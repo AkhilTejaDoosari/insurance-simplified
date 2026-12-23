@@ -33,7 +33,8 @@ In your own Terminal, not through Claude. Needs Terraform 1.11 or later.
 
 ```sh
 cd infra/terraform/bootstrap
-aws login --profile bootstrap-once --region us-east-2      # pick akhil-admin in the browser
+aws configure set region us-east-2 --profile bootstrap-once # first: login asks for a region even with --region
+aws login --profile bootstrap-once                         # pick akhil-admin in the browser; paste nothing more until it is done
 export AWS_PROFILE=bootstrap-once
 export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
 export TF_VAR_vercel_team_slug=<the part after vercel.com/ in your team's address>
