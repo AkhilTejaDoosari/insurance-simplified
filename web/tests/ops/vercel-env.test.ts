@@ -25,6 +25,54 @@ const read = new Set(
     .map((m) => m.replace(/^env\./, "")),
 );
 
+/** The numbers stated as "# limit: <number>" on the line directly above a name. */
+function limits(file: string): Record<string, string> {
+  const rows = readFileSync(path.join(REPO, file), "utf8").split("\n");
+  const found: Record<string, string> = {};
+  rows.forEach((row, i) => {
+    if (!row.startsWith("# limit:")) return;
+    const value = row.match(/^# limit: (\d+(?:\.\d+)?)$/)?.[1];
+    const name = rows[i + 1]?.match(/^([A-Z][A-Z0-9_]*)=$/)?.[1];
+    expect(value && name, `${file}: "${row}" needs a number, and a name directly under it`).toBeTruthy();
+    found[name!] = value!;
+  });
+  return found;
+}
+
+describe("the owner's limits (FR-004, D-138, D-142)", () => {
+  const web = limits("infra/web-vercel/production.env.example");
+  const engine = limits("infra/engine-vps/providers/direct.env.example");
+
+  it("the web's: $2 a day, $0.20 a document, 5 documents per visitor and day", () => {
+    expect(web).toMatchObject({
+      OPS_DAILY_SPEND_CAP_USD: "2",
+      OPS_COST_ENGINE_DOCUMENT_USD: "0.20",
+      OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY: "5",
+    });
+  });
+
+  it("the engine's: $5 a month, $2 a day, $0.20 a document, and the live settings carry the same", () => {
+    expect(engine).toEqual({
+      ENGINE_MONTHLY_SPEND_CAP_USD: "5",
+      ENGINE_SPEND_CAP_USD: "2",
+      ENGINE_DOCUMENT_COST_CAP_USD: "0.20",
+    });
+    const live = readFileSync(path.join(REPO, "infra/engine-vps/live.settings"), "utf8");
+    for (const [name, value] of Object.entries(engine)) {
+      expect(live.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1], name).toBe(value);
+    }
+  });
+
+  it("fit together: document within day within month, and one document costs the same on both sides", () => {
+    const [document, day, month] = ["DOCUMENT_COST_CAP", "SPEND_CAP", "MONTHLY_SPEND_CAP"].map((n) => Number(engine[`ENGINE_${n}_USD`]));
+    expect(document).toBeGreaterThan(0);
+    expect(document).toBeLessThan(day);
+    expect(day).toBeLessThan(month);
+    expect(web.OPS_COST_ENGINE_DOCUMENT_USD).toBe(engine.ENGINE_DOCUMENT_COST_CAP_USD);
+    expect(web.OPS_DAILY_SPEND_CAP_USD).toBe(engine.ENGINE_SPEND_CAP_USD);
+  });
+});
+
 describe("Vercel production env names", () => {
   it("lists names only, none NEXT_PUBLIC_", () => {
     for (const l of lines) expect(l, "no value committed").toMatch(/^[A-Z][A-Z0-9_]*=$/);
