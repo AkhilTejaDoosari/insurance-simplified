@@ -98,4 +98,5 @@ The script is `infra/ops/aws-proof.sh` (`deployer`, `plan` or `view`).
   stored key's value.
 - The plan role is refused when it tries to assume `terraform-deployer` or to create anything.
 - On the Mac, `aws-view` is refused when it tries to assume each of the four roles, create anything or read a stored key.
+- After the keys are pasted and the state is refreshed, `infra/ops/state-key-check.sh` finds none of them in the bootstrap state.
 - Without Approve, the apply job stays waiting and nothing changes.

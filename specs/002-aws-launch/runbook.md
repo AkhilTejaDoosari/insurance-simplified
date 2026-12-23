@@ -67,7 +67,14 @@ In GitHub → **Settings**:
 3. **Last**, on the same page under Variables: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
    itself, without any approval rule. Until T006 is done, run only `proof`.
 
-Do step 1a now, then sign out: `aws logout --profile bootstrap-once`, delete that profile from `~/.aws/config`, and sign out in the browser.
+Do step 1a now. Then show that no key reached Terraform's state. The refresh comes first, because that is when a leak would happen:
+
+```sh
+terraform apply -refresh-only                              # still in infra/terraform/bootstrap; answer yes
+cd ../../.. && bash infra/ops/state-key-check.sh           # expect "not in state" three times; prints names only
+```
+
+If it says FOUND IN STATE: stop, and replace that key at its provider. Then sign out: `aws logout --profile bootstrap-once`, delete that profile from `~/.aws/config`, and sign out in the browser.
 
 **Undo:** none needed; what it creates costs a few cents a month at most.
 
