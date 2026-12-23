@@ -4,16 +4,16 @@ Nothing in this folder has been applied or deployed. There is no state backend a
 deploy job. Creating these files is not permission to deploy, push, change cloud
 resources or enable billing (`docs/operations.md` §4 "Approval boundary").
 
-**Owner 2026-12-21 (D-138): Starkwolf is retired; never deploy there.** The engine goes to AWS in
-Phase 5 (`../specs/002-aws-launch/`, commands in `../specs/002-aws-launch/runbook.md`). The VPS steps below stay as reference
-for the Docker Compose setup, which AWS reuses.
+**Owner 2026-12-21 (D-138): Starkwolf is retired; never deploy there.** The engine goes to AWS
+(`../specs/002-aws-launch/`, commands in `../specs/002-aws-launch/runbook.md`). `engine-vps/` is now written for that server; the
+version for Starkwolf is in git history (`git show 3b5d01e:infra/engine-vps/deploy.sh`).
 
 **AWS (002, in progress; nothing applied).** One Region, us-east-2. Look with `--profile aws-view`; changes run
 only in GitHub Actions after the owner clicks Approve (002 T004); never as admin, except the one bootstrap apply by the owner (002 T005). Limits and prices:
 `docs/operations.md` §4 "AWS hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
 
-**Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on the owner's
-VPS ("Starkwolf")**, deployed by the owner with `engine-vps/deploy.sh`; **Supabase free
+**Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on one AWS
+server**, deployed by the approved release workflow with `engine-vps/deploy.sh`; **Supabase free
 tier** with a daily keep-alive. User uploads: local readers, plus Claude/GPT only with the
 user's consent, under the **$2/day** cap ("busy, try again later" when it is used up), through
 **direct provider accounts the owner chooses** (owner #44, 2026-12-02: KodeKey is for
@@ -22,10 +22,12 @@ Free Groq/Gemini never see an upload (D-045, enforced in code).
 
 | Path | What |
 | --- | --- |
-| `engine-vps/docker-compose.yml` | Engine API + job worker from one image; no published port; read-only root; limits; `/health`; ledgers on a volume; optional `tls` profile (Caddy, 80/443) for the synchronous read path only |
-| `engine-vps/.env.example` | Variable NAMES the engine host needs (copy to an untracked `.env`, chmod 600) |
-| `engine-vps/providers/direct.env.example`, `providers/kodekey-evaluation.env.example` | The two paid-model configurations, names only (owner #44): direct Anthropic + OpenAI accounts for user uploads; KodeKey for evaluation only. Switching: §2a below |
-| `engine-vps/deploy.sh` | `deploy.sh <git-sha>`: build that commit's `engine/`, `docker compose up -d`, wait for `/health`, roll back to the previous image on failure |
+| `engine-vps/docker-compose.yml` | Engine API + job worker from one image; no published port; read-only root; limits; `/health`; ledgers on a volume; logs to CloudWatch; `tls` profile (Caddy, 80/443) in front of the engine API |
+| `engine-vps/.env.example` | Every variable NAME the containers get, and where its value comes from |
+| `engine-vps/live.settings` | The live engine's settings that are not secret: models, prices, providers, caps |
+| `engine-vps/providers/direct.env.example`, `providers/kodekey-evaluation.env.example` | The two paid-model configurations, names only (owner #44): direct accounts for user uploads; KodeKey for evaluation only (§2a below) |
+| `engine-vps/deploy.sh` | `deploy.sh <commit> <sha256:digest>`: pull the image by digest, keys from Parameter Store into memory, start, wait for `/health`; on failure back to the previous image, files and units |
+| `engine-vps/boot.sh`, `idle-stop.sh`, `install.sh`, `lib.sh`, `systemd/` | Start after every wake; stop after 20 idle minutes or 360 minutes a day; put the systemd units in place; shared functions |
 | `engine-vps/Caddyfile` | Used only with `COMPOSE_PROFILES=tls` |
 | `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
 | `ops/supabase-keepalive.sh`, `ops/spend-alert.sh`, `ops/daily-upload-check.mjs` | Run by `.github/workflows/supabase-keepalive.yml` (daily), `spend-alert.yml` (hourly), `daily-upload-check.yml` (daily); each skips with a notice until configured |
@@ -54,8 +56,8 @@ terraform init -backend=false
 terraform validate
 # plan needs the owner's credentials (section 6 below); without them it stops at the providers
 cd ../engine-vps
-ENGINE_IMAGE=x ENGINE_SERVICE_TOKEN=x docker compose config -q
-shellcheck deploy.sh ../ops/*.sh
+ENGINE_IMAGE=x ENGINE_SERVICE_TOKEN=x docker compose config -q      # made-up values only
+shellcheck ./*.sh ../ops/*.sh
 ```
 
 ## Owner runs these
@@ -69,7 +71,7 @@ screen and out of shell history.
 
 ```bash
 umask 077
-openssl rand -hex 32 > ~/.is-engine-service-token   # ENGINE_SERVICE_TOKEN: Vercel + VPS .env
+openssl rand -hex 32 > ~/.is-engine-service-token   # ENGINE_SERVICE_TOKEN: Vercel + AWS Parameter Store
 openssl rand -hex 32 > ~/.is-cron-secret            # CRON_SECRET: Vercel + GitHub secret
 openssl rand -hex 32 > ~/.is-ops-check-token        # OPS_CHECK_TOKEN: GitHub secret + Terraform
 openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Vercel only
@@ -108,29 +110,22 @@ openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Verc
    **second** secret key for GitHub Actions → GitHub secret `SUPABASE_OPS_KEY` (revocable
    on its own).
 
-### 2. Engine on the VPS
+### 2. Engine on AWS
 
-```bash
-# on the VPS, once: Docker Engine + compose plugin + git; inbound firewall SSH only
-sudo ufw default deny incoming && sudo ufw allow OpenSSH && sudo ufw enable
-git clone <repository URL> ~/insurance-simplified
-cd ~/insurance-simplified/infra/engine-vps
-cp .env.example .env && chmod 600 .env && "$EDITOR" .env
-#   ENGINE_SERVICE_TOKEN (~/.is-engine-service-token), ENGINE_WEB_URL (the app's https
-#   origin); the paid-model block from ONE profile in providers/ (section 2a):
-#   ENGINE_ANTHROPIC_* / ENGINE_OPENAI_* / ENGINE_PRICE_*, ENGINE_CLOUD_PROVIDERS,
-#   ENGINE_CLOUD_RETENTION_REVIEWED, ENGINE_CLOUD_CUSTOMER_DOCUMENTS,
-#   ENGINE_SPEND_CAP_USD and ENGINE_MONTHLY_SPEND_CAP_USD (either unset = no model call). Empty block = local readers only.
-#   Never GEMINI_API_KEY, GROQ_API_KEY, LLM_*, ENGINE_CACHE_DIR (deploy.sh refuses them).
-./deploy.sh <git-sha>            # a commit on origin/main; exit 1 = rolled back
-docker compose ps
-docker compose logs --tail 50 worker
-```
+Nothing is typed on the server. The approved release workflow (002 T022) wakes it and runs `deploy.sh` as root through SSM.
 
-With `COMPOSE_PROFILES=tls` and `ENGINE_PUBLIC_HOST` (DNS to the VPS first) Caddy serves
-the engine API over HTTPS (then also `sudo ufw allow 80,443/tcp`). The web needs that address even
-with `ENGINE_JOBS=1`: comparisons call `ENGINE_URL` directly. `ENGINE_SPEND_CAP_USD` counts per UTC day,
-`ENGINE_MONTHLY_SPEND_CAP_USD` per UTC month (their ledger is on the `engine-state` volume).
+| Value | Where it comes from |
+| --- | --- |
+| the three keys | Parameter Store, pasted by the owner (`../specs/002-aws-launch/runbook.md` step 1a). At every start they go into `/run/insurance-app/keys.env`, a file in memory |
+| models, prices, providers, caps (per document, UTC day and UTC month) | `engine-vps/live.settings`, committed |
+| `ENGINE_PUBLIC_HOST`, `ENGINE_WEB_URL` | the release workflow, kept in `/var/lib/insurance-app/host.env` |
+
+- **Before AI can run** the owner reads each account's data-retention terms and fills in `ENGINE_CLOUD_RETENTION_REVIEWED` in
+  `live.settings`. While it is empty the engine calls no model.
+- **Never** `docker compose config` on the server: it prints the keys.
+- Docker keeps a container's keys on its disk, so containers are removed before every stop and again at every start. The
+  `engine-state` volume stays (spending ledgers).
+- On the server for a look, as root: `journalctl -u insurance-engine -u insurance-idle-stop`, `docker logs insurance-engine-worker-1`.
 
 ### 2a. Paid models: direct accounts (user uploads) or KodeKey (evaluation only)
 
@@ -143,18 +138,11 @@ provider accounts for the preview's user uploads. Two configurations, names only
 | `providers/direct.env.example` | **the preview's user uploads**: the owner's own Anthropic API account (Claude) and OpenAI API account (GPT); the engine needs both (Claude reads and judges, GPT judges what Claude proposed, D-034) | **empty** = `api.anthropic.com`, `api.openai.com/v1` | `approved` |
 | `providers/kodekey-evaluation.env.example` | evaluation deployments on synthetic or public validation documents only | the gateway URLs from the KodeKey dashboard | **empty** (`deploy.sh` refuses KodeKey with a value) |
 
-Switch (on the VPS, in `infra/engine-vps`):
-1. Open `.env` (`"$EDITOR" .env`), clear every name of the paid-model block, then type the
-   values of the chosen profile (its comments say which stay empty). For direct accounts:
-   each account's API key, model names, its per-million-token prices
-   (`ENGINE_PRICE_*`), `ENGINE_CLOUD_PROVIDERS=anthropic,openai`,
-   `ENGINE_CLOUD_RETENTION_REVIEWED=anthropic,openai` only after reading and recording each
-   account's data-retention terms, `ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`,
-   `ENGINE_SPEND_CAP_USD`. Set each account's own spend limit in its console, no higher.
-2. `./deploy.sh <the same git sha>` recreates both containers with the new values (it
-   refuses a KodeKey base URL while `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` has a value).
-3. To stop every model call at once: empty `ENGINE_SPEND_CAP_USD` (or the whole block) and
-   run `./deploy.sh` again; the web's `OPS_DAILY_SPEND_CAP_USD` can also be set to 0.
+Direct accounts are the live setup (`live.settings`). For an evaluation deployment on another host, the same names apply:
+1. Change the names of the paid-model block in `live.settings` to the chosen profile (its comments say which stay empty); keys
+   go to Parameter Store only. Set each account's own spend limit in its console, no higher than the caps.
+2. Release it. `deploy.sh` refuses a KodeKey base URL while `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` has a value.
+3. To stop every model call: empty `ENGINE_SPEND_CAP_USD` in `live.settings` and release.
 4. Revoke the replaced key in its provider's console. The privacy notice
    (`docs/privacy-notice-draft.md`) must name the providers actually used (§4 #48).
 

@@ -1,0 +1,15 @@
+# Starts the engine after every wake (infra/engine-vps/install.sh puts this file in place).
+[Unit]
+Description=Insurance engine: keys into memory, then Compose
+Wants=docker.service network-online.target
+After=docker.service network-online.target insurance-engine-cleanup.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=HOME=/root
+ExecStart=/opt/insurance-app/repo/infra/engine-vps/boot.sh start
+TimeoutStartSec=40min
+
+[Install]
+WantedBy=multi-user.target

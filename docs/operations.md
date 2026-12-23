@@ -250,10 +250,16 @@ Cloud Run text above describes the V1 single-service deployment.
 | Alerts | by email: 5xx above 5% for 5 minutes, more than 300 requests in 5 minutes, server on 6 hours in a day, a wake that fails, AI spend at 80% of the day or month cap. A sleeping engine is healthy and must not alert |
 | Logs | CloudWatch, 14 days, numbers and route names only |
 
+- **Engine on the AWS server (002 T009, T040; code only, nothing deployed).** `infra/engine-vps/`: `deploy.sh <commit> <digest>`
+  pulls the image by digest and returns to the previous image, files and units on failure; `boot.sh` starts the engine after every
+  wake with keys from Parameter Store in memory; `idle-stop.sh` stops the server. The container rules of the next point stay.
+  Settings: `infra/engine-vps/live.settings`. Tests: `web/tests/ops/engine-vps.test.ts`, `engine-sleep.test.ts`.
+- **What the engine logs (FR-024).** One metric line per request and document (`engine/app/core/metrics.py`), and route templates;
+  never a path, address or exception text. Caddy writes no access log.
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
-- **Engine on the VPS.** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
+- **Engine on the VPS (history: Starkwolf, until 002).** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
   the web's internal job API over HTTPS (`ENGINE_WEB_URL`, `ENGINE_SERVICE_TOKEN`), so the
   engine publishes **no port**. Containers: read-only root, `/tmp` tmpfs (request scratch
   only), no capabilities, `no-new-privileges`, memory/CPU limits, `restart: unless-stopped`,

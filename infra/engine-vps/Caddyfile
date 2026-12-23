@@ -1,14 +1,21 @@
-# Used only with COMPOSE_PROFILES=tls (the synchronous read path, ENGINE_JOBS unset on the
-# web app). Automatic HTTPS for ENGINE_PUBLIC_HOST (DNS A/AAAA record to this VPS first).
-# The engine itself checks the service token on every route but /health.
+# Used with COMPOSE_PROFILES=tls: automatic HTTPS for ENGINE_PUBLIC_HOST (its DNS record must
+# point at this server first); port 80 only redirects. The engine itself checks the service
+# token on every route but /health and /ready.
+#
+# No access log: addresses and paths are visitor data (FR-024). Caddy's error logs carry the
+# whole request too, so they are left out as well; the engine's metric line counts instead.
+{
+	log default {
+		output stdout
+		format json
+		exclude http.log http.handlers http.stdlib
+	}
+}
+
 {$ENGINE_PUBLIC_HOST} {
 	encode zstd gzip
 	request_body {
 		max_size 25MB
 	}
 	reverse_proxy engine:8000
-	log {
-		output stdout
-		format json
-	}
 }

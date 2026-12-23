@@ -1,0 +1,36 @@
+# The live engine's settings (AWS, 002). Not secret, read by Compose on the server at every
+# start; a change goes live with the next approved release. The three keys are never here: they
+# are in Parameter Store (runbook step 1a). ENGINE_PUBLIC_HOST and ENGINE_WEB_URL come from the
+# release workflow (/var/lib/insurance-app/host.env).
+
+# HTTPS in front of the engine: the web calls it for comparisons
+COMPOSE_PROFILES=tls
+# OpenDataLoader and pdfplumber only (D-080)
+ENGINE_LIGHT_MODE=1
+
+# --- models: Claude reads, the paid Gemini account judges (D-085) ------------------------
+ENGINE_ANTHROPIC_MODEL=claude-haiku-5-5
+ENGINE_ANTHROPIC_EFFORT=low
+ENGINE_GEMINI_PAID_MODEL=gemini-3.8-flash
+ENGINE_GEMINI_PAID_THINKING=low
+
+# --- prices, USD per million tokens; without a price a model is never called ---------------
+# Claude Haiku 5.5, prompts up to 100K tokens: CLAUDE_PRICES in engine/evaluation/eval_env.py
+ENGINE_PRICE_ANTHROPIC_IN=0.10
+ENGINE_PRICE_ANTHROPIC_OUT=0.50
+# Gemini 3.8 Flash: docs/decisions.md, D-090 "Cost". The introductory price, 0.75 / 3.75, ends
+# on 2026-12-31. The price after it is used from the start, so spending is never counted too low.
+ENGINE_PRICE_GEMINI_PAID_IN=1.50
+ENGINE_PRICE_GEMINI_PAID_OUT=7.50
+
+# --- which providers may see a visitor's document, with the visitor's consent --------------
+ENGINE_CLOUD_PROVIDERS=anthropic,gemini_paid
+ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved
+# ONLY THE OWNER fills this in, after reading each account's data-retention terms:
+# anthropic,gemini_paid. While it is empty no AI model is called.
+ENGINE_CLOUD_RETENTION_REVIEWED=
+
+# --- spending, USD (specs/002-aws-launch/runbook.md): an empty cap = no paid call -----------
+ENGINE_SPEND_CAP_USD=2
+ENGINE_MONTHLY_SPEND_CAP_USD=5
+ENGINE_DOCUMENT_COST_CAP_USD=0.20

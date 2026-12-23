@@ -1,0 +1,19 @@
+# Removes the containers before every shutdown, whoever asked for it: Docker keeps their
+# environment, keys included, on its disk. Its own unit, because systemd runs ExecStop only
+# for a unit that started well, and a failed engine start must not skip this.
+# systemd stops units in the reverse order of After=, so Docker still runs here.
+[Unit]
+Description=Insurance engine: no container stays when the server stops
+Wants=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=HOME=/root
+ExecStart=/usr/bin/true
+ExecStop=/opt/insurance-app/repo/infra/engine-vps/boot.sh down
+TimeoutStopSec=4min
+
+[Install]
+WantedBy=multi-user.target
