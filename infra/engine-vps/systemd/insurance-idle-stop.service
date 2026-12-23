@@ -1,0 +1,10 @@
+# One look at whether the server may stop; the timer of the same name starts it.
+[Unit]
+Description=Insurance engine: stop the server when nobody uses it
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/opt/insurance-app/repo/infra/engine-vps/idle-stop.sh
+# a look that hangs is cut off, so the next one can happen
+TimeoutStartSec=8min

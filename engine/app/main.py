@@ -14,6 +14,7 @@ from pydantic.json_schema import models_json_schema
 
 from app import __version__
 from app.api import compare, extract, health
+from app.core.activity import mark
 from app.core.config import Settings
 from app.core.logging import configure_logging, failure_place, trace_id_var
 from app.core.metrics import UNMATCHED, write_metric
@@ -100,6 +101,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 },
             )
             if route not in HEALTH_ROUTES:
+                # a scanner's unknown paths and refused calls must not keep the server on
+                if route != UNMATCHED and response.status_code not in (401, 403, 405):
+                    mark("last-request")
                 write_metric("request", route=route, status=response.status_code, duration_ms=ms)
             return response
         finally:

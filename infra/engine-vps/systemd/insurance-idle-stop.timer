@@ -1,0 +1,11 @@
+# Every minute, counted from the boot and not from the wall clock.
+[Unit]
+Description=Insurance engine: look every minute whether the server may stop
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

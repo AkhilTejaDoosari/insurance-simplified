@@ -35,6 +35,7 @@ from typing import Any, Protocol, cast
 from urllib.parse import quote
 
 from app.api.extract import CONSENT_PROVIDERS, extract_pdf, model_access
+from app.core.activity import job_lock, mark
 from app.core.logging import configure_logging
 from app.core.metrics import WORKER, write_metric
 from app.parsing.base import sha256
@@ -156,11 +157,13 @@ def run_job(source: JobSource, worker: str, job: ClaimedJob, read: Reader = read
     """Process one claimed job to its end and write its metric line. Returns the final
     status ("lease_lost" when another worker took it over: nothing is reported then)."""
     started = time.perf_counter()
+    mark("last-job")
     outcome = "failed"  # also when the end could not be reported
     try:
         outcome = _run_job(source, worker, job, read)
         return outcome
     finally:
+        mark("last-job")
         write_metric(
             "document",
             route=WORKER,
@@ -179,6 +182,7 @@ def _run_job(source: JobSource, worker: str, job: ClaimedJob, read: Reader) -> s
         current[0] = status
 
     def on_progress(message: str) -> None:
+        mark("last-job")
         stage = stage_of(message)
         if stage and RUNNING.index(stage) > RUNNING.index(current[0]):
             report(stage)
@@ -304,7 +308,8 @@ def main() -> int:
     log.info("job worker started")
     while not stop.is_set():
         try:
-            outcome = run_once(source, worker)
+            with job_lock() as free:  # not free: the server is about to stop
+                outcome = run_once(source, worker) if free else None
         except Exception as exc:  # the web app is unreachable: wait and try again
             log.warning("job api unavailable: %s", type(exc).__name__)
             outcome = None

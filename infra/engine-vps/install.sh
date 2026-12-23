@@ -26,8 +26,8 @@ for unit in "$HERE"/systemd/insurance-*; do
   install -m 0644 "$unit" "$UNIT_DIR/$(basename "$unit")"
 done
 systemctl daemon-reload
-systemctl enable docker.service insurance-engine.service insurance-engine-cleanup.service >/dev/null 2>&1 ||
+systemctl enable docker.service insurance-engine.service insurance-engine-cleanup.service insurance-idle-stop.timer >/dev/null 2>&1 ||
   die "systemd could not enable the units"
 # not the engine itself: a deploy starts it, and after that every boot
-systemctl start docker.service insurance-engine-cleanup.service
+systemctl start docker.service insurance-engine-cleanup.service insurance-idle-stop.timer
 log "units installed"

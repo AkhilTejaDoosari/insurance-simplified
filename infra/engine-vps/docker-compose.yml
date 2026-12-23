@@ -66,6 +66,8 @@ x-engine-env: &engine-env
   ENGINE_DOCUMENT_COST_CAP_USD: ${ENGINE_DOCUMENT_COST_CAP_USD:-}
   ENGINE_CLAUDE_TOKEN_CAP: ${ENGINE_CLAUDE_TOKEN_CAP:-}
   ENGINE_CLAUDE_TOKEN_LEDGER: /engine/state/claude-token-ledger.json
+  # Signs of use for idle-stop.sh (engine/app/core/activity.py): empty files on the volume
+  ENGINE_ACTIVITY_DIR: /engine/state
   ENGINE_PROVIDER_TIMEOUT_S: ${ENGINE_PROVIDER_TIMEOUT_S:-}
   ENGINE_PROVIDER_MAX_ATTEMPTS: ${ENGINE_PROVIDER_MAX_ATTEMPTS:-}
   ENGINE_PROVIDER_DEADLINE_S: ${ENGINE_PROVIDER_DEADLINE_S:-}
