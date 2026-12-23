@@ -1,0 +1,6 @@
+# Known vulnerabilities accepted for now (engine/scripts/audit_deps.py). One per line:
+#   <package> <advisory id> <date accepted> <fixed in: a version, or "none"> <reason>
+# "none" stops being accepted the day a fixed version is published. Development-only packages
+# follow the same rule: say here that they are not in the image.
+pillow GHSA-rr9w-vmjp-9cg9 2026-12-23 none ImageMath divide can crash the process; neither our code nor any installed package calls ImageMath. In the image, through pdfplumber and rapidocr.
+transformers GHSA-p9cj-vqc4-6qf6 2026-12-23 5.25.0 Only the "transformers serve" command, never run here. Evaluation-only (hybrid group), not in the image. The fixed version adds two new packages (kernels, tomlkit): the owner's call.

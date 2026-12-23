@@ -84,6 +84,31 @@ jobs:
       - run: npm run build
       - run: bash scripts/check-licenses.sh
 
+  # Known vulnerabilities in the locked dependencies (002 T021), development ones included.
+  # Its own job: a new advisory or a lookup that did not work never hides a test result. It
+  # fails in both cases, and the message says which. Both audits always run.
+  audit:
+    name: Dependency audit (known vulnerabilities)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.13.7"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Engine (any known vulnerability not listed in engine/audit-ignore.txt)
+        run: python3 scripts/audit_deps.py
+        working-directory: engine
+      - name: Web (high and critical)
+        if: ${{ !cancelled() }}
+        run: node scripts/audit-deps.mjs
+        working-directory: web
+
   e2e:
     name: Playwright e2e
     runs-on: ubuntu-latest

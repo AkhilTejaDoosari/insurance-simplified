@@ -319,6 +319,10 @@ Cloud Run text above describes the V1 single-service deployment.
   closes it. Prints routes, statuses and ready check states only. Evidence: fake-app tests
   (`web/tests/ops/health-alert.test.ts`); production answered 200 on both routes
   2026-12-07.
+- **Dependency audit (002 T021).** CI job "Dependency audit" on every push. Engine: `engine/scripts/audit_deps.py` (pip-audit
+  over `uv.lock`, all groups); any known vulnerability fails unless `engine/audit-ignore.txt` accepts it with a date and a
+  reason. Web: `web/scripts/audit-deps.mjs` (npm audit); high and critical fail, development packages included. A lookup
+  that did not work also fails and says it is not a finding: run the job again.
 - **Budget alerts.** `.github/workflows/spend-alert.yml` (hourly at :47) runs
   `infra/ops/spend-alert.sh`: today's reservations (`ops_counters` key `spend:day:<UTC
   day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`),
