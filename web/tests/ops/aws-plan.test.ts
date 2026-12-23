@@ -120,3 +120,37 @@ describe("infra.sh and the allowed list", () => {
     },
   );
 });
+
+// The metric filters read what the engine and the server write (T018, T019): the names must match,
+// or the dashboard stays empty and the error alarm never fires.
+describe("metric filters and the log lines they read", () => {
+  const filters = [...aws.monitoring.matchAll(/^\s+(\w+)\s+= \{ groups = \[(.*?)\], pattern = "(.*)", value = "(.*?)", metric/gm)].map(
+    ([, name, groups, pattern, value]) => ({ name, groups, pattern: pattern.replaceAll('\\"', '"'), value }),
+  );
+  const engineFields = [...read("engine/app/core/metrics.py").match(/^FIELDS = \((.*)\)$/m)![1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+
+  it("use only fields and kinds that exist", () => {
+    expect(filters.map((f) => f.name)).toEqual(["requests", "errors", "duration", "documents", "document_cost", "ai_month"]);
+    for (const f of filters) {
+      const fields = [...`${f.pattern} ${f.value}`.matchAll(/\$\.(\w+)/g)].map((m) => m[1]);
+      const kind = f.pattern.match(/\$\.metric = "(\w+)"/)![1];
+      if (f.groups === '"host"') {
+        expect(read("infra/engine-vps/lib.sh")).toContain(String.raw`{\"metric\":\"${kind}\",\"usd\":$usd}`);
+        expect(fields).toEqual(["metric", "usd"]);
+      } else {
+        expect(read("engine/app/core/metrics.py")).toMatch(new RegExp(`Literal\\[.*"${kind}"`));
+        for (const field of fields) expect(engineFields).toContain(field);
+      }
+    }
+  });
+
+  it("containers write to log groups that Terraform makes", () => {
+    const used = new Set([...read("infra/engine-vps/docker-compose.yml").matchAll(/awslogs-group: \/insurance-app\/(\w+)/g)].map((m) => m[1]));
+    expect([...used].sort()).toEqual(["caddy", "engine", "worker"]);
+    for (const g of [...used, "host"]) expect(aws.monitoring).toContain(`"${g}"`);
+  });
+
+  it("only the server itself can use its AWS identity, no container", () => {
+    expect(aws.engine).toMatch(/http_put_response_hop_limit = 1\b/);
+  });
+});

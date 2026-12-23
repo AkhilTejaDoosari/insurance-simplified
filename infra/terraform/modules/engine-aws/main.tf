@@ -165,7 +165,7 @@ resource "aws_instance" "engine" {
 
   metadata_options {
     http_tokens                 = "required"
-    http_put_response_hop_limit = 2 # containers reach it too (research.md §3)
+    http_put_response_hop_limit = 1 # the server itself only: a container that reads a visitor's PDF never gets its role
   }
 
   root_block_device {

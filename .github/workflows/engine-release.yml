@@ -90,7 +90,7 @@ jobs:
     needs: [scan, tests]
     if: needs.scan.outputs.ready == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     environment: production
     concurrency:
       group: engine-release

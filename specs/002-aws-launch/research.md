@@ -62,7 +62,8 @@ measured document really cost was $0.127, but reservations are not given back.
 - **T007**: the default AWS key for SecureString costs nothing. AWS's Parameter Store guide says reading needs `kms:Decrypt`, and does not say
   whether its own key grants it by itself under a boundary; so role and boundary name it, only through Parameter Store. Proven at the first deploy (T027).
 - **Server role**: read the parameters under `/insurance-app/`, pull images, write logs, SSM. No S3 access: the worker gets PDFs from the web app.
-- **Note**: containers need the server's identity service, so its hop limit is 2 and version 2 is required.
+- **Note**: only the server itself uses its identity service (keys, registry, logs), no container does, so the hop limit is 1 and version 2 is required
+  (changed 2026-12-23, was 2). A container that reads a visitor's PDF can't get the server's role.
 
 ## 4. Uploads on S3
 

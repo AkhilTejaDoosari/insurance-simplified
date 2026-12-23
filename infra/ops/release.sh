@@ -86,11 +86,12 @@ case "${1:-}" in
       --arg b "git -C $repo fetch --quiet origin main" \
       --arg c "git -C $repo checkout --quiet --detach $GITHUB_SHA" \
       --arg d "ENGINE_PUBLIC_HOST=$ENGINE_PUBLIC_HOST ENGINE_WEB_URL=$ENGINE_WEB_URL bash $repo/infra/engine-vps/deploy.sh $GITHUB_SHA $IMAGE_DIGEST" \
-      '{commands: ["set -e", $a, $b, $c, $d], executionTimeout: ["1500"]}')
+      '{commands: ["set -e", $a, $b, $c, $d], executionTimeout: ["2400"]}')
     run=$(aws ssm send-command --instance-ids "$id" --document-name AWS-RunShellScript --comment "deploy $tag" \
       --parameters "$commands" --query Command.CommandId --output text 2>"$log") || fail "could not start the deploy"
     state=Pending
-    for _ in $(seq 1 160); do
+    # deploy.sh may wait 10 minutes for a boot and 5 for a read, and then roll back.
+    for _ in $(seq 1 250); do
       sleep "$pause"
       state=$(aws ssm get-command-invocation --command-id "$run" --instance-id "$id" --query Status --output text 2>"$log") || state=Pending
       case "$state" in Pending | InProgress | Delayed) ;; *) break ;; esac

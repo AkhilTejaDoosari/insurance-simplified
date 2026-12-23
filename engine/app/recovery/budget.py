@@ -370,6 +370,11 @@ class SpendLedger:
         with self._locked() as f:
             return round(self._committed(f.read().splitlines(), self._day()), 6)
 
+    def month_usd(self) -> float:
+        """This UTC month's spend, by the same rules as the monthly cap."""
+        with self._locked() as f:
+            return round(self._committed(f.read().splitlines(), self.today()[:7]), 6)
+
     def _day(self) -> str | None:
         return self.today() if self.daily else None
 

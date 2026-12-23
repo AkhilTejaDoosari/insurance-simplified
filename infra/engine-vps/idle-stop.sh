@@ -71,7 +71,10 @@ if ! echo "$now $idle $quiet $request $job" >"$STATE"; then log "the idle record
 add_on_time "$elapsed"
 minutes=$((used / 60))
 # the "on too long" alarm and the owner see the day's count without a login
-if [ $((used / 600)) -ne $(((used - elapsed) / 600)) ]; then host_log on-time counting "$minutes"; fi
+if [ $((used / 600)) -ne $(((used - elapsed) / 600)) ]; then
+  host_log on-time counting "$minutes"
+  log_ai_month
+fi
 
 reason=""
 if [ "$idle" -ge "$IDLE_LIMIT" ]; then reason=idle; fi
@@ -107,6 +110,7 @@ elif [ "$reason" = idle ] && [ "$(mtime "$signs/last-request") $(mtime "$signs/l
 fi
 
 host_log stop "$reason" "$minutes"
+log_ai_month
 remove_containers || log "containers are left; the shutdown and the next boot try again"
 rm -f "$KEYS_FILE"
 systemctl poweroff || log "the shutdown was refused; trying again in a minute"

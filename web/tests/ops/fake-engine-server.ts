@@ -24,6 +24,7 @@ echo "ENGINE_IMAGE=\${ENGINE_IMAGE:-} \${LEAK:+LEAK }$*" >> "$FAKE/calls"
 image_file() { echo "$FAKE/images/$(echo "$1" | tr '/:@' '___')"; }
 case "$1 \${2:-}" in
   "ps "*) cat "$FAKE/containers" 2>/dev/null; exit 0 ;;
+  "exec "*) cat "$FAKE/ai-month" 2>/dev/null; exit ;;
   "rm "*) [ -e "$FAKE/undeletable" ] || rm -f "$FAKE/containers"; exit 0 ;;
   "volume inspect") [ -d "$FAKE/signs" ] && echo "$FAKE/signs"; exit ;;
   "login "*) cat > "$FAKE/login"; exit 0 ;;

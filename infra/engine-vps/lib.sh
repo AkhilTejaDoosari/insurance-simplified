@@ -237,12 +237,26 @@ used_today() {
 # One JSON line for the log group /insurance-app/host: words and numbers of ours only. It may
 # fail; the journal has the same line.
 host_log() { # <event> <reason> <minutes>
-  local line stream
-  line="$(printf '{"event":"%s","reason":"%s","minutes":%d}' "$1" "$2" "$3")"
+  host_line "$(printf '{"event":"%s","reason":"%s","minutes":%d}' "$1" "$2" "$3")"
+}
+host_line() { # <JSON>
+  local line="$1" stream
   log "$line"
   stream="$(date -u +%F)"
   timeout 20 aws logs create-log-stream --log-group-name /insurance-app/host \
     --log-stream-name "$stream" >/dev/null 2>&1 || true
   timeout 20 aws logs put-log-events --log-group-name /insurance-app/host --log-stream-name "$stream" \
     --log-events "[{\"timestamp\":$(date +%s)000,\"message\":\"${line//\"/\\\"}\"}]" >/dev/null 2>&1 || true
+}
+
+# This month's AI spend for the dashboard (modules/monitoring, "ai_month"), counted by the engine
+# from the ledger its caps use. No engine or no plain number: no line.
+log_ai_month() {
+  local id usd
+  id="$(timeout 20 docker ps -q --filter "label=com.docker.compose.project=$PROJECT" \
+    --filter label=com.docker.compose.service=engine 2>/dev/null | head -n 1)"
+  [ -n "$id" ] || return 0
+  usd="$(timeout 30 docker exec "$id" python -m app.recovery.month_spend 2>/dev/null)" || return 0
+  [[ "$usd" =~ ^[0-9]{1,6}\.[0-9]{6}$ ]] || return 0
+  host_line "{\"metric\":\"ai_month\",\"usd\":$usd}"
 }

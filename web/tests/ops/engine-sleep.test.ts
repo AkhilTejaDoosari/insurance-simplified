@@ -297,6 +297,23 @@ describe("idle-stop.sh: 360 minutes a day", { timeout: 90_000 }, () => {
     const json = calls.split("--log-events ")[1].trim();
     expect(JSON.parse(JSON.parse(json)[0].message)).toEqual({ event: "on-time", reason: "counting", minutes: 10 });
   });
+
+  it("sends the month's AI spend beside it and before the stop; only a plain number", () => {
+    running();
+    s.write("ai-month", "1.250000\n");
+    look(600);
+    const messages = () => [...s.read("aws-calls").matchAll(/--log-events (.*)/g)].map((m) => JSON.parse(JSON.parse(m[1])[0].message));
+    expect(messages()).toContainEqual({ metric: "ai_month", usd: 1.25 });
+    expect(look(600).stop).toBe(true);
+    expect(messages()).toContainEqual({ metric: "ai_month", usd: 1.25 });
+    s.close();
+    running();
+    clock = 0;
+    s.write("ai-month", "Traceback: some text\n");
+    look(600);
+    expect(messages().map((m) => m.event)).toEqual(["on-time"]);
+    expect(look(600).stop).toBe(true); // a missing number never holds the stop up
+  });
 });
 
 describe("idle-stop.sh: a deploy or boot at work", { timeout: 90_000 }, () => {
