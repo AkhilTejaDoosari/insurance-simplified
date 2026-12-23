@@ -47,6 +47,28 @@ describe("the main AWS stack", () => {
     for (const r of roles) expect(r).toMatch(/permissions_boundary\s+= var\.boundary_arn/);
   });
 
+  it("the server can decrypt its three stored keys and nothing else; the web role only wakes the disk", () => {
+    const names = ["ENGINE_SERVICE_TOKEN", "ENGINE_ANTHROPIC_API_KEY", "ENGINE_GEMINI_PAID_API_KEY"];
+    expect(read("infra/engine-vps/lib.sh")).toContain(`KEY_NAMES="${names.join(" ")}"`);
+    expect([...aws.engine.matchAll(/"kms:(\w+)/g)].map((m) => m[1])).toEqual(["Decrypt", "ViaService", "EncryptionContext"]);
+    expect(aws.engine).toMatch(new RegExp(`"kms:EncryptionContext:PARAMETER_ARN" = \\[\\s+for name in \\["${names.join('", "')}"\\] :`));
+
+    // the ceiling in bootstrap: the same three, and disk keys only through EC2
+    const boundary = JSON.parse(read("infra/terraform/bootstrap/policies/boundary.json.tftpl")) as { Statement: { Action?: string | string[]; Condition?: unknown }[] };
+    const kms = boundary.Statement.filter((s) => [s.Action ?? []].flat().some((a) => a.startsWith("kms:")));
+    expect(kms.map((s) => s.Condition)).toEqual([
+      {
+        StringEquals: {
+          "kms:ViaService": "ssm.us-east-2.amazonaws.com",
+          "kms:EncryptionContext:PARAMETER_ARN": names.map((n) => `arn:aws:ssm:us-east-2:\${account}:parameter/insurance-app/${n}`),
+        },
+      },
+      { StringEquals: { "kms:ViaService": "ec2.us-east-2.amazonaws.com" } },
+      { StringEquals: { "kms:ViaService": "ec2.us-east-2.amazonaws.com" }, Bool: { "kms:GrantIsForAWSResource": "true" } },
+    ]);
+    expect(aws.uploads).not.toContain("GenerateDataKey");
+  });
+
   it("uploads are private, encrypted, unversioned, and go by themselves after a day", () => {
     for (const k of ["block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"]) expect(aws.uploads).toMatch(new RegExp(`${k}\\s+= true`));
     expect(aws.uploads).toContain('prefix = "sessions/"');

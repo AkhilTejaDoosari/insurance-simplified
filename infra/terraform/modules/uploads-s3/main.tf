@@ -117,7 +117,7 @@ resource "aws_iam_role_policy" "web" {
       {
         Sid       = "UnlockItsDisk"
         Effect    = "Allow"
-        Action    = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKeyWithoutPlaintext"]
+        Action    = ["kms:Decrypt", "kms:DescribeKey"] # making new disk keys is for new disks; a wake makes none
         Resource  = "arn:aws:kms:us-east-2:${var.account_id}:key/*"
         Condition = { StringEquals = { "kms:ViaService" = "ec2.us-east-2.amazonaws.com" } }
       },

@@ -193,6 +193,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T005 before its first apply: KMS narrowed at the owner's request. The server may decrypt only its three keys, named one by one, in its role and in the boundary; the web role lost the right to make new disk keys. A test holds both. Not tried on AWS: proven at the first deploy (T027)
 - 2026-12-23 · T044 · owner: separate Anthropic workspace ($3 a month) and Google project ($2 a month, billing on), both limits set; one live key in each; retention terms accepted (Anthropic 30 days, Google 55) and `ENGINE_CLOUD_RETENTION_REVIEWED` filled in. **Google logs every request of a new project for 55 days by default: switched off**, also in the test project. Google's prepaid balance is shared with test runs: check it before a big run. Proof: the owner's screenshots and statement
 - 2026-12-23 · T042 · asleep and waking are healthy, a wake without an answer for 10 minutes is not; upload, reading and comparison wait and go on by themselves; 8 browser tests. 14 screenshots wait for the owner in `.local/review/002-t042/`
 - 2026-12-23 · T041 · POST `/api/engine/wake` starts the server, GET only looks; one start per sleep, 40 a day, 8 of them per visitor; a counter that fails means no wake. Fake AWS only: the real start is proven at the launch. `rate-limit.test.ts`: the new route was added to the list of limited routes

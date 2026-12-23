@@ -98,11 +98,21 @@ resource "aws_iam_role_policy" "engine" {
         Resource = "arn:aws:ssm:us-east-2:${var.account_id}:parameter/insurance-app/*"
       },
       {
-        Sid       = "DecryptThem"
-        Effect    = "Allow"
-        Action    = "kms:Decrypt"
-        Resource  = "arn:aws:kms:us-east-2:${var.account_id}:key/*"
-        Condition = { StringEquals = { "kms:ViaService" = "ssm.us-east-2.amazonaws.com" } }
+        # Only these three values, only through Parameter Store, which names the parameter in every
+        # request to KMS. The key itself is AWS's own (aws/ssm); its id is not known before first use.
+        Sid      = "DecryptThem"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = "arn:aws:kms:us-east-2:${var.account_id}:key/*"
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "ssm.us-east-2.amazonaws.com"
+            "kms:EncryptionContext:PARAMETER_ARN" = [
+              for name in ["ENGINE_SERVICE_TOKEN", "ENGINE_ANTHROPIC_API_KEY", "ENGINE_GEMINI_PAID_API_KEY"] :
+              "arn:aws:ssm:us-east-2:${var.account_id}:parameter/insurance-app/${name}"
+            ]
+          }
+        }
       },
       {
         Sid    = "AdminSession"

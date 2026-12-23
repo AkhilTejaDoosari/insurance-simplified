@@ -78,7 +78,12 @@
       "Resource": "arn:aws:kms:us-east-2:${account}:key/*",
       "Condition": {
         "StringEquals": {
-          "kms:ViaService": "ssm.us-east-2.amazonaws.com"
+          "kms:ViaService": "ssm.us-east-2.amazonaws.com",
+          "kms:EncryptionContext:PARAMETER_ARN": [
+            "arn:aws:ssm:us-east-2:${account}:parameter/insurance-app/ENGINE_SERVICE_TOKEN",
+            "arn:aws:ssm:us-east-2:${account}:parameter/insurance-app/ENGINE_ANTHROPIC_API_KEY",
+            "arn:aws:ssm:us-east-2:${account}:parameter/insurance-app/ENGINE_GEMINI_PAID_API_KEY"
+          ]
         }
       }
     },
