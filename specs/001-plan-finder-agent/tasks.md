@@ -10,8 +10,8 @@ them fail. US2's tests attack the code US1 built; T028 fixes what they find.
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
-**Paused (D-142)** until 004-accuracy-push is done; see `specs/ROADMAP.md`. The live site launches without the Plan Finder. When
-this feature resumes, before T001, add tasks for what 002 left to it:
+**Paused, not planned (D-144)**; see `specs/ROADMAP.md`. The live site launches without the Plan Finder. If this feature ever
+resumes, before T001, add tasks for what 002 left to it:
 
 - Bedrock in us-east-2, not us-east-1 (the permission lock allows only that), with the server role's Bedrock permission;
 - its AI cost inside the $5 monthly AI cap, and 5 runs per visitor per day;
@@ -119,7 +119,8 @@ this feature resumes, before T001, add tasks for what 002 left to it:
 - [ ] T038 [P] Add the Plan Finder to `docs/v2/demo-script.md` (FR-025)
 - [ ] T039 Run every check in `AGENTS.md` for `engine/`, `web/` and the contract, then `specs/001-plan-finder-agent/quickstart.md`
 - [ ] T040 Owner: explain in your own words how the agent decides, why it can't state facts, and what the evaluation shows; note the date in the Log of `specs/001-plan-finder-agent/tasks.md`
-- T041 moved to 002 T047 (demo video), and the "why false verified stays 0" part of T040 to 002 T048 (D-142).
+- T041 (demo video) and the "why false verified stays 0" part of T040 are moved to later, outside this feature: Parked in
+  `specs/002-aws-launch/tasks.md` (D-144).
 
 ---
 
@@ -145,7 +146,7 @@ whole feature is 4 days; if it runs over, US4 is the first to be cut back, never
 
 ## Log (newest first: date · task · proof)
 
-- 2026-12-22 · Paused by the owner until 004 is done; nothing was started · D-142
+- 2026-12-22 · Paused by the owner, not planned; nothing was started · D-142, D-144
 - 2026-12-21 · Feature specified, planned and analysed; no code written · this folder, D-139
 
 ## Spend (every paid run)

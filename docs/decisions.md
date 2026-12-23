@@ -3694,3 +3694,13 @@ Owner decision. Constitution 2.1.0 → 2.2.0 (Approvals), `AGENTS.md` step 7.
    first, nothing from `.local/` and no secret is staged, and the push triggers no deploy.
 2. **Still asked first:** deploys and releases, `terraform apply`, pull requests, merging other branches, tags, force-push, deleting
    branches or tags, and the rest of the approval list.
+
+### D-144 — Roadmap adjusted: 002 is only "live on AWS"; the Plan Finder is not planned (2026-12-22)
+
+Owner decision. Changes D-142 items 1 and 2; the rest of D-142 stays.
+
+1. **Order** (`specs/ROADMAP.md`): 002-aws-launch (active, goal: live on AWS) → 003-blind-test → 004-accuracy-push.
+   001-plan-finder-agent is paused and not planned (was: resumes after 004).
+2. **The demo video and the explain checkpoint** are moved to later and belong to no feature now; parked in 002's board.
+3. **Every feature ends with a 5-line "what we built and why"** in its `tasks.md` Log. Required by `AGENTS.md`, so the owner can learn
+   from it later.

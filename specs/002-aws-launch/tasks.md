@@ -129,9 +129,7 @@ Built before the launch, so the first live day is visible.
 
 - [ ] T037 [P] Update `README.md` (live address, hosting picture, S3) and `docs/v2/demo-script.md`
 - [ ] T038 Run every check in `AGENTS.md`, including `infra/`
-- [ ] T039 **Owner yes**: tag `v2.0.0`; write "what we built and why" in the report (FR-017)
-- [ ] T047 Owner: record the 2-minute demo video of the live site with `docs/v2/demo-script.md` (moved from 001 T041)
-- [ ] T048 Owner: explain in your own words why false verified stays 0; note the date in the Log (moved from 001 T040). With T047 this is the 8/10 of `specs/ROADMAP.md`
+- [ ] T039 **Owner yes**: tag `v2.0.0`; write the 5-line "what we built and why" in this file's Log (FR-017)
 
 ---
 
@@ -153,6 +151,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · Demo video and explain checkpoint moved to later; they no longer belong to this feature · D-144
 - 2026-12-22 · Active feature; $20 is now the total with $5 for AI; keys in Parameter Store; waiting about 2 minutes accepted; Plan Finder parts moved to 001; nothing applied · D-142, D-143
 - 2026-12-22 · Hosting revised before the start: us-east-2, sleeping server, $20 a month, deployer role, Region lock; nothing applied · this folder, D-141
 - 2026-12-21 · Feature specified, planned and analysed; nothing applied or deployed · this folder, D-139
@@ -168,4 +167,6 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 - Rename `infra/engine-vps/` · not worth it now: tests and scripts name it.
 - Engine on AWS Lambda instead of a sleeping server · parked until after 004 (owner, 2026-12-22): it might need no wake-up, address or disk, but the spending records and the PDF sandbox would have to move. Not checked.
+- Demo video of the live site (`docs/v2/demo-script.md`) · worth doing, later (owner, D-144).
+- Owner's explain checkpoint, "why false verified stays 0" · worth doing, later (owner, D-144); the 5-line summaries in each Log are the material for it.
 - A staging copy · not at this size: rollback and approval cover the risk.

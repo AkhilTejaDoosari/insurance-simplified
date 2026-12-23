@@ -97,8 +97,9 @@ starting the next one.
    is done, say so in one line and bring him back. Don't follow the tangent. Write side ideas under
    "Parked" in the active `tasks.md`, one line each (worth doing or not, and why), and keep going.
 6. **Plain, direct writing.** Simple English; explain every technical term the first time. No filler,
-   hype or repeated summaries. He wants to understand, not just copy: include a 5-line "what we built
-   and why" at the end of each feature.
+   hype or repeated summaries. He wants to understand, not just copy: at the end of every feature a
+   5-line "what we built and why" is required in that feature's `tasks.md` Log, so he can learn it later.
+   Without it the feature is not finished.
 
 ## Report (end of every feature or owner request, then stop)
 ```text

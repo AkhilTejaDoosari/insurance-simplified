@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Paused until 004 is done (`specs/ROADMAP.md`, D-142). Specified and planned; no code written.
+**Status**: Paused, not planned (`specs/ROADMAP.md`, D-144). Specified and planned; no code written.
 
 **Input**: Phase 4 of the owner's frozen definition of done (2026-12-21): "User types age, ZIP and needs → agent
 finds 2–3 fitting Marketplace plans, fetches their SBC PDFs → engine verifies → comparison of what the user
