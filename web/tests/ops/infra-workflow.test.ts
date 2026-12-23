@@ -90,7 +90,7 @@ describe("bootstrap stack", () => {
     expect(code).toContain('alltrue([for l in self.budget_limit : tonumber(l.amount) == 20 && l.unit == "USD"])');
     expect(code).not.toContain("time_unit");
     const step0 = readFileSync(path.join(REPO, "specs/002-aws-launch/runbook.md"), "utf8").split("## 0. ")[1];
-    const check = step0.indexOf("aws budgets describe-budget --profile aws-view");
+    const check = step0.indexOf("aws budgets describe-budget");
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(step0.indexOf("terraform plan"));
   });

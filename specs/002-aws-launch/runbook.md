@@ -29,18 +29,7 @@ was skipped.
 
 ## 0. Bootstrap, once, by the owner (T005)
 
-First show that the budget is monthly and $20. Terraform checks only the $20: its AWS provider does not read the period. Looking is enough, so
-this uses `aws-view` (when its session has expired: `aws login --profile aws-view`):
-
-```sh
-aws budgets describe-budget --profile aws-view --budget-name "My Monthly Cost Budget" \
-  --account-id "$(aws sts get-caller-identity --profile aws-view --query Account --output text)" \
-  --query 'Budget.[TimeUnit,BudgetLimit.Amount,BudgetLimit.Unit]' --output text   # expect: MONTHLY  20.0  USD
-```
-
-Anything else than MONTHLY, 20 and USD: stop, no plan.
-
-The rest in your own Terminal, not through Claude. Needs Terraform 1.11 or later.
+In your own Terminal, not through Claude. Needs Terraform 1.11 or later.
 
 ```sh
 cd infra/terraform/bootstrap
@@ -49,10 +38,16 @@ aws login --profile bootstrap-once                         # pick akhil-admin in
 export AWS_PROFILE=bootstrap-once
 export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
 export TF_VAR_vercel_team_slug=<the part after vercel.com/ in your team's address>
+# the budget must be monthly and $20 before any plan; Terraform checks only the $20 (its AWS provider does not read the period)
+aws budgets describe-budget --budget-name "My Monthly Cost Budget" \
+  --account-id "$(aws sts get-caller-identity --query Account --output text)" \
+  --query 'Budget.[TimeUnit,BudgetLimit.Amount,BudgetLimit.Unit]' --output text   # expect: MONTHLY  20.0  USD; else stop
 terraform init
 terraform plan -out=boot.tfplan                            # expect: 22 to add, 0 to change, 0 to destroy
-terraform apply boot.tfplan
+terraform apply boot.tfplan                                # starts at once, asks nothing: the plan was the question
 ```
+
+Don't sign in to `aws-view` while the browser is signed in as `akhil-admin`: the wrong pick would put admin rights in that profile.
 
 Then move its state into the new bucket, so that it does not live only on the Mac (git ignores `*_override.tf`):
 
@@ -90,6 +85,8 @@ cd ../../.. && bash infra/ops/state-key-check.sh           # expect "not in stat
 ```
 
 If it says FOUND IN STATE: stop, and replace that key at its provider. Then sign out: `aws logout --profile bootstrap-once`, delete that profile from `~/.aws/config`, and sign out in the browser.
+Only then: `aws login --profile aws-view`, and before anyone uses it `aws sts get-caller-identity --profile aws-view --query Arn --output text` must end in
+`user/aws-view`. If it ends in `akhil-admin`: `aws logout --profile aws-view` at once.
 
 **Undo:** none needed; what it creates costs a few cents a month at most.
 
