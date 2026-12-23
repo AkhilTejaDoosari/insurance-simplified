@@ -30,6 +30,7 @@ import { deleteSession } from "@/app/lib/session";
 import { SESSION_CAPABILITY_COOKIE } from "@/app/lib/session-capability";
 import { expireSessions, STUCK_DELETING_MS } from "@/app/lib/ops/session-expiry";
 import { resetDefaultObjectStore, setDefaultObjectStore } from "@/app/lib/storage/objects";
+import { FakeS3 } from "../unit/helpers/fake-s3";
 import { fakePostgrest, MemoryObjects, type Tables } from "./fake-supabase";
 
 const HOUR = 60 * 60 * 1000;
@@ -193,5 +194,98 @@ describe("POST /api/upload failure cleanup (durable store configured)", () => {
     expect(run).toMatchObject({ found: 1, deleted: 1, failed: 0 });
     expect(await objects.exists(key)).toBe(false);
     expectNothingLeft(failed);
+  });
+});
+
+// 002 T016: the same clean-up with S3 as the store (the real adapter and AWS SDK against a local
+// fake S3 server).
+describe("POST /api/upload failure cleanup with S3 chosen", () => {
+  let s3: FakeS3;
+  beforeEach(async () => {
+    s3 = await FakeS3.start();
+    Object.assign(process.env, {
+      OBJECT_STORE_PROVIDER: "s3",
+      S3_BUCKET: "test-uploads",
+      AWS_REGION: "us-east-2",
+      AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web",
+    });
+    setDefaultObjectStore(s3.store());
+  });
+  afterEach(() => s3.stop());
+
+  const nothingLeft = (s: string) => {
+    expect(s3.keysOf(s), "PDF objects").toEqual([]);
+    for (const t of ["documents", "pages", "chunks", "extraction_jobs", "comparison_results"]) expect(of(t, s), t).toEqual([]);
+    expect(sessionRow(s)).toMatchObject({ status: "DELETED", context_json: {} });
+  };
+  const retryWorks = async (files: number) => {
+    const res = await upload(files);
+    expect(res.status).toBe(201);
+    const { sessionId } = (await res.json()) as { sessionId: string };
+    created.push(sessionId);
+    expect(s3.keysOf(sessionId).sort()).toEqual(of("documents", sessionId).map((d) => String(d.object_key)).sort());
+    expect(s3.keysOf(sessionId)).toHaveLength(files);
+  };
+
+  for (const [step, files, status, inject] of [
+    ["parsing (422)", 1, 422, () => vi.mocked(extractPages).mockRejectedValueOnce(new Error("not a PDF"))],
+    ["the documents row", 1, 503, () => failures.add("POST documents")],
+    ["the PDF object", 1, 503, () => s3.failOnce.set("PutObject", 500)],
+    ["the pages rows", 1, 503, () => failures.add("POST pages")],
+    [
+      "the second document, after the first was fully stored",
+      2,
+      503,
+      () => {
+        s3.afterPut = () => {
+          s3.failOnce.set("PutObject", 500);
+          s3.afterPut = () => {};
+        };
+      },
+    ],
+  ] as [string, number, number, () => unknown][]) {
+    it(`a failure at ${step} answers ${status} and leaves no file or row; a retry works`, async () => {
+      inject();
+      const res = await upload(files);
+      expect(res.status).toBe(status);
+      expect(res.headers.has("set-cookie")).toBe(false);
+      const failed = String(tables.sessions[0].id);
+      nothingLeft(failed);
+      expect(s3.objects.size).toBe(0);
+      await retryWorks(files);
+      nothingLeft(failed);
+    });
+  }
+
+  it("when S3 refuses the clean-up too, the session stays DELETING with its key durable and the sweep finishes it", async () => {
+    failures.add("POST pages");
+    s3.failOnce.set("DeleteObject", 503);
+    expect((await upload()).status).toBe(503);
+    const failed = String(tables.sessions[0].id);
+    expect(sessionRow(failed)?.status).toBe("DELETING");
+    expect(s3.keysOf(failed)).toEqual([String(of("documents", failed)[0].object_key)]);
+    expect(await expireSessions({ nowMs: Date.now() + STUCK_DELETING_MS + 60_000 })).toMatchObject({ found: 1, deleted: 1, failed: 0 });
+    nothingLeft(failed);
+  });
+
+  it("crash window: the file is in S3 and the request dies; the sweep finds it through the documents row", async () => {
+    let release = () => {};
+    s3.afterPut = () => new Promise<void>((done) => (release = done)); // S3 stored it, the answer never comes
+    const dying = upload().catch(() => undefined);
+    await vi.waitFor(() => expect(s3.objects.size).toBe(1));
+    const failed = String(tables.sessions[0].id);
+    expect(of("documents", failed).map((d) => d.object_key)).toEqual(s3.keysOf(failed));
+    expect(await expireSessions({ nowMs: Date.now() + 25 * HOUR })).toMatchObject({ found: 1, deleted: 1, failed: 0 });
+    nothingLeft(failed);
+    release();
+    await dying;
+  });
+
+  it("logs no key, bucket or address", async () => {
+    s3.failStatus = 403;
+    expect((await upload()).status).toBe(503);
+    const logged = JSON.stringify([...vi.mocked(console.error).mock.calls, ...vi.mocked(console.warn).mock.calls]);
+    expect(logged).toContain("persistSessionUpload failed");
+    expect(logged).not.toMatch(/sessions\/|test-uploads|127\.0\.0\.1|denied/);
   });
 });

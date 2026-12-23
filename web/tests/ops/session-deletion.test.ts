@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETION_STEPS, deleteSessionData, postgrestDeletionPorts, type DeletionStep } from "@/app/lib/ops/session-deletion";
 import type { ObjectStore } from "@/app/lib/storage/objects";
+import { FakeS3 } from "../unit/helpers/fake-s3";
 
 const A = "sess-delete-a";
 const B = "sess-keep-b";
@@ -225,5 +226,68 @@ describe("deleteSessionData", () => {
     expect(text).toContain('"event":"session.deleted"');
     expect(text).not.toContain(A);
     expect(text).not.toContain("F-1");
+  });
+});
+
+// 002 T016: the same promises with S3 as the store (the real adapter and AWS SDK against a local
+// fake S3 server; helpers/fake-s3.ts).
+describe("deleteSessionData with S3 chosen", () => {
+  let s3: FakeS3;
+  const s3Ports = () => postgrestDeletionPorts({ store: s3.store() });
+  beforeEach(async () => {
+    s3 = await FakeS3.start();
+    for (const [key, bytes] of objects.objects) s3.objects.set(key, { bytes, type: "application/pdf" });
+  });
+  afterEach(() => s3.stop());
+
+  const expectGone = () => {
+    expect(s3.keysOf(A)).toEqual([]);
+    for (const t of ["documents", "pages", "chunks", "comparison_results", "extraction_jobs", "value_reports"]) expect(of(t, A), t).toEqual([]);
+    expect(tables.sessions.find((r) => r.id === A)).toMatchObject({ status: "DELETED", context_json: {} });
+    // the other session keeps its files and rows
+    expect(s3.keysOf(B)).toHaveLength(2);
+    expect(of("documents", B)).toHaveLength(2);
+    expect(tables.sessions.find((r) => r.id === B)).toMatchObject({ status: "READY" });
+  };
+
+  it("deletes the files the rows name and a file no row names, then again as a no-op", async () => {
+    s3.objects.set(KEY(A, "doc-9"), { bytes: new Uint8Array([37, 80, 68, 70]), type: "application/pdf" });
+    expect(await deleteSessionData(A, s3Ports())).toEqual({ ok: true, documents: 2, objects: 3 });
+    expectGone();
+    expect(await deleteSessionData(A, s3Ports())).toEqual({ ok: true, documents: 0, objects: 0 });
+    expectGone();
+  });
+
+  for (const [name, fail] of [
+    ["S3 answers an error to a delete", () => void s3.failOnce.set("DeleteObject", 500)],
+    ["S3 answers an error to the listing", () => void s3.failOnce.set("ListObjectsV2", 503)],
+    ["access is refused", () => void s3.failOnce.set("DeleteObject", 403)],
+  ] as [string, () => void][]) {
+    it(`${name}: stays DELETING with the keys durable; the retry finishes`, async () => {
+      fail();
+      expect(await deleteSessionData(A, s3Ports())).toEqual({ ok: false, step: "objects", retryable: true });
+      expect(tables.sessions.find((r) => r.id === A)?.status).toBe("DELETING");
+      expect(of("documents", A).map((d) => d.object_key)).toEqual([KEY(A, "doc-1"), KEY(A, "doc-2")]);
+      expect(await deleteSessionData(A, s3Ports())).toMatchObject({ ok: true });
+      expectGone();
+    });
+  }
+
+  it("a file S3 refuses inside a 200 answer is a failure, not a deletion", async () => {
+    const extra = KEY(A, "doc-9"); // no row names it, so it goes with the bulk delete
+    s3.objects.set(extra, { bytes: new Uint8Array([37, 80, 68, 70]), type: "application/pdf" });
+    s3.refuseDelete.add(extra);
+    expect(await deleteSessionData(A, s3Ports())).toEqual({ ok: false, step: "objects", retryable: true });
+    expect(tables.sessions.find((r) => r.id === A)?.status).toBe("DELETING");
+    expect(of("documents", A)).toHaveLength(2);
+    s3.refuseDelete.clear();
+    expect(await deleteSessionData(A, s3Ports())).toMatchObject({ ok: true });
+    expectGone();
+  });
+
+  it("a missing bucket is a failure, not an empty session", async () => {
+    s3.noBucket = true;
+    expect(await deleteSessionData(A, s3Ports())).toEqual({ ok: false, step: "objects", retryable: true });
+    expect(of("documents", A)).toHaveLength(2);
   });
 });

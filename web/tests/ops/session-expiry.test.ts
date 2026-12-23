@@ -18,6 +18,7 @@ import { hashCapability } from "@/app/lib/session-capability";
 import { expireSessions } from "@/app/lib/ops/session-expiry";
 import { SESSION_LIFETIME_MS, sessionExpired } from "@/app/lib/ops/session-lifetime";
 import { resetDefaultObjectStore, sessionObjectKeyFor, setDefaultObjectStore } from "@/app/lib/storage/objects";
+import { FakeS3 } from "../unit/helpers/fake-s3";
 import { fakePostgrest, MemoryObjects, type Tables } from "./fake-supabase";
 
 const HOUR = 60 * 60 * 1000;
@@ -211,5 +212,57 @@ describe("expiry sweep route (/api/internal/expire-sessions)", () => {
     expect(text).toContain('"event":"session.expiry_run"');
     expect(text).not.toContain("secretname");
     expect(text).not.toContain(SECRET);
+  });
+});
+
+// 002 T016: the same sweep with S3 as the store (the real adapter and AWS SDK against a local fake
+// S3 server).
+describe("expiry sweep with S3 chosen", () => {
+  let s3: FakeS3;
+  const add = (s: string, ageMs: number, state = "READY") => {
+    addSession(s, ageMs, state);
+    s3.objects.set(sessionObjectKeyFor(s, "doc-1", SHA), { bytes: new Uint8Array([37, 80, 68, 70]), type: "application/pdf" });
+  };
+  const gone = (s: string) => {
+    expect(s3.keysOf(s), `${s} files`).toEqual([]);
+    for (const t of ["extraction_jobs", "documents", "pages", "chunks", "comparison_results"]) expect(of(t, s), `${s} ${t}`).toEqual([]);
+    expect(tables.sessions.find((r) => r.id === s)).toMatchObject({ status: "DELETED", context_json: {} });
+  };
+  beforeEach(async () => {
+    s3 = await FakeS3.start();
+    setDefaultObjectStore(s3.store());
+  });
+  afterEach(() => s3.stop());
+
+  it("deletes every expired session's files and rows, retries a stuck one and leaves a fresh one", async () => {
+    add("sess-old", 25 * HOUR);
+    add("sess-stuck", 1 * HOUR, "DELETING");
+    add("sess-new", 23 * HOUR);
+    const res = await cron("POST", `Bearer ${SECRET}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: 2, deleted: 2, failed: 0, more: false });
+    gone("sess-old");
+    gone("sess-stuck");
+    expect(s3.keysOf("sess-new")).toHaveLength(1);
+    expect(of("documents", "sess-new")).toHaveLength(1);
+    expect(await (await cron("POST", `Bearer ${SECRET}`)).json()).toEqual({ found: 0, deleted: 0, failed: 0, more: false });
+  });
+
+  it("when S3 does not delete, the run answers 503, the session stays DELETING and the next run finishes it", async () => {
+    add("sess-old", 25 * HOUR);
+    s3.failOnce.set("DeleteObject", 500);
+    const res = await cron("POST", `Bearer ${SECRET}`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ found: 1, deleted: 0, failed: 1, more: false });
+    expect(status("sess-old")).toBe("DELETING");
+    expect(s3.keysOf("sess-old")).toHaveLength(1);
+    expect((await cron("POST", `Bearer ${SECRET}`)).status).toBe(200);
+    gone("sess-old");
+  });
+
+  it("without the secret nothing reaches S3", async () => {
+    add("sess-old", 25 * HOUR);
+    expect((await cron("POST", "Bearer wrong")).status).toBe(401);
+    expect(s3.log).toEqual([]);
   });
 });

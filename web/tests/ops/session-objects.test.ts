@@ -25,6 +25,7 @@ import {
   setDefaultObjectStore,
   type ObjectStore,
 } from "@/app/lib/storage/objects";
+import { FakeS3 } from "../unit/helpers/fake-s3";
 import { fakePostgrest, MemoryObjects, type Tables } from "./fake-supabase";
 
 const HOUR = 60 * 60 * 1000;
@@ -175,5 +176,66 @@ describe("prefix operations per store", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// 002 T016: the prefix deletion and the hourly sweep with S3 as the store (the real adapter and AWS
+// SDK against a local fake S3 server).
+describe("with S3 chosen", () => {
+  let s3: FakeS3;
+  const file = { bytes: PDF, type: "application/pdf" };
+  function addS3Session(s: string, ageMs: number, status = "READY", withRow = true) {
+    const key = addSession(s, ageMs, status, withRow);
+    s3.objects.set(key, file);
+    return key;
+  }
+  beforeEach(async () => {
+    s3 = await FakeS3.start();
+    setDefaultObjectStore(s3.store());
+  });
+  afterEach(() => s3.stop());
+
+  it("the store brings its own prefix operations", () => {
+    const store = s3.store();
+    expect(prefixObjectsFor(store)).toBe(store);
+  });
+
+  it("closing a session removes an object no row names, and only this session's", async () => {
+    addS3Session("sess-a", HOUR);
+    const other = addS3Session("sess-ab", HOUR); // an id that starts with the other one's
+    s3.objects.set(sessionObjectKeyFor("sess-a", "doc-2", LATE), file);
+    expect(await deleteSessionData("sess-a")).toEqual({ ok: true, documents: 1, objects: 2 });
+    expect([...s3.objects.keys()]).toEqual([other]);
+  });
+
+  it("the sweep empties deleted and unknown sessions, keeps live ones and never touches the sample", async () => {
+    addS3Session("sess-gone", 3 * HOUR, "DELETED", false);
+    s3.objects.set(sessionObjectKeyFor("sess-gone", "doc-1", LATE), file); // a PUT that landed after the deletion
+    s3.objects.set(sessionObjectKeyFor("sess-norow", "doc-1", LATE), file);
+    s3.objects.set("samples/v1/template.json", { bytes: PDF, type: "application/json" });
+    const live = addS3Session("sess-live", HOUR);
+    const draft = addS3Session("sess-draft", HOUR, "DRAFT");
+    expect(await expireSessions()).toEqual({ found: 0, deleted: 0, failed: 0, more: false });
+    expect([...s3.objects.keys()].sort()).toEqual([live, draft, "samples/v1/template.json"].sort());
+    const logged = vi.mocked(console.warn).mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain('"folders":2,"objects":3');
+    expect(logged).not.toMatch(/sess-gone|sess-norow/);
+  });
+
+  it("a refused delete counts as a failure and the next run finishes it", async () => {
+    const key = addS3Session("sess-gone", 3 * HOUR, "DELETED", false);
+    s3.refuseDelete.add(key);
+    expect(await expireSessions()).toEqual({ found: 0, deleted: 0, failed: 1, more: false });
+    expect(s3.keysOf("sess-gone")).toEqual([key]);
+    s3.refuseDelete.clear();
+    expect(await expireSessions()).toEqual({ found: 0, deleted: 0, failed: 0, more: false });
+    expect(s3.objects.size).toBe(0);
+  });
+
+  it("a failing listing counts as a failure and deletes nothing", async () => {
+    addS3Session("sess-gone", 3 * HOUR, "DELETED", false);
+    s3.failStatus = 503;
+    expect(await expireSessions()).toMatchObject({ failed: 1 });
+    expect(s3.objects.size).toBe(1);
   });
 });
