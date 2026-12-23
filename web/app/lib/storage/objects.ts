@@ -77,6 +77,17 @@ function requireObjectKey(key: unknown, caller: string): string {
   return key;
 }
 
+/** True for `sessions` or one session's folder: the only places the prefix operations work. */
+export function isSessionPrefix(value: unknown): value is string {
+  return typeof value === "string" && /^sessions(?:\/[A-Za-z0-9][A-Za-z0-9-_]{0,127})?$/.test(value);
+}
+
+/** True for any file in one session's folder, also one no row names (the sweep deletes those too). */
+export function isSessionFileKey(value: unknown): value is string {
+  if (typeof value !== "string" || !/^sessions\/[A-Za-z0-9][A-Za-z0-9-_]{0,127}\/./.test(value)) return false;
+  return value.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
 function requireSessionOwnedKey(scope: string, key: string, caller: string): string {
   const valid = requireObjectKey(key, caller);
   const match = valid.match(/^sessions\/([^/]+)\//);
@@ -87,6 +98,18 @@ function requireSessionOwnedKey(scope: string, key: string, caller: string): str
 }
 
 // -------------------------------------------------------------------- seam
+/** A store operation failed. Names the operation and status only: never a key, address or body. */
+export class ObjectStoreError extends Error {
+  readonly status?: number;
+  readonly code?: string;
+  constructor(operation: string, detail: { status?: number; code?: string } = {}) {
+    super(`${operation} failed${detail.status ? ` with status ${detail.status}` : ""}`);
+    this.name = "ObjectStoreError";
+    this.status = detail.status;
+    this.code = detail.code;
+  }
+}
+
 /** Provider-neutral durable byte store for ORIGINAL PDF bytes. */
 export interface ObjectStore {
   /** Create bytes only when absent; an existing object must never be overwritten. */
@@ -100,6 +123,11 @@ export interface ObjectStore {
 }
 
 // ------------------------------------------------------- local file store
+/** Node's own file errors hold the path, and the path holds the key. */
+function localError(operation: string, err: unknown): ObjectStoreError {
+  return new ObjectStoreError(`LocalFileObjectStore.${operation}`, { code: (err as NodeJS.ErrnoException)?.code });
+}
+
 /**
  * Durable local directory store. Root resolves (in order) from:
  *   1. explicit `dir` constructor option (tests),
@@ -144,18 +172,23 @@ export class LocalFileObjectStore implements ObjectStore {
     const { mkdir, writeFile } = await import("node:fs/promises");
     const { dirname } = await import("node:path");
     const full = this.pathFor(key, "LocalFileObjectStore.put");
-    await mkdir(dirname(full), { recursive: true });
-    await writeFile(full, bytes, { flag: "wx" });
+    try {
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, bytes, { flag: "wx" });
+    } catch (err) {
+      throw localError("put", err);
+    }
   }
 
   async get(key: string): Promise<Uint8Array | undefined> {
     const { readFile } = await import("node:fs/promises");
+    const full = this.pathFor(key, "LocalFileObjectStore.get");
     let buf: Buffer;
     try {
-      buf = await readFile(this.pathFor(key, "LocalFileObjectStore.get"));
+      buf = await readFile(full);
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return undefined;
-      throw err;
+      throw localError("get", err);
     }
     return new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
   }
@@ -166,12 +199,13 @@ export class LocalFileObjectStore implements ObjectStore {
 
   async delete(key: string): Promise<boolean> {
     const { unlink } = await import("node:fs/promises");
+    const full = this.pathFor(key, "LocalFileObjectStore.delete");
     try {
-      await unlink(this.pathFor(key, "LocalFileObjectStore.delete"));
+      await unlink(full);
       return true;
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
-      throw err;
+      throw localError("delete", err);
     }
   }
 }
@@ -253,6 +287,15 @@ export class SupabaseStorageAdapter implements ObjectStore {
     return resolved;
   }
 
+  /** fetch's own error can hold the address: only the operation is passed on. */
+  private async call(operation: string, url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.fetchImpl(url, init);
+    } catch {
+      throw new ObjectStoreError(`SupabaseStorageAdapter.${operation}`);
+    }
+  }
+
   private objectPath(key: string): { config: SupabaseStorageConfig; path: string } {
     const valid = requireObjectKey(key, "SupabaseStorageAdapter");
     const config = this.config();
@@ -268,7 +311,7 @@ export class SupabaseStorageAdapter implements ObjectStore {
   async put(key: string, bytes: Uint8Array): Promise<void> {
     const { config, path } = this.objectPath(key);
     const body = new Uint8Array(bytes);
-    const res = await this.fetchImpl(`${config.url}${path}`, {
+    const res = await this.call("put", `${config.url}${path}`, {
       method: "POST",
       headers: {
         ...storageHeaders(config),
@@ -278,19 +321,19 @@ export class SupabaseStorageAdapter implements ObjectStore {
       body: body as unknown as BodyInit,
     });
     if (!res.ok) {
-      throw new Error(`SupabaseStorageAdapter.put ${key} failed with status ${res.status}`);
+      throw new ObjectStoreError("SupabaseStorageAdapter.put", { status: res.status });
     }
   }
 
   async get(key: string): Promise<Uint8Array | undefined> {
     const { config, path } = this.objectPath(key);
-    const res = await this.fetchImpl(`${config.url}${path}`, {
+    const res = await this.call("get", `${config.url}${path}`, {
       headers: storageHeaders(config),
     });
     if (res.status === 404) return undefined;
     if (res.status === 400 && (await isMissingObject(res))) return undefined;
     if (!res.ok) {
-      throw new Error(`SupabaseStorageAdapter.get ${key} failed with status ${res.status}`);
+      throw new ObjectStoreError("SupabaseStorageAdapter.get", { status: res.status });
     }
     return new Uint8Array(await res.arrayBuffer());
   }
@@ -313,12 +356,12 @@ export class SupabaseStorageAdapter implements ObjectStore {
       .split("/")
       .map(encodeURIComponent)
       .join("/")}`;
-    const res = await this.fetchImpl(`${config.url}${path}`, {
+    const res = await this.call("signUpload", `${config.url}${path}`, {
       method: "POST",
       headers: { ...storageHeaders(config), "content-type": "application/json" },
       body: "{}",
     });
-    if (!res.ok) throw new Error(`SupabaseStorageAdapter.signUpload failed with status ${res.status}`);
+    if (!res.ok) throw new ObjectStoreError("SupabaseStorageAdapter.signUpload", { status: res.status });
     const url = ((await res.json()) as { url?: unknown }).url;
     if (typeof url !== "string" || !url.startsWith("/object/upload/sign/")) {
       throw new Error("SupabaseStorageAdapter.signUpload: unexpected answer");
@@ -330,25 +373,25 @@ export class SupabaseStorageAdapter implements ObjectStore {
    *  on without holding the whole PDF (owner §4 #68, response size). */
   async stream(key: string): Promise<ReadableStream<Uint8Array> | undefined> {
     const { config, path } = this.objectPath(key);
-    const res = await this.fetchImpl(`${config.url}${path}`, { headers: storageHeaders(config) });
+    const res = await this.call("stream", `${config.url}${path}`, { headers: storageHeaders(config) });
     if (res.status === 404) return undefined;
     if (res.status === 400 && (await isMissingObject(res))) return undefined;
     if (!res.ok || !res.body) {
-      throw new Error(`SupabaseStorageAdapter.stream ${key} failed with status ${res.status}`);
+      throw new ObjectStoreError("SupabaseStorageAdapter.stream", { status: res.status });
     }
     return res.body;
   }
 
   async delete(key: string): Promise<boolean> {
     const { config, path } = this.objectPath(key);
-    const res = await this.fetchImpl(`${config.url}${path}`, {
+    const res = await this.call("delete", `${config.url}${path}`, {
       method: "DELETE",
       headers: storageHeaders(config),
     });
     if (res.status === 404) return false;
     if (res.status === 400 && (await isMissingObject(res))) return false;
     if (!res.ok) {
-      throw new Error(`SupabaseStorageAdapter.delete ${key} failed with status ${res.status}`);
+      throw new ObjectStoreError("SupabaseStorageAdapter.delete", { status: res.status });
     }
     return true;
   }

@@ -25,6 +25,8 @@ import { isOpaqueScopeId, requireScopeId } from "@/app/lib/rag/ownership";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import {
   getDefaultObjectStore,
+  isSessionFileKey,
+  isSessionPrefix,
   LocalFileObjectStore,
   resolveSupabaseStorageConfig,
   SupabaseStorageAdapter,
@@ -63,6 +65,16 @@ class PrefixStoreError extends Error {
     super(`object prefix ${operation} failed${status ? ` with status ${status}` : ""}`);
     this.name = "PrefixStoreError";
   }
+}
+
+/** Refused before any request: a listing outside `sessions/`, or a key no session folder holds. */
+export function requireSessionPrefix(prefix: string): string {
+  if (!isSessionPrefix(prefix)) throw new PrefixStoreError("prefix check");
+  return prefix;
+}
+export function requireSessionFileKeys(keys: string[]): string[] {
+  if (!keys.every(isSessionFileKey)) throw new PrefixStoreError("key check");
+  return keys;
 }
 
 function isPrefixObjects(value: unknown): value is PrefixObjects {
@@ -104,7 +116,7 @@ export function supabasePrefixObjects(config: SupabaseStorageConfig, fetchImpl: 
 
   return {
     async folders(prefix, limit) {
-      const entries = await listLevel(prefix, limit);
+      const entries = await listLevel(requireSessionPrefix(prefix), limit);
       return entries
         .filter((e) => e.id === null || e.id === undefined)
         .map(name)
@@ -113,7 +125,7 @@ export function supabasePrefixObjects(config: SupabaseStorageConfig, fetchImpl: 
     },
     async keys(prefix) {
       const keys: string[] = [];
-      const pending = [prefix];
+      const pending = [requireSessionPrefix(prefix)];
       while (pending.length > 0) {
         const dir = pending.shift()!;
         for (const e of await listLevel(dir, MAX_KEYS_PER_PREFIX)) {
@@ -127,7 +139,7 @@ export function supabasePrefixObjects(config: SupabaseStorageConfig, fetchImpl: 
       return keys;
     },
     async remove(keys) {
-      if (keys.length === 0) return 0;
+      if (requireSessionFileKeys(keys).length === 0) return 0;
       const res = await fetchImpl(`${config.url}/storage/v1/object/${bucket}`, {
         method: "DELETE",
         headers,
@@ -153,35 +165,38 @@ export function localPrefixObjects(rootDir: string): PrefixObjects {
     return full;
   };
   const missing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === "ENOENT";
+  // Node's own file errors hold the path: only the operation is passed on
   return {
     async folders(prefix, limit) {
+      const dir = inside(requireSessionPrefix(prefix));
       try {
-        const entries = await readdir(inside(prefix), { withFileTypes: true });
+        const entries = await readdir(dir, { withFileTypes: true });
         return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort().slice(0, limit);
       } catch (err) {
         if (missing(err)) return [];
-        throw err;
+        throw new PrefixStoreError("list");
       }
     },
     async keys(prefix) {
+      const dir = inside(requireSessionPrefix(prefix));
       try {
-        const entries = await readdir(inside(prefix), { recursive: true, withFileTypes: true });
+        const entries = await readdir(dir, { recursive: true, withFileTypes: true });
         return entries
           .filter((e) => e.isFile())
           .map((e) => relative(root, join(e.parentPath, e.name)).split(/[\\/]/).join("/"));
       } catch (err) {
         if (missing(err)) return [];
-        throw err;
+        throw new PrefixStoreError("list");
       }
     },
     async remove(keys) {
       let n = 0;
-      for (const k of keys) {
+      for (const file of requireSessionFileKeys(keys).map(inside)) {
         try {
-          await unlink(inside(k));
+          await unlink(file);
           n++;
         } catch (err) {
-          if (!missing(err)) throw err;
+          if (!missing(err)) throw new PrefixStoreError("remove");
         }
       }
       return n;
