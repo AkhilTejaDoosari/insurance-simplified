@@ -155,6 +155,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T025 text half: `docs/privacy-notice-draft.md` names Anthropic, Google, AWS, Supabase and Vercel, with their published terms read today; KodeKey, OpenAI and the old server removed. Open: the owner approves the text and settles its three "to confirm" points, then the page is built
 - 2026-12-23 · T017 · S3 names in both env lists; `copy-samples.sh` and the approved workflow `copy-samples.yml`; fake Supabase and S3 only
 - 2026-12-23 · T016 · deletion, sweep and failed-upload suites also pass with S3 chosen (fake S3 server through the real AWS SDK); the `.db` suites run in CI
 - 2026-12-23 · T015 · a store that is named but not usable answers 503, never another store; `/api/ready` checks the chosen one
