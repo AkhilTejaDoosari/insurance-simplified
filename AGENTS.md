@@ -6,9 +6,9 @@ the only coding tool for this repo.
 
 `CLAUDE.md` contains only `@AGENTS.md`. This file says HOW to work; it holds no plan and no status.
 
-**Session start:** read the constitution → `git status` → the active feature (`.specify/feature.json`; if
-that file is missing, the lowest-numbered folder in `specs/` with an unticked task) → continue from the first
-unticked task in its `tasks.md`.
+**Session start:** read the constitution → `git status` → read `specs/ROADMAP.md` to know the active feature (the
+git-ignored `.specify/feature.json` must name the same one: create it if missing, ask if it differs) → continue from
+the first unticked task in its `tasks.md`.
 
 **Workflow (Spec Kit):** `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
 `/speckit-analyze` → `/speckit-implement`. Library facts come from Context7, not from memory.
@@ -50,10 +50,14 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 5. Tick the task in `tasks.md` and add one line to its Log (date · task · proof). If a fact changed: a decision →
    `docs/decisions.md`; a measured number → `README.md`; a service, port, provider or cap → `docs/operations.md`.
 6. Before staging, inspect the file list; never stage `.omo/`, `.opencode/`, `.local/`, logs or evidence dumps.
-7. Local commit of the task with its board update (allowed inside an owner-approved feature).
+7. Commit the task with its board update, then push to `main` without asking, when the constitution's push conditions hold
+   (Approvals). Report the CI result.
 Independent tasks may run as parallel sub-agents in their own worktrees (max 3); remove worktrees when merged.
 
 Principles and approvals, never weaken them: @.specify/memory/constitution.md
+
+## AWS
+AWS: default `--profile aws-view`; Terraform `--profile deploy`; never admin.
 
 ## Money
 - Never set a cap to 0 (invalid — use a small number).

@@ -1,18 +1,22 @@
-# Contract: what may exist in AWS (us-east-1)
+# Contract: what may exist in AWS (us-east-2)
 
 | Stack | Resource | Rule |
 |---|---|---|
-| bootstrap | Budget $10 a month, email | first; never destroyed |
+| by hand | Budget $20 a month with email; anomaly alert $5 | exist already (owner, 2026-12-22); Terraform reads the budget by name and never creates, changes or imports either |
+| bootstrap | Budget stop at $14 actual: two actions and their role | refuses new wakes and stops the server; attached to the existing budget |
+| bootstrap | `terraform-deployer` role, `insurance-boot-boundary` policy | [deployer-role.md](./deployer-role.md) |
 | bootstrap | State bucket | private, encrypted, versioned, locking on |
-| bootstrap | GitHub identity provider and role | only this repository, `main` and the `production` environment |
+| bootstrap | GitHub and Vercel identity providers; GitHub role | only this repository, `main` and the `production` environment |
 | main | VPC, one public subnet, internet gateway | no NAT gateway |
 | main | Firewall group | in: 443 and 80 from anywhere; nothing else |
-| main | EC2 server, encrypted disk, Elastic IP | identity service version 2 required; no key pair |
+| main | EC2 server (t3.medium, `standard` CPU credits), 20 GB encrypted disk, Elastic IP | off unless used; shutdown means stop, not delete; identity service version 2 required; no key pair |
 | main | Server role | exactly the permissions in research §3 |
-| main | ECR repository | tags cannot be overwritten; keeps the last 10 images |
-| main | Secrets Manager secret | created empty; values typed by the owner |
+| main | ECR repository | tags cannot be overwritten; keeps the last 3 images |
+| by hand | Parameter Store keys, `/insurance-app/...`, SecureString, standard tier (free) | typed by the owner with `infra/ops/put-key.sh`; not in Terraform, because Terraform would keep the values in its state file |
 | main | Uploads bucket | private, encrypted, public access blocked, versioning off, 1-day rule on `sessions/` |
-| main | Vercel identity provider and role | this project's production only; read, write, delete, list on the uploads bucket |
+| main | Vercel role | this project's production only; read, write, delete, list on the uploads bucket; start this one server and read its state; it cannot stop or change it |
 | main | CloudWatch log groups (14 days), dashboard, alarms, SNS email topic | see [alerts.md](./alerts.md) |
+
+Every role in the main stack carries the boundary, which holds the us-east-2 lock (Bedrock's `us.` Regions excepted).
 
 Anything else in `terraform plan` stops the task. EKS, RDS, NAT gateways and GPUs are never created.

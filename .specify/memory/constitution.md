@@ -97,7 +97,7 @@ Rationale: one person owns this product and has to understand all of it.
 
 The owner's explicit yes is required before:
 
-- a push, pull request, merge, tag, release or deploy;
+- a deploy or release, a pull request, merging another branch, a tag, a force-push, or deleting a branch or tag;
 - any cloud or billing change, including `terraform apply`;
 - secret rotation;
 - paid API calls beyond the feature's cap;
@@ -106,6 +106,14 @@ The owner's explicit yes is required before:
 - a change to an authoritative rule, this constitution or `AGENTS.md`;
 - a new dependency or runtime component, unless the `plan.md` of the current, owner-approved feature names it;
 - starting the next feature.
+
+**Standing yes (owner, 2026-12-22):** finished work is committed and pushed to `main` without asking, only when all of these hold:
+
+- its checks pass;
+- `scripts/check-private-data.sh` passes first, and nothing from `.local/` and no secret is staged;
+- the push triggers no deploy.
+
+If one does not hold, or it is unclear, ask.
 
 ## Governance
 
@@ -116,4 +124,4 @@ An approved amendment also needs an entry in `docs/decisions.md` and a version b
 principle is removed or redefined, MINOR when one is added or widened, PATCH for wording. Every plan has a
 Constitution Check, and `/speckit-analyze` treats a conflict with a MUST as critical.
 
-**Version**: 2.1.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-21
+**Version**: 2.2.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-22

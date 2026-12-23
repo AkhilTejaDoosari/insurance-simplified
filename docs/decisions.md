@@ -3656,3 +3656,41 @@ Owner decision. `AGENTS.md` and `.specify/memory/constitution.md` (2.0.0 → 2.1
    stop cases, working with the owner, report. Its "Non-negotiable" and "Needs explicit owner approval" sections
    are now one line that imports the constitution (`@` path), so it loads in every session.
 3. **No rule was dropped.** Where the two wordings differed, the stricter one stayed.
+
+### D-141 — AWS hosting revised: us-east-2, a server that sleeps, $20 a month, no admin for Terraform (2026-12-22)
+
+Owner decision, before feature 002 starts. Nothing is applied.
+
+1. **Region:** us-east-2 only, held by a permission lock. Exception: Bedrock calls may reach us-east-1, us-east-2 and us-west-2,
+   because Claude Haiku 5.5 needs the `us.` profile there.
+2. **Price:** the AWS bill stays at or under $20 a month (was a $10 alert with an always-on server). An always-on t3.medium
+   would cost about $36, so the server wakes on a visitor's action, sleeps after 20 idle minutes and runs at most 8 hours a day.
+   Numbers: `specs/002-aws-launch/research.md` §1.
+3. **Budget:** the owner made the $20 budget and the $5 anomaly alert by hand. Terraform reads them and never creates or imports
+   them. A stop at $17 is added.
+4. **Access:** `aws-view` for looking, `terraform-deployer` (profile `deploy`, MFA code) for the main stack, admin once for
+   bootstrap. Added to `AGENTS.md` on the owner's instruction.
+5. **Web stays on Vercel**, database on Supabase (unchanged).
+
+### D-142 — Order of work: launch, blind test, accuracy, then the Plan Finder; $20 a month includes AI (2026-12-22)
+
+Owner decision. Changes D-139 item 4 (order) and D-141 items 2 and 3 (money). Feature 002 is started; nothing is applied.
+
+1. **Order** (`specs/ROADMAP.md`): 002-aws-launch (active) → 003-blind-test → 004-accuracy-push → 001-plan-finder-agent (paused until
+   004 is done). Feature numbers are IDs, not priority; no folder is renamed.
+2. **002 launches without the Plan Finder.** Its parts of 002 (wake, metrics, HealthCare.gov key, Bedrock) are listed in 001's board.
+   The demo video and the "why false verified stays 0" checkpoint move from 001 to 002 (T047, T048).
+3. **Money:** $20 a month is the total. AI for the live site: $5 a month, with $2 a day and $0.20 a document inside it (the monthly cap
+   is code still to be written, T045), plus limits at both AI companies (T044). AWS: at most $15, so the server runs at most 6 hours
+   a day and stops at $14 (D-141 said 8 hours and $17).
+4. **Keys** go in SSM Parameter Store (SecureString, free), not Secrets Manager.
+5. **Accepted:** about 2 minutes of waiting when the server sleeps. **Parked until after 004:** AWS Lambda.
+
+### D-143 — Finished work is pushed to main without asking (2026-12-22)
+
+Owner decision. Constitution 2.1.0 → 2.2.0 (Approvals), `AGENTS.md` step 7.
+
+1. **Standing yes:** commit and push to `main` once the work is finished and its checks pass, if `scripts/check-private-data.sh` passes
+   first, nothing from `.local/` and no secret is staged, and the push triggers no deploy.
+2. **Still asked first:** deploys and releases, `terraform apply`, pull requests, merging other branches, tags, force-push, deleting
+   branches or tags, and the rest of the approval list.

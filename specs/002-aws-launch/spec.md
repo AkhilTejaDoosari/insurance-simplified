@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Ready to build after feature 001. Not started: starting needs the owner's yes, and every cloud change
+**Status**: Active (`specs/ROADMAP.md`, D-142). The Plan Finder is paused, so the site launches without it. Every cloud change
 needs its own yes.
 
 **Input**: Phase 5 of the owner's frozen definition of done (2026-12-21): "Public HTTPS address works; destroy and
@@ -23,11 +23,22 @@ it can be removed and rebuilt by command.
   an AWS S3 bucket? → A: Move uploads to S3.
 - Q: Which monitoring: CloudWatch or Prometheus with Grafana? → A: CloudWatch, with email alerts.
 
+### Session 2026-12-22
+
+- Q: Which Region? → A: us-east-2 only. The one exception is Bedrock, whose `us.` profile may use other US Regions.
+- Q: How is the server paid for? → A: at most $20 a month in total, AI included: $5 for AI, $15 for AWS. The server sleeps and wakes when a visitor needs it.
+- Q: Who creates the budget? → A: it exists: $20 a month, plus an anomaly alert at $5, both made by hand. Terraform must not
+  make a second one.
+- Q: Who runs Terraform? → A: a `terraform-deployer` role with only the needed services. The owner's admin user applies the
+  bootstrap stack once.
+- Q: Where do keys live? → A: SSM Parameter Store, SecureString (free), not Secrets Manager.
+- Q: Is about 2 minutes of waiting for a sleeping server acceptable? → A: yes.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Anyone can use the live site (Priority: P1)
 
-A visitor opens the public address, tries the sample, uploads a plan document or uses the Plan Finder, and gets
+A visitor opens the public address, tries the sample or uploads a plan document, and gets
 confirmed values with proof, over a secure connection. Today's public site is an old version on a retired server.
 
 **Why this priority**: This is the launch. Everything else supports it.
@@ -38,10 +49,9 @@ confirmed values with proof, over a secure connection. Today's public site is an
 
 1. **Given** the live address, **When** a visitor uploads one public SBC and agrees to AI reading, **Then** confirmed values
    appear, each opening its printed page.
-2. **Given** the live address, **When** a visitor uses the Plan Finder, **Then** they get a comparison as in feature 001.
-3. **Given** the engine's address, **When** it is opened without a secure connection, **Then** it moves to the secure one,
+2. **Given** the engine's address, **When** it is opened without a secure connection, **Then** it moves to the secure one,
    and nothing but the secure and redirect ports answers.
-4. **Given** something is wrong after launch, **When** the owner follows the undo steps, **Then** the previous version is back
+3. **Given** something is wrong after launch, **When** the owner follows the undo steps, **Then** the previous version is back
    within 15 minutes.
 
 ---
@@ -56,11 +66,14 @@ The owner gets an email before the bill grows, and can remove everything and bri
 
 **Acceptance Scenarios**:
 
-1. **Given** an empty AWS account, **When** the first step runs, **Then** a $10 monthly budget alert by email exists and no
-   server does.
+1. **Given** the owner's $20 budget and anomaly alert, **When** the first step runs, **Then** both are unchanged, there is still
+   one budget, and no server exists.
 2. **Given** the running setup, **When** it is removed and rebuilt by command, **Then** the live-site checklist passes
    again and the budget alert was there the whole time.
-3. **Given** the daily AI budget is used up, **When** a visitor uploads, **Then** they are told to come back later and no paid
+3. **Given** nobody has used the site for 20 minutes, **When** the owner looks in AWS, **Then** the server is stopped.
+4. **Given** the AWS bill reaches $14 in a month, **When** a visitor uploads, **Then** the server does not start and the visitor is
+   told that reading is unavailable.
+5. **Given** the daily or monthly AI budget is used up, **When** a visitor uploads, **Then** they are told to come back later and no paid
    call is made.
 
 ---
@@ -102,7 +115,7 @@ approves, and goes back by itself if it isn't healthy.
 
 ### User Story 5 - The owner can see how it is doing (Priority: P2)
 
-One page shows requests, errors, response time, documents read, cost per document and agent runs; problems arrive by
+One page shows requests, errors, response time, documents read, cost per document and AI spend; problems arrive by
 email.
 
 **Why this priority**: Without it, the owner learns about problems from visitors.
@@ -112,13 +125,17 @@ email.
 **Acceptance Scenarios**:
 
 1. **Given** normal use, **When** the owner opens the dashboard, **Then** every listed number is there for the last day.
-2. **Given** a burst of errors, an unreachable engine or a refused HealthCare.gov key, **When** it lasts 5 minutes, **Then** an
+2. **Given** a burst of errors, or an engine that does not wake, **When** it lasts 5 minutes, **Then** an
    email arrives.
 
 ### Edge Cases
 
+- A visitor arrives while the server sleeps: the page says the reader is starting and about how long; the upload waits, it is
+  not lost. The AI consent choice appears once the engine answers, because the engine decides whether it is offered.
+- A comparison is asked for after the server fell asleep: it wakes the server and is repeated, not shown as an error.
+- The server is told to sleep while a document is being read: it finishes first.
+- Bots open the site: opening a page never wakes the server; only a visitor's action does, within the visitor limits.
 - The server restarts: the engine, its spending records and the certificate come back without help.
-- The HealthCare.gov key expires (every 60 days): an alert says so and one documented step replaces it.
 - The store is down during an upload: the visitor gets "try again" and nothing is left half stored.
 - An upload is under way during the switch of stores: it finishes or fails cleanly; it is not lost silently.
 - The setup is removed while visitors use the site: the web app says the reading service is unavailable; the sample
@@ -131,19 +148,26 @@ email.
 
 **Cost and rebuild**
 
-- **FR-001**: A $10 monthly budget alert by email MUST exist before any other AWS resource and MUST survive a removal of
-  the rest.
-- **FR-002**: Every AWS resource MUST be described as code. A removal followed by a rebuild MUST be tested once.
-- **FR-003**: EKS, RDS, NAT gateways and GPUs MUST NOT be created. Everything is in one region, us-east-1.
-- **FR-004**: The live limits MUST be the owner's: $2 per UTC day for the site, $0.20 per document, 5 AI-read documents and 5 Plan
-  Finder runs per visitor per day.
+- **FR-001**: The owner's $20 monthly budget alert by email MUST exist before any other AWS resource and MUST survive a removal of
+  the rest. It and the $5 anomaly alert were made by hand; Terraform MUST NOT create, change or duplicate them.
+- **FR-002**: Every other AWS resource MUST be described as code. A removal followed by a rebuild MUST be tested once.
+- **FR-003**: EKS, RDS, NAT gateways and GPUs MUST NOT be created. Everything is in one region, us-east-2, enforced by
+  a permission lock and not only by habit. The lock lets Bedrock calls reach us-east-1, us-east-2 and us-west-2, nothing else.
+- **FR-004**: The live AI limits MUST be the owner's: $5 per UTC month and, inside it, $2 per UTC day for the site; $0.20 per
+  document; 5 AI-read documents per visitor per day. Both providers' own monthly limits are set as a backstop.
+- **FR-025**: The total, AI included, MUST stay at or under $20 a month: AWS at most $15, AI at most $5. At $14 of AWS the server MUST be stopped and MUST NOT start again until the
+  next month or the owner's decision.
+- **FR-026**: The server MUST be off when nobody needs it: it wakes on a visitor's action, stops after 20 minutes without use, and
+  runs at most 6 hours per UTC day. Health checks MUST NOT wake it.
+- **FR-027**: Terraform MUST run as a role limited to the services this feature uses, in us-east-2, with EKS, RDS, NAT gateways and
+  GPUs refused. The admin user is used only for the bootstrap stack, after the owner's yes.
 
 **Engine on AWS**
 
-- **FR-005**: The engine and its reading worker MUST run on one small server and restart by themselves.
+- **FR-005**: The engine and its reading worker MUST run on one small server and start by themselves after every wake.
 - **FR-006**: Only ports 443 and 80 MUST be open, 80 only to redirect. There MUST be no SSH; admin access goes through AWS's
   own session tool.
-- **FR-007**: Keys MUST live in AWS's secret store, never in code, images, build logs or the setup's state file. The server
+- **FR-007**: Keys MUST live in AWS Parameter Store as SecureString, never in code, images, build logs or the setup's state file. The server
   gets only the permissions it uses.
 - **FR-008**: Spending records MUST survive restarts and new versions.
 
@@ -164,7 +188,7 @@ email.
 
 - **FR-015**: The web app MUST point to the new engine address and stay on Vercel. The database change that the new
   version needs MUST be applied before it.
-- **FR-016**: The privacy notice MUST name everyone who receives data (Anthropic, Google, Amazon, HealthCare.gov, Supabase, Vercel)
+- **FR-016**: The privacy notice MUST name everyone who receives data (Anthropic, Google, Amazon, Supabase, Vercel)
   before AI reading is on.
 - **FR-017**: A written live-site checklist MUST pass before the old server is switched off and the version is tagged.
 - **FR-018**: Each step MUST have an undo step.
@@ -177,10 +201,10 @@ email.
 
 **Seeing**
 
-- **FR-022**: A dashboard MUST show requests, error rate, response time, documents read, cost per document, agent runs, agent
-  time and agent cost.
-- **FR-023**: Email alerts MUST fire for an unreachable engine, an error rate above 5% for 5 minutes, daily AI spend at 80% of
-  the cap, unusual traffic (above 300 requests in 5 minutes), and a refused HealthCare.gov key.
+- **FR-022**: A dashboard MUST show requests, error rate, response time, documents read, cost per document and AI
+  spend this month.
+- **FR-023**: Email alerts MUST fire for an engine that does not wake, an error rate above 5% for 5 minutes, daily or monthly AI spend
+  at 80% of its cap, and unusual traffic (above 300 requests in 5 minutes).
 - **FR-024**: Logs MUST contain no document text, no visitor input and no secret, and MUST be deleted after 14 days.
 
 ### Key Entities
@@ -202,13 +226,14 @@ email.
 - **SC-006**: A test alert reaches the owner's inbox within 10 minutes.
 - **SC-007**: A deliberately broken version is rolled back with the engine unavailable for under 5 minutes.
 - **SC-008**: A search of stored logs for visitor input and secrets finds 0 matches.
+- **SC-009**: From asleep to ready takes under 3 minutes (measured 5 times).
+- **SC-010**: The first full month costs at most $20 in total: AWS, Anthropic and Google together.
 
 ## Assumptions
 
 - The owner has an AWS account with a payment method and owns, or will buy, a domain name for the engine's address.
 - The site stays non-commercial, so Vercel's free plan is allowed.
-- A small server running all month will probably cost more than $10, so the alert may fire each month it stays on. The
-  price is checked before building (T002), and the owner can remove the setup when not showing it.
+- The $20 covers AWS and the live site's AI. Paid test runs (003, 004) have their own caps in their own boards. Prices: research §1, before tax and without counting new-account credits.
 - Supabase's free plan and its daily keep-alive stay as they are.
 - Local development and automated tests keep using the local store; only the live site uses S3.
 - Out of scope: Kubernetes, a second server, several regions, a staging copy, moving the database or the web app.

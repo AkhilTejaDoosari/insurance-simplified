@@ -10,14 +10,16 @@ deploys nothing (D-138).
 uploads to the engine on Starkwolf. Keep that server on until the quickstart passes; switched off sooner,
 uploads on the public site fail.
 
-## Settings decided by the owner (D-138)
+## Settings decided by the owner (D-138, D-142)
 
 | Setting | Where | Value |
 | --- | --- | --- |
 | AI for visitor uploads | engine | on, only for a visitor who ticks the consent box |
-| `OPS_DAILY_SPEND_CAP_USD` | web | `2` (US dollars per UTC day, all visitors together) |
-| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.20`, the most one document may cost; at least 10 documents a day |
+| `OPS_MONTHLY_SPEND_CAP_USD` | web | `5` (US dollars per UTC month, all visitors together; new in T045) |
+| `OPS_DAILY_SPEND_CAP_USD` | web | `2` (per UTC day, inside the month) |
+| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.20`, the most one document may cost; 10 documents a day, 25 a month |
 | `OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY` | web | `5` (also the default) |
+| `ENGINE_MONTHLY_SPEND_CAP_USD` | engine | `5` (per UTC month; new in T045) |
 | `ENGINE_SPEND_CAP_USD` | engine | `2` (per UTC day; a second lock behind the web's) |
 | `ENGINE_DOCUMENT_COST_CAP_USD` | engine | `0.20`, equal to the web's number (highest measured: $0.127) |
 | `ENGINE_JOBS` | web | `1` (background reading; an SBC takes about 2.6 minutes, too long for one web request) |
@@ -27,24 +29,31 @@ was skipped.
 
 ## 1. AWS, from Terraform (T026)
 
+Run as `deploy`, never as admin. The bootstrap stack is the one exception: the owner applies it once as `akhil-admin` (T005).
+
 An address for the engine with HTTPS (Caddy gets the certificate). **The web needs this address:**
 comparisons call the engine directly (`ENGINE_URL`, `web/app/lib/engine/compare.ts`), even when
 uploads are read by the background worker.
 
-**Undo:** `terraform destroy` on the main stack. The budget stack stays.
+**Undo:** `terraform destroy` on the main stack. The bootstrap stack, the budget and the anomaly alert stay.
+
+**To stop all server cost at once:** stop the server in the EC2 console and disable the Vercel role's start permission. The
+address, disk and images still cost about $5.40 a month until the stack is destroyed.
 
 ## 2. Engine on the EC2 server (T027)
 
 Reuse `infra/engine-vps/docker-compose.yml`: engine, worker, and Caddy (profile `tls`). It is not
-tied to the old server. Keys come from AWS Secrets Manager, never from a file in git.
+tied to the old server. The server sleeps when unused, so wake it before a deploy. Keys come from SSM Parameter
+Store (`/insurance-app/...`, SecureString). Type each one once with `infra/ops/put-key.sh` and `--profile deploy`; after a change,
+restart the engine.
 
 Names to fill (from `infra/engine-vps/providers/direct.env.example`): `ENGINE_SERVICE_TOKEN`,
 `ENGINE_WEB_URL`, `ENGINE_PUBLIC_HOST`; `ENGINE_ANTHROPIC_API_KEY`, `_MODEL` (claude-haiku-5-5),
 `_EFFORT` (low); `ENGINE_GEMINI_PAID_API_KEY`, `_MODEL` (gemini-3.8-flash), `_THINKING` (low); the four
 `ENGINE_PRICE_*` of those two; `ENGINE_CLOUD_PROVIDERS` and `ENGINE_CLOUD_RETENTION_REVIEWED`
 (both `anthropic,gemini_paid`, after reading each account's retention terms);
-`ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`; and the two caps above. Set a spending limit in both
-provider consoles too.
+`ENGINE_CLOUD_CUSTOMER_DOCUMENTS=approved`; and the three caps above. The monthly limits in both
+provider consoles are T044.
 
 **Before AI is on:** `docs/privacy-notice-draft.md` must name Anthropic (direct), Google (paid
 Gemini) and AWS. Today it names KodeKey and the old server.

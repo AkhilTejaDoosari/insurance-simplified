@@ -2,28 +2,30 @@
 
 **Input**: Design documents from `specs/002-aws-launch/`
 
-**Prerequisites**: feature 001 finished; plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 
-**This file becomes the only progress board when this feature is active.** Tick a task when it is proven, then add one Log
+**This feature is active (D-142): this file is the only progress board.** Tick a task when it is proven, then add one Log
 line. Tasks starting with **Owner yes** change something outside this computer: ask first, each time.
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
 ## Phase 1: Setup
 
-- [ ] T001 Owner: say yes to starting this feature; name the AWS account and alert email (typed into the shell, not into a file in git); choose the engine's domain name; confirm the site is non-commercial; note the answers without private details in the Log of `specs/002-aws-launch/tasks.md`
-- [ ] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; one entry in `docs/decisions.md` with today's monthly AWS price for `specs/002-aws-launch/research.md` §1 and the owner's choice of server size
+- [ ] T001 Owner (the yes to start: given 2026-12-22, D-142): give `aws-view` its own MFA device; choose the engine's domain name; confirm the site is non-commercial; note the answers without private details in the Log of `specs/002-aws-launch/tasks.md`
+- [ ] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
 - [ ] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
 
 ---
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T004 Create the bootstrap stack (budget with 80% actual and 100% forecast emails, state bucket, GitHub identity) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; `fmt`, `validate`, `plan` clean (FR-001)
-- [ ] T005 **Owner yes**: apply only the budget from `infra/terraform/bootstrap/`; show the alert in the AWS console; then apply the rest of the bootstrap stack (FR-001)
+- [ ] T004 Create the bootstrap stack (state bucket, `terraform-deployer` role and boundary as in `contracts/deployer-role.md`, GitHub and Vercel identities, budget stop at $14) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; the $20 budget and $5 anomaly alert are read, never created or imported; settle the "To confirm (T004)" points; `fmt`, `validate`, `plan` clean (FR-001, FR-025, FR-027)
+- [ ] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, then signs out of it; set up profile `deploy`; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
 - [ ] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`
 
-**Checkpoint**: the budget alert exists and nothing that runs does.
+From here on Terraform runs with `--profile deploy` only.
+
+**Checkpoint**: the budget stop and the Region lock exist and nothing that runs does.
 
 ---
 
@@ -31,12 +33,19 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 **Goal**: everything is code, limited, removable.
 
-**Independent test**: budget alert shown; `terraform plan` lists only what `contracts/aws-resources.md` allows.
+**Independent test**: budget stop shown; `terraform plan` lists only what `contracts/aws-resources.md` allows.
 
-- [ ] T007 [US2] Create network, firewall, server, role, fixed address, registry and empty secret, all removable by one command as in `specs/002-aws-launch/research.md` §9, in `infra/terraform/modules/engine-aws/`; remove `infra/terraform/modules/engine-host/` and its use in `infra/terraform/main.tf`, `variables.tf` and `outputs.tf` (FR-002, FR-003, FR-005, FR-006, FR-007)
+- [ ] T007 [US2] Create network, firewall, server, role, fixed address and registry, all removable by one command as in `specs/002-aws-launch/research.md` §9, in `infra/terraform/modules/engine-aws/`; remove `infra/terraform/modules/engine-host/` and its use in `infra/terraform/main.tf`, `variables.tf` and `outputs.tf`; write `infra/ops/put-key.sh`, which stores one key in Parameter Store with hidden input (never on the command line, in the shell history or in output) and is tested with a fake `aws` in `web/tests/ops/put-key.test.ts` (FR-002, FR-003, FR-005, FR-006, FR-007)
 - [ ] T008 [US2] Add a test that reads the plan and fails on any resource type not in `contracts/aws-resources.md`, in `web/tests/ops/aws-plan.test.ts` (FR-003, FR-006)
-- [ ] T009 [US2] Make `infra/engine-vps/docker-compose.yml` and `infra/engine-vps/deploy.sh` pull the image by commit from the registry, read keys from the secret store into a memory-only file, keep spending records on the disk volume and send logs to CloudWatch; update `web/tests/ops/engine-vps.test.ts` for the new behaviour without loosening a rule (FR-005, FR-007, FR-008)
+- [ ] T009 [US2] Make `infra/engine-vps/docker-compose.yml` and `infra/engine-vps/deploy.sh` pull the image by commit from the registry, read keys from Parameter Store into a memory-only file, keep spending records on the disk volume and send logs to CloudWatch; update `web/tests/ops/engine-vps.test.ts` for the new behaviour without loosening a rule (FR-005, FR-007, FR-008)
+- [ ] T040 [US2] Write `infra/engine-vps/boot.sh` (keys and Compose after every wake) and `infra/engine-vps/idle-stop.sh` (20 minutes idle, 6 hours a day, never during a job) as in `specs/002-aws-launch/research.md` §10; test both with a fake clock and fake Docker in `web/tests/ops/engine-sleep.test.ts` (FR-005, FR-026)
+- [ ] T041 [US2] Start the server and report `EngineState` in `web/app/lib/engine/wake.ts` and `web/app/api/engine/wake/route.ts`, with the rate limits and the 40 wakes a day; call it from upload and comparison; pinned `@aws-sdk/client-ec2` in `web/package.json`; tests: opening a page never wakes, a refused start says unavailable (FR-025, FR-026)
+- [ ] T042 [US2] Make a sleeping engine normal: `web/app/lib/engine/meta.ts` (AI consent appears once awake), `web/app/api/compare/route.ts` (wait and repeat), `web/app/api/ready/route.ts` and `infra/ops/health-alert.mjs` (asleep is healthy, a failed wake is not); show the "reader is starting" line in the upload and comparison screens; desktop and phone screenshots for the owner (FR-023, FR-026)
 - [ ] T010 [US2] Set the owner's limits in `infra/web-vercel/production.env.example` and `infra/engine-vps/providers/direct.env.example`; test the values in `web/tests/ops/vercel-env.test.ts` (FR-004)
+- [ ] T044 [US2] Owner: set monthly spend limits at both AI companies, as a backstop behind the app's own $5 (FR-004). Use a separate Anthropic workspace and a separate Google project for the live site, so paid test runs don't use up its limit. Start with $3 and $2 (together $5) and change the split after the first month. Note "set" and the date in the Log, no account details:
+  - **Anthropic, $3**: open `platform.claude.com/spending/spend-limits` → "Workspace limits" → choose the live site's workspace → next to "Monthly spend limit" click **Set limit** → `3`. (The organization's own limit on the same page would stop your test runs too.) When it is reached, calls are refused.
+  - **Google, $2**: `aistudio.google.com/spend` → choose the live site's project → "Monthly spend cap" → **Edit spend cap** → `2`. Google calls it experimental and about 10 minutes late, so it can go slightly over.
+- [ ] T045 [US2] Add the $5 monthly AI cap to the daily and per-document ones, as in `data-model.md`: `OPS_MONTHLY_SPEND_CAP_USD` in `web/app/lib/ops/spend-cap.ts`, `ENGINE_MONTHLY_SPEND_CAP_USD` in `engine/app/recovery/budget.py`, 80% alert in `infra/ops/spend-alert.sh`; tests: missing cap = no paid call, daily above monthly = no paid call, a full day does not use up the month, a new month opens again, the visitor gets the existing "busy" answer (FR-004, FR-023)
 
 **Checkpoint**: the plan is ready to review. Nothing applied yet beyond bootstrap.
 
@@ -68,9 +77,9 @@ Built before the launch, so the first live day is visible.
 
 **Independent test**: `validate` passes; sample log lines give the expected numbers.
 
-- [ ] T018 [P] [US5] Write the metric line for requests, documents, agent runs and refused HealthCare.gov calls in `engine/app/core/metrics.py` with the fields of `data-model.md` (`MetricLine.metric`, `MetricLine.route`, `MetricLine.status`, `MetricLine.duration_ms`, `MetricLine.cost_usd`, `MetricLine.count`); call it from `engine/app/main.py`, `engine/app/jobs/worker.py` and `engine/app/finder/agent.py`; tests, including "no personal content", in `engine/tests/ops/test_metrics.py` (FR-022, FR-024)
+- [ ] T018 [P] [US5] Write the metric line for requests and documents in `engine/app/core/metrics.py` with the fields of `data-model.md` (`MetricLine.metric`, `MetricLine.route`, `MetricLine.status`, `MetricLine.duration_ms`, `MetricLine.cost_usd`, `MetricLine.count`); call it from `engine/app/main.py` and `engine/app/jobs/worker.py`; tests, including "no personal content", in `engine/tests/ops/test_metrics.py` (FR-022, FR-024)
 - [ ] T019 [P] [US5] Create log groups (14 days), metric filters, dashboard, alarms and the email topic of `contracts/alerts.md` in `infra/terraform/modules/monitoring/` (FR-022, FR-023, FR-024)
-- [ ] T020 [US5] Write the key-replacement steps for HealthCare.gov (every 60 days) in `infra/README.md` (FR-023)
+- T020 moved to 001 with the paused Plan Finder (D-142).
 
 ---
 
@@ -81,7 +90,7 @@ Built before the launch, so the first live day is visible.
 **Independent test**: the workflows pass on a branch without publishing.
 
 - [ ] T021 [P] [US4] Add `pip-audit` and `npm audit` (high and critical) to `.github/workflows/ci.yml`; fix or record what they find (FR-019)
-- [ ] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, publish through GitHub's identity, wait for approval in the `production` environment, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
+- [ ] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, publish through GitHub's identity, wait for approval in the `production` environment, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
 - [ ] T023 [US4] Test the workflow text (no stored AWS key, approval needed, pinned actions) in `web/tests/ops/engine-release.test.ts` (FR-020, FR-021)
 
 ---
@@ -94,12 +103,12 @@ Built before the launch, so the first live day is visible.
 
 - [ ] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
 - [ ] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
-- [ ] T026 [US1] **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys into the secret store and points the domain at the fixed address (FR-002, FR-007)
-- [ ] T027 [US1] **Owner yes**: push, publish the first image and deploy the engine with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
+- [ ] T026 [US1] **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys with `infra/ops/put-key.sh` and points the domain at the fixed address (FR-002, FR-007)
+- [ ] T027 [US1] **Owner yes**: push, publish the first image and deploy the engine with `infra/engine-vps/deploy.sh` (wake the server first); lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: apply `db/migrations/0011_value_reports.sql` to the hosted database, before the web (FR-015)
 - [ ] T029 [US1] **Owner yes**: seed the sample into S3 with `web/scripts/seed-demo/seed.ts` (commands in `specs/002-aws-launch/runbook.md` step 4)
 - [ ] T030 [US1] **Owner yes**: set the names of `infra/web-vercel/production.env.example` in Vercel, deploy the web app and note the time of the switch in the Log (FR-015)
-- [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result (SC-001, SC-002, SC-004, SC-008); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
+- [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result; time 5 wakes and one read (SC-001, SC-002, SC-004, SC-008, SC-009); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
 **Checkpoint**: live.
 
@@ -110,7 +119,8 @@ Built before the launch, so the first live day is visible.
 - [ ] T032 [US3] **Owner yes**: 24 hours after T030, delete what is left under `sessions/` in the old Supabase bucket and show it is empty; check both stores on 3 days in a row for files older than 26 hours; note the counts in the Log of `specs/002-aws-launch/tasks.md` (FR-014, SC-005)
 - [ ] T033 [US5] Cause one test alert and note when the email arrives; screenshot of the dashboard in `.local/review/` (SC-006)
 - [ ] T034 [US4] **Owner yes**: deploy a version that fails its health check, with `.github/workflows/engine-release.yml`; time the return to the previous one (SC-007)
-- [ ] T035 [US2] **Owner yes**: destroy and rebuild the main stack from `infra/terraform/`, following the rebuild list in `specs/002-aws-launch/research.md` §9 (keys, address, image, sample), time it, run the checklist again; the budget alert stayed (FR-002, SC-003)
+- [ ] T035 [US2] **Owner yes**: destroy and rebuild the main stack from `infra/terraform/`, following the rebuild list in `specs/002-aws-launch/research.md` §9 (address, image, sample), time it, run the checklist again; the budget and its stop stayed (FR-002, SC-003)
+- [ ] T043 [US2] **Owner yes**: test the budget stop: run its actions by hand, show that a wake is refused and the server is stopped, then undo; note the first full month's total (AWS, Anthropic, Google) in Spend (FR-025, SC-010)
 - [ ] T036 [US1] Owner: switch off the Starkwolf server after T031 passes; remove its steps from `infra/README.md` and `docs/operations.md`
 
 ---
@@ -119,14 +129,16 @@ Built before the launch, so the first live day is visible.
 
 - [ ] T037 [P] Update `README.md` (live address, hosting picture, S3) and `docs/v2/demo-script.md`
 - [ ] T038 Run every check in `AGENTS.md`, including `infra/`
-- [ ] T039 **Owner yes**: merge to `main` and tag `v2.0.0`; write "what we built and why" in the report (FR-017)
+- [ ] T039 **Owner yes**: tag `v2.0.0`; write "what we built and why" in the report (FR-017)
+- [ ] T047 Owner: record the 2-minute demo video of the live site with `docs/v2/demo-script.md` (moved from 001 T041)
+- [ ] T048 Owner: explain in your own words why false verified stays 0; note the date in the Log (moved from 001 T040). With T047 this is the 8/10 of `specs/ROADMAP.md`
 
 ---
 
 ## Dependencies & Execution Order
 
-- Phase 1 → Phase 2 → the rest. T005 (budget) comes before every other AWS resource.
-- US2 (T007–T010), US3 (T011–T017), US5 (T018–T020) and US4 (T021–T023) can overlap; all finish before US1's T026.
+- Phase 1 → Phase 2 → the rest. The budget exists already; T005 comes before every other AWS resource. T044 and T045 are done before AI reading is on (T027).
+- US2 (T007–T010, T040–T042, T045), US3 (T011–T017), US5 (T018–T020) and US4 (T021–T023) can overlap; all finish before US1's T026.
 - US1: T024 and T025 any time; T026 → T027 → T028 → T029 → T030 → T031 strictly in this order.
 - Phase 8 needs T031. T035 comes after T032, because a rebuild empties the bucket.
 
@@ -141,15 +153,19 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · Active feature; $20 is now the total with $5 for AI; keys in Parameter Store; waiting about 2 minutes accepted; Plan Finder parts moved to 001; nothing applied · D-142, D-143
+- 2026-12-22 · Hosting revised before the start: us-east-2, sleeping server, $20 a month, deployer role, Region lock; nothing applied · this folder, D-141
 - 2026-12-21 · Feature specified, planned and analysed; nothing applied or deployed · this folder, D-139
 
 ## Spend (every paid run)
 
 | Date | Provider | Cap | Amount | Note |
 |---|---|---|---|---|
-| — | AWS | $10 a month alert (T005) | $0.00 | nothing exists yet |
+| — | AWS | $15 a month (stop at $14) | $0.00 | nothing of this feature exists yet |
+| — | Live-site AI: Anthropic + Google | $5 a month together | $0.00 | not live yet |
 
 ## Parked (not in scope; one line each with a verdict)
 
 - Rename `infra/engine-vps/` · not worth it now: tests and scripts name it.
+- Engine on AWS Lambda instead of a sleeping server · parked until after 004 (owner, 2026-12-22): it might need no wake-up, address or disk, but the spending records and the PDF sandbox would have to move. Not checked.
 - A staging copy · not at this size: rollback and approval cover the risk.

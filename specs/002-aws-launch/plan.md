@@ -4,9 +4,10 @@
 
 ## Summary
 
-Terraform builds one small EC2 server that runs the existing Docker Compose setup (engine, worker, Caddy for HTTPS), a
-private S3 bucket for uploads, the secret store, the image registry, and CloudWatch for logs, dashboard and
-alerts. A small separate stack holds the budget alert and the state file and is built first and never removed. The web
+Terraform builds one small EC2 server, off until a visitor needs it, that runs the existing Docker Compose setup (engine, worker, Caddy for HTTPS), a
+private S3 bucket for uploads, the image registry, and CloudWatch for logs, dashboard and
+alerts. A small separate stack holds the state file, the deployer role, the Region lock and the budget stop; it is built first and
+never removed. The $20 budget and the anomaly alert already exist, made by hand. The web
 app stays on Vercel; it gets an S3 adapter behind the existing storage interfaces and reaches S3 with short-lived
 access from Vercel's own identity. GitHub Actions scans, builds and publishes images and deploys after the
 owner's approval. Commands and undo steps come from [runbook.md](./runbook.md).
@@ -16,7 +17,8 @@ owner's approval. Commands and undo steps come from [runbook.md](./runbook.md).
 **Language/Version**: Terraform 1.10 or later (needed for state locking in S3), Bash, TypeScript 5 (`web/`), Python 3.12
 (`engine/`)
 
-**Primary Dependencies**: **New in `infra/`**: Terraform provider `hashicorp/aws`. **New in `web/`**: `@aws-sdk/client-s3`,
+**Primary Dependencies**: **New in `infra/`**: Terraform provider `hashicorp/aws`. **New in `web/`**: `@aws-sdk/client-s3`, `@aws-sdk/client-ec2` (start the
+server, read its state),
 `@aws-sdk/s3-request-presigner`, `@vercel/oidc-aws-credentials-provider`. Nothing new in `engine/`. Exact versions are
 pinned when added (T003, T014). **New in CI**: `pip-audit`, `npm audit`, Trivy (image scan), all pinned.
 
@@ -26,15 +28,16 @@ to S3**, approved by the owner 2026-12-21) · a disk volume on the server for th
 **Testing**: `terraform fmt/validate/plan`; the storage contract suite run against both adapters; existing Vitest, pytest
 and Playwright; the live-site checklist
 
-**Target Platform**: AWS us-east-1; Vercel; Supabase
+**Target Platform**: AWS us-east-2; Vercel; Supabase
 
 **Project Type**: infrastructure plus a storage adapter
 
-**Performance Goals**: an SBC read in about the time measured today (157 s)
+**Performance Goals**: an SBC read in about the time measured today (157 s); asleep to ready in under 3 minutes (to be measured)
 
-**Constraints**: ports 443 and 80 only; no SSH; no long-lived AWS keys; no EKS, RDS, NAT gateway or GPU; $10 budget alert
+**Constraints**: ports 443 and 80 only; no SSH; no long-lived AWS keys; no EKS, RDS, NAT gateway or GPU; at most $20 a
+month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions; Terraform runs as `deploy`, never admin
 
-**Scale/Scope**: one server, about 10 AI-read documents a day under the $2 cap
+**Scale/Scope**: one server, at most 6 hours a day, at least 25 AI-read documents a month under the $5 cap
 
 ## Constitution Check
 
@@ -46,7 +49,7 @@ and Playwright; the live-site checklist
 | III. Measured | Each task names its proof; destroy and rebuild, port scan, rollback and alert email are really done, not assumed. |
 | IV. Session scope, untrusted input | The S3 adapter sits behind the existing session checks and key rules. One-time upload addresses cover one key for a short time. |
 | V. Private | Bucket private and encrypted; sweep unchanged; bucket rule as a second net; old store emptied; logs hold no content and last 14 days. |
-| VI. Spending | Budget alert first, in a stack that is never removed. Same daily and per-document caps. |
+| VI. Spending | The budget alert exists before any other resource. The server sleeps when unused, is limited to 6 hours a day, and is stopped at $14. AI: $5 a month, $2 a day, $0.20 a document. |
 | VII. Small changes | Compose file, Caddy, deploy script and storage interfaces are reused. No new service of our own. |
 | Fixed boundaries | Web on Vercel, engine on AWS, database on Supabase; Starkwolf is switched off. |
 | Approvals | Every `terraform apply`, migration, deploy, tag and push is its own task that waits for the owner's yes. |
@@ -61,7 +64,7 @@ bytes), `docs/operations.md` §2–4 (storage, hosting, alerts).
 ```text
 specs/002-aws-launch/
 ├── spec.md · plan.md · research.md · data-model.md · quickstart.md (the live-site checklist) · runbook.md (commands and undo)
-├── contracts/   aws-resources.md, storage.md, alerts.md
+├── contracts/   aws-resources.md, deployer-role.md, storage.md, alerts.md
 ├── checklists/requirements.md
 └── tasks.md     the board: tasks, Log, Spend, Parked
 ```
@@ -70,24 +73,27 @@ specs/002-aws-launch/
 
 ```text
 infra/
-├── terraform/bootstrap/               NEW  budget alert, state bucket, GitHub identity; never destroyed
-├── terraform/modules/engine-aws/      NEW  network, firewall, server, role, address, registry, secrets
+├── terraform/bootstrap/               NEW  state bucket, deployer role, Region lock, budget stop, identities; never destroyed
+├── terraform/modules/engine-aws/      NEW  network, firewall, server, role, address, registry
 ├── terraform/modules/uploads-s3/      NEW  bucket, deletion rule, CORS, role for Vercel
 ├── terraform/modules/monitoring/      NEW  log groups, metrics, dashboard, alarms, email topic
 ├── terraform/modules/engine-host/     REMOVED (it only recorded the old server)
 ├── terraform/{main,variables,outputs,versions}.tf  EDIT
 ├── engine-vps/docker-compose.yml, deploy.sh, Caddyfile  EDIT pull from the registry, CloudWatch logs, secrets
+├── engine-vps/boot.sh, idle-stop.sh  NEW  fetch keys and start after each wake; stop when idle or at the daily limit
+├── ops/put-key.sh                     NEW  type a key into Parameter Store with hidden input
 └── ops/live-check.sh                  NEW  automatic part of the checklist
 web/
 ├── app/lib/storage/s3-objects.ts      NEW  the three storage interfaces on S3
 ├── app/lib/storage/{objects,sample-objects}.ts, app/lib/ops/session-objects.ts  EDIT choose the store by setting
 └── tests/unit/storage-contract.test.ts  NEW  one suite, every adapter
+web/app/lib/engine/wake.ts, web/app/api/engine/wake/route.ts  NEW  start the server, report its state
 engine/app/core/metrics.py             NEW  one log line shape that CloudWatch turns into numbers
 .github/workflows/{ci,engine-release}.yml  EDIT / NEW
 ```
 
 **Structure Decision**: keep the folder name `infra/engine-vps/` (tests and scripts name it); its content becomes the AWS
-setup. Two Terraform stacks, so that a destroy can never remove the budget alert or the state.
+setup. Two Terraform stacks, so that a destroy can never remove the budget stop, the deployer role or the state.
 
 ## Complexity Tracking
 

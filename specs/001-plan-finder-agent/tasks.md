@@ -10,6 +10,16 @@ them fail. US2's tests attack the code US1 built; T028 fixes what they find.
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
+**Paused (D-142)** until 004-accuracy-push is done; see `specs/ROADMAP.md`. The live site launches without the Plan Finder. When
+this feature resumes, before T001, add tasks for what 002 left to it:
+
+- Bedrock in us-east-2, not us-east-1 (the permission lock allows only that), with the server role's Bedrock permission;
+- its AI cost inside the $5 monthly AI cap, and 5 runs per visitor per day;
+- waking the sleeping server from the Plan Finder screen, with the "reader is starting" line;
+- agent runs, agent time and agent cost on the dashboard; the alert for a refused HealthCare.gov key; the steps to replace that
+  key every 60 days;
+- HealthCare.gov and Bedrock in the privacy notice; a Plan Finder line in the live-site checklist.
+
 ## Phase 1: Setup
 
 - [ ] T001 Owner: say yes to starting this feature; request the HealthCare.gov API key; allow Claude Haiku 5.5 on Bedrock in us-east-1; set the paid caps in the Spend table of `specs/001-plan-finder-agent/tasks.md` (suggested: Bedrock $2, Anthropic $1, Gemini $5)
@@ -108,8 +118,8 @@ them fail. US2's tests attack the code US1 built; T028 fixes what they find.
 - [ ] T037 [P] Add the evaluation table, a short explanation and the limits to `README.md` (FR-025)
 - [ ] T038 [P] Add the Plan Finder to `docs/v2/demo-script.md` (FR-025)
 - [ ] T039 Run every check in `AGENTS.md` for `engine/`, `web/` and the contract, then `specs/001-plan-finder-agent/quickstart.md`
-- [ ] T040 Owner: explain in your own words why false verified stays 0 (carried over from Phase 1), how the agent decides, why it can't state facts, and what the evaluation shows; note the date in the Log of `specs/001-plan-finder-agent/tasks.md`
-- [ ] T041 Owner: record the 2-minute demo video with `docs/v2/demo-script.md` (carried over from Phase 3; a screenshot set exists)
+- [ ] T040 Owner: explain in your own words how the agent decides, why it can't state facts, and what the evaluation shows; note the date in the Log of `specs/001-plan-finder-agent/tasks.md`
+- T041 moved to 002 T047 (demo video), and the "why false verified stays 0" part of T040 to 002 T048 (D-142).
 
 ---
 
@@ -135,6 +145,7 @@ whole feature is 4 days; if it runs over, US4 is the first to be cut back, never
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · Paused by the owner until 004 is done; nothing was started · D-142
 - 2026-12-21 · Feature specified, planned and analysed; no code written · this folder, D-139
 
 ## Spend (every paid run)
@@ -151,6 +162,6 @@ Carried over from the old board. All were set aside by the owner on 2026-12-20 (
 - Student and travel accuracy · not now: these ship as experimental.
 - Judge or reader on Bedrock, or a cheaper judge · not now: moving a model means measuring everything again.
 - Plan view redesign · not now: nice to have.
-- Holdout test on new SBCs · worth doing after launch: it is the only way to show the numbers hold on unseen documents.
+- Holdout test on new SBCs · now its own feature: 003-blind-test (`specs/ROADMAP.md`).
 - Kubernetes, fine-tuning · not worth it at this size.
 - More than one reading worker · worth a look after launch: it would cut the 8-minute wait for three plans.
