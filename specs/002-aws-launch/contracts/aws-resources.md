@@ -20,4 +20,7 @@
 
 Every role in the main stack carries the boundary, which holds the us-east-2 lock (Bedrock's `us.` Regions excepted).
 
+The same list as Terraform types is `infra/terraform/allowed-resources.txt`; `infra/ops/infra.sh` refuses a plan with any other type before
+the owner is asked to approve.
+
 Anything else in `terraform plan` stops the task. EKS, RDS, NAT gateways and GPUs are never created.

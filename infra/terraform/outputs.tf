@@ -9,12 +9,12 @@ output "supabase_project_ref" {
   value       = one(module.supabase[*].project_ref)
 }
 
-output "engine_host" {
-  description = "The engine host choice this configuration was planned with."
-  value       = one(module.engine[*].host)
+output "engine_address" {
+  description = "The engine's domain name points here (002 T026)."
+  value       = module.engine.public_address
 }
 
-output "engine_deploy_command" {
-  description = "How the engine is deployed (names only)."
-  value       = one(module.engine[*].deploy_command)
+output "uploads_bucket" {
+  description = "S3_BUCKET in Vercel."
+  value       = module.uploads.bucket
 }

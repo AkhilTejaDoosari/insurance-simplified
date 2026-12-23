@@ -19,7 +19,9 @@ fail() {
   grep -E '^(│ )?Error: ' "$log" | hide >&2 || true
   exit 1
 }
-tf() { terraform -chdir=infra/terraform "$@"; }
+# The Vercel and Supabase parts are switched off here, but their providers still ask for a token
+# of the right shape before they do nothing. These are placeholders, not credentials.
+tf() { VERCEL_API_TOKEN=switchedoffswitchedoff00 SUPABASE_ACCESS_TOKEN=switched-off terraform -chdir=infra/terraform "$@"; }
 init() {
   tf init -input=false -no-color -backend-config="bucket=${STATE_BUCKET:?}" >"$log" 2>&1 || fail "terraform init failed"
 }
@@ -44,6 +46,14 @@ case "${1:-}" in
     summary=$(tf show -json "$plan_file" 2>"$log" |
       jq -r '.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "\(.change.actions | join("+"))  \(.address)"' |
       hide) || fail "could not read the plan"
+    # Only what the contract allows may even be offered for approval (002 T008).
+    allowed=$(grep -E '^aws_[a-z0-9_]+$' infra/terraform/allowed-resources.txt) || fail "no list of allowed resources"
+    types=$(tf show -json "$plan_file" 2>"$log" | jq -r '.resource_changes[] | select(.mode != "data") | .type' | sort -u) || fail "could not read the plan"
+    extra=$(grep -vxF "$allowed" <<<"$types" || true)
+    if [ -n "$extra" ]; then
+      echo "Not in infra/terraform/allowed-resources.txt: ${extra//$'\n'/, }" >&2
+      fail "the plan holds a resource type that is not allowed"
+    fi
     printf 'Planned changes (%s):\n%s\n' "$2" "$summary"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       # shellcheck disable=SC2016 # the backticks are Markdown

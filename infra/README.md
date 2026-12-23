@@ -29,12 +29,15 @@ Free Groq/Gemini never see an upload (D-045, enforced in code).
 | `engine-vps/Caddyfile` | Used only with `COMPOSE_PROFILES=tls` |
 | `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
 | `ops/supabase-keepalive.sh`, `ops/spend-alert.sh`, `ops/daily-upload-check.mjs` | Run by `.github/workflows/supabase-keepalive.yml` (daily), `spend-alert.yml` (hourly), `daily-upload-check.yml` (daily); each skips with a notice until configured |
-| `terraform/` | Root module: Vercel project (+ firewall bot protection), Supabase free project, engine host record. Every part **off** by default (`enable_web`, `enable_supabase`, `enable_engine`) |
+| `terraform/` | Root module: Vercel project (+ firewall bot protection), Supabase free project (both **off** by default: `enable_web`, `enable_supabase`) and the AWS part, which only GitHub Actions applies |
 | `terraform/bootstrap/` | AWS, applied once by the owner (002 T005): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names. Not applied yet |
 | `ops/infra.sh`, `ops/aws-proof.sh` | Steps of `.github/workflows/infra.yml` (plan, Approve, apply; stop, resume, destroy) and the proof that the limits hold |
 | `terraform/modules/web-vercel/` | `vercel_project` (root `web/`), one sensitive server variable per name (refuses `NEXT_PUBLIC_*`), `vercel_firewall_config`: Bot Protection managed ruleset (`challenge`), bypass for `/api/internal/*` and the daily check header |
 | `terraform/modules/supabase-prod/` | `supabase_project`, free tier (no `instance_size`), `prevent_destroy` |
-| `terraform/modules/engine-host/` | Documented null module: the VPS is not managed by Terraform (no provider, no resource) |
+| `terraform/modules/engine-aws/` | Network, firewall, one server (t3.medium), its role, fixed address, image registry, the $14 stop of the server |
+| `terraform/modules/uploads-s3/` | Uploads bucket (private, encrypted, 1-day rule), the web app's role for Vercel, the $14 block on waking |
+| `terraform/modules/monitoring/` | Log groups (14 days), numbers from log lines, dashboard, alarms, email topic |
+| `terraform/allowed-resources.txt` | The only AWS resource types a plan may hold; `ops/infra.sh` refuses any other |
 | `terraform/staging.tfvars.example` | Staging inputs without secrets (`OPS_DAILY_SPEND_CAP_USD = "2"`, `ENGINE_JOBS = "1"`) |
 
 The hourly 24-hour expiry sweep runs from GitHub Actions (`.github/workflows/expire-sessions.yml`;
@@ -220,8 +223,9 @@ activity; failure e-mails go to whoever last changed the workflow's cron line.
 
 ### 6. Terraform plan (stops here without the owner's credentials)
 
-Vercel and Supabase parts only. The AWS part is planned and applied in GitHub Actions, never from a computer
-(`../specs/002-aws-launch/contracts/deployer-role.md`).
+**Reference only since 2026-12-23.** The stack now also holds the AWS part and keeps its state in the AWS state bucket, which no computer can
+write to (`../specs/002-aws-launch/contracts/deployer-role.md`). The Vercel and Supabase projects exist, made by hand; managing them from
+Terraform would need a stack of their own.
 
 ```bash
 cd infra/terraform

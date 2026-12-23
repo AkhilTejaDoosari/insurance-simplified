@@ -2,8 +2,8 @@
 # (TF_VAR_* environment variables or an untracked *.tfvars file), never committed.
 
 # ------------------------------------------------------------------ safety switches
-# Every module is off by default: an accidental `terraform apply` with credentials
-# creates nothing until the owner turns a part on deliberately.
+# Vercel and Supabase are off by default. The AWS part has no switch: it can only be applied from
+# GitHub, after the owner has read the plan and clicked Approve.
 variable "enable_web" {
   description = "Create the Vercel project for web/ (owner approval required)."
   type        = bool
@@ -12,12 +12,6 @@ variable "enable_web" {
 
 variable "enable_supabase" {
   description = "Create the production Supabase project (owner approval required)."
-  type        = bool
-  default     = false
-}
-
-variable "enable_engine" {
-  description = "Record the engine host choice (starkwolf-vps creates nothing; the VPS is deployed by infra/engine-vps/deploy.sh)."
   type        = bool
   default     = false
 }
@@ -98,15 +92,44 @@ variable "supabase_db_password" {
   sensitive   = true
 }
 
-# ------------------------------------------------------------------ engine host
-variable "engine_host" {
-  description = "Engine host: starkwolf-vps (owner default 2026-11-30; Docker on the VPS, deployed by infra/engine-vps/deploy.sh, no Terraform resource) | managed."
+# ------------------------------------------------------------------ AWS (002)
+# None is secret. infra.yml passes them from GitHub's repository variables.
+variable "site_origin" {
+  description = "https origin of the live site, e.g. https://example.vercel.app (GitHub variable APP_BASE_URL)."
   type        = string
-  default     = "starkwolf-vps"
+  default     = ""
+
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+$", var.site_origin))
+    error_message = "site_origin must be an https origin without a path: set the GitHub variable APP_BASE_URL."
+  }
 }
 
-variable "engine_image" {
-  description = "Engine container image reference with an immutable digest (built by CI from a commit)."
+variable "vercel_team_slug" {
+  description = "The team part of the Vercel address, the same as in the bootstrap stack (GitHub variable VERCEL_TEAM_SLUG)."
   type        = string
-  default     = null
+  default     = ""
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.vercel_team_slug))
+    error_message = "vercel_team_slug must be lower-case letters, digits and dashes: set the GitHub variable VERCEL_TEAM_SLUG."
+  }
+}
+
+variable "vercel_project" {
+  description = "Name of the Vercel project whose production may use the uploads bucket and wake the server (GitHub variable VERCEL_PROJECT)."
+  type        = string
+  default     = ""
+
+  validation {
+    # No wildcard can pass: the trust rule compares the whole name.
+    condition     = can(regex("^[a-z0-9._-]+$", var.vercel_project))
+    error_message = "vercel_project must be the project's exact name: set the GitHub variable VERCEL_PROJECT."
+  }
+}
+
+variable "budget_name" {
+  description = "The $20 monthly budget the owner made by hand. Read, never created or changed."
+  type        = string
+  default     = "My Monthly Cost Budget"
 }

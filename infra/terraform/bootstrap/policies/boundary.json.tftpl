@@ -72,6 +72,46 @@
       "Resource": "*"
     },
     {
+      "Sid": "EngineDecryptsItsKeys",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:us-east-2:${account}:key/*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.us-east-2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "WebWakeUnlocksTheDisk",
+      "Effect": "Allow",
+      "Action": [
+        "kms:Decrypt",
+        "kms:DescribeKey",
+        "kms:GenerateDataKeyWithoutPlaintext"
+      ],
+      "Resource": "arn:aws:kms:us-east-2:${account}:key/*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ec2.us-east-2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "WebWakeLendsTheDiskKeyToTheServer",
+      "Effect": "Allow",
+      "Action": "kms:CreateGrant",
+      "Resource": "arn:aws:kms:us-east-2:${account}:key/*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ec2.us-east-2.amazonaws.com"
+        },
+        "Bool": {
+          "kms:GrantIsForAWSResource": "true"
+        }
+      }
+    },
+    {
       "Sid": "BedrockHaiku",
       "Effect": "Allow",
       "Action": [

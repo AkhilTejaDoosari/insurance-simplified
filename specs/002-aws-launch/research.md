@@ -59,7 +59,8 @@ measured document really cost was $0.127, but reservations are not given back.
 - **Checked in the provider's code (6.75.0)**: a plain `value` with `ignore_changes` is not enough, because every refresh reads the real
   key and saves it in the state file. `value_wo` (write-only) never saves it, but Terraform must still be allowed to read the
   parameter. So the keys are in bootstrap, which only the owner applies, and every GitHub role is denied reading them.
-- **To confirm (T007)**: the default AWS key for SecureString needs no extra permission or cost.
+- **T007**: the default AWS key for SecureString costs nothing. AWS's Parameter Store guide says reading needs `kms:Decrypt`, and does not say
+  whether its own key grants it by itself under a boundary; so role and boundary name it, only through Parameter Store. Proven at the first deploy (T027).
 - **Server role**: read the parameters under `/insurance-app/`, pull images, write logs, SSM. No S3 access: the worker gets PDFs from the web app.
 - **Note**: containers need the server's identity service, so its hop limit is 2 and version 2 is required.
 
@@ -105,7 +106,7 @@ Belongs to the Plan Finder, which is paused (D-142); listed in `specs/001-plan-f
 
 ## 9. Destroy and rebuild really work
 
-These points are known AWS behaviour, not looked up for this plan; T007 checks them in the provider's documentation.
+T007 set these in Terraform (`force_destroy`, `force_delete`, `force_detach_policies`); T035 proves them on the real thing.
 
 - A bucket with files and a registry with images refuse to be destroyed unless the setup allows it. **Decision**: allow removal with contents for the uploads bucket and registry (contents live 24
   hours at most, or can be rebuilt). The keys in Parameter Store are not part of the setup and stay.

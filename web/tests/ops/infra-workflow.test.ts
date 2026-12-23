@@ -159,7 +159,7 @@ describe("infra.sh", () => {
     `case "$2" in
   plan) for a in "$@"; do case "$a" in -out=*) echo saved > "\${a#-out=}";; esac; done
         echo 'private-value-xyz'; [ "\${FAKE_PLAN}" = 1 ] && echo 'Error: no access for ${ACCOUNT}'; exit "\${FAKE_PLAN}";;
-  show) echo '{"resource_changes":[{"address":"aws_vpc.main","change":{"actions":["create"],"after":{"x":"private-value-xyz"}}},{"address":"aws_eip.same","change":{"actions":["no-op"]}}]}';;
+  show) echo '{"resource_changes":[{"address":"aws_vpc.main","type":"aws_vpc","change":{"actions":["create"],"after":{"x":"private-value-xyz"}}},{"address":"aws_eip.same","type":"aws_eip","change":{"actions":["no-op"]}}]}';;
   apply) echo 'aws_vpc.main: Creation complete after 1s [id=vpc-private-value-xyz]'; echo 'Apply complete! Resources: 1 added.'; exit "\${FAKE_APPLY:-0}";;
 esac`,
   );

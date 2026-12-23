@@ -1,9 +1,14 @@
-# Terraform and provider versions, pinned (P8 skeleton - nothing here has been applied).
-#
-# No backend block yet: the state bucket comes with 002 T006 (a state file can hold secret
-# values, so it is never committed - see ../.gitignore).
+# Terraform and provider versions, pinned, and where the state lives (002 T006): under main/ in the
+# bootstrap stack's private bucket, never in git (../.gitignore). infra/ops/infra.sh names the
+# bucket at `init`, because its name holds the account number.
 terraform {
   required_version = ">= 1.10.0, < 2.0.0" # 1.10: state locking in S3 without a second service
+
+  backend "s3" {
+    key          = "main/terraform.tfstate"
+    region       = "us-east-2"
+    use_lockfile = true
+  }
 
   required_providers {
     vercel = {

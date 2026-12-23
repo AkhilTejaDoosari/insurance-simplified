@@ -64,7 +64,9 @@ In GitHub → **Settings**:
 1. **Environments → New environment** → `production`. Required reviewers: you. "Prevent self-review": off. "Allow administrators to
    bypass": **off**. Deployment branches: **Selected branches**, `main` only.
 2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID` (a secret only so that logs hide it).
-3. **Last**, on the same page under Variables: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
+3. On the same page under **Variables**, two names, no secrets: `VERCEL_TEAM_SLUG` (the same as above) and `VERCEL_PROJECT` =
+   `insurance-simplified-demo`. `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
+4. **Last**, there too: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
    itself, without any approval rule. Until T006 is done, run only `proof`.
 
 Do step 1a now. Then show that no key reached Terraform's state. The refresh comes first, because that is when a leak would happen:

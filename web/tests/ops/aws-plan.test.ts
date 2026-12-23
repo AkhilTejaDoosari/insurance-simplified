@@ -1,0 +1,122 @@
+// What the main AWS stack may hold (002 T008, FR-003, FR-006). CI has no AWS access, so this reads
+// the Terraform files and runs infra.sh against fake plans; infra.sh makes the same check on the
+// real plan in GitHub, before the owner is asked to approve anything.
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+
+const REPO = path.resolve(__dirname, "../../..");
+const TF = path.join(REPO, "infra/terraform");
+const read = (p: string) => readFileSync(path.join(REPO, p), "utf8");
+const files = (dir: string) =>
+  readdirSync(dir)
+    .filter((f) => f.endsWith(".tf"))
+    .map((f) => readFileSync(path.join(dir, f), "utf8").replace(/^\s*#.*$/gm, ""))
+    .join("\n");
+const aws = { engine: files(path.join(TF, "modules/engine-aws")), uploads: files(path.join(TF, "modules/uploads-s3")), monitoring: files(path.join(TF, "modules/monitoring")) };
+const all = [files(TF), ...Object.values(aws)].join("\n");
+const allowed = read("infra/terraform/allowed-resources.txt").split("\n").filter((l) => l && !l.startsWith("#"));
+
+describe("the main AWS stack", () => {
+  it("uses exactly the allowed resource types, and never the forbidden ones", () => {
+    const used = new Set([...all.matchAll(/^resource "(\w+)"/gm)].map((m) => m[1]));
+    expect([...used].sort()).toEqual([...allowed].sort());
+    for (const t of allowed) expect(t).not.toMatch(/eks|rds|_db_|nat_gateway|launch_template|autoscaling|spot|_lb$|iam_user|access_key|key_pair|budgets_budget$/);
+  });
+
+  it("opens ports 443 and 80 and nothing else; no SSH key", () => {
+    expect(aws.engine).toContain("for_each = { https = 443, http = 80 }");
+    expect(all.match(/resource "aws_vpc_security_group_ingress_rule"/g)).toHaveLength(1);
+    expect(all).not.toMatch(/^\s*ingress\s*[{=]|key_name/m);
+  });
+
+  it("the server is small, cannot bill extra CPU, and stops instead of being deleted", () => {
+    expect(aws.engine).toMatch(/instance_type\s+= "t3\.medium"/);
+    expect(aws.engine).toMatch(/cpu_credits = "standard"/);
+    expect(aws.engine).toMatch(/instance_initiated_shutdown_behavior = "stop"/);
+    expect(aws.engine).toMatch(/http_tokens\s+= "required"/);
+    expect(aws.engine).toMatch(/encrypted\s+= true/);
+    expect(all.match(/resource "aws_instance"/g)).toHaveLength(1);
+  });
+
+  it("every role carries the boundary", () => {
+    const roles = [...all.matchAll(/^resource "aws_iam_role" [\s\S]*?^}/gm)].map((m) => m[0]);
+    expect(roles).toHaveLength(2);
+    for (const r of roles) expect(r).toMatch(/permissions_boundary\s+= var\.boundary_arn/);
+  });
+
+  it("uploads are private, encrypted, unversioned, and go by themselves after a day", () => {
+    for (const k of ["block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"]) expect(aws.uploads).toMatch(new RegExp(`${k}\\s+= true`));
+    expect(aws.uploads).toContain('prefix = "sessions/"');
+    expect(aws.uploads).toMatch(/expiration \{\s+days = 1\s/);
+    expect(aws.uploads).toMatch(/allowed_origins = \[var\.site_origin\]/);
+  });
+
+  it("the web role trusts one project's production by exact match, and can only start one server", () => {
+    expect(aws.uploads).toContain('"owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"');
+    expect(all).not.toContain("StringLike");
+    const ec2 = [...aws.uploads.matchAll(/"ec2:(\w+)"/g)].map((m) => m[1]);
+    expect(ec2.sort()).toEqual(["DescribeInstances", "StartInstances"]);
+    expect(aws.uploads).toContain('Action = "ec2:StartInstances", Resource = var.engine_instance_arn');
+  });
+
+  it("stops at $14 in both ways, on the owner's budget, which it only reads", () => {
+    expect(all).toMatch(/stop_at_usd\s+= 14/);
+    expect(aws.engine).toContain('"STOP_EC2_INSTANCES"');
+    expect(aws.uploads).toContain("policy/insurance-boot-no-wake");
+    expect(all.match(/approval_model\s+= "AUTOMATIC"/g)).toHaveLength(2);
+    expect(all).toContain('data "aws_budgets_budget" "monthly"');
+  });
+
+  it("keeps logs 14 days and alerts at the contract's numbers", () => {
+    expect(aws.monitoring).toMatch(/retention_in_days = 14/);
+    expect(aws.monitoring).toContain("requests >= 20");
+    expect(aws.monitoring).toMatch(/threshold\s+= 5\n/);
+    expect(aws.monitoring).toMatch(/threshold\s+= 300\n/);
+    expect(aws.monitoring).toMatch(/threshold\s+= 72\n/);
+  });
+});
+
+describe("infra.sh and the allowed list", () => {
+  const work = mkdtempSync(path.join(tmpdir(), "aws-plan-"));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  const calls = path.join(work, "calls");
+  const fake = (name: string, body: string) => {
+    writeFileSync(path.join(work, name), `#!/usr/bin/env bash\necho "${name} $*" >> "${calls}"\n${body}\n`);
+    chmodSync(path.join(work, name), 0o755);
+  };
+  fake("aws", "exit 0");
+  fake("terraform", `case "$2" in plan) for a in "$@"; do case "$a" in -out=*) echo saved > "\${a#-out=}";; esac; done; exit 2;; show) echo "$FAKE_SHOW";; esac`);
+  const plan = (changes: { type: string; mode?: string; actions?: string[] }[]) => {
+    writeFileSync(calls, "");
+    writeFileSync(path.join(work, "out"), "");
+    const FAKE_SHOW = JSON.stringify({
+      resource_changes: changes.map((c) => ({ address: `${c.type}.x`, mode: c.mode ?? "managed", type: c.type, change: { actions: c.actions ?? ["create"] } })),
+    });
+    const r = spawnSync("bash", [path.join(REPO, "infra/ops/infra.sh"), "plan", "apply"], {
+      cwd: REPO,
+      encoding: "utf8",
+      env: { NODE_ENV: "test", PATH: `${work}:${process.env.PATH}`, RUNNER_TEMP: work, GITHUB_OUTPUT: path.join(work, "out"), GITHUB_RUN_ID: "7", STATE_BUCKET: "state", FAKE_SHOW },
+    });
+    return { code: r.status, log: r.stdout + r.stderr, calls: readFileSync(calls, "utf8"), out: readFileSync(path.join(work, "out"), "utf8") };
+  };
+
+  it("offers a plan of allowed types for approval; a lookup is not a resource", () => {
+    const r = plan([{ type: "aws_vpc" }, { type: "aws_ssm_parameter", mode: "data", actions: ["read"] }]);
+    expect(r.code, r.log).toBe(0);
+    expect(r.out).toContain("changes=true");
+  });
+
+  it.each(["aws_nat_gateway", "aws_db_instance", "aws_eks_cluster", "aws_iam_role_policy_attachment", "vercel_project"])(
+    "refuses a plan with %s: nothing is saved, so nothing can be approved",
+    (type) => {
+      const r = plan([{ type: "aws_vpc" }, { type }]);
+      expect(r.code).toBe(1);
+      expect(r.log).toContain(type);
+      expect(r.calls).not.toContain("s3 cp");
+      expect(r.out).toBe("");
+    },
+  );
+});

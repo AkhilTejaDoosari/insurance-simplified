@@ -69,6 +69,11 @@ carries this lock:
   alone; the `us.` profile is called in us-east-2 and AWS may send the call to another US Region. The `global.` profile is
   refused, so text never leaves the US.
 
+Since 2026-12-23 (T007) it also names AWS's own encryption keys (KMS): the server may unlock its three stored keys, only through
+Parameter Store, and the web role may unlock the server's disk when it wakes it, only through EC2. AWS does not document whether a
+boundary blocks these without being named, and finding out after bootstrap would need a second admin login. It opens no key or file
+that was closed before: reading the stored keys still needs the Parameter Store permission above.
+
 The exact text is `infra/terraform/bootstrap/policies/boundary.json.tftpl`.
 
 Source for the three Regions: the Claude Haiku 5.5 page of the Bedrock user guide, "Geo inference details", source Region
