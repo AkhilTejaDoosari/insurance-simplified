@@ -49,7 +49,7 @@ From here on Terraform changes AWS only through `.github/workflows/infra.yml`, a
 - [ ] T044 [US2] Owner: set monthly spend limits at both AI companies, as a backstop behind the app's own $5 (FR-004). Use a separate Anthropic workspace and a separate Google project for the live site, so paid test runs don't use up its limit. Start with $3 and $2 (together $5) and change the split after the first month. Note "set" and the date in the Log, no account details:
   - **Anthropic, $3**: open `platform.claude.com/spending/spend-limits` → "Workspace limits" → choose the live site's workspace → next to "Monthly spend limit" click **Set limit** → `3`. (The organization's own limit on the same page would stop your test runs too.) When it is reached, calls are refused.
   - **Google, $2**: `aistudio.google.com/spend` → choose the live site's project → "Monthly spend cap" → **Edit spend cap** → `2`. Google calls it experimental and about 10 minutes late, so it can go slightly over.
-- [ ] T045 [US2] Add the $5 monthly AI cap to the daily and per-document ones, as in `data-model.md`: `OPS_MONTHLY_SPEND_CAP_USD` in `web/app/lib/ops/spend-cap.ts`, `ENGINE_MONTHLY_SPEND_CAP_USD` in `engine/app/recovery/budget.py`, 80% alert in `infra/ops/spend-alert.sh`; tests: missing cap = no paid call, daily above monthly = no paid call, a full day does not use up the month, a new month opens again, the visitor gets the existing "busy" answer (FR-004, FR-023)
+- [x] T045 [US2] Add the $5 monthly AI cap to the daily and per-document ones, as in `data-model.md`: `OPS_MONTHLY_SPEND_CAP_USD` in `web/app/lib/ops/spend-cap.ts`, `ENGINE_MONTHLY_SPEND_CAP_USD` in `engine/app/recovery/budget.py`, 80% alert in `infra/ops/spend-alert.sh`; tests: missing cap = no paid call, daily above monthly = no paid call, a full day does not use up the month, a new month opens again, the visitor gets the existing "busy" answer (FR-004, FR-023)
 
 **Checkpoint**: the plan is ready to review. Nothing applied yet beyond bootstrap.
 
@@ -93,7 +93,7 @@ Built before the launch, so the first live day is visible.
 
 **Independent test**: the workflows pass on a branch without publishing.
 
-- [ ] T021 [P] [US4] Add `pip-audit` and `npm audit` (high and critical) to `.github/workflows/ci.yml`; fix or record what they find (FR-019)
+- [x] T021 [P] [US4] Add `pip-audit` and `npm audit` (high and critical) to `.github/workflows/ci.yml`; fix or record what they find (FR-019)
 - [x] T022 [US4] Create `.github/workflows/engine-release.yml`: build on `main`, Trivy scan, wait for approval in the `production` environment, publish through GitHub's identity, wake the server, deploy through SSM, with the fields of `data-model.md` (`Release.commit`, `Release.image_digest`, `Release.state`) (FR-020, FR-021)
 - [x] T023 [US4] Test the workflow text (no stored AWS key, approval needed, pinned actions) in `web/tests/ops/engine-release.test.ts` (FR-020, FR-021)
 
@@ -155,6 +155,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T021 · new CI job "Dependency audit"; web 0 high or critical (next, sharp, postcss, vite, tinypool, cross-spawn patched; 8 moderate, development only); engine 2 accepted with date and reason in `engine/audit-ignore.txt` (pillow: no fix exists; transformers: evaluation only, its fix adds two packages, the owner's call)
+- 2026-12-23 · T045 · monthly cap next to the daily one, web and engine; a missing or unreadable monthly cap means no paid call; no migration. One assertion in `spend-cap.test.ts` changed on purpose: the exact list of counter calls is now month read, day, month
 - 2026-12-23 · T025 text half: `docs/privacy-notice-draft.md` names Anthropic, Google, AWS, Supabase and Vercel, with their published terms read today; KodeKey, OpenAI and the old server removed. Open: the owner approves the text and settles its three "to confirm" points, then the page is built
 - 2026-12-23 · T017 · S3 names in both env lists; `copy-samples.sh` and the approved workflow `copy-samples.yml`; fake Supabase and S3 only
 - 2026-12-23 · T016 · deletion, sweep and failed-upload suites also pass with S3 chosen (fake S3 server through the real AWS SDK); the `.db` suites run in CI
