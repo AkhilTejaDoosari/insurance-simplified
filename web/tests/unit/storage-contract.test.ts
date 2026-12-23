@@ -1,5 +1,6 @@
 // The rules every storage adapter keeps (specs/002-aws-launch/contracts/storage.md), one suite
-// for all of them. No network and no account: Supabase Storage is an in-memory REST fake.
+// for all of them. No network and no account: Supabase Storage is an in-memory REST fake;
+// S3 is a local HTTP server that checks signatures, called through the real AWS SDK.
 // The local disk store (development) has no signed upload and no sample; its suite says so.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { localPrefixObjects, supabasePrefixObjects, type PrefixObjects } from "@/app/lib/ops/session-objects";
 import { LocalFileObjectStore, sessionObjectKeyFor, sha256Hex, SupabaseStorageAdapter, type ObjectStore } from "@/app/lib/storage/objects";
 import { SAMPLE_TEMPLATE_KEY, samplePdfKey, supabaseSampleObjects, type SampleObjectStore } from "@/app/lib/storage/sample-objects";
+import { UPLOAD_SECONDS } from "@/app/lib/storage/s3-objects";
+import { FakeS3, S3_TEST_CONFIG } from "./helpers/fake-s3";
 import { FakeSupabaseStorage, SUPABASE_TEST_CONFIG } from "./helpers/fake-supabase-storage";
 
 const MB = 1024 * 1024;
@@ -31,7 +34,7 @@ interface Harness {
   /** Requests sent so far. */
   requests(): number;
   /** Every later operation fails; the raw failure holds the key and the address. */
-  breakIt(how: "status" | "network"): void;
+  breakIt(how: "status" | "network"): Promise<void> | void;
   /** Text that must never be in an error. */
   secrets: string[];
   close(): Promise<void> | void;
@@ -72,9 +75,40 @@ function supabase(): Harness {
       lifetimeMs: 2 * 60 * 60 * 1000,
     },
     requests: () => fake.requests,
-    breakIt: (how) => (how === "status" ? (fake.failStatus = 503) : (fake.offline = true)),
+    breakIt: (how) => {
+      if (how === "status") fake.failStatus = 503;
+      else fake.offline = true;
+    },
     secrets: [SUPABASE_TEST_CONFIG.url, "storage.example", SUPABASE_TEST_CONFIG.serviceKey, SUPABASE_TEST_CONFIG.bucket],
     close: () => {},
+  };
+}
+
+async function s3(): Promise<Harness> {
+  const fake = await FakeS3.start();
+  const store = fake.store();
+  let stopped = false;
+  const stop = async () => {
+    if (!stopped) await fake.stop();
+    stopped = true;
+  };
+  return {
+    store,
+    prefix: store,
+    samples: store.samples(),
+    upload: {
+      sign: (key, size) => store.signUpload(key, size),
+      send: async (url, headers, body) => (await fetch(url, { method: "PUT", headers, body: body as unknown as BodyInit })).status,
+      later: (ms) => (fake.nowMs += ms),
+      lifetimeMs: UPLOAD_SECONDS * 1000,
+    },
+    requests: () => fake.log.length,
+    breakIt: async (how) => {
+      if (how === "status") fake.failStatus = 503;
+      else await stop();
+    },
+    secrets: [fake.url, "127.0.0.1", "ECONNREFUSED", S3_TEST_CONFIG.bucket, S3_TEST_CONFIG.roleArn, "test-access"],
+    close: stop,
   };
 }
 
@@ -84,6 +118,7 @@ function supabase(): Harness {
 const ADAPTERS: { name: string; open: () => Harness | Promise<Harness>; remote: boolean; limitsInUrl: boolean }[] = [
   { name: "local", open: local, remote: false, limitsInUrl: false },
   { name: "supabase", open: supabase, remote: true, limitsInUrl: false },
+  { name: "s3", open: s3, remote: true, limitsInUrl: true },
 ];
 
 describe.each(ADAPTERS)("storage contract: $name", ({ open, remote }) => {
@@ -179,7 +214,7 @@ describe.each(ADAPTERS)("storage contract: $name", ({ open, remote }) => {
     const hash = sha256Hex(pdf("one"));
     for (const how of ["status", "network"] as const) {
       if (how === "network" && !remote) continue;
-      h.breakIt(how);
+      await h.breakIt(how);
       const calls: Promise<unknown>[] = [h.store.put(key, pdf("one")), h.store.get(key), h.store.delete(key), h.prefix.remove([key])];
       if (remote) calls.push(h.prefix.keys(`sessions/${A}`), h.prefix.folders("sessions", 5));
       if (h.samples) {
