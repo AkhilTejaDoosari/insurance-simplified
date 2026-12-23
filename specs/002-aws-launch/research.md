@@ -71,8 +71,17 @@ measured document really cost was $0.127, but reservations are not given back.
   PUT that fixes the key, type and exact size.
 - **Access from Vercel**: Vercel gives each function an identity token; AWS exchanges it for short-lived access to one role
   (`awsCredentialsProvider` from `@vercel/oidc-aws-credentials-provider`). The role trusts only this project's production
-  environment. **To confirm (T013)**: that the free plan includes it. If not, stop and ask: the alternative is a stored key,
-  which FR-012 forbids.
+  environment.
+- **The free plan includes it (T013, read 2026-12-23)**. vercel.com/docs/oidc/aws and /docs/oidc/reference both say: "Secure backend
+  access with OIDC federation is available on all plans", linking to vercel.com/docs/plans, which says: "Vercel offers multiple
+  account plans: Hobby, Pro, and Enterprise." The word Hobby is not in the first sentence itself. A real token on this account is
+  proven only by the live check.
+- **The token in team issuer mode** (vercel.com/docs/oidc/reference): `iss` = `https://oidc.vercel.com/[TEAM_SLUG]`, `aud` =
+  `https://vercel.com/[TEAM_SLUG]`, `sub` = `owner:[TEAM_SLUG]:project:[PROJECT_NAME]:environment:production`. A preview says
+  `preview` there, so it does not match. Function tokens last 2 hours. Renaming the team or project changes these values and
+  locks the web app out until the role is updated. The mode is a setting of the project and must be "Team".
+- **`AWS_REGION` must be set in Vercel**: otherwise Vercel fills in the region where the function runs (vercel.com/docs/oidc/aws),
+  which is not the bucket's.
 - **Deletion**: S3's own rule works in whole days and can lag, so it is only the second net (1 day on `sessions/`). The hourly
   sweep stays the promise. Versioning stays off, so a deleted file is gone.
 - **The switch**: the new web version deletes only from S3, so files left in Supabase Storage from before must be removed
