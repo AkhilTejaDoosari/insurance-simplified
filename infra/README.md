@@ -8,6 +8,10 @@ resources or enable billing (`docs/operations.md` §4 "Approval boundary").
 Phase 5 (`../specs/002-aws-launch/`, commands in `../specs/002-aws-launch/runbook.md`). The VPS steps below stay as reference
 for the Docker Compose setup, which AWS reuses.
 
+**AWS (002, in progress; nothing applied).** One Region, us-east-2. Look with `--profile aws-view`; run Terraform with
+`AWS_PROFILE=deploy`; never as admin, except the one bootstrap apply by the owner (002 T005). Limits and prices:
+`docs/operations.md` §4 "AWS hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
+
 **Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on the owner's
 VPS ("Starkwolf")**, deployed by the owner with `engine-vps/deploy.sh`; **Supabase free
 tier** with a daily keep-alive. User uploads: local readers, plus Claude/GPT only with the
@@ -32,8 +36,8 @@ Free Groq/Gemini never see an upload (D-045, enforced in code).
 | `terraform/staging.tfvars.example` | Staging inputs without secrets (`OPS_DAILY_SPEND_CAP_USD = "2"`, `ENGINE_JOBS = "1"`) |
 
 The hourly 24-hour expiry sweep runs from GitHub Actions (`.github/workflows/expire-sessions.yml`;
-Vercel Hobby allows daily crons only). Pinned versions: Terraform `>= 1.9, < 2`; providers
-`vercel/vercel ~> 3.17`, `supabase/supabase ~> 1.11` (exact versions and hashes in
+Vercel Hobby allows daily crons only). Pinned versions: Terraform `>= 1.10, < 2` (state locking in
+S3); providers `vercel/vercel ~> 3.17`, `supabase/supabase ~> 1.11`, `hashicorp/aws ~> 6.75` (exact versions and hashes in
 `terraform/.terraform.lock.hcl`); Caddy image `caddy:2.10.2-alpine` (tls profile only).
 
 ## Checking it (no account needed)
@@ -220,6 +224,7 @@ read -rs VERCEL_API_TOKEN && export VERCEL_API_TOKEN
 read -rs SUPABASE_ACCESS_TOKEN && export SUPABASE_ACCESS_TOKEN
 read -rs TF_VAR_supabase_db_password && export TF_VAR_supabase_db_password
 export TF_VAR_ops_check_token="$(cat ~/.is-ops-check-token)"
+export AWS_PROFILE=deploy                     # exists after 002 T005; never an admin profile
 cp staging.tfvars.example staging.tfvars      # untracked; add the secret web_env values
 terraform init
 terraform plan -var-file=staging.tfvars -var enable_web=true -var enable_supabase=true \

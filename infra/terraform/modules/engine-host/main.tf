@@ -18,7 +18,7 @@
 # container host (Fly.io, Render, Cloud Run, ...) has one place to add its resource.
 
 terraform {
-  required_version = ">= 1.9.0"
+  required_version = ">= 1.10.0"
 }
 
 check "engine_host_known" {

@@ -17,7 +17,7 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
   - MFA device on `aws-view`: **owner is adding it**; needed by T005, checked there
   - the engine's domain name: **OPEN**. Remind the owner before T026, which cannot start without it
 - [x] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
-- [ ] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
+- [x] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
 
 ---
 
@@ -155,6 +155,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · T003 · Terraform `>= 1.10`, `hashicorp/aws ~> 6.75` (6.75.0 in the lock file), us-east-2; `fmt` and `validate` pass; `plan` SKIPPED: no AWS resource yet and it needs the owner's Vercel and Supabase credentials
 - 2026-12-22 · T002 · rules recorded before any code: `docs/architecture.md` §1 and §3, `docs/operations.md` §2–4; prices and CPU credits confirmed from AWS's price files and EC2 guide (research §1)
 - 2026-12-22 · T001 · started; non-commercial confirmed; domain name still open, MFA being added
 - 2026-12-22 · Demo video and explain checkpoint moved to later; they no longer belong to this feature · D-144
