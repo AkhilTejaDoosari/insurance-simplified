@@ -25,21 +25,61 @@ import os
 import signal
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Any, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol, cast
 from urllib.parse import quote
 
 from app.api.extract import CONSENT_PROVIDERS, extract_pdf, model_access
+from app.core.logging import configure_logging
+from app.core.metrics import WORKER, write_metric
 from app.parsing.base import sha256
+from app.recovery.budget import SpendLedger
 from app.schemas.extraction import Extraction
 
 log = logging.getLogger("engine.jobs")
 
 RUNNING = ("parsing", "extracting", "verifying")
+
+
+# how a job ended, as the metric line's status
+METRIC_STATUS = {"completed": 200, "lease_lost": 409, "cancelled": 499, "failed": 500}
+
+
+@dataclass
+class JobCost:
+    """What one job's model calls cost, also when the read ends early. Every paid call is
+    reserved at its worst case first and settled at its real cost; one that never settled
+    keeps its worst case, as on the spend ledger."""
+
+    calls: dict[str, float] = field(default_factory=dict)
+
+    def usd(self) -> float:
+        return sum(self.calls.values())
+
+
+class CountedSpend:
+    """The spend ledger, noting this job's calls in ``cost``. It changes no cap."""
+
+    def __init__(self, ledger: SpendLedger, cost: JobCost) -> None:
+        self.ledger = ledger
+        self.cost = cost
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.ledger, name)
+
+    def reserve(self, usd: float, label: str, provider: str | None = None) -> str:
+        rid = self.ledger.reserve(usd, label, provider)
+        self.cost.calls[rid] = usd
+        return rid
+
+    def settle(self, rid: str, usd: float) -> None:
+        self.cost.calls[rid] = usd
+        self.ledger.settle(rid, usd)
 
 
 @dataclass(frozen=True)
@@ -49,6 +89,7 @@ class ClaimedJob:
     document_id: str
     cloud_consent: bool
     attempt: int
+    cost: JobCost = field(default_factory=JobCost, compare=False, repr=False)
 
 
 class LeaseLostError(Exception):
@@ -82,6 +123,9 @@ def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) 
     """The synchronous endpoint's read, with the job's consent (every consent provider;
     the deployment's configuration picks the judge, as GET /v1/meta reports it)."""
     access = model_access(sha256(pdf), CONSENT_PROVIDERS if job.cloud_consent else None)
+    spend = (
+        None if access.spend is None else cast(SpendLedger, CountedSpend(access.spend, job.cost))
+    )
     return extract_pdf(
         pdf,
         job.document_id,
@@ -92,7 +136,7 @@ def read_document(pdf: bytes, job: ClaimedJob, progress: Callable[[str], None]) 
         instructions=access.instructions,
         instructions_required=access.authorization is not None,
         tokens=access.tokens,
-        spend=access.spend,
+        spend=spend,
         progress=progress,
         models_refused=access.refusal,
     )
@@ -109,8 +153,24 @@ def stage_of(message: str) -> str | None:
 
 
 def run_job(source: JobSource, worker: str, job: ClaimedJob, read: Reader = read_document) -> str:
-    """Process one claimed job to its end. Returns the final status ("lease_lost" when
-    another worker took it over: nothing is reported then)."""
+    """Process one claimed job to its end and write its metric line. Returns the final
+    status ("lease_lost" when another worker took it over: nothing is reported then)."""
+    started = time.perf_counter()
+    outcome = "failed"  # also when the end could not be reported
+    try:
+        outcome = _run_job(source, worker, job, read)
+        return outcome
+    finally:
+        write_metric(
+            "document",
+            route=WORKER,
+            status=METRIC_STATUS[outcome],
+            duration_ms=(time.perf_counter() - started) * 1000,
+            cost_usd=job.cost.usd(),
+        )
+
+
+def _run_job(source: JobSource, worker: str, job: ClaimedJob, read: Reader) -> str:
     current = ["parsing"]
 
     def report(status: str) -> None:
@@ -229,7 +289,7 @@ class WebJobSource:
 
 
 def main() -> int:
-    logging.basicConfig(level=os.environ.get("ENGINE_LOG_LEVEL", "INFO"))
+    configure_logging(os.environ.get("ENGINE_LOG_LEVEL", "INFO").upper())
     base = os.environ.get("ENGINE_WEB_URL", "")
     token = os.environ.get("ENGINE_SERVICE_TOKEN", "")
     if not base or not token:

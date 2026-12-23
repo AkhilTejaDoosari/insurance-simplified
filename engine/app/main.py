@@ -9,12 +9,14 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
 from pydantic.json_schema import models_json_schema
 
 from app import __version__
 from app.api import compare, extract, health
 from app.core.config import Settings
-from app.core.logging import configure_logging, trace_id_var
+from app.core.logging import configure_logging, failure_place, trace_id_var
+from app.core.metrics import UNMATCHED, write_metric
 from app.schemas import CONTRACT_VERSION
 from app.schemas.chat import ChatAnswer
 from app.schemas.comparison import CompareRequest, Comparison
@@ -43,7 +45,16 @@ CONTRACT_MODELS: tuple[type[Any], ...] = (
 )
 
 _TRACE_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+HEALTH_ROUTES = frozenset({"/health", "/ready"})  # not visitor traffic: no metric line
 log = logging.getLogger("engine.http")
+
+
+def route_template(request: Request) -> str:
+    """The matched route's template, known once the request was routed. Never the path the
+    caller sent: that is visitor input (FR-024)."""
+    path = getattr(request.scope.get("route"), "path", None)
+    return path if isinstance(path, str) else UNMATCHED
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -68,17 +79,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = trace_id_var.set(trace_id)
         started = time.perf_counter()
         try:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception as exc:  # its text may quote the document: type and place only
+                log.error(
+                    "request failed",
+                    extra={"error": type(exc).__name__, "place": failure_place(exc)},
+                )
+                response = JSONResponse({"detail": "Internal Server Error"}, status_code=500)
             response.headers["x-trace-id"] = trace_id
+            route = route_template(request)
+            ms = round((time.perf_counter() - started) * 1000, 1)
             log.info(
                 "request",
                 extra={
-                    "method": request.method,
-                    "route": request.url.path,
+                    "method": request.method if request.method in _METHODS else "other",
+                    "route": route,
                     "status": response.status_code,
-                    "ms": round((time.perf_counter() - started) * 1000, 1),
+                    "ms": ms,
                 },
             )
+            if route not in HEALTH_ROUTES:
+                write_metric("request", route=route, status=response.status_code, duration_ms=ms)
             return response
         finally:
             trace_id_var.reset(token)
