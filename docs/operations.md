@@ -65,6 +65,12 @@ state with retry.
   processing must not be sent to an external LLM, telemetry, storage or
   database without separate owner approval.
 
+**Uploads on S3 (002, approved, not built yet).** The deletion promise does not change: closing a session, a failed upload and
+the hourly sweep delete from the chosen store, including files no row names. The bucket is private and encrypted, public
+access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a second net, because S3 can apply it up to a
+day late. The web app reaches it with short-lived access through Vercel's identity, never a stored AWS key. 24 hours after the
+switch the old Supabase bucket must hold no visitor file, and that is checked (002 T032).
+
 **Deletion: code status (P8 / P8b, 2026-11-29; nothing deployed).**
 `web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
 order above from durable state alone: `sessions.status = DELETING` → chunks (with
@@ -181,6 +187,11 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 `APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
+**Added by 002 (names decided, code not built yet).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
+behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
+engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, typed by the owner with
+`infra/ops/put-key.sh`; they never reach Terraform's state, and the server holds them in memory only.
+
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
 ## 4. Deployment (Google Cloud Run)
@@ -225,7 +236,21 @@ Cloud Run text above describes the V1 single-service deployment.
 | `engine/` | **AWS in Phase 5** (owner 2026-12-21, D-138: one EC2 + Docker Compose + HTTPS, `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there**; the VPS text below describes it. Until 2026-12-21: Docker on the owner's VPS ("Starkwolf"), engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-host` is a documented null module | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
-- **Engine light mode (D-080).** `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
+**AWS hosting (002; D-141, D-142; approved, nothing applied).** The plan is `specs/002-aws-launch/`; these are the operating rules.
+
+| Rule | Value |
+| --- | --- |
+| Region | us-east-2 only, held by a permission lock; Bedrock calls may also reach us-east-1 and us-west-2 |
+| Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day. About 2 minutes to wake (estimate) |
+| Money | $20 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $5 |
+| Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
+| Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
+| Who | `aws-view` looks; `terraform-deployer` (profile `deploy`, MFA code) changes the main stack; admin applies bootstrap once |
+| Never | EKS, RDS, NAT gateway, GPU |
+| Alerts | by email: 5xx above 5% for 5 minutes, more than 300 requests in 5 minutes, server on 6 hours in a day, a wake that fails, AI spend at 80% of the day or month cap. A sleeping engine is healthy and must not alert |
+| Logs | CloudWatch, 14 days, numbers and route names only |
+
+- **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
 - **Engine on the VPS.** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
@@ -401,7 +426,9 @@ removes them to prove "no cap → refused".
 ($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
 Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2`,
 `OPS_COST_ENGINE_DOCUMENT_USD=0.20`, and at most 5 AI documents per visitor per UTC day
-(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`). The per-call estimates
+(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`). **Monthly cap (owner 2026-12-22, D-142): $5 per UTC month**, day and document caps
+inside it, in the web and in the engine; a missing monthly cap, or a daily cap above it, means no paid call. **Not in the code
+until 002 T045; AI reading must not go live before it.** The per-call estimates
 `OPS_COST_*` are still owner decisions; an unset LLM estimate refuses that call. Upload
 makes no paid call (no model, no embedding), so it is never refused for spend.
 

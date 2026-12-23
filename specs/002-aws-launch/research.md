@@ -8,10 +8,13 @@ Checked 2026-12-21; §1, §2 and §10 to §12 revised 2026-12-22. Items marked "
   Compose. **It sleeps when nobody uses it** (§10).
 - **Rationale**: a read peaked at 276 MB for 10 pages and 607 MB for 43 pages; engine and worker each have a 2 GB limit.
   4 GB fits both. Running all month costs $36 with t3.medium and $21 with t3.small, so neither fits without sleeping.
-- **CPU credits `standard`**: the default, `unlimited`, bills extra for long heavy work and would open the ceiling. The price
-  of `standard` is that a long busy spell gets slower. **To confirm (T031)**: read time stays near 157 s.
+- **CPU credits `standard`**: the default, `unlimited`, bills extra for long heavy work and would open the ceiling. **Confirmed 2026-12-22** (EC2 user
+  guide, CPU credits): a t3.medium earns 24 credits an hour while it runs, each worth 1 minute of one full CPU, and keeps them for
+  7 days after a stop. With `standard` there is never an extra charge; without credits it runs at 20% per CPU. A new T3 gets no
+  starting credits, so **the very first start is slow**, and so is one after 7 days off (the daily test upload prevents that).
+  **To confirm (T031)**: read time stays near 157 s, measured after the server has run for an hour.
 
-Prices for us-east-2, from AWS's public price files, read 2026-12-22, before tax:
+Prices for us-east-2, from AWS's public price files, read 2026-12-22, before tax (**confirmed for T002**):
 
 | Part | Price | A month |
 |---|---|---|

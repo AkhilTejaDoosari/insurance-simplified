@@ -11,8 +11,12 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 ## Phase 1: Setup
 
-- [ ] T001 Owner (the yes to start: given 2026-12-22, D-142): give `aws-view` its own MFA device; choose the engine's domain name; confirm the site is non-commercial; note the answers without private details in the Log of `specs/002-aws-launch/tasks.md`
-- [ ] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
+- [ ] T001 Owner: answers for the start:
+  - yes to start this feature: **given** 2026-12-22
+  - the site is non-commercial: **confirmed** 2026-12-22
+  - MFA device on `aws-view`: **owner is adding it**; needed by T005, checked there
+  - the engine's domain name: **OPEN**. Remind the owner before T026, which cannot start without it
+- [x] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
 - [ ] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
 
 ---
@@ -103,7 +107,7 @@ Built before the launch, so the first live day is visible.
 
 - [ ] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
 - [ ] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
-- [ ] T026 [US1] **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys with `infra/ops/put-key.sh` and points the domain at the fixed address (FR-002, FR-007)
+- [ ] T026 [US1] **Before starting: ask the owner for the domain name (open in T001).** **Owner yes**: review `terraform plan`, then apply the main stack from `infra/terraform/`; owner types the keys with `infra/ops/put-key.sh` and points the domain at the fixed address (FR-002, FR-007)
 - [ ] T027 [US1] **Owner yes**: push, publish the first image and deploy the engine with `infra/engine-vps/deploy.sh` (wake the server first); lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: apply `db/migrations/0011_value_reports.sql` to the hosted database, before the web (FR-015)
 - [ ] T029 [US1] **Owner yes**: seed the sample into S3 with `web/scripts/seed-demo/seed.ts` (commands in `specs/002-aws-launch/runbook.md` step 4)
@@ -151,6 +155,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-22 · T002 · rules recorded before any code: `docs/architecture.md` §1 and §3, `docs/operations.md` §2–4; prices and CPU credits confirmed from AWS's price files and EC2 guide (research §1)
+- 2026-12-22 · T001 · started; non-commercial confirmed; domain name still open, MFA being added
 - 2026-12-22 · Demo video and explain checkpoint moved to later; they no longer belong to this feature · D-144
 - 2026-12-22 · Active feature; $20 is now the total with $5 for AI; keys in Parameter Store; waiting about 2 minutes accepted; Plan Finder parts moved to 001; nothing applied · D-142, D-143
 - 2026-12-22 · Hosting revised before the start: us-east-2, sleeping server, $20 a month, deployer role, Region lock; nothing applied · this folder, D-141

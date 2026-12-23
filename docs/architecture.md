@@ -35,6 +35,25 @@ Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
 | Storage | Original PDF bytes (private bucket) | Metadata |
 | Generation LLM | Language tasks inside the evidence contract | Authorization, truth, citations, numbers, eligibility, requirements |
 
+**Approved change, not built yet (feature 002, D-139 item 7, D-141, D-142).** Until its task is ticked in
+`specs/002-aws-launch/tasks.md`, the table above is what runs.
+
+```text
+Browser ──HTTPS──► web/ (Vercel) ──► Supabase PostgreSQL (structured state, page text)
+   │                  ├── start, read state ──► engine server (EC2, us-east-2; asleep unless used)
+   │                  └── short-lived access ─► S3 private bucket (original PDF bytes)
+   └── one-time signed PUT ────────────────────► S3
+engine server ──► web's internal job API (claims jobs, gets the PDF) · Claude, Gemini (with consent, inside the caps)
+```
+
+| Component | Will own | Never owns |
+| --- | --- | --- |
+| S3 bucket | Original PDF bytes and the sample, instead of Supabase Storage | Metadata |
+| Engine server's disk | Spending records only | Documents, facts, keys (these are in memory only) |
+| Parameter Store | The engine's keys | Anything else |
+
+The engine server gets no database or bucket access. When it sleeps, reading and comparing wait for it; the home page does not.
+
 There is no embedding provider (owner, 2026-11-29: the V2 chat answers from saved
 engine facts with no retrieval, D-057). Coding tools (Claude Code, OpenCode, …) are
 never runtime components.
@@ -78,12 +97,13 @@ authoritative for anything a later request needs (D-018).
 
 | State | Owner |
 | --- | --- |
-| PDF bytes | Storage (session-scoped object key `sessions/<sid>/documents/<doc>/…`, SEC-2/SEC-5; written after its `documents` row, D-054) |
+| PDF bytes | Storage (session-scoped object key `sessions/<sid>/documents/<doc>/…`, SEC-2/SEC-5; written after its `documents` row, D-054). **Moves to S3 in 002** (owner-approved, D-139): same keys, one owner at a time, chosen by `OBJECT_STORE_PROVIDER`; files left in Supabase are gone 24 hours after the switch |
 | Session, capability hash, context, lifecycle | `sessions` (0004) |
 | Document metadata, page text | `documents`, `pages` (0001) |
 | Chunks, FTS vector, embedding (not written since 2026-11-29; old rows are removed by session deletion) | `chunks` (0001) |
 | Validated comparison result (export source) | `comparison_results` (0005), 30-day expiry |
 | Background reads of a session's documents (WP5) | `extraction_jobs` (0008), written only by the web app; the engine worker reaches it through the web's internal job API (service token) |
+| AI spending counters, engine wakes per day (002) | `ops_counters` (0009); the engine's own ledger is on its disk |
 | UI selections | Browser |
 
 Migrations (`db/migrations/`, append-only, expand → backfill → contract):
