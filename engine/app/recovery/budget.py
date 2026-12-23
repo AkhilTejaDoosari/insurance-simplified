@@ -89,6 +89,7 @@ def page_price_from_env(provider: str) -> float | None:
 
 
 SPEND_CAP_VAR = "ENGINE_SPEND_CAP_USD"
+MONTHLY_SPEND_CAP_VAR = "ENGINE_MONTHLY_SPEND_CAP_USD"
 
 
 def spend_cap() -> tuple[float | None, str]:
@@ -98,10 +99,29 @@ def spend_cap() -> tuple[float | None, str]:
     * unset or empty: ``spend_cap_not_set`` - no model call at all (fail closed);
     * not a finite number >= 0: ``spend_cap_invalid`` - no model call at all;
     * ``0``: only providers whose configured price is 0 (the free test providers, D-045);
+    * positive without a positive ENGINE_MONTHLY_SPEND_CAP_USD at or above it (owner
+      2026-12-22): ``spend_cap_not_set`` / ``spend_cap_invalid`` - no model call at all;
     * positive: paid calls too, each reserved against the cap first (its ledger,
       ENGINE_SPEND_LEDGER, is required by ``app.api.extract.spend_ledger``). The cap is
       per UTC day (owner 2026-12-02, PROGRESS §4 #46; ``SpendLedger(daily=True)``)."""
-    raw = os.environ.get(SPEND_CAP_VAR, "").strip()
+    cap, refusal = _cap_from_env(SPEND_CAP_VAR)
+    if cap is None or cap == 0:
+        return cap, refusal
+    month, refusal = monthly_spend_cap()
+    if month is None:
+        return None, refusal
+    return (cap, "") if cap <= month else (None, "spend_cap_invalid")
+
+
+def monthly_spend_cap() -> tuple[float | None, str]:
+    """The cap per UTC month in USD (owner 2026-12-22): (cap, "") or (None, why no paid
+    call may run). Must be positive."""
+    month, refusal = _cap_from_env(MONTHLY_SPEND_CAP_VAR)
+    return (None, "spend_cap_invalid") if month == 0 else (month, refusal)
+
+
+def _cap_from_env(name: str) -> tuple[float | None, str]:
+    raw = os.environ.get(name, "").strip()
     if not raw:
         return None, "spend_cap_not_set"
     try:
@@ -261,7 +281,12 @@ class SpendLedger:
     A daily ledger counts a call on the UTC day it was reserved (its settlement replaces
     the reservation, whatever day it is written). A row without a day (written before
     the ledger was daily) counts on every day: fail closed - an old file never frees
-    budget it already spent; a new file starts the daily count."""
+    budget it already spent; a new file starts the daily count.
+
+    ``monthly_cap_usd`` (owner 2026-12-22, daily ledgers only) also caps the UTC month of
+    those days. Both caps are checked under one lock before the row is written, so a call
+    either one refuses uses up neither. The month is read from the same rows, so a file
+    from before the monthly cap keeps counting."""
 
     def __init__(
         self,
@@ -271,6 +296,7 @@ class SpendLedger:
         daily: bool = False,
         today: Callable[[], str] = utc_day,
         provider_caps: "Mapping[str, float] | None" = None,
+        monthly_cap_usd: float | None = None,
     ) -> None:
         from pathlib import Path  # noqa: PLC0415
 
@@ -278,8 +304,11 @@ class SpendLedger:
             raise ValueError("cap_usd must be positive")
         if any(c <= 0 for c in (provider_caps or {}).values()):
             raise ValueError("a provider cap must be positive")
+        if monthly_cap_usd is not None and (not daily or monthly_cap_usd < cap_usd):
+            raise ValueError("a monthly cap needs a daily ledger and a daily cap within it")
         self.path = Path(path)
         self.cap_usd = cap_usd
+        self.monthly_cap_usd = monthly_cap_usd
         # a provider's TOTAL across every day in this file (an evaluation push's budget per
         # provider, owner 2026-12-09), on top of ``cap_usd``
         self.provider_caps = dict(provider_caps or {})
@@ -291,7 +320,8 @@ class SpendLedger:
     def _locked(self) -> "_Lock":
         return _Lock(self.path)
 
-    def _committed(self, lines: list[str]) -> float:
+    def _committed(self, lines: list[str], period: str | None) -> float:
+        """Spend on the days that start with ``period`` (a UTC day or month); None: all."""
         import json  # noqa: PLC0415
 
         # per call id: (usd, the day it counts on); a settlement replaces the reservation's
@@ -307,9 +337,10 @@ class SpendLedger:
                 calls[rid] = (settled[0] if settled else usd, day)
             else:
                 calls[rid] = (usd, calls[rid][1] if rid in calls else day)
-        today = self.today() if self.daily else None
         return sum(
-            usd for usd, day in calls.values() if today is None or day is None or day == today
+            usd
+            for usd, day in calls.values()
+            if period is None or day is None or day.startswith(period)
         )
 
     def _provider_committed(self, lines: list[str], provider: str) -> float:
@@ -337,7 +368,10 @@ class SpendLedger:
     def committed_usd(self) -> float:
         """What counts against the cap now: everything, or today's with ``daily``."""
         with self._locked() as f:
-            return round(self._committed(f.read().splitlines()), 6)
+            return round(self._committed(f.read().splitlines(), self._day()), 6)
+
+    def _day(self) -> str | None:
+        return self.today() if self.daily else None
 
     def reserve(self, usd: float, label: str, provider: str | None = None) -> str:
         """Reserve ``usd`` or raise BudgetExceededError; returns the reservation id. A
@@ -347,11 +381,19 @@ class SpendLedger:
 
         with self._locked() as f:
             lines = f.read().splitlines()
-            committed = self._committed(lines)
+            day = self._day()  # read once: the check and the row are on the same day
+            committed = self._committed(lines, day)
             if committed + usd > self.cap_usd:
                 raise BudgetExceededError(
                     f"evaluation budget: {committed:.4f} committed + {usd:.4f} > {self.cap_usd}"
                 )
+            if self.monthly_cap_usd is not None and day is not None:
+                month = self._committed(lines, day[:7])
+                if month + usd > self.monthly_cap_usd:
+                    raise BudgetExceededError(
+                        f"monthly budget: {month:.4f} committed + {usd:.4f} > "
+                        f"{self.monthly_cap_usd}"
+                    )
             if self.provider_caps and provider is None:
                 raise BudgetExceededError("provider caps set: a reservation must name its provider")
             if provider is not None and provider in self.provider_caps:
@@ -365,8 +407,8 @@ class SpendLedger:
             row: dict[str, object] = {"kind": "reserve", "id": rid, "usd": usd, "label": label}
             if provider is not None:
                 row["provider"] = provider
-            if self.daily:
-                row["day"] = self.today()
+            if day is not None:
+                row["day"] = day
             f.write(json.dumps(row) + "\n")
             return rid
 

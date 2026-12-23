@@ -21,7 +21,8 @@ no line shown (none written, or the engine's check failed, was capped or did not
 RUN_DIR/rewrites.json (one row per line: derived document data, keep it out of git).
 ``--sample`` writes N random shown lines with their page and evidence box for the owner's
 review tool (``evaluation.review_tool``). Every call is reserved against the evaluation
-spend ledger first (ENGINE_SPEND_CAP_USD, ENGINE_SPEND_LEDGER).
+spend ledger first (ENGINE_SPEND_CAP_USD,
+ENGINE_MONTHLY_SPEND_CAP_USD, ENGINE_SPEND_LEDGER).
 """
 
 import argparse

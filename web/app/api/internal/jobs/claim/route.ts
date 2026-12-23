@@ -1,6 +1,6 @@
 // Engine worker: claim the next job (leased). 204 when there is none.
 //
-// P8 daily spend cap: a consented job claimed again after its lease expired (attempt 2+)
+// P8 spend caps: a consented job claimed again after its lease expired (attempt 2+)
 // is a new paid engine read, so one engine document is reserved before it is handed out
 // (the first attempt was reserved by /api/extract or the retry route). At the cap the job
 // ends as failed with the busy code (the user sees "busy, try again later" and can retry)

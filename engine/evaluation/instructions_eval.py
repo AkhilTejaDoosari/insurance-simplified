@@ -4,8 +4,8 @@ Runs the product's upload path (``extract_pdf``) with the paid Gemini as the che
 reader that holds no saved replies, so the check is the only model call that is sent. A
 flag on an ordinary public plan document is a false flag. Evaluation only (public corpus,
 the evaluation gateway via ``EVAL_GEMINI_PAID_BASE_URL``); needs ENGINE_SPEND_CAP_USD,
-ENGINE_SPEND_LEDGER, ENGINE_EVAL_GRANTED_BY and a retention record naming gemini_paid
-and kodekey.
+ENGINE_MONTHLY_SPEND_CAP_USD, ENGINE_SPEND_LEDGER, ENGINE_EVAL_GRANTED_BY and a
+retention record naming gemini_paid and kodekey.
 
     uv run python -m evaluation.instructions_eval PDF_DIR OUT_DIR
 """

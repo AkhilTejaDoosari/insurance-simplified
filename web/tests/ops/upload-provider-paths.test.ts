@@ -20,7 +20,7 @@ const FORBIDDEN = [
 ];
 const ALLOWED = ["https://gateway.kodekey.example/v1", "https://notgroq.com/v1", "https://groq.com.evil.example/v1", "http://localhost:11434/v1"];
 const NOW = Date.UTC(2026, 10, 30, 12, 0, 0);
-const BUDGET = { OPS_DAILY_SPEND_CAP_USD: "2", OPS_COST_LLM_CALL_USD: "0.10" };
+const BUDGET = { OPS_DAILY_SPEND_CAP_USD: "2", OPS_MONTHLY_SPEND_CAP_USD: "5", OPS_COST_LLM_CALL_USD: "0.10" };
 
 describe("isPublicDocumentsOnlyEndpoint", () => {
   it("matches the free tiers and the development endpoint (and their subdomains), nothing else", () => {

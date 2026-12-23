@@ -52,6 +52,7 @@ describe("Vercel production env names", () => {
       "CRON_SECRET",
       "OPS_COUNTER_STORE",
       "OPS_DAILY_SPEND_CAP_USD",
+      "OPS_MONTHLY_SPEND_CAP_USD",
     ]) {
       expect(required, n).toContain(n);
     }

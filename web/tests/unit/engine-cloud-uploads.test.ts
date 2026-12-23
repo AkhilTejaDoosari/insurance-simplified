@@ -10,6 +10,7 @@ const ENV = {
   ENGINE_URL: "https://engine.example.test/",
   ENGINE_SERVICE_TOKEN: "svc-token",
   OPS_DAILY_SPEND_CAP_USD: "5",
+  OPS_MONTHLY_SPEND_CAP_USD: "5",
 };
 const META = { engine_version: "x", contract_version: "x", document_model_version: "1.0" };
 const answer = (status: number, body: unknown) =>
@@ -44,6 +45,13 @@ describe("cloudUploadsAvailable", () => {
     const fetchImpl = answer(200, { ...META, cloud_uploads: true });
     expect(await cloudUploadsAvailable({ env: { ...ENV, OPS_DAILY_SPEND_CAP_USD: "" }, fetchImpl })).toBe(false);
     expect(await cloudUploadsAvailable({ env: { ...ENV, OPS_DAILY_SPEND_CAP_USD: "0" }, fetchImpl })).toBe(false);
+  });
+
+  it("is false, without asking the engine, when the monthly cap is missing, invalid or below the daily one", async () => {
+    const fetchImpl = answer(200, { ...META, cloud_uploads: true });
+    for (const cap of [undefined, "", "0", "-5", "lots", "4.99"])
+      expect(await cloudUploadsAvailable({ env: { ...ENV, OPS_MONTHLY_SPEND_CAP_USD: cap }, fetchImpl })).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("is false on an error status, a body that is not JSON, or an unexpected answer", async () => {

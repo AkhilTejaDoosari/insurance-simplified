@@ -67,7 +67,7 @@ database.
 ```sh
 (cd web && npm install)                  # first time only
 bash scripts/run-local.sh                # web + engine, free: local readers, no AI
-bash scripts/run-local.sh --ai           # with AI checks: about $0.08 per SBC, stops at $1 a day
+LOCAL_MONTHLY_CAP_USD=5 bash scripts/run-local.sh --ai   # with AI checks: about $0.08 per SBC, stops at $1 a day and $5 a month
 ```
 
 Open http://127.0.0.1:3333. Ctrl-C stops both halves. **The app needs both halves:** with only

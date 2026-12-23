@@ -1,4 +1,4 @@
-// Durable counters for rate limits and the daily spend cap (P8, docs/operations.md §4).
+// Durable counters for rate limits and the spend caps (P8, docs/operations.md §4).
 //
 // Production state is never in process memory, module globals or /tmp (AGENTS.md), so
 // every counter lives behind this interface in a durable store. The only production

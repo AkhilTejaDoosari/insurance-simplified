@@ -120,7 +120,7 @@ cp .env.example .env && chmod 600 .env && "$EDITOR" .env
 #   origin); the paid-model block from ONE profile in providers/ (section 2a):
 #   ENGINE_ANTHROPIC_* / ENGINE_OPENAI_* / ENGINE_PRICE_*, ENGINE_CLOUD_PROVIDERS,
 #   ENGINE_CLOUD_RETENTION_REVIEWED, ENGINE_CLOUD_CUSTOMER_DOCUMENTS,
-#   ENGINE_SPEND_CAP_USD (unset = no model call). Empty block = local readers only.
+#   ENGINE_SPEND_CAP_USD and ENGINE_MONTHLY_SPEND_CAP_USD (either unset = no model call). Empty block = local readers only.
 #   Never GEMINI_API_KEY, GROQ_API_KEY, LLM_*, ENGINE_CACHE_DIR (deploy.sh refuses them).
 ./deploy.sh <git-sha>            # a commit on origin/main; exit 1 = rolled back
 docker compose ps
@@ -129,8 +129,8 @@ docker compose logs --tail 50 worker
 
 With `COMPOSE_PROFILES=tls` and `ENGINE_PUBLIC_HOST` (DNS to the VPS first) Caddy serves
 the engine API over HTTPS (then also `sudo ufw allow 80,443/tcp`). The web needs that address even
-with `ENGINE_JOBS=1`: comparisons call `ENGINE_URL` directly. `ENGINE_SPEND_CAP_USD` counts per UTC day
-(its ledger is on the `engine-state` volume).
+with `ENGINE_JOBS=1`: comparisons call `ENGINE_URL` directly. `ENGINE_SPEND_CAP_USD` counts per UTC day,
+`ENGINE_MONTHLY_SPEND_CAP_USD` per UTC month (their ledger is on the `engine-state` volume).
 
 ### 2a. Paid models: direct accounts (user uploads) or KodeKey (evaluation only)
 
@@ -173,6 +173,7 @@ vercel env add CRON_SECRET production --sensitive              # ~/.is-cron-secr
 vercel env add OPS_COUNTER_STORE production                   # postgrest
 vercel env add OPS_COUNTER_KEY_SALT production --sensitive     # ~/.is-counter-salt
 vercel env add OPS_DAILY_SPEND_CAP_USD production             # 2 for the preview
+vercel env add OPS_MONTHLY_SPEND_CAP_USD production           # 5; unset = no paid call
 vercel env add OPS_COST_ENGINE_DOCUMENT_USD production
 ```
 
@@ -214,6 +215,7 @@ gh secret set SUPABASE_OPS_KEY                                  # prompts: the G
 gh variable set APP_BASE_URL            --body "https://<app host>"
 gh variable set SUPABASE_URL            --body "https://<project ref>.supabase.co"
 gh variable set OPS_DAILY_SPEND_CAP_USD --body "2"
+gh variable set OPS_MONTHLY_SPEND_CAP_USD --body "5"
 gh workflow run daily-upload-check.yml && gh workflow run supabase-keepalive.yml && gh workflow run spend-alert.yml
 ```
 

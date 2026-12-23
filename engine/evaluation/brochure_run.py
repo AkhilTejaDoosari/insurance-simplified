@@ -37,6 +37,7 @@ replies (OUT_DIR/model-cache) without re-asking.
 without it, before any provider is contacted): ``ENGINE_SPEND_CAP_USD=0`` for the free
 test providers and saved replies (``--reader gemini|saved-claude --judge groq``,
 ``--no-calls``: only providers priced 0 may run); a positive cap with
+``ENGINE_MONTHLY_SPEND_CAP_USD`` (not below it) and
 ``ENGINE_SPEND_LEDGER=<file>`` for Claude or GPT (every call reserved against it first).
 
 Needs the Claude configuration from ``evaluation.eval_env`` in the environment. Only the

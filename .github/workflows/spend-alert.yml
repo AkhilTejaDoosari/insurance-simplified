@@ -1,5 +1,5 @@
-# Daily spend alert (P8): fails when today's (UTC) paid-call reservations reach 80% of the
-# web app's daily cap (infra/ops/spend-alert.sh, ops counters from migration 0009). A failed
+# Spend alert (P8, 002 T045): fails when today's or this month's (UTC) paid-call reservations
+# reach 80% of the web app's daily or monthly cap (infra/ops/spend-alert.sh, ops counters from migration 0009). A failed
 # scheduled run is GitHub's notification to the owner (it goes to the user who last changed
 # this cron line); no new service. Hourly, so the alert comes before the cap stops calls.
 # The hard stops are the app's own caps; this is only the warning.
@@ -10,7 +10,8 @@
 #   secret   SUPABASE_OPS_KEY         (same as supabase-keepalive.yml)
 #   variable SUPABASE_URL
 #   variable OPS_DAILY_SPEND_CAP_USD  the same value as the web app's (staging: 2)
-# Any missing -> the job skips with a notice.
+#   variable OPS_MONTHLY_SPEND_CAP_USD  the same value as the web app's
+# Any missing -> the job skips with a notice (one cap missing: only that cap's check).
 name: Spend alert
 
 on:
@@ -27,18 +28,19 @@ concurrency:
 
 jobs:
   check:
-    name: Daily spend below 80% of the cap
+    name: Daily and monthly spend below 80% of the cap
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Compare today's reservations with the cap
+      - name: Compare today's and this month's reservations with their caps
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_OPS_KEY: ${{ secrets.SUPABASE_OPS_KEY }}
           OPS_DAILY_SPEND_CAP_USD: ${{ vars.OPS_DAILY_SPEND_CAP_USD }}
+          OPS_MONTHLY_SPEND_CAP_USD: ${{ vars.OPS_MONTHLY_SPEND_CAP_USD }}
         run: bash infra/ops/spend-alert.sh
   instructions:
     name: Hidden-instruction check ran on every consented read

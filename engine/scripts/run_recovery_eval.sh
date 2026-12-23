@@ -19,6 +19,9 @@ export ENGINE_EVAL_BUDGET_USD="${ENGINE_EVAL_BUDGET_USD:-25}"
 # The engine refuses every model call without its own cap (owner 2026-11-29): use the
 # evaluation budget, with a separate engine ledger.
 export ENGINE_SPEND_CAP_USD="${ENGINE_SPEND_CAP_USD:-$ENGINE_EVAL_BUDGET_USD}"
+# No default for the month (owner 2026-12-22): without it the engine refuses every model call.
+: "${ENGINE_MONTHLY_SPEND_CAP_USD:?set the USD cap per UTC month, not below ENGINE_SPEND_CAP_USD (default: the evaluation budget)}"
+export ENGINE_MONTHLY_SPEND_CAP_USD
 export ENGINE_SPEND_LEDGER="${ENGINE_SPEND_LEDGER:-$OUT_DIR/engine-spend.jsonl}"
 # Per-document cap for these runs (D-036 product gate is 0.05; raising it here is an
 # evaluation choice the owner records, never "none").

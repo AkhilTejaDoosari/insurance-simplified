@@ -1,5 +1,5 @@
 // How many documents one visitor can have read with AI per UTC day (owner 2026-12-21), on top
-// of the per-10-minutes request limits (rate-limit.ts) and the whole site's daily spend cap
+// of the per-10-minutes request limits (rate-limit.ts) and the whole site's spend caps
 // (spend-cap.ts): one visitor cannot use up everyone's budget. Counted per client IP, hashed
 // like every other counter key and never logged. Checked after the session capability and
 // before the spend is reserved or any provider is called. A read without consent costs

@@ -17,5 +17,6 @@ def _spend_cap(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     ledger = tmp_path_factory.mktemp("spend") / "spend-ledger.jsonl"
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("ENGINE_SPEND_CAP_USD", "100")
+        mp.setenv("ENGINE_MONTHLY_SPEND_CAP_USD", "100")
         mp.setenv("ENGINE_SPEND_LEDGER", str(ledger))
         yield

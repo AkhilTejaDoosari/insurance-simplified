@@ -121,6 +121,42 @@ describe("spend-alert.sh (80% of the daily cap)", () => {
     const custom = runSh("spend-alert.sh", { ...ALERT, SPEND_ALERT_PERCENT: "50", FAKE_BODY: '[{"value":1000000}]' });
     expect(custom.status).not.toBe(0);
   });
+  describe("the month (002 T045)", () => {
+    const MONTH = { ...SUPA, OPS_MONTHLY_SPEND_CAP_USD: "5", SPEND_ALERT_DAY: "2026-11-30" };
+    const body = (micro: number) => `[{"value":${micro},"expires_at":"x"}]`;
+    it("the workflow passes the monthly variable", () => {
+      expect(wf("spend-alert.yml")).toContain("OPS_MONTHLY_SPEND_CAP_USD: ${{ vars.OPS_MONTHLY_SPEND_CAP_USD }}");
+    });
+    it("alerts at 80% of the month, reading this month's key", () => {
+      const below = runSh("spend-alert.sh", { ...MONTH, FAKE_BODY: body(3_999_999) });
+      expect(below.status, below.out).toBe(0);
+      expect(below.args).toContain("ops_counters?key=eq.spend:month:2026-11&select=value,expires_at");
+      expect(below.out).toContain("Daily spend alert skipped");
+      expect(below.out).not.toMatch(/\$\d/);
+      const at = runSh("spend-alert.sh", { ...MONTH, FAKE_BODY: body(4_000_000) });
+      expect(at.status).not.toBe(0);
+      expect(at.out).toContain("::error title=Monthly spend at 80%");
+    });
+    it("says so when only the monthly cap is not configured, and still checks the day", () => {
+      const r = runSh("spend-alert.sh", { ...ALERT, FAKE_BODY: body(1_600_000) });
+      expect(r.status).not.toBe(0);
+      expect(r.out).toContain("::notice title=Monthly spend alert skipped");
+    });
+    it("a daily alert does not hide the monthly one, and either alone fails the run", () => {
+      const both = runSh("spend-alert.sh", { ...ALERT, ...MONTH, FAKE_BODY: body(4_500_000) });
+      expect(both.status).not.toBe(0);
+      expect(both.out).toContain("Daily spend at");
+      expect(both.out).toContain("Monthly spend at");
+      const dayOnly = runSh("spend-alert.sh", { ...ALERT, ...MONTH, FAKE_BODY: body(1_700_000) });
+      expect(dayOnly.status).not.toBe(0);
+      expect(dayOnly.out).not.toContain("::error title=Monthly");
+    });
+    it("fails closed on a bad monthly cap, answer or read", () => {
+      for (const cap of ["0", "-1", "abc"]) expect(runSh("spend-alert.sh", { ...MONTH, OPS_MONTHLY_SPEND_CAP_USD: cap }).status).not.toBe(0);
+      expect(runSh("spend-alert.sh", { ...MONTH, FAKE_BODY: "<html>" }).status).not.toBe(0);
+      expect(runSh("spend-alert.sh", { ...MONTH, FAKE_EXIT: "22" }).status).not.toBe(0);
+    });
+  });
   it("fails closed on an unreadable counter, a bad answer or a bad cap", () => {
     expect(runSh("spend-alert.sh", { ...ALERT, FAKE_EXIT: "22" }).status).not.toBe(0);
     expect(runSh("spend-alert.sh", { ...ALERT, FAKE_BODY: "<html>" }).status).not.toBe(0);

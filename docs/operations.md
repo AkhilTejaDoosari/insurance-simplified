@@ -176,7 +176,7 @@ embedding call and stores no chunk or vector (owner, 2026-11-29); the app ignore
 when set. Only values the
 browser truly needs may be `NEXT_PUBLIC_*`. Migration credentials are
 operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
-`OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
+`OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_MONTHLY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
 `OPS_COST_ENGINE_DOCUMENT_USD`,
 `OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_IP`,
 `OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
@@ -184,7 +184,7 @@ unset = the sweep refuses to run). Background reads: `ENGINE_JOBS=1` (production
 worker pulls jobs). Production list: `infra/web-vercel/production.env.example` (no
 `NEXT_PUBLIC_*`; `LLM_*` left unset). Engine host: `infra/engine-vps/.env.example`.
 GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; variables
-`APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
+`APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_MONTHLY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
 **Added by 002 (live values are set at the launch).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
@@ -321,7 +321,8 @@ Cloud Run text above describes the V1 single-service deployment.
   2026-12-07.
 - **Budget alerts.** `.github/workflows/spend-alert.yml` (hourly at :47) runs
   `infra/ops/spend-alert.sh`: today's reservations (`ops_counters` key `spend:day:<UTC
-  day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`)
+  day>`, micro-USD) at or above 80% of `OPS_DAILY_SPEND_CAP_USD` (`SPEND_ALERT_PERCENT`),
+  or this month's (`spend:month:<UTC month>`) of `OPS_MONTHLY_SPEND_CAP_USD`,
   fail the run; GitHub notifies the user who last changed the workflow's cron line. Prints a
   percentage only. No new service. Alerts are warnings; the caps are the stops.
   **Provider limits:** with direct accounts (user uploads, owner #44) each account's own
@@ -408,8 +409,8 @@ request: `llm/client.ts` (each attempt), `engine/client.ts` for a read with clou
 consent, and `api/extract/route.ts` before
 queuing consented engine jobs (one engine document ceiling per document,
 `OPS_COST_ENGINE_DOCUMENT_USD`, default $1.00 = the engine's maximum). The call is
-refused (fail closed, no provider contact) when `OPS_DAILY_SPEND_CAP_USD` is unset or
-not positive (the $0 limit above), the per-call estimate is unset, the counter store
+refused (fail closed, no provider contact) when `OPS_DAILY_SPEND_CAP_USD` or `OPS_MONTHLY_SPEND_CAP_USD` is unset or
+not positive (the $0 limit above) or the daily one is above the monthly one, the per-call estimate is unset, the counter store
 is missing or fails, or the reservation would exceed the cap. Providers on this
 machine (localhost) are free and not counted. Reservations are never returned
 (conservative). When today's budget is used up the middleware answers chat and
@@ -427,8 +428,10 @@ removes them to prove "no cap → refused".
 Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2`,
 `OPS_COST_ENGINE_DOCUMENT_USD=0.20`, and at most 5 AI documents per visitor per UTC day
 (`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`). **Monthly cap (owner 2026-12-22, D-142): $5 per UTC month**, day and document caps
-inside it, in the web and in the engine; a missing monthly cap, or a daily cap above it, means no paid call. **Not in the code
-until 002 T045; AI reading must not go live before it.** The per-call estimates
+inside it, in the web and in the engine; a missing monthly cap, or a daily cap above it, means no paid call. Built in 002 T045
+(`OPS_MONTHLY_SPEND_CAP_USD`, `ENGINE_MONTHLY_SPEND_CAP_USD`). The web reserves the day before the month (counter
+`spend:month:<UTC month>`) and reads the month first, so a refusal by either normally uses up neither; the engine checks both
+under one lock. Evaluation scripts and `run-local.sh --ai` have no default for the month: it must be given. The per-call estimates
 `OPS_COST_*` are still owner decisions; an unset LLM estimate refuses that call. Upload
 makes no paid call (no model, no embedding), so it is never refused for spend.
 

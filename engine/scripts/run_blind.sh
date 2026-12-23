@@ -4,7 +4,7 @@
 #   OWNER_UNSEAL="unseal blind-a at <12-char code sha>" \
 #   BLIND_CORPUS=~/Repositories/insurance-simplified/.local/corpus-pdfs/corpus-v2/blind-a \
 #   BLIND_KEYS_SBC=... BLIND_KEYS_BROCHURES=... BLIND_OUT=~/Repositories/insurance-simplified/.local/eval-out/blind-a \
-#   ENGINE_SPEND_CAP_USD=<owner's cap> \
+#   ENGINE_SPEND_CAP_USD=<owner's cap per day> ENGINE_MONTHLY_SPEND_CAP_USD=<per month, not below it> \
 #   bash engine/scripts/run_blind.sh blind-a
 #
 # HARD STOP (owner): only the owner opens or runs a sealed batch. Every check below runs
@@ -36,7 +36,7 @@ SHA="$(git -C "$REPO" rev-parse --short=12 HEAD)"
 git -C "$REPO" merge-base --is-ancestor HEAD origin/main || die "HEAD is not on origin/main"
 
 # 3. Inputs named, keys present, spend cap set, output folder outside git and unused.
-for v in BLIND_CORPUS BLIND_KEYS_SBC BLIND_KEYS_BROCHURES BLIND_OUT ENGINE_SPEND_CAP_USD; do
+for v in BLIND_CORPUS BLIND_KEYS_SBC BLIND_KEYS_BROCHURES BLIND_OUT ENGINE_SPEND_CAP_USD ENGINE_MONTHLY_SPEND_CAP_USD; do
   [ -n "${!v:-}" ] || die "$v is not set"
 done
 [ -f "$BLIND_KEYS_SBC" ] && [ -f "$BLIND_KEYS_BROCHURES" ] || die "keys for $BATCH are missing (lane C writes them first)"

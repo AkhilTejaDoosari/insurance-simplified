@@ -57,14 +57,14 @@ describe("documents one visitor can have read with AI per day", () => {
   });
 
   it("$2 a day at the $0.20 document ceiling admits 10 documents, then no paid call", async () => {
-    const d = { env: { OPS_DAILY_SPEND_CAP_USD: "2", OPS_COST_ENGINE_DOCUMENT_USD: "0.20" }, store: new Memory(), nowMs: NOW };
+    const d = { env: { OPS_DAILY_SPEND_CAP_USD: "2", OPS_MONTHLY_SPEND_CAP_USD: "5", OPS_COST_ENGINE_DOCUMENT_USD: "0.20" }, store: new Memory(), nowMs: NOW };
     for (let i = 0; i < 10; i++) await reservePaidCall("engine", 1, d);
     await expect(reservePaidCall("engine", 1, d)).rejects.toMatchObject({ reason: "cap_reached" });
   });
 });
 
 describe("POST /api/extract", () => {
-  const run = async (cap: string, consent = true) => {
+  const run = async (cap: string, consent = true, month = "1000") => {
     vi.resetModules();
     const store = new Memory();
     vi.doMock("@/app/lib/ops/counter-store", async (orig) => ({
@@ -73,7 +73,7 @@ describe("POST /api/extract", () => {
     }));
     for (const [k, v] of Object.entries({
       ENGINE_URL: "http://127.0.0.1:9", ENGINE_SERVICE_TOKEN: "t".repeat(32), ENGINE_JOBS: "1",
-      OPS_DAILY_SPEND_CAP_USD: cap, OPS_COST_ENGINE_DOCUMENT_USD: "0.20", OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY: "2",
+      OPS_DAILY_SPEND_CAP_USD: cap, OPS_MONTHLY_SPEND_CAP_USD: month, OPS_COST_ENGINE_DOCUMENT_USD: "0.20", OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY: "2",
       SUPABASE_URL: "", SUPABASE_SECRET_KEY: "",
     })) vi.stubEnv(k, v);
     const enqueue = vi.fn(async () => []);
@@ -112,6 +112,22 @@ describe("POST /api/extract", () => {
     expect(r.status).toBe(503);
     expect((await r.json()).error.message).toBe("We're busy right now. Please try again later.");
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("over the site's monthly cap, or with none set: the same busy answer, and nothing is read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const [day, month] of [["0.30", "0.30"], ["2", ""]]) {
+      vi.setSystemTime(Date.UTC(2027, 0, 10, 23, 30));
+      const { post, enqueue } = await run(day, true, month);
+      if (month) expect((await post()).status).toBe(202); // $0.20 of the month's $0.30
+      enqueue.mockClear();
+      vi.setSystemTime(Date.UTC(2027, 0, 11, 0, 30)); // a new day: only the month can refuse
+      const r = await post();
+      expect(r.status).toBe(503);
+      expect((await r.json()).error.message).toBe("We're busy right now. Please try again later.");
+      expect(enqueue).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    }
   });
 
   it("without consent nothing is paid, so nothing is counted", async () => {

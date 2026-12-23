@@ -63,6 +63,7 @@ from app.recovery.budget import (
     RunLimits,
     SpendLedger,
     is_free,
+    monthly_spend_cap,
     price_from_env,
     spend_cap,
 )
@@ -290,13 +291,12 @@ def spend_ledger() -> tuple[SpendLedger | None, str]:
     unset or invalid - no model call at all; ``0`` - only providers priced 0, no ledger
     needed; positive - with a ledger file at ENGINE_SPEND_LEDGER, every call reserves its
     worst case against it first (a hard stop across documents and runs). The cap is per
-    UTC day (owner 2026-12-02, PROGRESS §4 #46): the ledger counts today's calls only. A
-    positive cap without a ledger: no model call at all."""
+    UTC day (owner 2026-12-02, PROGRESS §4 #46): the ledger counts today's calls only, and
+    this UTC month's against ENGINE_MONTHLY_SPEND_CAP_USD (owner 2026-12-22, required with a
+    positive cap). A positive cap without a ledger: no model call at all."""
     cap, refusal = spend_cap()
-    if cap is None:
+    if cap is None or cap == 0:  # 0: no refusal, the pipeline admits only providers priced 0
         return None, refusal
-    if cap == 0:
-        return None, ""  # the pipeline admits only providers priced 0
     path = os.environ.get("ENGINE_SPEND_LEDGER", "").strip()
     if not path:
         return None, "spend_ledger_not_configured"
@@ -311,7 +311,10 @@ def spend_ledger() -> tuple[SpendLedger | None, str]:
             return None, "spend_cap_invalid"
         if not caps[provider] > 0:
             return None, "spend_cap_invalid"
-    return SpendLedger(path, cap, daily=True, provider_caps=caps), ""
+    month, refusal = monthly_spend_cap()
+    if month is None:  # spend_cap() refuses this already; never a ledger without a month
+        return None, refusal
+    return SpendLedger(path, cap, daily=True, provider_caps=caps, monthly_cap_usd=month), ""
 
 
 # providers that may carry their own TOTAL cap in the ledger (an evaluation push's budget,

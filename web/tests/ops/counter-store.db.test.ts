@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { PostgrestCounterStore } from "@/app/lib/ops/counter-store";
-import { reservePaidCall } from "@/app/lib/ops/spend-cap";
+import { monthSpendKey, reservePaidCall } from "@/app/lib/ops/spend-cap";
 import { opsGuard, defaultGuardDeps } from "@/app/lib/ops/guard";
 
 const url = (process.env.SUPABASE_URL ?? "").replace(/\/$/, "");
@@ -43,9 +43,20 @@ describe.skipIf(!LOCAL)("ops counters on local Postgres (migration 0009)", () =>
     expect(await store.hit(k, 1, 3, 1)).toEqual({ allowed: true, value: 1 });
   });
 
+  it("a month's counter outlives the month", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const env = { OPS_DAILY_SPEND_CAP_USD: "1", OPS_MONTHLY_SPEND_CAP_USD: "1000", OPS_COST_ENGINE_DOCUMENT_USD: "0.01" };
+    const nowMs = Date.UTC(2032, 0, 1) + Number.parseInt(run, 16);
+    await reservePaidCall("engine", 1, { env, store, nowMs });
+    const res = await fetch(`${url}/rest/v1/ops_counters?key=eq.${monthSpendKey(nowMs)}&select=expires_at`, { headers: { apikey: key!, authorization: `Bearer ${key}` } });
+    const [row] = (await res.json()) as { expires_at: string }[];
+    // counted from the month's first call: longer than any month
+    expect(Date.parse(row.expires_at) - Date.now()).toBeGreaterThan(31 * 24 * 3600 * 1000);
+  });
+
   it("the spend cap and the middleware guard work end to end on it", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const env = { OPS_DAILY_SPEND_CAP_USD: "1", OPS_COST_LLM_CALL_USD: "0.4", LLM_BASE_URL: "https://llm.example" };
+    const env = { OPS_DAILY_SPEND_CAP_USD: "1", OPS_MONTHLY_SPEND_CAP_USD: "1000", OPS_COST_LLM_CALL_USD: "0.4", LLM_BASE_URL: "https://llm.example" };
     const nowMs = Date.UTC(2031, 0, 1, 0, 0, 0) + Number.parseInt(run, 16); // a day no other run uses
     await reservePaidCall("llm", 1, { env, store, nowMs });
     await reservePaidCall("llm", 1, { env, store, nowMs });

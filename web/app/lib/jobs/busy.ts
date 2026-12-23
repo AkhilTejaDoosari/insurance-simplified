@@ -1,4 +1,4 @@
-// A background read stopped by the daily spend cap (P8): the job ends as failed with this
+// A background read stopped by a spend cap (P8): the job ends as failed with this
 // code, and the reading screen says "busy, try again later" instead of "couldn't be read".
 // Client-safe (no node: imports): the reading screen imports it.
 

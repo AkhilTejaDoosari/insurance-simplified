@@ -2,11 +2,11 @@
 // 2026-12-04, live demo): the upload screen shows its consent checkbox only then.
 // Server-side only. The engine decides (GET /v1/meta `cloud_uploads`: its cloud policy
 // approves customer documents for Claude, Claude is configured, its spend settings let a
-// paid call run); the web adds its own daily spend cap, without which a consented read is
-// refused. Fail closed: no engine, an error, a timeout or any answer but `true` is false.
+// paid call run); the web adds its own daily and monthly spend caps, without which a consented read
+// is refused. Fail closed: no engine, an error, a timeout or any answer but `true` is false.
 
 import type { components } from "@/app/lib/engine/contract.gen";
-import { dailyCapUsd } from "@/app/lib/ops/spend-cap";
+import { spendCaps } from "@/app/lib/ops/spend-cap";
 
 type Meta = components["schemas"]["Meta"];
 type Env = Record<string, string | undefined>;
@@ -36,7 +36,7 @@ export async function uploadOptions(
   const env = opts.env ?? process.env;
   const base = (env.ENGINE_URL ?? "").replace(/\/+$/, "");
   const token = env.ENGINE_SERVICE_TOKEN ?? "";
-  if (!base || !token || dailyCapUsd(env) === null) return HIDDEN;
+  if (!base || !token || typeof spendCaps(env) === "string") return HIDDEN;
   try {
     const res = await (opts.fetchImpl ?? fetch)(`${base}/v1/meta`, {
       headers: { authorization: `Bearer ${token}` },

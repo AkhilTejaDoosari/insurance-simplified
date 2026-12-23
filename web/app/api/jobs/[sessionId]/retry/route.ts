@@ -1,7 +1,7 @@
 // Retry the session's background reads (idempotent: a second call changes nothing).
 // Requires valid session capability. Session ID alone is insufficient for authorization.
 //
-// P8 daily spend cap: every consented job started again is a paid engine read, so one
+// P8 spend caps: every consented job started again is a paid engine read, so one
 // engine document is reserved for each before any job is reset; at the cap the answer is
 // "busy" and nothing is reset. Jobs without consent read locally and cost nothing.
 

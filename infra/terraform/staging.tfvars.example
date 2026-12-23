@@ -12,6 +12,8 @@ web_env = {
   # Daily spend cap for paid model calls on staging: $2 per UTC day (owner, 2026-11-29).
   # Unset or 0 = no paid call at all (fail closed).
   OPS_DAILY_SPEND_CAP_USD = "2"
+  # Monthly cap around it: $5 per UTC month (owner, 2026-12-22). Unset = no paid call.
+  OPS_MONTHLY_SPEND_CAP_USD = "5"
   # Durable counters from db/migrations/0009_ops_counters.sql.
   OPS_COUNTER_STORE = "postgrest"
   APP_ENV           = "staging"

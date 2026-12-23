@@ -8,7 +8,8 @@ pdfplumber, the reader on the pages they leave open) with the Claude configurati
 ``evaluation.eval_env`` (e.g. Claude Haiku 5.5 through the gateway, ENGINE_ANTHROPIC_EFFORT)
 as the reader and Groq (GROQ_API_KEY, free tier, public documents only - D-045) as the
 judge. ENGINE_TEXT_PAGE_IMAGES picks the arm. Every Claude call is reserved against the
-engine's spend cap first (ENGINE_SPEND_CAP_USD > 0 with ENGINE_SPEND_LEDGER), and each
+engine's spend cap first (ENGINE_SPEND_CAP_USD > 0 with ENGINE_MONTHLY_SPEND_CAP_USD
+and ENGINE_SPEND_LEDGER), and each
 document against its $1 cap.
 
 ``--saved`` copies an earlier run's model cache in first: replies to identical requests

@@ -11,7 +11,7 @@ import { uploadOptions } from "@/app/lib/engine/meta";
  *  Gemini account when the engine reports it (GET /v1/meta `upload_judge`). The consent
  *  text names the provider that will actually see the lines; an unknown judge is null. */
 
-const ENV = { ENGINE_URL: "https://engine.example.test", ENGINE_SERVICE_TOKEN: "t", OPS_DAILY_SPEND_CAP_USD: "5" };
+const ENV = { ENGINE_URL: "https://engine.example.test", ENGINE_SERVICE_TOKEN: "t", OPS_DAILY_SPEND_CAP_USD: "5", OPS_MONTHLY_SPEND_CAP_USD: "5" };
 const META = { engine_version: "x", contract_version: "x", document_model_version: "1.0" };
 const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
 
