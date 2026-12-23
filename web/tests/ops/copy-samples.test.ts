@@ -139,3 +139,17 @@ describe("copy-samples.sh", () => {
     expect(r.log).toMatch(/could not write a sample PDF to S3\n$/);
   });
 });
+
+describe("copy-samples.yml", () => {
+  const code = readFileSync(path.join(path.resolve(__dirname, "../../.."), ".github/workflows/copy-samples.yml"), "utf8").replace(/^\s*#.*$/gm, "");
+  const [before, copy] = code.split("\n  copy:\n");
+
+  it("runs by hand only, and only the approved job gets an identity or a key", () => {
+    expect(code).toMatch(/^on:\n  workflow_dispatch:\n/m);
+    expect(code).not.toMatch(/push:|pull_request|schedule/);
+    expect(copy).toMatch(/^    environment: production$/m);
+    expect(copy).toContain("if: needs.ready.outputs.ready == 'true'");
+    expect(before).not.toMatch(/id-token|secrets\.|environment:/);
+    for (const m of code.matchAll(/uses: (\S+)/g)) expect(m[1]).toMatch(/@[0-9a-f]{40}$/);
+  });
+});

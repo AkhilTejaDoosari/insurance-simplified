@@ -168,13 +168,15 @@ cd web && ./node_modules/.bin/tsx scripts/seed-demo/seed.ts \
 ```
 
 This saved reading has both deductibles; each of the final three runs missed a value the demo uses.
-Expect `documents=2 pages=12`. It overwrites the hosted sample. **Undo:** seed the old pair again.
+Expect `documents=2 pages=12`. It overwrites the hosted sample. Then GitHub → **Actions** → **Copy samples** → **Run workflow** → approve it. It needs the GitHub variable `SUPABASE_STORAGE_BUCKET`
+(the bucket's name) next to the others. **Undo:** seed the old pair again and copy again.
 
 ## 5. Web on Vercel, after steps 2 to 4 (T030)
 
 The Vercel CLI is not installed on this Mac (`npm i -g vercel`, then `vercel login`). Set `ENGINE_URL`
 to the new HTTPS address, `ENGINE_SERVICE_TOKEN` to the engine's token, and the web names in the table
-above. All names: `infra/web-vercel/production.env.example`.
+above. All names: `infra/web-vercel/production.env.example`. In the project's settings, **OIDC** (Vercel's identity tokens) must be on with issuer mode
+**Team**; `AWS_REGION` must be typed as `us-east-2`, or Vercel fills in its own Region and uploads fail.
 
 ```sh
 cd web && vercel link            # project insurance-simplified-demo, root web/

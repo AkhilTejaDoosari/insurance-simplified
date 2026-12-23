@@ -61,13 +61,13 @@ From here on Terraform changes AWS only through `.github/workflows/infra.yml`, a
 
 **Independent test**: the storage suite passes on every adapter; the deletion suites pass with S3 chosen.
 
-- [ ] T011 [P] [US3] Write the shared storage suite from `contracts/storage.md` in `web/tests/unit/storage-contract.test.ts` and run it on the local and Supabase adapters first
+- [x] T011 [P] [US3] Write the shared storage suite from `contracts/storage.md` in `web/tests/unit/storage-contract.test.ts` and run it on the local and Supabase adapters first
 - [x] T012 [P] [US3] Create the bucket, deletion rule, CORS for the site's address and the Vercel role (`insurance-app-web`) in `infra/terraform/modules/uploads-s3/`, with the $14 action that attaches `insurance-boot-no-wake` to it (FR-009, FR-011, FR-012)
-- [ ] T013 [US3] Confirm that Vercel's free plan issues identity tokens for AWS; record the source in `specs/002-aws-launch/research.md` §4; if not, stop and ask the owner (FR-012)
-- [ ] T014 [US3] Create the S3 adapter for the three interfaces in `web/app/lib/storage/s3-objects.ts`, with the rules of `data-model.md` (`StoredObject.key`, `StoredObject.type`, `StoredObject.size`, `StoredObject.age`) and the pinned packages in `web/package.json`; the suite of T011 passes (FR-009, FR-010, FR-013)
-- [ ] T015 [US3] Choose the store by `OBJECT_STORE_PROVIDER` with no silent change to another store in `web/app/lib/storage/objects.ts`, `web/app/lib/storage/sample-objects.ts` and `web/app/lib/ops/session-objects.ts`; `/api/ready` checks the chosen store in `web/app/api/ready/route.ts` (FR-010)
-- [ ] T016 [US3] Run the deletion, failed-upload and sweep tests with S3 chosen: extend `web/tests/ops/session-deletion.test.ts`, `web/tests/ops/session-expiry.test.ts`, `web/tests/ops/session-objects.test.ts` and `web/tests/ops/upload-failure-cleanup.test.ts` (FR-010)
-- [ ] T017 [US3] Add the S3 names to `infra/web-vercel/production.env.example` and `web/.env.example`, and a way to seed the sample without AWS access on the Mac: `web/scripts/seed-demo/seed.ts` writes it to the Supabase bucket as today, and an approved workflow run copies `samples/` from there to S3
+- [x] T013 [US3] Confirm that Vercel's free plan issues identity tokens for AWS; record the source in `specs/002-aws-launch/research.md` §4; if not, stop and ask the owner (FR-012)
+- [x] T014 [US3] Create the S3 adapter for the three interfaces in `web/app/lib/storage/s3-objects.ts`, with the rules of `data-model.md` (`StoredObject.key`, `StoredObject.type`, `StoredObject.size`, `StoredObject.age`) and the pinned packages in `web/package.json`; the suite of T011 passes (FR-009, FR-010, FR-013)
+- [x] T015 [US3] Choose the store by `OBJECT_STORE_PROVIDER` with no silent change to another store in `web/app/lib/storage/objects.ts`, `web/app/lib/storage/sample-objects.ts` and `web/app/lib/ops/session-objects.ts`; `/api/ready` checks the chosen store in `web/app/api/ready/route.ts` (FR-010)
+- [x] T016 [US3] Run the deletion, failed-upload and sweep tests with S3 chosen: extend `web/tests/ops/session-deletion.test.ts`, `web/tests/ops/session-expiry.test.ts`, `web/tests/ops/session-objects.test.ts` and `web/tests/ops/upload-failure-cleanup.test.ts` (FR-010)
+- [x] T017 [US3] Add the S3 names to `infra/web-vercel/production.env.example` and `web/.env.example`, and a way to seed the sample without AWS access on the Mac: `web/scripts/seed-demo/seed.ts` writes it to the Supabase bucket as today, and an approved workflow run copies `samples/` from there to S3
 
 **Checkpoint**: everything passes locally with either store.
 
@@ -155,6 +155,12 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-23 · T017 · S3 names in both env lists; `copy-samples.sh` and the approved workflow `copy-samples.yml`; fake Supabase and S3 only
+- 2026-12-23 · T016 · deletion, sweep and failed-upload suites also pass with S3 chosen (fake S3 server through the real AWS SDK); the `.db` suites run in CI
+- 2026-12-23 · T015 · a store that is named but not usable answers 503, never another store; `/api/ready` checks the chosen one
+- 2026-12-23 · T014 · S3 adapter; the signed address fixes key, type, size, write-once and 10 minutes. `@aws-sdk/*` 3.1189.0; the Vercel package stays at 3.3.25 because 4.x needs Node 22
+- 2026-12-23 · T013 · yes: Vercel's documentation says identity tokens for AWS are "available on all plans" (research §4)
+- 2026-12-23 · T011 · one suite for all adapters. One rule is skipped for Supabase: its signed address cannot fix size or 10 minutes; "finish" checks the bytes
 - 2026-12-23 · T024 · `live-check.sh`, 10 tests against a fake site; the real engine image answers 401 without its token. The full port scan needs `nmap` on the Mac
 - 2026-12-23 · T022, T023 · `engine-release.yml` and `release.sh`; 12 tests. Local Trivy scan of today's engine image: 0 high or critical weaknesses with a fix. Publishing stays off until `AWS_INFRA_READY` and `ENGINE_PUBLIC_HOST` are set
 - 2026-12-23 · T006 code half: S3 backend in `versions.tf`; the first plan in GitHub waits for T005. Found by a scratch plan: the switched-off Vercel and Supabase providers still ask for a token and would have failed that first plan; `infra.sh` now gives placeholders

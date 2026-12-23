@@ -65,7 +65,7 @@ state with retry.
   processing must not be sent to an external LLM, telemetry, storage or
   database without separate owner approval.
 
-**Uploads on S3 (002, approved, not built yet).** The deletion promise does not change: closing a session, a failed upload and
+**Uploads on S3 (002, built 2026-12-23, not live yet).** The deletion promise does not change: closing a session, a failed upload and
 the hourly sweep delete from the chosen store, including files no row names. The bucket is private and encrypted, public
 access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a second net, because S3 can apply it up to a
 day late. The web app reaches it with short-lived access through Vercel's identity, never a stored AWS key. 24 hours after the
@@ -187,7 +187,7 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 `APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
-**Added by 002 (names decided, code not built yet).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
+**Added by 002 (live values are set at the launch).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
 behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
 engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, created by the bootstrap
 stack with a placeholder and pasted by the owner in the AWS console (`specs/002-aws-launch/runbook.md` step 1a); they never reach Terraform's state, and the server holds them in memory only.

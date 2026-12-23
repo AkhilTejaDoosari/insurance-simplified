@@ -1,0 +1,64 @@
+# Copies the sample comparison from the Supabase bucket to S3 after the owner clicks Approve
+# (002 T017, T029), so that the Mac needs no AWS access. Run by hand, after seeding the sample
+# (specs/002-aws-launch/runbook.md step 4). The roles are those of infra.yml.
+# The logs are public: infra/ops/copy-samples.sh prints counts and names of checks only.
+name: Copy samples
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The production environment must exist, with its approval rule, before any job may name it.
+  ready:
+    name: Is AWS set up?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          READY: ${{ vars.AWS_INFRA_READY }}
+        run: |
+          if [ "$READY" = "true" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Copy skipped::AWS_INFRA_READY is not true, or this is not main. Nothing was copied."
+          fi
+
+  copy:
+    name: Copy the sample (after Approve)
+    needs: ready
+    if: needs.ready.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: us-east-2
+          mask-aws-account-id: true
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/insurance-boot-github-apply
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: us-east-2
+          mask-aws-account-id: true
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 900
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/terraform-deployer
+      - env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_OPS_KEY: ${{ secrets.SUPABASE_OPS_KEY }}
+          SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET }}
+          S3_BUCKET: insurance-app-uploads-${{ secrets.AWS_ACCOUNT_ID }}
+        run: bash infra/ops/copy-samples.sh
