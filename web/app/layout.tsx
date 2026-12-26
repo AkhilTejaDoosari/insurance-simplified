@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import SiteHeader from "@/app/components/SiteHeader";
 import DemoBanner from "@/app/components/DemoBanner";
+import SiteFooter from "@/app/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Insurance Simplified",
@@ -24,6 +25,7 @@ export default function RootLayout({
         <DemoBanner />
         <SiteHeader />
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

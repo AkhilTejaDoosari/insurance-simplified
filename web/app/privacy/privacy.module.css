@@ -1,0 +1,29 @@
+/* /privacy. The rows come from ../accuracy/accuracy.module.css, the tokens from .root in ../demo/demo.module.css. */
+
+.top {
+  padding: var(--s16) 0;
+}
+.top h1 {
+  font-size: clamp(38px, 3.6vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  margin-bottom: var(--s5);
+}
+.draft {
+  max-width: 64ch;
+  margin-top: var(--s6);
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--amber);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+}
+.draft ul {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s5);
+}
+
+@media (max-width: 900px) {
+  .top {
+    padding: var(--s10) 0;
+  }
+}

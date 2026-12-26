@@ -344,7 +344,8 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
   upload URL is blocked and every set over 4 MB fails. Not proven until the deploy:
   hosted Storage CORS for that PUT.
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
-- **Privacy notice:** `docs/privacy-notice-draft.md` (DRAFT, not published).
+- **Privacy notice:** the page `/privacy` (`web/app/privacy/`), marked as a draft until the owner's answers in `notice.ts` are filled in.
+  Its sources: `docs/privacy-notice-draft.md`.
 
 ### Abuse and spend controls (P8, 2026-11-29)
 

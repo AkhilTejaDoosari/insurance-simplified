@@ -3054,3 +3054,17 @@ h4 {
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* The privacy link under every page (app/components/SiteFooter.tsx). */
+.site-footer {
+  padding: 16px;
+  background: #f3f6fb;
+  border-top: 1px solid #dfe5ef;
+  font-family: var(--font-system);
+  font-size: 14px;
+  text-align: center;
+}
+.site-footer a {
+  color: #315edb;
+  text-underline-offset: 3px;
+}
