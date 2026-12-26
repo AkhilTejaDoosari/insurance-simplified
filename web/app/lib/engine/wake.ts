@@ -5,9 +5,9 @@
 // cannot give are in the existing `ops_counters`: how many wakes today, and when a wake was asked
 // for that the engine has not answered yet (the health alert needs that).
 //
-// ACCESS: like the S3 store, no AWS key: Vercel's identity token is exchanged for one role
-// (AWS_ROLE_ARN). It may only look at servers and start this one. AWS_ROLE_ARN not set (local
-// development, tests, a server that never sleeps): the engine counts as awake, nothing is asked.
+// ACCESS: like the S3 store, no AWS key: the website's own role on AWS Amplify (D-148). It may only
+// look at servers and start this one. ENGINE_SLEEPS not 1 (local development, tests, a server that
+// never sleeps): the engine counts as awake, nothing is asked.
 //
 // Callers get the state only. Ids, addresses and AWS's own words stay here; a refusal is logged
 // with AWS's short error code.
@@ -22,7 +22,7 @@ export type EngineHealth = "reachable" | "unreachable" | "asleep" | "waking" | "
 
 /** The server gets a new id after a rebuild, so it is found by its name. */
 export const ENGINE_SERVER_NAME = "insurance-app-engine";
-/** Fixed (FR-003). Not AWS_REGION: where that is unset, Vercel fills in the function's own region. */
+/** Fixed (FR-003). Not AWS_REGION: the host fills that in with its own Region. */
 export const ENGINE_REGION = "us-east-2";
 /** Real wakes per UTC day, for all visitors together (FR-026). */
 export const WAKES_PER_DAY = 40;
@@ -75,16 +75,9 @@ export const EC2_CLIENT_OPTIONS = {
   requestHandler: { connectionTimeout: 3_000, socketTimeout: 5_000 },
 } as const;
 
-async function connect(roleArn: string): Promise<EC2Client> {
-  const [{ EC2Client }, { awsCredentialsProvider }] = await Promise.all([
-    import("@aws-sdk/client-ec2"),
-    import("@vercel/oidc-aws-credentials-provider"),
-  ]);
-  return new EC2Client({
-    ...EC2_CLIENT_OPTIONS,
-    region: ENGINE_REGION,
-    credentials: awsCredentialsProvider({ roleArn, clientConfig: { region: ENGINE_REGION } }),
-  });
+async function connect(): Promise<EC2Client> {
+  const { EC2Client } = await import("@aws-sdk/client-ec2");
+  return new EC2Client({ ...EC2_CLIENT_OPTIONS, region: ENGINE_REGION });
 }
 
 const PHASES = ["pending", "running", "stopping", "stopped"] as const;
@@ -92,14 +85,14 @@ const PHASES = ["pending", "running", "stopping", "stopped"] as const;
 export class Ec2ServerControl implements ServerControl {
   private client?: Promise<EC2Client>;
 
-  constructor(private readonly options: { roleArn: string; client?: EC2Client }) {}
+  constructor(private readonly options: { client?: EC2Client } = {}) {}
 
   private async call<T>(
     operation: string,
     run: (client: EC2Client, sdk: typeof import("@aws-sdk/client-ec2"), abortSignal: AbortSignal) => Promise<T>,
   ): Promise<T> {
     try {
-      this.client ??= this.options.client ? Promise.resolve(this.options.client) : connect(this.options.roleArn);
+      this.client ??= this.options.client ? Promise.resolve(this.options.client) : connect();
       return await run(await this.client, await import("@aws-sdk/client-ec2"), AbortSignal.timeout(AWS_MS));
     } catch (err) {
       const e = err as { name?: unknown; $metadata?: { httpStatusCode?: number } } | null;
@@ -163,7 +156,7 @@ function defaults(over: Partial<WakeDeps>): WakeDeps {
   const env = over.env ?? process.env;
   return {
     env,
-    control: over.control ?? testControl ?? new Ec2ServerControl({ roleArn: env.AWS_ROLE_ARN ?? "" }),
+    control: over.control ?? testControl ?? new Ec2ServerControl(),
     store: over.store !== undefined ? over.store : resolveCounterStore(env),
     fetchImpl: over.fetchImpl ?? ((url, init) => fetch(url, init)),
     now: over.now ?? Date.now,
@@ -173,7 +166,7 @@ function defaults(over: Partial<WakeDeps>): WakeDeps {
 
 /** Whether this deployment's engine can sleep at all. */
 export function engineSleeps(env: Env = process.env): boolean {
-  return Boolean(env.AWS_ROLE_ARN && env.ENGINE_URL);
+  return env.ENGINE_SLEEPS === "1" && Boolean(env.ENGINE_URL);
 }
 
 /** The engine's own readiness answer: no document, no model call. */

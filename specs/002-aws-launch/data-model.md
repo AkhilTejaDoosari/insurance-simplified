@@ -16,7 +16,7 @@ sweep removes it.
 
 ## Setting `OBJECT_STORE_PROVIDER`
 
-`s3` or `supabase`; unset keeps today's behaviour. `s3` also needs `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`. If one is
+`s3` or `supabase`; unset keeps today's behaviour. `s3` also needs `S3_BUCKET`, `AWS_REGION`. If one is
 missing, uploads answer 503; there is no silent change to another store.
 
 ## EngineState (what the web app knows about the server)

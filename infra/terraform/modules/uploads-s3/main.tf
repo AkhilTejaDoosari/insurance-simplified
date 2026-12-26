@@ -67,30 +67,21 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
   }
 }
 
-# --- the web app on Vercel: short-lived access, no stored key (FR-012) ---
-
-locals {
-  vercel_issuer = "oidc.vercel.com/${var.vercel_team_slug}"
-}
+# --- the website on AWS Amplify: short-lived access, no stored key (FR-012, D-148) ---
 
 resource "aws_iam_role" "web" {
   name                  = "insurance-app-web"
   permissions_boundary  = var.boundary_arn
   force_detach_policies = true # the $14 stop may have attached insurance-boot-no-wake
 
-  # Exactly this project's production; never a preview.
+  # The trust AWS documents for a role of one's own in Amplify. Who may hand this role to an app is
+  # limited on the other side (iam:PassRole, contracts/deployer-role.md).
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = "arn:aws:iam::${var.account_id}:oidc-provider/${local.vercel_issuer}" }
-      Action    = "sts:AssumeRoleWithWebIdentity"
-      Condition = {
-        StringEquals = {
-          "${local.vercel_issuer}:aud" = "https://vercel.com/${var.vercel_team_slug}"
-          "${local.vercel_issuer}:sub" = "owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"
-        }
-      }
+      Principal = { Service = "amplifygen3.amazonaws.com" }
+      Action    = "sts:AssumeRole"
     }]
   })
 }

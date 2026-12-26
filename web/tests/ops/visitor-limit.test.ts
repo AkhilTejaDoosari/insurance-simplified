@@ -18,7 +18,7 @@ class Memory implements CounterStore {
     return this.data.get(key) ?? 0;
   }
 }
-const from = (ip: string) => new Headers({ "x-real-ip": ip });
+const from = (ip: string, madeUp = "") => new Headers({ "x-forwarded-for": `${madeUp}${ip}`, "x-real-ip": madeUp.slice(0, -2) });
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => undefined));
 afterEach(() => {
@@ -42,6 +42,7 @@ describe("documents one visitor can have read with AI per day", () => {
     const over = await visitorAiLimit(from("203.0.113.1"), 3, d);
     expect(over?.status).toBe(429);
     expect(Number(over?.headers.get("retry-after"))).toBe(12 * 3600);
+    expect((await visitorAiLimit(from("203.0.113.1", "198.51.100.9, "), 3, d))?.status).toBe(429); // a made-up address gives nothing new
     expect((await over!.json()).error).toMatchObject({ code: "RATE_LIMITED", message: expect.stringContaining("up to 5 documents a day") });
     expect(await visitorAiLimit(from("203.0.113.1"), 2, d)).toBeNull(); // a refusal counts nothing
     expect(await visitorAiLimit(from("203.0.113.2"), 5, d)).toBeNull();

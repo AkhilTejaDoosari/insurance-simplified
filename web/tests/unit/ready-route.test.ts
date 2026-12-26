@@ -210,7 +210,7 @@ describe("GET /api/ready", () => {
   it("a sleeping engine is ready and is not woken; a wake not answered within 10 minutes is not ready", async () => {
     const prev = snapshot();
     lightMode();
-    vi.stubEnv("AWS_ROLE_ARN", "arn:aws:iam::111122223333:role/insurance-app-web");
+    vi.stubEnv("ENGINE_SLEEPS", "1");
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       if (String(input).includes("engine.test")) throw new TypeError("fetch failed");
       return new Response("[]", { status: 200 });

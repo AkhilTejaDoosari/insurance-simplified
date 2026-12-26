@@ -38,7 +38,7 @@ The app shows the same numbers on its "How accurate is this?" page (`/accuracy`)
 
 ```mermaid
 flowchart LR
-  you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on Vercel"]
+  you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on AWS"]
   web <-->|"sessions, PDFs<br/>(deleted after 24 h)"| db[("Supabase<br/>Postgres + Storage")]
   web <-->|"PDF in, values with proof out"| engine["Engine<br/>Python"]
   engine -->|"1. suggest values"| reader["Reader AI<br/>Claude"]
@@ -46,7 +46,7 @@ flowchart LR
   engine -->|"3. prove it in code"| page["The printed page"]
 ```
 
-The public site still runs an older version. The engine moves to AWS in Phase 5
+The public site still runs an older version on Vercel. The website and the engine move to AWS
 ([`specs/002-aws-launch/`](specs/002-aws-launch/spec.md)).
 
 ## How a value is checked

@@ -9,7 +9,7 @@ needs its own yes.
 
 **Input**: Phase 5 of the owner's frozen definition of done (2026-12-21): "Public HTTPS address works; destroy and
 rebuild tested; budget alert exists first; dashboard shows requests, errors, response time, agent cost." The web
-app stays on Vercel; the engine goes to AWS; the database stays on Supabase.
+app and the engine go to AWS (D-148); the database stays on Supabase.
 
 **Words used here**: *engine* = the half that reads and checks PDFs. *Web app* = the half people see. *Sweep* = the
 hourly job that deletes everything older than 24 hours. *Infrastructure as code* = the cloud setup written in files, so
@@ -187,9 +187,9 @@ email.
 
 **Going live**
 
-- **FR-015**: The web app MUST point to the new engine address and stay on Vercel. The database change that the new
+- **FR-015**: The web app MUST point to the new engine address and run on AWS (D-148). The database change that the new
   version needs MUST be applied before it.
-- **FR-016**: The privacy notice MUST name everyone who receives data (Anthropic, Google, Amazon, Supabase, Vercel)
+- **FR-016**: The privacy notice MUST name everyone who receives data (Anthropic, Google, Amazon, Supabase)
   before AI reading is on.
 - **FR-017**: A written live-site checklist MUST pass before the old server is switched off and the version is tagged.
 - **FR-018**: Each step MUST have an undo step.
@@ -233,7 +233,7 @@ email.
 ## Assumptions
 
 - The owner has an AWS account with a payment method and owns, or will buy, a domain name for the engine's address.
-- The site stays non-commercial, so Vercel's free plan is allowed.
+- The site may be commercial; AWS Amplify's Basic plan does not forbid it (D-148).
 - The $20 covers AWS and the live site's AI. Paid test runs (003, 004) have their own caps in their own boards. Prices: research §1, before tax and without counting new-account credits.
 - Supabase's free plan and its daily keep-alive stay as they are.
 - Local development and automated tests keep using the local store; only the live site uses S3.

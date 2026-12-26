@@ -76,8 +76,8 @@ describe("the main AWS stack", () => {
     expect(aws.uploads).toMatch(/allowed_origins = \[var\.site_origin\]/);
   });
 
-  it("the web role trusts one project's production by exact match, and can only start one server", () => {
-    expect(aws.uploads).toContain('"owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"');
+  it("the web role is for AWS Amplify only, and can only start one server", () => {
+    expect(aws.uploads.match(/Principal = .*/g)).toEqual(['Principal = { Service = "amplifygen3.amazonaws.com" }']);
     expect(all).not.toContain("StringLike");
     const ec2 = [...aws.uploads.matchAll(/"ec2:(\w+)"/g)].map((m) => m[1]);
     expect(ec2.sort()).toEqual(["DescribeInstances", "StartInstances"]);

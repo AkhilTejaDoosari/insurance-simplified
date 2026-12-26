@@ -23,7 +23,7 @@ import { MemoryCounterStore } from "../ops/memory-counter-store";
 import { FakeEc2, SECRET_ID } from "./helpers/fake-ec2";
 
 const MIN = 60_000;
-const ENV = { ENGINE_URL: "https://engine.test/", AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web" };
+const ENV = { ENGINE_URL: "https://engine.test/", ENGINE_SLEEPS: "1" };
 
 let ec2: FakeEc2;
 let clock: number;
@@ -69,7 +69,7 @@ const wake = (ip = "203.0.113.1") => wakeEngine(from(ip), deps);
 const read = () => readEngineState(deps);
 const health = () => engineHealth(deps);
 
-describe("without AWS_ROLE_ARN nothing changes", () => {
+describe("without ENGINE_SLEEPS nothing changes", () => {
   it("the engine counts as awake and neither AWS nor the engine is asked", async () => {
     deps.env = { ENGINE_URL: ENV.ENGINE_URL };
     expect(await wake()).toEqual({ state: "awake", started: false });
@@ -419,6 +419,6 @@ describe("the route", () => {
   });
 });
 
-it("the Region is fixed, whatever Vercel puts in AWS_REGION", () => {
+it("the Region is fixed, whatever the host puts in AWS_REGION", () => {
   expect(ENGINE_REGION).toBe("us-east-2");
 });

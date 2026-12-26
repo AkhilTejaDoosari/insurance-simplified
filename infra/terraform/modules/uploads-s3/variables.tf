@@ -12,14 +12,6 @@ variable "site_origin" {
   type        = string
 }
 
-variable "vercel_team_slug" {
-  type = string
-}
-
-variable "vercel_project" {
-  type = string
-}
-
 variable "engine_instance_arn" {
   description = "The one server the web app may start."
   type        = string

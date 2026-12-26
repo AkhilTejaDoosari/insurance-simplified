@@ -21,12 +21,12 @@ table only says who does what next.
 | 3 | T006 | Run the `infra` workflow and read its first plan. Don't approve it yet |
 | 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
 | 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
-| 6 | T025 | Approve the **privacy notice draft**, `docs/privacy-notice-draft.md`. Give a contact address; confirm that Supabase is still on the free plan with no manual export; opt out of AI training in Vercel. Claude then builds the page. Also decide: "for adults 18 and over" in the notice and beside the AI consent box (Google's terms forbid sites likely used by minors), and one line that AI providers may process text outside the US |
+| 6 | T025 | Approve the text of the page `/privacy` (PR 6). Everything else is answered: contact address, "18 and over", "outside the United States". The Vercel opt-out is no longer needed (D-148) |
 | 7 | T026 | Approve the AWS apply, click the confirmation email, check that no key is still the placeholder, point the domain at the fixed address, set the GitHub variable `ENGINE_PUBLIC_HOST` |
 | 8 | T027 | Approve the Engine release run |
 | 9 | T028 | Say yes to database migration 0011 |
 | 10 | T029 | Say yes to seeding the sample, set the GitHub variable `SUPABASE_STORAGE_BUCKET`, approve Copy samples. Not confirmed yet: that the existing Supabase key can read those files |
-| 11 | T030 | Set the Vercel values (runbook step 5), say yes to the web deploy, then bot protection and the GitHub secrets for the scheduled jobs (steps 5a, 5b) |
+| 11 | T030 | After T046 to T048: approve the website's release to AWS Amplify, then add the GitHub secrets for the scheduled jobs (step 5b) |
 | 12 | T031 | Try the site on a laptop and a phone; Claude runs the rest of the checklist |
 | 13 | T032 | 24 hours after row 11, say yes to deleting the old uploads in Supabase |
 | 14 | T033 | Say when the test alert email arrives |
@@ -51,9 +51,7 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 
 - [ ] T001 Owner: answers for the start:
   - yes to start this feature: **given** 2026-12-22
-  - the site is non-commercial: **confirmed** 2026-12-22, **CHECK AGAIN before T030**. Vercel counts a site as commercial if it earns money for
-    anyone who makes it, "a paid employee" writing the code included. If the app is the owner's work at an employer or will be sold, the free
-    plan doesn't fit; Pro starts at $20 a month, the whole budget
+  - the site is non-commercial: **confirmed** 2026-12-22; no longer a condition: the site leaves Vercel's non-commercial plan (D-148)
   - who changes AWS: **decided** 2026-12-22 (D-145): only the approved GitHub workflow; `aws-view` only looks
   - the engine's domain name: **decided** 2026-12-26, a new DuckDNS name; not made yet. The owner's DuckDNS account had 5 of 5 names in use on
     2026-12-21, so one must be freed first (never the old engine's before T031 passes). Blocks T026
@@ -156,7 +154,11 @@ Built before the launch, so the first live day is visible.
 - [ ] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: apply `db/migrations/0011_value_reports.sql` to the hosted database, before the web (FR-015)
 - [ ] T029 [US1] **Owner yes**: seed the sample with `web/scripts/seed-demo/seed.ts`, then approve the run that copies it to S3 (commands in `specs/002-aws-launch/runbook.md` step 4)
-- [ ] T030 [US1] **Owner yes**: set the names of `infra/web-vercel/production.env.example` in Vercel, deploy the web app and note the time of the switch in the Log (FR-015)
+- [x] T045a [US1] Website on AWS, code half (D-148): access through its own role, visitor limits by the last forwarded address, privacy page without Vercel
+- [ ] T046 [US1] **Owner yes** (downloads and runs AWS's build tool): build the website with `@aws-amplifygen3/adapter-nextjs`, pinned; check `after()`, the middleware and the size. If it fails, stop: undo D-148
+- [ ] T047 [US1] `.github/workflows/web-release.yml`: build, wait for approval in `production`, `aws amplifygen3 deploy --env production --prebuilt`; test its text like the engine release
+- [ ] T048 [US1] **Owner yes**: second bootstrap apply as `akhil-admin`: a release role for the website, the right to hand `insurance-app-web` to Amplify only, and Vercel's identity provider removed. Do it in the same sitting as the rest of T005. Then remove `infra/web-vercel/`, `infra/terraform/modules/web-vercel/` and their texts
+- [ ] T030 [US1] **Owner yes**: set the website's names in Amplify (secrets as secrets), set its logs to 14 days, deploy, check that a made-up `x-forwarded-for` gives no fresh allowance, and note the time of the switch in the Log (FR-015)
 - [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result; time 5 wakes and one read (SC-001, SC-002, SC-004, SC-008, SC-009); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
 **Checkpoint**: live.
@@ -200,6 +202,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-26 · **D-148, the website goes to AWS Amplify** · owner: everything on AWS, up to $25 a month is fine, contact address given. T045a done: 2,408 web tests pass, 46 skipped; types, lint and build pass; browser tests 91 passed, 11 skipped, 1 needs a database. Assertions changed on purpose: the visitor address is the last forwarded entry, not `x-real-ip`; the S3 access and the web role are for AWS, not Vercel. Not run: Terraform (not installed here), AWS's build tool (T046, needs the owner's yes)
 - 2026-12-26 · T005 checked in the owner's browser, nothing changed · **confirmed:** `production` exists with the owner as reviewer, self-review not blocked, admin bypass off, `main` only; secrets `ALERT_EMAIL`, `AWS_ACCOUNT_ID`, `CRON_SECRET`, `SUPABASE_OPS_KEY`; six variables with the right values; `AWS_INFRA_READY` not set, as it should be. **Not found:** a Gemini key for `insurance-live` in the owner's Google AI Studio list (only the two older projects show). **Not checked:** the three stored keys and the key check, because AWS was signed out
 - 2026-12-26 · T025 · owner said yes to "adults, 18 and over" and "outside the United States". Open: the exact contact address. The owner wants to leave Vercel and use one server and one link; until that is decided, T005 stops here and PR 6 is not merged, because the page names the hosts
 

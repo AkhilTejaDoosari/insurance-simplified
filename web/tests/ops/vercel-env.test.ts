@@ -107,7 +107,7 @@ describe("Vercel production env names", () => {
   });
 
   it("names the S3 settings, and never an AWS key", () => {
-    for (const n of ["OBJECT_STORE_PROVIDER", "S3_BUCKET", "AWS_REGION", "AWS_ROLE_ARN"]) expect(required, n).toContain(n);
+    for (const n of ["OBJECT_STORE_PROVIDER", "S3_BUCKET", "AWS_REGION", "ENGINE_SLEEPS"]) expect(required, n).toContain(n);
     for (const n of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]) {
       expect(names).not.toContain(n);
       expect(read.has(n), n).toBe(false);

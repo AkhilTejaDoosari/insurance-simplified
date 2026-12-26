@@ -17,7 +17,7 @@ Two services, `web/` and `engine/`, with `contracts/openapi.json` between them. 
 only `specs/002-aws-launch/tasks.md`. The earlier single-service picture is in `docs/archive/architecture-before-aws.md`.
 
 ```text
-Browser ──HTTPS──► web/ (Vercel) ──► Supabase PostgreSQL (structured state, page text)
+Browser ──HTTPS──► web/ (AWS) ──► Supabase PostgreSQL (structured state, page text)
    │                  ├── start, read state ──► engine server (EC2, us-east-2; asleep unless used)
    │                  └── short-lived access ─► S3 private bucket (original PDF bytes)
    └── one-time signed PUT ────────────────────► S3

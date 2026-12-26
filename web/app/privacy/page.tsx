@@ -171,19 +171,11 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
           <div className={a.body}>
             <dl className={a.terms}>
               <div>
-                <dt>Vercel</dt>
-                <dd>
-                  <p>Runs this website, so everything you send passes through it.</p>
-                  <p data-testid="vercel-training">
-                    {answers.vercelTrainingOptOut
-                      ? "Its free plan may use content to train AI models unless the account owner opts out. We have opted out."
-                      : "Its free plan may use content to train AI models unless the account owner opts out."}
-                  </p>
-                </dd>
-              </div>
-              <div>
                 <dt>Amazon (AWS)</dt>
-                <dd>Stores your PDFs, encrypted, and runs our reading software, in Ohio, USA.</dd>
+                <dd>
+                  Runs this website, so everything you send passes through it. It also stores your PDFs, encrypted, and runs our
+                  reading software, both in Ohio, USA.
+                </dd>
               </div>
               <div>
                 <dt>Supabase</dt>

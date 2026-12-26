@@ -68,7 +68,7 @@ state with retry.
 **Uploads on S3 (002, built 2026-12-23, not live yet).** The deletion promise does not change: closing a session, a failed upload and
 the hourly sweep delete from the chosen store, including files no row names. The bucket is private and encrypted, public
 access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a second net, because S3 can apply it up to a
-day late. The web app reaches it with short-lived access through Vercel's identity, never a stored AWS key. 24 hours after the
+day late. The web app reaches it with short-lived access through its own role, never a stored AWS key. 24 hours after the
 switch the old Supabase bucket must hold no visitor file, and that is checked (002 T032).
 
 **Deletion: how the code does it (P8 / P8b, 2026-11-29).**
@@ -188,7 +188,7 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 (`engine: "fallback"`); see `README.md`.
 
 **Added by 002 (live values are set at the launch).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
-behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
+behaviour), `S3_BUCKET`, `AWS_REGION`, `ENGINE_SLEEPS`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
 engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, created by the bootstrap
 stack with a placeholder and pasted by the owner in the AWS console (`specs/002-aws-launch/runbook.md` step 1a); they never reach Terraform's state, and the server holds them in memory only.
 
@@ -196,7 +196,7 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
 ## 4. Deployment
 
-Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live and what is left: only
+AWS (web, engine, uploaded files) and Supabase (database). What is live and what is left: only
 `specs/002-aws-launch/tasks.md`. The older hosting texts (Google Cloud Run, the Starkwolf server) are in
 `docs/archive/hosting-before-aws.md`.
 
@@ -213,7 +213,7 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only; AI-training opt-out in Team Settings > Data Preferences, owner #45, `infra/README.md` §3) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
+| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; pauses at its limit and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; names in `infra/web-vercel/production.env.example` (moves in T048) | `web/tests/ops/vercel-env.test.ts`, `aws-plan.test.ts` |
 | `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
@@ -242,7 +242,7 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
-- **Bot protection (§4 #13).** Vercel's Bot Protection managed ruleset (available on all
+- **Bot protection (§4 #13), only on the old Vercel site until the switch (D-148).** Vercel's Bot Protection managed ruleset (available on all
   plans) in **challenge** mode, as Terraform (`vercel_firewall_config`, created with the web
   project): a JavaScript challenge for traffic unlikely to be a browser; a page that passed
   it keeps a session in which its own `/api/*` calls go through. Two bypass rules run first:
@@ -372,8 +372,8 @@ pass, a mix, per session, the content-type test). The session key is a hash of t
 presented capability, never the caller-named session id; IPs and capabilities are
 hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
 limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`
-with `Retry-After`. The client IP is `x-real-ip` / the first `x-forwarded-for` entry,
-which Vercel sets; behind another proxy that header must be overwritten by the proxy.
+with `Retry-After`. The client IP is the **last** `x-forwarded-for` entry, which AWS adds;
+the first entry and `x-real-ip` can be made up by the visitor and are not read (D-148).
 Closing a session (`DELETE`) is never limited.
 
 **Daily spend cap** (`web/app/lib/ops/spend-cap.ts`). Every paid model call reserves

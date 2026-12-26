@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openPoints, type OwnerAnswers } from "@/app/privacy/notice";
 
-const NONE: OwnerAnswers = { contactEmail: null, vercelTrainingOptOut: false, approvedOn: null };
-const ALL: OwnerAnswers = { contactEmail: "privacy@example.org", vercelTrainingOptOut: true, approvedOn: "2027-01-02" };
+const NONE: OwnerAnswers = { contactEmail: null, approvedOn: null };
+const ALL: OwnerAnswers = { contactEmail: "privacy@example.org", approvedOn: "2027-01-02" };
 
 async function text(answers: OwnerAnswers): Promise<string> {
   vi.resetModules();
@@ -26,7 +26,7 @@ afterEach(() => {
 describe("privacy page (T025, FR-016)", () => {
   it("names everyone who receives data", async () => {
     const t = await text(NONE);
-    for (const who of ["Anthropic", "Google", "Amazon", "Supabase", "Vercel"]) expect(t).toContain(who);
+    for (const who of ["Anthropic", "Google", "Amazon", "Supabase"]) expect(t).toContain(who);
     expect(t).toContain("Gets the text of every page first");
   });
 
@@ -34,7 +34,7 @@ describe("privacy page (T025, FR-016)", () => {
     const t = await text(NONE);
     expect(t).toContain("This is a draft and not in force yet.");
     expect(t).toContain("[Contact address: to be added]");
-    expect(t).not.toContain("We have opted out");
+    expect(t).not.toContain("Vercel");
     expect(t).not.toContain("In force since");
     expect(openPoints({ ...ALL, contactEmail: null })).toEqual(["The contact address."]);
   });
@@ -44,6 +44,5 @@ describe("privacy page (T025, FR-016)", () => {
     expect(t).not.toContain("draft");
     expect(t).toContain("In force since January 2, 2027.");
     expect(t).toContain("privacy@example.org");
-    expect(t).toContain("We have opted out.");
   });
 });

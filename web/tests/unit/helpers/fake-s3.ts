@@ -10,7 +10,7 @@ import { S3_CLIENT_OPTIONS, S3ObjectStore } from "@/app/lib/storage/s3-objects";
 
 const BUCKET = "test-uploads";
 const REGION = "us-east-2";
-export const S3_TEST_CONFIG = { bucket: BUCKET, region: REGION, roleArn: "arn:aws:iam::111122223333:role/insurance-app-web" };
+export const S3_TEST_CONFIG = { bucket: BUCKET, region: REGION };
 const CREDENTIALS = { accessKeyId: "test-access-id", secretAccessKey: "test-access-secret", sessionToken: "test-session-token" };
 
 const hex = (data: string) => createHash("sha256").update(data).digest("hex");
