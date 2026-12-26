@@ -51,9 +51,12 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 
 - [ ] T001 Owner: answers for the start:
   - yes to start this feature: **given** 2026-12-22
-  - the site is non-commercial: **confirmed** 2026-12-22
+  - the site is non-commercial: **confirmed** 2026-12-22, **CHECK AGAIN before T030**. Vercel counts a site as commercial if it earns money for
+    anyone who makes it, "a paid employee" writing the code included. If the app is the owner's work at an employer or will be sold, the free
+    plan doesn't fit; Pro starts at $20 a month, the whole budget
   - who changes AWS: **decided** 2026-12-22 (D-145): only the approved GitHub workflow; `aws-view` only looks
-  - the engine's domain name: **OPEN**. Remind the owner before T026, which cannot start without it
+  - the engine's domain name: **decided** 2026-12-26, a new DuckDNS name; not made yet. The owner's DuckDNS account had 5 of 5 names in use on
+    2026-12-21, so one must be freed first (never the old engine's before T031 passes). Blocks T026
 - [x] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
 - [x] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
 
@@ -65,6 +68,8 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 - [ ] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, and signs out at the end; the owner creates the GitHub environment `production` with the settings in `contracts/deployer-role.md`; owner pastes the three keys (runbook step 1a); after pasting, refresh the state and search it for each key's real value with `infra/ops/state-key-check.sh`: none may be there (names only in the report); show that no AWS login on the Mac can change anything; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
   - done 2026-12-23: bootstrap applied (22 added), state moved to the private bucket, local copies removed
   - left, unless the owner did it since: the `production` environment, the secrets (now also `ALERT_EMAIL`) and variables, the three keys, the key check, signing out, `AWS_INFRA_READY`, then `proof`
+  - order, from the advisor's handover of 2026-12-26: the Gemini key (it was still being made on 2026-12-23, although T044's line says it exists) →
+    paste the three keys (last seen holding PLACEHOLDER) → key check → sign out → `AWS_INFRA_READY` → `proof`. `ALERT_EMAIL` is added (owner, 2026-12-26)
 - [ ] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`; the first plan runs in GitHub, for the AWS part only (Vercel and Supabase stay switched off there)
 
 From here on Terraform changes AWS only through `.github/workflows/infra.yml`, after the owner clicks Approve.
