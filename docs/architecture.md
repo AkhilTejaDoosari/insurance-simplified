@@ -1,11 +1,5 @@
 # Architecture — components, boundaries, data, code map
 
-> **V2 (2026-11-26, D-032):** the target runtime is two services — `web/`
-> (this Next.js app, moved under `web/`; paths below are relative to it) and
-> `engine/` (Python document intelligence) with `contracts/openapi.json`
-> between them. The sections below describe the current web app; where they
-> say "no microservices / workers" or "Cloud Run", D-032 supersedes them.
-
 Status: Authoritative · Consolidated 2026-11-15 from `ARCHITECTURE` (locked V1),
 `DATA_MODEL`, `API`, `REPO_MAP` (now in git history `79be9a5:docs/archive/superseded/`).
 Where the archived documents described *target* routes or tables that the code
@@ -17,26 +11,10 @@ topology, or moving synchronous work to background infrastructure is an
 architecture change and needs explicit owner approval and a `decisions.md`
 entry (D-021).
 
-## 1. Components (approved V1 runtime)
+## 1. Components (approved runtime: D-032, D-139, D-141, D-142)
 
-```text
-Browser ──HTTPS──► Next.js app (Docker, Google Cloud Run, stateless)
-                      ├─► Supabase PostgreSQL              structured state, page text
-                      ├─► Supabase private Storage         original PDF bytes
-                      └─► Generation LLM provider          extraction / grounded language, behind an adapter
-```
-
-| Component | Owns | Never owns |
-| --- | --- | --- |
-| Browser | Temporary UI state (active container, selected tiers, column order, chat open) | Documents, facts, evidence, authorization, citations |
-| Next.js app | All behaviour: routes, upload authorization, PDF reading, extraction, verification, deterministic rules, chat routing (no model), session lifecycle, deletion, health | Durable state (all of it lives in Supabase) |
-| PostgreSQL | Sessions, documents, pages, chunks, comparison results, ownership scope, lifecycle | PDF bytes |
-| pgvector | Nothing since 2026-11-29: upload writes no chunk or vector and nothing queries them (`/api/ready` stopped probing pgvector, D-066); the `chunks` table, its `embedding` column and `match_chunks` stay until an approved migration drops them | Document truth |
-| Storage | Original PDF bytes (private bucket) | Metadata |
-| Generation LLM | Language tasks inside the evidence contract | Authorization, truth, citations, numbers, eligibility, requirements |
-
-**Approved change, not built yet (feature 002, D-139 item 7, D-141, D-142).** Until its task is ticked in
-`specs/002-aws-launch/tasks.md`, the table above is what runs.
+Two services, `web/` and `engine/`, with `contracts/openapi.json` between them. Which part is live already:
+only `specs/002-aws-launch/tasks.md`. The earlier single-service picture is in `docs/archive/architecture-before-aws.md`.
 
 ```text
 Browser ──HTTPS──► web/ (Vercel) ──► Supabase PostgreSQL (structured state, page text)
@@ -46,21 +24,27 @@ Browser ──HTTPS──► web/ (Vercel) ──► Supabase PostgreSQL (struct
 engine server ──► web's internal job API (claims jobs, gets the PDF) · Claude, Gemini (with consent, inside the caps)
 ```
 
-| Component | Will own | Never owns |
+| Component | Owns | Never owns |
 | --- | --- | --- |
-| S3 bucket | Original PDF bytes and the sample, instead of Supabase Storage | Metadata |
+| Browser | Temporary UI state (selected plans, column order, chat open) | Documents, facts, evidence, authorization, citations |
+| `web/` (Next.js) | Routes, upload authorization, page text, session lifecycle, deletion, deterministic rules, chat (no model), health | Durable state |
+| `engine/` (Python) | Reading a document, checking every value, comparing | Documents after the read, sessions, authorization |
+| PostgreSQL | Sessions, documents, pages, jobs, results, counters, ownership scope, lifecycle | PDF bytes |
+| S3 bucket (Supabase Storage until the switch, `OBJECT_STORE_PROVIDER`) | Original PDF bytes and the sample | Metadata |
 | Engine server's disk | Spending records only | Documents, facts, keys (these are in memory only) |
 | Parameter Store | The engine's keys | Anything else |
+| AI providers | Proposing and judging inside the evidence contract | Authorization, truth, citations, numbers |
 
-The engine server gets no database or bucket access. When it sleeps, reading and comparing wait for it; the home page does not.
+The engine server gets no database or bucket access. When it sleeps, reading and comparing wait for it; the home page does
+not. The `chunks` table and its functions are unused since 2026-11-29 (D-066) and stay until an approved migration drops them.
 
 There is no embedding provider (owner, 2026-11-29: the V2 chat answers from saved
 engine facts with no retrieval, D-057). Coding tools (Claude Code, OpenCode, …) are
 never runtime components.
 
-**Not V1 components** (D-016, D-017): Redis, Kafka, queues, separate workers,
+**Not components** (D-016, D-017): Redis, Kafka, queue services,
 Kubernetes, Pinecone, Qdrant, Milvus, Weaviate, FAISS, a second application
-database, production Ollama, crawlers or plan catalogs, microservices. Each may
+database, production Ollama, crawlers or plan catalogs, further services. Each may
 be proposed only with measured evidence that the approved set cannot meet a
 requirement (see `quality.md` §4 for the benchmarks that decide retrieval).
 
@@ -73,9 +57,8 @@ the documents row, PDF object and page rows stored (no chunks, no embeddings sin
 2026-11-29) → session READY / PARTIAL / FAILED.
 Temporary files are request-scoped only.
 
-*Target (A-033, D-011), not yet built:* the browser uploads bytes directly to
-private Storage with a narrowly scoped signed authorization, and the app
-registers the object. Today bytes pass through `POST /api/upload`.
+Small sets pass through `POST /api/upload`; larger ones go from the browser straight to private storage with a
+one-time signed address, and the app checks and registers them (A-033, D-076).
 
 **Chat (V2, D-057).** Authorize session (capability) → load this session's saved engine
 result (fingerprint check) → read-back gate → route the question (six routes) → state a
@@ -92,7 +75,7 @@ crawling, catalog or search index.
 
 ## 3. State ownership and persistence
 
-Every durable item has exactly one owner. Cloud Run memory and `/tmp` are never
+Every durable item has exactly one owner. Process memory and `/tmp` are never
 authoritative for anything a later request needs (D-018).
 
 | State | Owner |
@@ -112,7 +95,8 @@ global HNSW + GIN indexes, migration ledger) · `0002_object_key` · `0003_rls`
 (owner-scoped RLS) · `0004_sessions` · `0005_comparison_results` (+down) ·
 `0006_schema_migrations_lock` (+down; applied to the dev DB, D-026) · `0007_exact_session_match`
 (+down) · `0008_extraction_jobs` (+down; WP5 jobs, leased claim) · `0009_ops_counters`
-(+down; P8 rate-limit and daily spend counters, D-054).
+(+down; P8 rate-limit and daily spend counters, D-054) · `0010_lifetime_and_retrieval_cleanup`
+(+down) · `0011_value_reports` (+down; "Report a wrong value", D-086).
 `db/schema.sql` is the reference schema; `db/README.md` explains applying it.
 
 *Archived target tables* (`plan_products`, `plan_tiers`, `fact_observations`,

@@ -21,20 +21,19 @@ sign-up. We do not sell data, show advertising or build profiles.
 | --- | --- | --- |
 | The PDF files you upload, the text of their pages and the facts read from them | To read the documents and show you the results | Deleted 24 hours after upload, or sooner when you close the session |
 | A session cookie (`sid_cap`, HttpOnly, Secure) holding a random key | So only your browser can see your session | 24 hours |
-| Your answers to the optional context questions (age, residency, visa or status, location, coverage dates) | To show which parts of a document apply to you | Deleted with the session |
 | Your IP address and session key, each turned into a one-way hash before they are stored | To limit requests per address and per session (abuse protection) | Counters expire after their window (minutes) and are deleted within about a day |
 | Daily and monthly counts of paid model use (no personal data) | To stop paid calls at the daily and monthly budget | Until shortly after the day or month ends |
 | If you press "Report a wrong value": which value, and what the screen showed. No text | So we can find and fix mistakes | Deleted with the session |
 | Technical logs (status codes, timings, counts) | To run and fix the service | Vercel keeps runtime logs 1 hour on the Hobby plan; the reading service keeps its logs 14 days at Amazon. Logs never hold document text, questions, file names or keys |
 
-We do not ask for your name, email or phone number. Please do not upload documents that
+We do not ask for your name, email, phone number, age or visa status. Please do not upload documents that
 contain them where you can avoid it (for example, a member ID card or a letter addressed
 to you); a plan brochure or Summary of Benefits and Coverage is enough.
 
 ## The 24-hour deletion
 
-Everything a session holds — the PDFs, their page text, the reading results, your
-context answers — is deleted 24 hours after upload. The app refuses to show a session
+Everything a session holds — the PDFs, their page text, the reading results
+— is deleted 24 hours after upload. The app refuses to show a session
 that is 24 hours old even before the deletion has run; an hourly job then deletes it
 (normally within about 25 hours of upload). Closing the session deletes it at once.
 
@@ -54,9 +53,9 @@ What this does **not** cover:
 
 | Provider | Role | What it sees |
 | --- | --- | --- |
-| **Vercel Inc.** (Hobby plan) | Hosts the web app | Everything you send to the web app: PDFs, cookie, IP address, context answers, results |
+| **Vercel Inc.** (Hobby plan) | Hosts the web app | Everything you send to the web app: PDFs, cookie, IP address, chat questions, results |
 | **Amazon Web Services** (AWS), in Ohio, USA | Stores the PDFs, and runs the reading service on a server of ours | The PDFs, encrypted, until they are deleted; each PDF while it is read. Nothing of it stays on the server after the read |
-| **Supabase Inc.** (free plan) | Database | Page text, results, context answers, hashed rate-limit counters. No PDFs |
+| **Supabase Inc.** (free plan) | Database | Page text, results, hashed rate-limit counters. No PDFs |
 | **Anthropic** (Claude) | Reads what our own reader could not settle, and writes one plain-English line from the printed words | Only if you agree to "AI checks" for a document: parts of that document's pages (the unsettled pages, plus one neighbouring page) |
 | **Google** (paid Gemini API) | Double-checks the values | Only if you agree to "AI checks": the values, with the printed lines they come from |
 | **GitHub** (GitHub Actions) | Runs the scheduled jobs: the hourly deletion, a daily keep-alive read, an hourly spend check, and a daily test upload of a made-up sample document | No user data: the jobs send a secret to start the deletion, read a counter, or upload the made-up sample |

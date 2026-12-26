@@ -22,7 +22,7 @@ export type EngineDocument = Schemas["Document"];
 export const FACT_STATE_LABEL: Record<EngineFactState, string> = {
   verified: "Verified",
   not_covered: "Not covered",
-  not_mentioned: "Not mentioned in this document",
+  not_mentioned: "Not stated in this document",
   couldnt_confirm: "Couldn't confirm",
   conflicting: "Conflicting",
 };

@@ -37,8 +37,8 @@ validates, the original PDF is the source of truth.
   long title. Document answers quote only checked facts. When nothing is confirmed, chat
   says what related passage it found and links the page ("check page N"); it never
   guesses.
-- **States:** Verified, Couldn't confirm, Not covered, Conflicting, Not mentioned. NOT
-  STATED is not NO.
+- **States:** Verified, Couldn't confirm, Not covered, Conflicting, Not stated. Not
+  stated is not "no".
 
 **Document types.** SBC (a fixed government form), student plans (free-form) and travel
 medical (free-form, with tiers side by side). The same pipeline handles all three. Type
@@ -46,68 +46,39 @@ differences exist only where they were measured (e.g. SBC row-name categories).
 
 Accuracy is defined and measured in `quality.md` §0; open work is listed
 only in `specs/`. Retired by this section: A-042 and A-043 below (a "core" fact checklist
-contradicts "no fixed checklist"), and the five fixed containers of the V1.1 workspace
-(§2); the V2 screens follow `experience.md` and `docs/v2/`.
+contradicts "no fixed checklist"), and the five fixed containers of the V1.1 workspace; the V2 screens follow `experience.md` and `docs/v2/`.
 
 ## 1. What the product is
 
-An evidence-grounded decision-support tool for **health insurance documents**.
-A person uploads the plan PDFs they already have and gets an understanding of
-what those documents actually say, a comparison of the differences that matter,
-a clear list of what is uncertain, and a one-click path to the source page of
-every material claim.
+An evidence-grounded tool that explains one US health plan, or compares up to five, from the plan summaries (SBCs)
+a person uploads. It shows what each document says, what it could not confirm, and the page behind every value.
 
-**Promise:** "We help you understand what your documents say, compare the
-differences that matter, show you what is uncertain, and let you verify the
-evidence yourself." We never promise to pick the best plan.
+**Main user:** anyone choosing between US health plans. Not one group, such as students.
 
-**Primary user:** an individual (students and international students are the
-sharpest case) evaluating plans against personal constraints: age,
-residency/country, visa/status, location, coverage dates. Desktop-first.
-
-**V1 is health insurance only.** Auto, pet, home and renters come after V1
-(any such work needs its own feature in `specs/`).
-
-### Non-goals (V1)
-
-Market-wide plan discovery or catalogs · purchasing or enrollment · medical
-advice · claims assistance · choosing a plan or insurer for the user ·
-multi-user workspaces · mobile-first optimization · a generic "chat with PDF".
+**It never** recommends a plan or an insurer, searches the market, sells or enrolls, gives medical or legal advice, or
+handles claims. Health insurance only.
 
 ## 2. Journey
 
-`Welcome → Intake → Results Workspace` (D-002). Understand, compare, ask and
-verify are capabilities of the workspace, not separate pages.
+Upload 1 to 5 PDFs → agree or not to AI checks → results → compare, ask, open the page, export. A visitor without a PDF
+gets a short guide on where to find one (`web/app/demo/components/FindDocuments.tsx`); it never claims to have searched plans.
+The live upload screen asks for the PDFs and nothing about the person. The older workspace is in
+`docs/archive/product-v1-workspace.md`.
 
-| Path | Input | Output |
+**When there is no answer: one wording per state (constitution IX).**
+
+| Case | Words | Used when |
 | --- | --- | --- |
-| **A — I have documents** | 1–5 PDFs + core context | One PDF: a document-specific explanation, comparing its tiers where present. 2–5 PDFs: side-by-side comparison of plans and tiers. |
-| **B — I don't know where to start** | Context only | Requirements checklist, criteria to evaluate, documents to obtain, and a path back to Path A. **Never** discovers, ranks or pretends to search plans. |
+| Not covered | Not covered | The document says no |
+| Couldn't confirm | Couldn't confirm, check page N | It is on the page, but the value is not proven |
+| Not stated | Not stated in this document | The whole document was searched and it is not there |
+| Something broke | Something went wrong on our side. Please try again. | Our failure, never the document's |
 
-Core context: age, residency/location, visa/status where relevant, coverage
-dates. Never name, phone or email (D-004). Context needed later is requested
-inline as `NEEDS YOUR INPUT`; intake is never restarted (D-008).
+The chat never says "Not stated" from its own search, because it can miss a reworded question. It says it could not confirm the
+answer and that it may still be in the document.
 
-### Workspace composition (V1.1, approved)
-
-1. **Personalized overview first:** at most three distinct, evidence-grounded,
-   high-impact findings (applicability conflicts and material costs first),
-   plus key costs and at most three verification actions. No invented
-   upsides, winners or suitability scores.
-2. **At most five top-level containers:** My Fit · My Costs · Coverage ·
-   Limits & Risks · Evidence & Actions. Containers are navigation, not a
-   limit on information: document-specific groups nest inside them, and no
-   validated fact is dropped to fit them. Empty or purely repetitive groups are
-   hidden; repeated "not stated" messages are consolidated.
-3. **Dynamic comparison table** below the containers (rules in `experience.md`).
-4. **Evidence & Actions** holds verify-before-enrolling items and plan
-   contacts (phone, email, website only, grouped by logical plan, only from the
-   uploaded documents).
-5. **Chat on demand** and **PDF export**, both bound to the same selection.
-
-Up to **three** source-proven plans are shown side by side; when documents
-prove more, the user picks which three. Non-selected plans stay in the
-inventory, never silently dropped or merged.
+**The 10 questions that must never go wrong (constitution XI)** are in `web/tests/unit/ten-questions.test.ts` and
+in the live checklist, `specs/002-aws-launch/quickstart.md`.
 
 ## 3. Domain rules
 
@@ -153,7 +124,9 @@ incomplete; otherwise FAILED.
 
 ## 5. Acceptance criteria
 
-Each criterion is observable behaviour. Status lives in `specs/`.
+Each criterion is observable behaviour. Status lives in `specs/`. The IDs never change, so old commits still resolve.
+Criteria about intake questions, tiers picked in the five containers and a shortlist of three (A-003, A-005, A-008, A-022, A-023,
+UX-08, UX-31 to UX-33, UX-35) were written for the V1 workspace; where they differ from §0 to §2, those win.
 
 **Welcome & intake**
 - A-001/A-002 Both entry paths are clearly offered on Welcome.

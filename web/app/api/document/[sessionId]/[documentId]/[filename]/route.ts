@@ -18,7 +18,7 @@ import { readDocumentFile } from "@/app/lib/session";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { bytesStream, getDocumentStream } from "@/app/lib/storage/objects";
 import { requireSessionCapability } from "@/app/lib/session-auth";
-import { errorResponse, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, newRequestId } from "@/app/lib/api-errors";
 
 export async function GET(
   request: NextRequest,
@@ -38,12 +38,12 @@ export async function GET(
   try {
     requireScopeId(sessionId, "GET /api/document");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
 
   const session = await loadSession(sessionId);
   if (!session) {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const doc = session.documents.find((d) => d.documentId === documentId);
   if (!doc) {

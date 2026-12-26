@@ -10,7 +10,7 @@ import { loadComparisonResult, documentFingerprint } from "@/app/lib/comparison-
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { loadSession } from "@/app/lib/session-store";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { NO_RESULTS, PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ sessionId: string }> }) {
@@ -21,10 +21,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     requireScopeId(sessionId, "GET /api/results");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const session = await loadSession(sessionId);
-  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   try {
     const record = await loadComparisonResult(sessionId);
     // A result saved for other documents than the session holds now is stale: never shown.
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       record && record.documentFingerprint === documentFingerprint(session.documents)
         ? record.payload.engine
         : undefined;
-    if (!engine) return errorResponse("NOT_FOUND", 404, { requestId, message: "No saved results" });
+    if (!engine) return errorResponse("NOT_FOUND", 404, { requestId, message: NO_RESULTS });
     return NextResponse.json(
       {
         sessionId,

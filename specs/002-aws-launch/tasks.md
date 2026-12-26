@@ -17,7 +17,7 @@ table only says who does what next.
 | # | Task | What the owner does |
 |---|---|---|
 | 1 | T001 | Name the **engine's domain**. Recommended: a subdomain of a domain already owned. Blocks row 7 |
-| 2 | T005 | Runbook steps 0 and 1a: apply bootstrap once, create the `production` environment, add the secret and the variables, paste the 3 keys, run the key check, sign out. Set `AWS_INFRA_READY` last. Then run and approve `proof` |
+| 2 | T005 | Runbook steps 0 and 1a: apply bootstrap once, create the `production` environment, add the secret and the variables, paste the 3 keys, run the key check, sign out. Set `AWS_INFRA_READY` last. Then run and approve `proof`. **Bootstrap is applied; new: the secret `ALERT_EMAIL`** |
 | 3 | T006 | Run the `infra` workflow and read its first plan. Don't approve it yet |
 | 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
 | 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
@@ -26,7 +26,7 @@ table only says who does what next.
 | 8 | T027 | Approve the Engine release run |
 | 9 | T028 | Say yes to database migration 0011 |
 | 10 | T029 | Say yes to seeding the sample, set the GitHub variable `SUPABASE_STORAGE_BUCKET`, approve Copy samples. Not confirmed yet: that the existing Supabase key can read those files |
-| 11 | T030 | Set the Vercel values (runbook step 5), then say yes to the web deploy |
+| 11 | T030 | Set the Vercel values (runbook step 5), say yes to the web deploy, then bot protection and the GitHub secrets for the scheduled jobs (steps 5a, 5b) |
 | 12 | T031 | Try the site on a laptop and a phone; Claude runs the rest of the checklist |
 | 13 | T032 | 24 hours after row 11, say yes to deleting the old uploads in Supabase |
 | 14 | T033 | Say when the test alert email arrives |
@@ -63,6 +63,8 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 
 - [x] T004 Create the bootstrap stack (state bucket, `terraform-deployer` role and boundary as in `contracts/deployer-role.md`, GitHub roles for plan, apply and release, GitHub and Vercel identities, budget stop at $14) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; `terraform-deployer` trusts only the apply role, never `aws-view`. Create `.github/workflows/infra.yml` (plan on `main` with the read-only role; `apply`, `destroy`, `stop` and `proof` only in the `production` environment; skipped with a notice until it is configured) and test its text in `web/tests/ops/infra-workflow.test.ts` (no stored AWS key, no job outside `production` can use the apply role, plan file never an artifact, pinned actions); the $20 budget and $5 anomaly alert are read, never created or imported; settle the "To confirm (T004)" points; `fmt`, `validate`, `plan` clean (FR-001, FR-025, FR-027)
 - [ ] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, and signs out at the end; the owner creates the GitHub environment `production` with the settings in `contracts/deployer-role.md`; owner pastes the three keys (runbook step 1a); after pasting, refresh the state and search it for each key's real value with `infra/ops/state-key-check.sh`: none may be there (names only in the report); show that no AWS login on the Mac can change anything; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
+  - done 2026-12-23: bootstrap applied (22 added), state moved to the private bucket, local copies removed
+  - left, unless the owner did it since: the `production` environment, the secrets (now also `ALERT_EMAIL`) and variables, the three keys, the key check, signing out, `AWS_INFRA_READY`, then `proof`
 - [ ] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`; the first plan runs in GitHub, for the AWS part only (Vercel and Supabase stay switched off there)
 
 From here on Terraform changes AWS only through `.github/workflows/infra.yml`, after the owner clicks Approve.
@@ -193,6 +195,9 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-26 · Audit before the launch (owner's yes, D-147) · error texts, 911 reply, everyday wordings, the 10 questions as a test, five rules, old hosting text archived. Web: 2,406 tests passed, then the 2 failures (demo parity: the approved demo's script still said "not mentioned") fixed and passed; 46 skipped; types, lint and build pass; browser tests 87 passed, 11 skipped, 1 failed for lack of a local database, on the old code too. Terraform: `fmt` passes; the AWS part alone passes `validate` and a mock plan, which is refused without the address; no real plan. Engine unchanged, not rerun
+- 2026-12-26 · **T006 bug fixed**, its first plan not run yet: the alert address comes from the secret `ALERT_EMAIL`. Second bug found and fixed: the dashboard's name was outside `insurance-app-*`, so AWS would have refused it. Two new tests in `aws-plan.test.ts`
+- 2026-12-26 · Assertions changed on purpose (D-147): the old error texts in `api-errors-phase1.test.ts`; "Not mentioned" → "Not stated" in `p7b-compare.test.ts`, `p7b.spec.ts` and the demo script `docs/v2/demo/`; `ALERT_EMAIL` beside `AWS_ACCOUNT_ID` in the workflow's allowed secrets (`infra-workflow.test.ts`)
 - 2026-12-23 · T005: the first bootstrap plan failed safely, nothing created: the AWS provider never fills in `time_unit` for a budget lookup (6.75.0 and `main`, read in its source). That one check moved to runbook step 0 as an AWS command; one limit, $20 and USD are still checked. Mock run: old code fails the same way, new code passes and refuses $25, EUR and no limit
 - 2026-12-23 · **T006 open bug**: the same lookup never fills in `notification`, and the main stack takes the alert address from it (`infra/terraform/main.tf`), so its first plan would fail. To fix before T006
 - 2026-12-23 · T005 before its first apply: KMS narrowed at the owner's request. The server may decrypt only its three keys, named one by one, in its role and in the boundary; the web role lost the right to make new disk keys. A test holds both. Not tried on AWS: proven at the first deploy (T027)
@@ -235,7 +240,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 | Date | Provider | Cap | Amount | Note |
 |---|---|---|---|---|
-| — | AWS | $15 a month (stop at $14) | $0.00 | nothing of this feature exists yet |
+| — | AWS | $15 a month (stop at $14) | not read yet | bootstrap exists since 2026-12-23 (a few cents a month at most); no server yet |
 | — | Live-site AI: Anthropic + Google | $5 a month together | $0.00 | not live yet |
 
 ## Parked (not in scope; one line each with a verdict)

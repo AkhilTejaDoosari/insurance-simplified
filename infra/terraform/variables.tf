@@ -133,3 +133,15 @@ variable "budget_name" {
   type        = string
   default     = "My Monthly Cost Budget"
 }
+
+variable "alert_email" {
+  description = "Where budget and alarm emails go (GitHub secret ALERT_EMAIL). Never in a file of this repository: it is public."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alert_email))
+    error_message = "alert_email must be one email address: set the GitHub secret ALERT_EMAIL."
+  }
+}

@@ -958,7 +958,6 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                       ? void askChat(sessionId, q, selected).then((e) => setLog((l) => [...l, e]))
                       : setLog((l) => [...l, chat.typed(q, selected)])
                   }
-                  placeholder={live ? "Is dental covered?" : undefined}
                 />
               </aside>
             ) : (

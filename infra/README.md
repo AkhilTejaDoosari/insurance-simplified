@@ -1,24 +1,16 @@
-# infra/ — hosting as code (P8; NOT applied, nothing deployed)
+# infra/ — hosting as code
 
-Nothing in this folder has been applied or deployed. There is no state backend and no
-deploy job. Creating these files is not permission to deploy, push, change cloud
-resources or enable billing (`docs/operations.md` §4 "Approval boundary").
+What is applied and what is left: only `../specs/002-aws-launch/tasks.md`. Creating a file here is not permission to deploy, push,
+change cloud resources or enable billing (`../docs/operations.md` §4 "Approval boundary").
 
-**Owner 2026-12-21 (D-138): Starkwolf is retired; never deploy there.** The engine goes to AWS
-(`../specs/002-aws-launch/`, commands in `../specs/002-aws-launch/runbook.md`). `engine-vps/` is now written for that server; the
-version for Starkwolf is in git history (`git show 3b5d01e:infra/engine-vps/deploy.sh`).
-
-**AWS (002, in progress; nothing applied).** One Region, us-east-2. Look with `--profile aws-view`; changes run
-only in GitHub Actions after the owner clicks Approve (002 T004); never as admin, except the one bootstrap apply by the owner (002 T005). Limits and prices:
-`docs/operations.md` §4 "AWS hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
-
-**Owner defaults (2026-11-30, engine host replaced):** web on **Vercel Hobby**; engine as **Docker on one AWS
-server**, deployed by the approved release workflow with `engine-vps/deploy.sh`; **Supabase free
-tier** with a daily keep-alive. User uploads: local readers, plus Claude/GPT only with the
-user's consent, under the **$2/day** cap ("busy, try again later" when it is used up), through
-**direct provider accounts the owner chooses** (owner #44, 2026-12-02: KodeKey is for
-evaluation only; `deploy.sh` refuses it while user documents are approved for the cloud).
-Free Groq/Gemini never see an upload (D-045, enforced in code).
+- **Web:** Vercel Hobby. **Engine:** Docker on one AWS server, deployed by the approved release workflow. **Database:** Supabase
+  free tier with a daily keep-alive. Starkwolf is retired; never deploy there (its version: `git show 3b5d01e:infra/engine-vps/deploy.sh`).
+- **AWS:** one Region, us-east-2. Look with `--profile aws-view`; changes run only in GitHub Actions after the owner clicks
+  Approve; never as admin, except the one bootstrap apply by the owner. Limits and prices: `../docs/operations.md` §4 "AWS
+  hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
+- **User uploads:** our own readers, plus Claude and Google's paid Gemini only with the user's consent, inside the daily and
+  monthly caps, through the owner's own accounts (`engine-vps/live.settings`). KodeKey is for evaluation only; `deploy.sh` refuses it
+  while user documents are approved for the cloud. Free Groq and Gemini never see an upload (D-045, enforced in code).
 
 | Path | What |
 | --- | --- |
@@ -32,7 +24,7 @@ Free Groq/Gemini never see an upload (D-045, enforced in code).
 | `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
 | `ops/supabase-keepalive.sh`, `ops/spend-alert.sh`, `ops/daily-upload-check.mjs` | Run by `.github/workflows/supabase-keepalive.yml` (daily), `spend-alert.yml` (hourly), `daily-upload-check.yml` (daily); each skips with a notice until configured |
 | `terraform/` | Root module: Vercel project (+ firewall bot protection), Supabase free project (both **off** by default: `enable_web`, `enable_supabase`) and the AWS part, which only GitHub Actions applies |
-| `terraform/bootstrap/` | AWS, applied once by the owner (002 T005): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names. Not applied yet |
+| `terraform/bootstrap/` | AWS, applied once by the owner (002 T005): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names |
 | `ops/infra.sh`, `ops/aws-proof.sh` | Steps of `.github/workflows/infra.yml` (plan, Approve, apply; stop, resume, destroy) and the proof that the limits hold |
 | `terraform/modules/web-vercel/` | `vercel_project` (root `web/`), one sensitive server variable per name (refuses `NEXT_PUBLIC_*`), `vercel_firewall_config`: Bot Protection managed ruleset (`challenge`), bypass for `/api/internal/*` and the daily check header |
 | `terraform/modules/supabase-prod/` | `supabase_project`, free tier (no `instance_size`), `prevent_destroy` |
@@ -87,7 +79,7 @@ openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Verc
    for f in $(ls db/migrations/*.sql | grep -v '\.down\.sql$' | sort); do
      psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f "$f"
    done
-   psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations ORDER BY 1;"   # ten rows, 0001 … 0010
+   psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations ORDER BY 1;"   # eleven rows, 0001 … 0011
    ```
 3. Storage: a **private** bucket named as `SUPABASE_STORAGE_BUCKET` with **file size limit
    20 MiB (20971520 bytes)** and **allowed MIME types `application/pdf` and `application/json`** only (D-076: the
@@ -135,7 +127,7 @@ provider accounts for the preview's user uploads. Two configurations, names only
 | Profile | For | Base URLs | `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` |
 | --- | --- | --- | --- |
 | none (block empty, the default) | local readers only, no model call, $0 | — | empty |
-| `providers/direct.env.example` | **the preview's user uploads**: the owner's own Anthropic API account (Claude) and OpenAI API account (GPT); the engine needs both (Claude reads and judges, GPT judges what Claude proposed, D-034) | **empty** = `api.anthropic.com`, `api.openai.com/v1` | `approved` |
+| `providers/direct.env.example` | **the preview's user uploads**: the owner's own Anthropic account (Claude reads) and paid Google Gemini account (judges, D-034); an OpenAI account can take the judge's place | **empty** = the providers' own hosts | `approved` |
 | `providers/kodekey-evaluation.env.example` | evaluation deployments on synthetic or public validation documents only | the gateway URLs from the KodeKey dashboard | **empty** (`deploy.sh` refuses KodeKey with a value) |
 
 Direct accounts are the live setup (`live.settings`). For an evaluation deployment on another host, the same names apply:
@@ -200,6 +192,7 @@ vercel firewall publish
 gh secret set CRON_SECRET       < ~/.is-cron-secret
 gh secret set OPS_CHECK_TOKEN   < ~/.is-ops-check-token
 gh secret set SUPABASE_OPS_KEY                                  # prompts: the GitHub Actions secret key
+gh secret set ALERT_EMAIL                                       # prompts: where budget and alarm emails go
 gh variable set APP_BASE_URL            --body "https://<app host>"
 gh variable set SUPABASE_URL            --body "https://<project ref>.supabase.co"
 gh variable set OPS_DAILY_SPEND_CAP_USD --body "2"

@@ -25,31 +25,23 @@ module "supabase" {
 
 data "aws_caller_identity" "current" {}
 
-# The owner's budget, made by hand and only read (FR-001). The alerts go to the address that already
-# gets its emails, so the address is in no file, variable or secret of this repository.
+# The owner's budget, made by hand and only read (FR-001): without it, no plan is made. The alert
+# address can't be read from it: provider 6.75.0 declares `notification` for this lookup but never
+# fills it in. It comes from the GitHub secret ALERT_EMAIL (var.alert_email).
 data "aws_budgets_budget" "monthly" {
   name = var.budget_name
-
-  lifecycle {
-    postcondition {
-      condition     = length(flatten([for n in self.notification : tolist(n.subscriber_email_addresses)])) > 0
-      error_message = "The owner's budget has no email subscriber, so no alert could be sent."
-    }
-  }
 }
 
 locals {
   account_id   = data.aws_caller_identity.current.account_id
   boundary_arn = "arn:aws:iam::${local.account_id}:policy/insurance-boot-boundary"
 
-  alert_email = sort(flatten([for n in data.aws_budgets_budget.monthly.notification : tolist(n.subscriber_email_addresses)]))[0]
-
   # AWS may use $15 of the owner's $20; billing data is some hours late, so stop at $14 (FR-025).
   budget = {
-    name          = var.budget_name
+    name          = data.aws_budgets_budget.monthly.name
     stop_role_arn = "arn:aws:iam::${local.account_id}:role/insurance-boot-budget-stop"
     stop_at_usd   = 14
-    email         = local.alert_email
+    email         = var.alert_email
   }
 }
 
@@ -77,7 +69,7 @@ module "uploads" {
 module "monitoring" {
   source = "./modules/monitoring"
 
-  alert_email = local.alert_email
+  alert_email = var.alert_email
   instance_id = module.engine.instance_id
 }
 

@@ -36,22 +36,27 @@ export interface ApiErrorBody {
   };
 }
 
-/** Fixed public message per code — the ONLY client-visible failure text. */
+/** Fixed public message per code — the ONLY client-visible failure text. The visitor reads
+ *  these as they are: plain words, whose problem it is, what to do next (constitution VIII). */
 export const PUBLIC_MESSAGES: Record<ApiErrorCode, string> = {
-  BAD_INPUT: "Invalid request: sessionId and a non-empty question are required.",
-  UNKNOWN_SESSION: "Unknown session.",
-  VALIDATION_ERROR: "Invalid request data.",
-  SESSION_AUTH_REQUIRED: "Session authentication required.",
-  NOT_FOUND: "Resource not found.",
-  STATE_CONFLICT: "Operation conflicted with current state.",
-  DEPENDENCY_UNAVAILABLE: "Required dependency unavailable.",
-  INTERNAL_ERROR: "Internal application error.",
+  BAD_INPUT: "We couldn't read that request. Please try again.",
+  UNKNOWN_SESSION: "This session has ended or can't be opened here. Please upload your documents again.",
+  VALIDATION_ERROR: "We couldn't read that request. Please try again.",
+  SESSION_AUTH_REQUIRED: "This session has ended or can't be opened here. Please upload your documents again.",
+  NOT_FOUND: "We couldn't find that. Go back and open it again.",
+  STATE_CONFLICT: "Your documents or results changed in the meantime. Please reload the page and try again.",
+  DEPENDENCY_UNAVAILABLE: "Something went wrong on our side. Please try again in a few minutes.",
+  INTERNAL_ERROR: "Something went wrong on our side. Please try again.",
   UNPROCESSABLE_DOCUMENTS: "One or more files could not be processed.",
-  PROVIDER_UNAVAILABLE:
-    'LLM provider unavailable. Set LLM_BASE_URL and LLM_API_KEY, or send engine: "fallback" to use the built-in extraction.',
-  EXTRACTION_FAILED: "Extraction failed.",
-  CHAT_FAILED: "Chat failed.",
+  PROVIDER_UNAVAILABLE: "Something went wrong on our side while reading your documents. Please try again in a few minutes.",
+  EXTRACTION_FAILED: "Something went wrong on our side while reading your documents. Please try again.",
+  CHAT_FAILED: "Something went wrong on our side. Please try again.",
 };
+
+/** Upload: storage was down or a write failed; nothing was kept. */
+export const UPLOAD_NOT_SAVED = "Something went wrong on our side and your upload was not saved. Please try again.";
+/** A session whose documents were not read yet, or whose reading was not saved. */
+export const NO_RESULTS = "There are no saved results for this session. Please read your documents again.";
 
 /** Per-request id. crypto.randomUUID when available, unguessable fallback otherwise. */
 export function newRequestId(): string {

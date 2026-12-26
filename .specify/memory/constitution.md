@@ -86,6 +86,41 @@ Rationale: a public page that calls paid models can be drained by one visitor.
 
 Rationale: one person owns this product and has to understand all of it.
 
+### VIII. Failures Are Ours
+
+- Every failure message MUST say in plain words that something went wrong on our side, or what the visitor can change, and what to do
+  next. It MUST NOT show technical text or a value.
+- A failure MUST NOT be shown as something the document says or does not say.
+
+Rationale: "Chat failed." leaves a person guessing whether their plan or our app is the problem.
+
+### IX. One Wording per State
+
+- The states are "Not covered", "Couldn't confirm", "Not stated" and "Something went wrong", each with one wording everywhere.
+- "Not stated" MUST be used only after the whole document was searched. The chat MUST NOT say it from its own search.
+
+Rationale: two words for one thing look like two different answers.
+
+### X. Emergencies First
+
+- If a message suggests an emergency, the first line MUST say to call 911. Thoughts of self-harm also get 988.
+
+Rationale: the cost of a visit can wait; the visit cannot.
+
+### XI. The 10 Questions Pass Before Every Release
+
+- `web/tests/unit/ten-questions.test.ts` MUST pass on every change, and the same questions MUST pass on the live site after every
+  deploy. One failing question blocks the release.
+
+Rationale: a short fixed list that always runs beats a long one that sometimes does.
+
+### XII. Documents Describe Today
+
+- A document describes the app as it is. History moves to `docs/archive/`.
+- Only the active feature's `tasks.md` states status.
+
+Rationale: an agent that reads an old plan as a rule builds the wrong thing.
+
 ## Fixed Boundaries
 
 - Hosting: `web/` on Vercel, `engine/` on AWS, database on Supabase. The Starkwolf server is retired and
@@ -124,4 +159,4 @@ An approved amendment also needs an entry in `docs/decisions.md` and a version b
 principle is removed or redefined, MINOR when one is added or widened, PATCH for wording. Every plan has a
 Constitution Check, and `/speckit-analyze` treats a conflict with a MUST as critical.
 
-**Version**: 2.2.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-22
+**Version**: 2.3.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-26

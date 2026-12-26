@@ -16,7 +16,7 @@
 // evidence id minted here and registered for the session's viewer.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { documentFingerprint, loadComparisonResult } from "@/app/lib/comparison-result-db";
 import { confirmSavedEngineDocuments } from "@/app/lib/engine/read-back";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
@@ -57,10 +57,10 @@ export async function POST(request: NextRequest) {
   try {
     requireScopeId(sessionId, "POST /api/chat");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const session = await loadSession(sessionId);
-  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
 
   try {
     const record = await loadComparisonResult(sessionId).catch(() => null);

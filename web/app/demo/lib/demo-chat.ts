@@ -31,7 +31,7 @@ export function demoChat(M: DemoModel) {
       (ids) => {
         const ok = ids.filter((i) => F(i, "oop")?.s == "v").sort((a, b) => F(a, "oop")!.n - F(b, "oop")!.n);
         const ns = ids.filter((i) => !F(i, "oop"));
-        const notMentioned = ns.length ? " Not mentioned: " + ns.map(nm).join(", ") + "." : "";
+        const notMentioned = ns.length ? " Not stated: " + ns.map(nm).join(", ") + "." : "";
         const line: ChatSegment[] = ok.length
           ? [
               t(nm(ok[0]), true),
@@ -60,7 +60,7 @@ export function demoChat(M: DemoModel) {
           };
         if (g.length == 1) {
           const c = F(g[0], "ded");
-          if (!c) return { tag: "Not mentioned", lines: [[t(`${nm(g[0])}: deductible not mentioned.`)]] };
+          if (!c) return { tag: "Not stated", lines: [[t(`${nm(g[0])}: deductible not stated.`)]] };
           return { tag: "From your documents", lines: [[t(`${nm(g[0])}: ${c.d}.`)]], see: [g[0], "ded"] };
         }
         return { tag: "Not in your selection", lines: [[t("No selected plan is called Gold.")]] };
@@ -72,7 +72,7 @@ export function demoChat(M: DemoModel) {
         tag: "From your documents",
         lines: ids.map((i) => {
           const c = F(i, "ded");
-          if (!c) return [t(nm(i) + ": deductible not mentioned.")];
+          if (!c) return [t(nm(i) + ": deductible not stated.")];
           const answer =
             c.b == "incident"
               ? "yes, $" + c.n + " again (it is per illness or injury)"
@@ -99,7 +99,7 @@ export function demoChat(M: DemoModel) {
     [
       "Is maternity covered?",
       () => ({
-        tag: "Not mentioned",
+        tag: "Not stated",
         lines: [
           [
             t(
@@ -138,7 +138,7 @@ export function demoChat(M: DemoModel) {
           const c = F(i, k);
           return c
             ? [t(nm(i) + ":", true), t(" " + c.d + " "), { src: [i, k], label: "Page " + c.p }]
-            : [t(nm(i) + ":", true), t(" not mentioned in this document")];
+            : [t(nm(i) + ":", true), t(" not stated in this document")];
         }),
       };
     return {

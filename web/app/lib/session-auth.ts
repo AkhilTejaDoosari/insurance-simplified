@@ -62,7 +62,6 @@ export async function requireSessionCapability(
         ok: false,
         errorResponse: errorResponse("SESSION_AUTH_REQUIRED", 401, {
           requestId,
-          message: "Session capability missing — authenticate via /api/sessions first",
         }),
       };
     }
@@ -73,7 +72,6 @@ export async function requireSessionCapability(
         ok: false,
         errorResponse: errorResponse("SESSION_AUTH_REQUIRED", 401, {
           requestId,
-          message: "Conflicting session capability values — request rejected",
         }),
       };
     }
@@ -107,7 +105,6 @@ export async function requireSessionCapability(
       ok: false,
       errorResponse: errorResponse("SESSION_AUTH_REQUIRED", 401, {
         requestId,
-        message: "Invalid session capability",
       }),
     };
   }

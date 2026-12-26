@@ -71,7 +71,7 @@ access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a 
 day late. The web app reaches it with short-lived access through Vercel's identity, never a stored AWS key. 24 hours after the
 switch the old Supabase bucket must hold no visitor file, and that is checked (002 T032).
 
-**Deletion: code status (P8 / P8b, 2026-11-29; nothing deployed).**
+**Deletion: how the code does it (P8 / P8b, 2026-11-29).**
 `web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
 order above from durable state alone: `sessions.status = DELETING` → chunks (with
 their vectors; upload writes neither since 2026-11-29, older sessions may still hold
@@ -142,7 +142,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   the next run retries. Configuration, in the repository's Actions settings: secret
   `CRON_SECRET` (the same value as the web app's `CRON_SECRET`) and variable
   `APP_BASE_URL` (the deployed https origin). Either one missing → the job ends green with
-  a "skipped" notice (today: nothing configured, nothing deployed). GitHub scheduling is
+  a "skipped" notice, so a green run alone does not prove a deletion: read its log. GitHub scheduling is
   best effort: runs start only from the default branch, can start late (minutes, longer
   at busy times) or be dropped, and a public repository's schedules are disabled after
   60 days without activity. Reads are refused at 24 hours whatever the sweep does, so a
@@ -156,7 +156,7 @@ Not proven, owner/lead action:
 - Hosted Supabase behaviour on the project itself (free plan per its published docs: no
   automatic backups, no PITR, Storage deletion permanent unless versioning is on): to be
   confirmed on the real project (plan, bucket versioning off, no manual exports).
-- The sweep has never run on a deployed project (nothing deployed); the GitHub Actions
+- The sweep has never run on a deployed project; the GitHub Actions
   schedules (sweep, keep-alive, spend alert, daily test upload) have never run with
   their secrets and variables configured.
 - Closed (lane B, 2026-11-29; not deployed): a failed upload now deletes what it stored
@@ -194,49 +194,30 @@ stack with a placeholder and pasted by the owner in the AWS console (`specs/002-
 
 Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
-## 4. Deployment (Google Cloud Run)
+## 4. Deployment
 
-- **Image:** clean-checkout Docker build; excludes `.env*`, `.git`, agent
-  caches and host-only files; starts the production Next.js server on the
-  configured port. Dockerfile, compose port mapping/health probe and `npm start`
-  all use port 3333 (M4 task 1; `tests/contract/container-port.test.ts`).
-- **Initial service:** min 0 / max 1 instance; smallest CPU/memory and a
-  request timeout proven by real-PDF smoke runs; changes only from measurement.
-- **Release path:** commit → tests → image (immutable tag/digest traceable to a
-  commit) → new revision with no/limited traffic → `/api/ready` → smoke →
-  traffic. Rollback = previous known-good revision, no rebuild; DB changes stay
-  backward-compatible through the rollout window; migrations never run
-  destructively on startup.
-- **Production smoke (A-040):** Welcome → session → upload 1–5 PDFs (one-PDF
-  explanation and multi-PDF comparison) → context → READY/PARTIAL honestly →
-  reload from durable state → tier selection → document-specific groups →
-  citation opens the right page → one cited chat answer → one refusal →
-  new instance keeps state → A cannot read B → delete succeeds or stays
-  retryable. Capture stage timings.
-- **External-service spending limit is $0 until the owner approves a benchmark budget.** No cost may be incurred — paid API calls (LLM,
-  embeddings, OCR, rerankers), paid tiers, paid add-ons, hosted services or
-  annotation — without that approval in writing (D-020,
-  open decision C-4). Free tiers only, and only after their terms are checked.
-- **Cost gate:** budget alerts are warnings, not caps. Before the first deploy
-  verify Cloud Run, Cloudflare and Supabase free-tier terms, set a budget alert,
-  keep max instances low. Any non-zero billing exposure needs explicit owner
-  approval (D-020).
-- **Approval boundary:** creating deployment files is not permission to deploy,
-  push, change cloud resources, enable billing or rotate secrets.
-- **CI target:** on PRs and main run `npm ci`, `npm test`, `npx tsc --noEmit`,
-  `npm run build`, Docker build; provider and production smoke tests are
-  separate, explicitly authorized stages. No auto-deploy.
+Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live and what is left: only
+`specs/002-aws-launch/tasks.md`. The older hosting texts (Google Cloud Run, the Starkwolf server) are in
+`docs/archive/hosting-before-aws.md`.
 
-**V2 hosting (owner defaults 2026-11-30; code and config only, nothing deployed).** The
-Cloud Run text above describes the V1 single-service deployment.
+- **Release path:** commit → tests → plan or image → the owner's Approve → deploy → `specs/002-aws-launch/quickstart.md`.
+  Rollback = the previous version, no rebuild. Database changes stay backward-compatible while both versions can run;
+  migrations never run at startup.
+- **Production smoke (A-040):** `specs/002-aws-launch/quickstart.md`, including the 10 questions.
+- **Money:** a paid call needs an approved cap (constitution VI). To stop all paid calls, leave the cap **empty**, never 0.
+- **Approval boundary:** creating deployment files is not permission to deploy, push, change cloud
+  resources, enable billing or rotate secrets.
+- **CI** runs the tests, type checks, builds and audits on every push. It deploys nothing.
+
+**Where each part runs**
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
 | `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only; AI-training opt-out in Team Settings > Data Preferences, owner #45, `infra/README.md` §3) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
-| `engine/` | **AWS in Phase 5** (owner 2026-12-21, D-138: one EC2 + Docker Compose + HTTPS, `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there**; the VPS text below describes it. Until 2026-12-21: Docker on the owner's VPS ("Starkwolf"), engine API + job worker from one image | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts`; built, started and rolled back on Docker locally (below) |
+| `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
 | Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
 
-**AWS hosting (002; D-141, D-142; approved, nothing applied).** The plan is `specs/002-aws-launch/`; these are the operating rules.
+**AWS hosting (002; D-141, D-142).** The plan is `specs/002-aws-launch/`; these are the operating rules.
 
 | Rule | Value |
 | --- | --- |
@@ -250,35 +231,17 @@ Cloud Run text above describes the V1 single-service deployment.
 | Alerts | by email: 5xx above 5% for 5 minutes, more than 300 requests in 5 minutes, server on 6 hours in a day, a wake that fails, AI spend at 80% of the day or month cap. A sleeping engine is healthy and must not alert |
 | Logs | CloudWatch, 14 days, numbers and route names only |
 
-- **Engine on the AWS server (002 T009, T040; code only, nothing deployed).** `infra/engine-vps/`: `deploy.sh <commit> <digest>`
+- **Engine on the AWS server (002 T009, T040).** `infra/engine-vps/`: `deploy.sh <commit> <digest>`
   pulls the image by digest and returns to the previous image, files and units on failure; `boot.sh` starts the engine after every
-  wake with keys from Parameter Store in memory; `idle-stop.sh` stops the server. The container rules of the next point stay.
+  wake with keys from Parameter Store in memory; `idle-stop.sh` stops the server. Containers: read-only root, `/tmp` in memory for
+  request scratch only, no capabilities, `no-new-privileges`, memory and CPU limits. The spending ledgers live on the named volume
+  `engine-state`, never in `/tmp`. Only allow-listed variable names reach a container.
   Settings: `infra/engine-vps/live.settings`. Tests: `web/tests/ops/engine-vps.test.ts`, `engine-sleep.test.ts`.
 - **What the engine logs (FR-024).** One metric line per request and document (`engine/app/core/metrics.py`), and route templates;
   never a path, address or exception text. Caddy writes no access log.
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
-- **Engine on the VPS (history: Starkwolf, until 002).** The web app runs with `ENGINE_JOBS=1`; the worker claims jobs from
-  the web's internal job API over HTTPS (`ENGINE_WEB_URL`, `ENGINE_SERVICE_TOKEN`), so the
-  engine publishes **no port**. Containers: read-only root, `/tmp` tmpfs (request scratch
-  only), no capabilities, `no-new-privileges`, memory/CPU limits, `restart: unless-stopped`,
-  `/health` healthcheck, rotated logs. The spend and token ledgers live on the named
-  volume `engine-state` (never `/tmp`). Only allow-listed variable names reach a container
-  (no `env_file`): `GEMINI_API_KEY`, `GROQ_API_KEY`, `LLM_*` (NVIDIA development endpoint)
-  and `ENGINE_CACHE_DIR` (derived document data beyond 24 h) are never passed, and
-  `deploy.sh` refuses to run while `.env` gives one a value or is readable by others.
-  `deploy.sh <git-sha>` builds `insurance-engine:<sha12>` from that commit's `engine/`
-  (`git archive`, no checkout), runs `docker compose up -d`, waits for `/health` inside the
-  engine container and a running worker, and on failure brings back the previous image
-  (`.deployed-image`). Optional profile `tls` adds Caddy (ports 80/443, automatic HTTPS)
-  only for the synchronous read path (`ENGINE_JOBS` unset). Evidence 2026-11-30 (this Mac,
-  dummy token): `docker compose config` ok; `deploy.sh cb2060b` built and started engine +
-  worker, `/health` answered, no published port, root read-only, the state volume
-  writable, a synthetic PDF read through `/v1/extract` (2 pages, 0 model calls, $0);
-  `deploy.sh` of a commit whose image never answered `/health` rolled back to the
-  previous image (exit 1, previous healthy); refusals (bad sha, readable `.env`, a
-  forbidden name) started nothing; stack stopped and removed. shellcheck clean.
 - **Bot protection (§4 #13).** Vercel's Bot Protection managed ruleset (available on all
   plans) in **challenge** mode, as Terraform (`vercel_firewall_config`, created with the web
   project): a JavaScript challenge for traffic unlikely to be a browser; a page that passed
@@ -290,10 +253,11 @@ Cloud Run text above describes the V1 single-service deployment.
   The rate limits and spend cap below stay the hard limits. Not proven: the challenge on a
   deployed project (it is off for non-production preview URLs unless configured).
 - **Where an upload can go (P8 task 7).** Only the engine's local readers and, with the
-  user's consent per document, Claude and GPT. **Owner #44 (2026-12-02): KodeKey is for
+  user's consent per document, the providers in `infra/engine-vps/live.settings`: today Claude (reads) and
+  Google's paid Gemini (judges). GPT is a prepared alternative and not in use. **Owner #44 (2026-12-02): KodeKey is for
   evaluation only**; the preview's user uploads go through direct provider accounts the
   owner chooses. Both configurations are prepared, names only:
-  `infra/engine-vps/providers/direct.env.example` (Anthropic + OpenAI accounts, base URLs
+  `infra/engine-vps/providers/direct.env.example` (the owner's own accounts, base URLs
   empty = the providers' own hosts) and `providers/kodekey-evaluation.env.example`;
   switching: `infra/README.md` §2a. `deploy.sh` refuses a KodeKey/KodeKloud base URL while
   `ENGINE_CLOUD_CUSTOMER_DOCUMENTS` has a value (`web/tests/ops/engine-vps.test.ts`).
@@ -340,15 +304,6 @@ Cloud Run text above describes the V1 single-service deployment.
   percentage only. No new service. Alerts are warnings; the caps are the stops.
   **Provider limits:** with direct accounts (user uploads, owner #44) each account's own
   spend limit, set in its console no higher than `ENGINE_SPEND_CAP_USD`, is the last stop.
-  **KodeKey dashboard limit (evaluation deployments only):** the gateway's own limit is
-  set only in the KodeKey dashboard: (1) sign in to KodeKey;
-  (2) set the key's daily (or monthly) spend limit no higher than the app's cap
-  (`OPS_DAILY_SPEND_CAP_USD`, staging $2/day) and the engine's `ENGINE_SPEND_CAP_USD`;
-  (3) turn on its usage e-mail if offered; (4) one key per deployment (VPS engine only),
-  so it can be revoked alone; (5) after a spend alert: compare the dashboard's usage with
-  the alert, and lower `OPS_DAILY_SPEND_CAP_USD` or set it to 0 (no paid call) if they
-  disagree. KodeKloud describes KodeKey as "not production-grade" and limits it to
-  non-commercial use (privacy draft); the owner decided (§4 #44): evaluation only.
 - **Instructions alert (D-090, owner 2026-12-08: alert, not silence).**
   - *When:* the hidden-instruction check could not run on a consented read (no Gemini or GPT
     checker, a spend cap, or every attempt failed). No AI reads that document.
@@ -368,7 +323,8 @@ Cloud Run text above describes the V1 single-service deployment.
   `extraction_jobs.expires_at` defaults to 24 hours; index `sessions(created_at)` for the
   sweep; drops the unused HNSW index on `chunks.embedding`. Up and down tested on the local
   stack (`web/tests/ops/migration-0010.db.test.ts`; CI e2e job). `chunks.embedding`,
-  `match_chunks`, `fts_search_chunks` and `chunks` stay until a migration 0011 drops them;
+  `match_chunks`, `fts_search_chunks` and `chunks` stay until a later approved migration drops them
+  (0011 is `value_reports`, "Report a wrong value");
   since D-066 no app code reads them (`/api/ready` no longer probes pgvector); only
   `tests/integration/postgres-vector.test.ts`, `rls-isolation.test.ts` and DB-test setup rows
   do (map in `web/tests/CHAT-V1-TEST-MAP.md`).
@@ -479,7 +435,7 @@ development the rate limiter is off.
 | Local filesystem | Request-scoped temp only; loss destroys nothing authoritative |
 
 - Timeouts are configuration (starting points: DB 5 s, storage 15 s,
-  generation 60 s, each request below the Cloud Run timeout).
+  generation 60 s, each request below the host's request limit).
 - Retry only idempotent operations, a small bounded number of times with
   exponential backoff and jitter; never retry validation, authorization,
   unsupported files, NOT STATED or semantic refusals.

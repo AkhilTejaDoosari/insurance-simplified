@@ -14,7 +14,7 @@
 // capability material.
 
 import { after, NextRequest, NextResponse } from "next/server";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { NO_RESULTS, PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { documentFingerprint, loadComparisonResult } from "@/app/lib/comparison-result-db";
 import { isEngineConfigured } from "@/app/lib/engine/client";
 import { compareViaEngine } from "@/app/lib/engine/compare";
@@ -40,10 +40,10 @@ export async function POST(request: NextRequest) {
   try {
     requireScopeId(sessionId, "POST /api/compare");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const session = await loadSession(sessionId);
-  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   if (!isEngineConfigured())
     return errorResponse("DEPENDENCY_UNAVAILABLE", 503, { requestId, retryable: true, message: COULDNT_COMPARE });
 
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     const record = await loadComparisonResult(sessionId);
     const engine =
       record && record.documentFingerprint === documentFingerprint(session.documents) ? record.payload.engine : undefined;
-    if (!engine) return errorResponse("NOT_FOUND", 404, { requestId, message: "No saved results" });
+    if (!engine) return errorResponse("NOT_FOUND", 404, { requestId, message: NO_RESULTS });
     // the same read-back gate as GET /api/results: only facts the pages still print
     const docs = confirmSavedEngineDocuments(engine.documents, session.documents);
     const { bindings, documents } = bindPlans(planIds, docs, engine.extractions ?? {}, session.documents);

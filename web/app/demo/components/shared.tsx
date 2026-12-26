@@ -55,7 +55,7 @@ export function StateBadge({ state, found = false }: { state: DemoState | "n"; f
   return (
     <span className={cx(s.b, s[state])}>
       <Icon size={14} strokeWidth={2.5} aria-hidden className={s.icon} />
-      {state == "n" ? "Not mentioned" : found && state == "u" ? "Found, not fully confirmed" : LB[state]}
+      {state == "n" ? "Not stated" : found && state == "u" ? "Found, not fully confirmed" : LB[state]}
     </span>
   );
 }

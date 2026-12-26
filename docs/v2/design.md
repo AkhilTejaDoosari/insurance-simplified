@@ -18,7 +18,7 @@ The owner approved the HTML demo as the visual and interaction reference for the
 | signal (logo red) | #CF3043, soft #FDE9EB | Not covered, missed must-have, low score |
 | leaf (green) | #1F7A5C, soft #E2F4EC | Verified, strong match |
 | amber | #8A5300, soft #FFF1D9 | Couldn't confirm, different basis, middling match |
-| slate | #56637A, soft #EDF1F6 | Not mentioned |
+| slate | #56637A, soft #EDF1F6 | Not stated |
 
 - The header carries a 3px red / blue / green stripe taken from the logo.
 - Match gauge arc: green at 80% or more with no missed must-have; amber at 50–79%; red below 50% or with any missed must-have.

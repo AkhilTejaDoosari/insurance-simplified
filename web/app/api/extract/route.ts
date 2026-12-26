@@ -43,7 +43,7 @@ import { verifyComparisonTable } from "@/app/lib/extraction/verify-table";
 import { isLlmConfigured } from "@/app/lib/llm/client";
 import { extractContacts } from "@/app/lib/extraction/contacts";
 import { requireSessionCapability } from "@/app/lib/session-auth";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { timeAsync, timeSync } from "@/app/lib/observability/timing";
 import { recordUnrunChecks } from "@/app/lib/ops/instructions-alert";
 import { proposeGroups, sanitizeGroups } from "@/app/lib/extraction/presentation-groups";
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
   // Read-through: rebuild the instance cache from durable state if this
   // instance has never seen the session (capability verified above).
   if (!(await loadSession(body.sessionId))) {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
 
   const CONTEXT_FIELDS = [
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
 
   const session = getSession(body.sessionId);
   if (!session) {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
 
   // A model may read the user's documents only with the user's consent for this request.

@@ -1,6 +1,7 @@
 variable "alert_email" {
-  description = "Where alarms go: the address of the owner's budget."
+  description = "Where alarms go."
   type        = string
+  sensitive   = true
 }
 
 variable "instance_id" {

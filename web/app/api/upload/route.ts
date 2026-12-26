@@ -25,7 +25,7 @@ import {
   UPLOAD_CONTEXT_FIELDS,
 } from "@/app/lib/ingestion/direct-upload";
 import { createSessionDb } from "@/app/lib/session-db";
-import { errorResponse, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, UPLOAD_NOT_SAVED, errorResponse, newRequestId } from "@/app/lib/api-errors";
 import { timeAsync } from "@/app/lib/observability/timing";
 import { deleteSessionData } from "@/app/lib/ops/session-deletion";
 
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
-      message: "Durable storage is unavailable; upload was not saved.",
+      message: UPLOAD_NOT_SAVED,
     });
   }
 
@@ -182,7 +182,7 @@ export async function POST(request: NextRequest) {
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
-      message: "Durable persistence failed; upload was not saved.",
+      message: UPLOAD_NOT_SAVED,
     });
   }
 
@@ -260,7 +260,7 @@ export async function DELETE(request: NextRequest) {
     .filter((k): k is string => typeof k === "string");
 
   if (!deleteSession(sessionId)) {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
 
   // Object + row deletes stay best-effort so a store outage never masks the
