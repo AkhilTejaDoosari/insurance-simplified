@@ -26,6 +26,7 @@
     "unpdf": "1"
   },
   "devDependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "1.1.1",
     "@eslint/eslintrc": "3",
     "@playwright/test": "1",
     "@types/node": "22",

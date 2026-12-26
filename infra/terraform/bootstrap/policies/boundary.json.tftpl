@@ -71,6 +71,20 @@
       }
     },
     {
+      "Sid": "WebWritesItsLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:DescribeLogStreams",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-2:${account}:log-group:/aws/amplifygen3/insurance-simplified/*",
+        "arn:aws:logs:us-east-2:${account}:log-group:/aws/amplifygen3/insurance-simplified/*:*"
+      ]
+    },
+    {
       "Sid": "WebWakesEngine",
       "Effect": "Allow",
       "Action": "ec2:StartInstances",

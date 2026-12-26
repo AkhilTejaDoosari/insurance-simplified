@@ -1,0 +1,15 @@
+# The live website's settings on AWS Amplify (002 T047). Not secret; a change goes live with the next
+# approved release. The release adds three secrets (WEB_SECRETS in infra/ops/web-release.sh) and two
+# values that depend on the account and the domain: S3_BUCKET and ENGINE_URL. AWS fills in AWS_REGION
+# and AMPLIFY_BACKEND_URL. Leave every SUPABASE_* name out.
+# What each name means: infra/web-vercel/production.env.example.
+DATABASE_PROVIDER=amplify
+OBJECT_STORE_PROVIDER=s3
+ENGINE_SLEEPS=1
+ENGINE_JOBS=1
+OPS_COUNTER_STORE=postgrest
+# The owner's limits (D-138, D-142), the same numbers as the engine's
+OPS_DAILY_SPEND_CAP_USD=2
+OPS_MONTHLY_SPEND_CAP_USD=5
+OPS_COST_ENGINE_DOCUMENT_USD=0.20
+OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY=5

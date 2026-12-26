@@ -8,8 +8,8 @@ Terraform builds one small EC2 server, off until a visitor needs it, that runs t
 private S3 bucket for uploads, the image registry, and CloudWatch for logs, dashboard and
 alerts. Terraform changes AWS only from GitHub Actions, after the owner clicks Approve. A small separate stack holds the state file, the deployer and GitHub roles, the Region lock and the budget stop; it is built first and
 never removed. The $20 budget and the anomaly alert already exist, made by hand. The web
-app stays on Vercel; it gets an S3 adapter behind the existing storage interfaces and reaches S3 with short-lived
-access from Vercel's own identity. GitHub Actions scans, builds and publishes images and deploys after the
+app moves to AWS Amplify (D-148); it gets an S3 adapter behind the existing storage interfaces and reaches S3 with the short-lived
+access of its own role. GitHub Actions scans, builds and publishes images and deploys after the
 owner's approval. Commands and undo steps come from [runbook.md](./runbook.md).
 
 ## Technical Context
@@ -19,7 +19,7 @@ owner's approval. Commands and undo steps come from [runbook.md](./runbook.md).
 
 **Primary Dependencies**: **New in `infra/`**: Terraform provider `hashicorp/aws`. **New in `web/`**: `@aws-sdk/client-s3`, `@aws-sdk/client-ec2` (start the
 server, read its state),
-`@aws-sdk/s3-request-presigner`, `@vercel/oidc-aws-credentials-provider`. Nothing new in `engine/`. Exact versions are
+`@aws-sdk/s3-request-presigner`, `@aws-amplifygen3/adapter-nextjs` (build only, D-148; it replaced `@vercel/oidc-aws-credentials-provider`). Nothing new in `engine/`. Exact versions are
 pinned when added (T003, T014). **New in CI**: `pip-audit`, `npm audit`, Trivy (image scan), all pinned.
 
 **Storage**: Postgres in AWS Amplify (D-149; was Supabase) · S3 for PDFs and the sample (**owner of PDF bytes changes from Supabase Storage

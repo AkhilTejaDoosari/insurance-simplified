@@ -1,8 +1,7 @@
 # Hosting (specs/002-aws-launch/plan.md; docs/operations.md §4):
 #
-#   browser -> Vercel Hobby (web/, Next.js) -> engine and worker on one sleeping EC2 server
-#                         |-> S3 (PDFs)         (this stack, us-east-2)
-#                         \-> Supabase free tier (Postgres)
+#   browser -> AWS Amplify (web/ and its Postgres; web-release.yml, not this stack) -> engine and worker on one sleeping EC2 server
+#                         \-> S3 (PDFs)         (this stack, us-east-2)
 #
 # The AWS part is planned and applied only by .github/workflows/infra.yml, after the owner's Approve
 # (D-145). The Vercel and Supabase parts stay switched off there; both exist already, made by hand.

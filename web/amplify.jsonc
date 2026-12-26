@@ -1,8 +1,9 @@
 {
-  // AWS Amplify settings of the website and its database (D-148, D-149). The `deploy` block comes with
-  // the release workflow (002 T047); nothing is deployed from this file before that.
-  // Tables: web/migrations/, applied by each deployment.
+  // AWS Amplify settings of the website and its database (D-148, D-149). Only the approved release
+  // (.github/workflows/web-release.yml) deploys. Tables: web/migrations/, applied by each deployment.
   "name": "insurance-simplified",
+  // What the release builds in GitHub and uploads finished; Amplify itself builds nothing.
+  "deploy": { "install": "npm ci", "build": "npx --no-install adapter-nextjs build", "output_directory": ".amplify" },
   "backend": {
     "database": {
       // The free plan's limits, written down so that a bigger plan never raises them by itself

@@ -3,8 +3,8 @@
 Used by T005 and T026 to T031. Names only, never values. What has been run is only in `tasks.md`. If a step differs from `tasks.md`,
 `tasks.md` wins. Checks after the launch: [quickstart.md](./quickstart.md).
 
-**The way back for the code** is the tag `checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests only and
-deploys nothing (D-138).
+**The way back for the code** is the tag `checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests and
+builds; nothing goes live without your Approve click (D-138).
 
 **Until the launch**, https://insurance-simplified-demo.vercel.app is still the old version and still sends
 uploads to the engine on Starkwolf. Keep that server on until the quickstart passes; switched off sooner,
@@ -37,7 +37,6 @@ aws configure set region us-east-2 --profile bootstrap-once # first: login asks 
 aws login --profile bootstrap-once                         # pick akhil-admin in the browser; paste nothing more until it is done
 export AWS_PROFILE=bootstrap-once
 export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
-export TF_VAR_vercel_team_slug=<the part after vercel.com/ in your team's address>
 # the budget must be monthly and $20 before any plan; Terraform checks only the $20 (its AWS provider does not read the period)
 aws budgets describe-budget --budget-name "My Monthly Cost Budget" \
   --account-id "$(aws sts get-caller-identity --query Account --output text)" \
@@ -78,8 +77,7 @@ In GitHub → **Settings**:
    ```
 2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID`, 12 digits without dashes (a secret only so that the public logs hide it),
    and secret `ALERT_EMAIL`, the address that gets the budget and alarm emails. The first plan fails without it.
-3. On the same page under **Variables**, two names, no secrets: `VERCEL_TEAM_SLUG` (the same as above) and `VERCEL_PROJECT` =
-   `insurance-simplified-demo`. `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
+3. On the same page under **Variables**: `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
    For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` = `2` and `OPS_MONTHLY_SPEND_CAP_USD` = `5`.
 4. **Last**, there too: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
    itself, without any approval rule. Until T006 is done, run only `proof`.
@@ -97,6 +95,35 @@ Only then: `aws login --profile aws-view`, and before anyone uses it `aws sts ge
 
 **Undo:** none needed; what it creates costs a few cents a month at most.
 
+## 0b. Bootstrap a second time, by the owner (T048)
+
+Done once already: step 0. This adds the website's release role, lets the website write its own log, and removes Vercel's access to AWS. Only after PR 6
+is merged, in your own Terminal, in the checkout that has `backend_override.tf`:
+
+```sh
+git switch main && git pull --ff-only
+cd infra/terraform/bootstrap
+aws configure set region us-east-2 --profile bootstrap-once
+aws login --profile bootstrap-once                         # pick akhil-admin in the browser
+export AWS_PROFILE=bootstrap-once
+export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
+terraform init
+terraform plan -out=boot.tfplan                            # expect: 2 to add, 1 to change, 1 to destroy
+```
+
+To add: the role `insurance-boot-github-web` and its policy. To change: the policy `insurance-boot-boundary`. To destroy: Vercel's identity provider, and
+nothing else. Any other line: stop and show it to Claude. Only then:
+
+```sh
+terraform apply boot.tfplan                                # starts at once, asks nothing
+rm boot.tfplan
+aws logout --profile bootstrap-once
+```
+
+Sign out in the browser too. Then run `infra` with mode `proof` and approve it, and on the Mac `bash infra/ops/aws-proof.sh view`: everything refused.
+
+**Undo:** the old site does not use this access. To take the new role away, revert the commit and apply again the same way.
+
 ## 1a. Paste the keys (T005, and whenever a key changes)
 
 Three parameters exist after bootstrap, each holding the word PLACEHOLDER:
@@ -113,7 +140,7 @@ Three parameters exist after bootstrap, each holding the word PLACEHOLDER:
 6. Check: each one shows **Version 2** or higher. Don't click "Show decrypted value" while sharing your screen.
 7. **Sign out.**
 
-`ENGINE_SERVICE_TOKEN` must be the same value as in Vercel. A running engine uses a changed key only after a restart. Terraform never puts the
+`ENGINE_SERVICE_TOKEN` must be the same value as the secret of that name in GitHub's `production` environment (step 5). A running engine uses a changed key only after a restart. Terraform never puts the
 placeholder back and never stores a real value.
 
 ## 1. AWS, from Terraform (T026)
@@ -133,7 +160,7 @@ uploads are read by the background worker.
 
 **Undo:** run the `infra` workflow with `destroy` and approve it. It removes the main stack only. The bootstrap stack, the budget and the anomaly alert stay.
 
-**To stop all server cost at once:** run the `infra` workflow with `stop` and approve it. It removes the Vercel role's start permission
+**To stop all server cost at once:** run the `infra` workflow with `stop` and approve it. It removes the website role's start permission
 and stops the server. The
 address, disk and images still cost about $5.40 a month until the stack is destroyed.
 
@@ -162,10 +189,9 @@ that release. To stop AI only: empty `ENGINE_SPEND_CAP_USD` in `live.settings` a
 
 The AWS database starts empty, and the website's release creates its tables from `web/migrations/` (D-149). Nothing is copied: visitor data
 lives 24 hours. The owner's yes is for the file `20261226233000_first_tables.sql`. The names to set: `DATABASE_PROVIDER` = `amplify`; no
-`SUPABASE_*` name on AWS. The environment's role permissions must be on **full**, or the site loses S3 and the engine's server (AWS's
-default lets it reach only its database).
+`SUPABASE_*` name on AWS. The release sets all this, and the role permissions to **full**: AWS's default would keep the site from S3 and the engine's server.
 
-If the database is paused (limit reached, or 7 days unused): `aws amplifygen3 backend resume`, through an approved workflow.
+If the database is paused (limit reached, or 7 days unused): run **Website release** with mode `resume` and approve it.
 
 **Undo:** the old site never left Supabase, so nothing has to go back. Rolling the website back does not remove the tables.
 
@@ -186,43 +212,35 @@ This saved reading has both deductibles; each of the final three runs missed a v
 Expect `documents=2 pages=12`. It overwrites the hosted sample. Then GitHub → **Actions** → **Copy samples** → **Run workflow** → approve it. It needs the GitHub variable `SUPABASE_STORAGE_BUCKET`
 (the bucket's name) next to the others. **Undo:** seed the old pair again and copy again.
 
-## 5. Web on Vercel, after steps 2 to 4 (T030)
+## 5. Website on AWS Amplify, after steps 0b and 2 to 4 (T030)
 
-The Vercel CLI is not installed on this Mac (`npm i -g vercel`, then `vercel login`). Set `ENGINE_URL`
-to the new HTTPS address, `ENGINE_SERVICE_TOKEN` to the engine's token, and the web names in the table
-above. All names: `infra/web-vercel/production.env.example`. In the project's settings, **OIDC** (Vercel's identity tokens) must be on with issuer mode
-**Team**; `AWS_REGION` must be typed as `us-east-2`, or Vercel fills in its own Region and uploads fail.
+Every push to `main` that changes the website builds it, waits for CI and, after your approval, publishes exactly that build
+(`.github/workflows/web-release.yml`). Nothing is typed in AWS. The settings that are not secret are in `infra/ops/web.settings`.
 
-```sh
-cd web && vercel link            # project insurance-simplified-demo, root web/
-vercel env ls production         # names only
-vercel deploy --prod
-```
+1. GitHub → **Settings → Environments → production → Environment secrets**, two secrets:
+   - `ENGINE_SERVICE_TOKEN`: the same value as in AWS Parameter Store (step 1a);
+   - `OPS_COUNTER_KEY_SALT`: a new random value, from `openssl rand -hex 32`.
+   `CRON_SECRET` exists already as a repository secret and stays the same, because the old site uses it too.
+2. The same **Settings** → **Secrets and variables → Actions → Variables**: `AWS_WEB_READY` = `true`.
+3. **Actions → Website release → Run workflow** (mode `release`), then **Review deployments** → approve. The first run also makes the app and
+   its empty database. It ends with the new address. If its check fails, there is no older version to go back to; the old site is untouched.
+4. Variables again: `OLD_SITE_URL` = the old address now in `APP_BASE_URL`, then `APP_BASE_URL` = the new address, both without a slash at
+   the end. The hourly deletion then cleans both sites.
+5. Approve two more runs, in this order, because both hold the site's address: **infra** (mode `apply`; the browser may then upload to
+   S3) and **Engine release** (**Re-run all jobs**; the engine then takes its work from the new site).
+6. Run **Expire sessions** by hand and open its log. It must show counts for both sites, not "skipped".
 
-**Undo:** Vercel dashboard > Deployments > the previous one > Promote (it needs its old `ENGINE_URL`).
+Uploads work only after 5. Share the address only after the whole quickstart passes.
 
-### 5a. Bot protection (before the site is shared)
+**Bot protection:** Vercel's challenge does not exist here (D-148). The app's own limits stay.
 
-Vercel's own, free, no account or key. The Terraform for it is switched off, so set it by hand. In the project: **Firewall**.
+**Undo:** set `APP_BASE_URL` back to the old address and empty `OLD_SITE_URL`. A later version that fails its check goes back by itself; otherwise
+revert the commit, push and approve. Tables that a release changed stay changed.
 
-1. **Rules**: add two custom rules, action **Bypass**: path starts with `/api/internal/`; header `x-ops-check` equals the value of
-   `OPS_CHECK_TOKEN`. Without them the hourly deletion, the engine's worker and the daily test upload are blocked.
-2. **Rules → Bot Management → Bot Protection → Challenge**, then **Review Changes → Publish**. Command-line version: `infra/README.md` §4.
+### 5a. GitHub secrets for the scheduled jobs
 
-**Undo:** set Bot Protection to Off and publish.
-
-### 5b. GitHub secrets for the scheduled jobs (right after the deploy)
-
-GitHub → **Settings → Secrets and variables → Actions**. **A job without its value skips and still shows green.**
-
-| Name | Kind | Used by |
-| --- | --- | --- |
-| `CRON_SECRET` | secret, the same value as in Vercel | the hourly deletion after 24 hours |
-| `OPS_CHECK_TOKEN` | secret, the same value as in the firewall rule | daily test upload, health check |
-| `SUPABASE_OPS_KEY` | secret, a second Supabase secret key | daily keep-alive, spend alerts |
-| `SUPABASE_URL` | variable | daily keep-alive, spend alerts |
-
-Then run **Expire sessions** by hand and open its log. It must show counts, not "skipped".
+**A job without its value skips and still shows green.** `CRON_SECRET`: the hourly deletion and warnings. `OPS_CHECK_TOKEN`: only for Vercel's
+firewall, not needed on AWS. `SUPABASE_OPS_KEY` and the variable `SUPABASE_URL`: only the old site's keep-alive and spend alerts, until T050.
 
 ## If the live check fails
 

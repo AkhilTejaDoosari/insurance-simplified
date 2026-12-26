@@ -142,7 +142,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   non-2xx answer (including 503 when a deletion failed and stays DELETING) fails the run;
   the next run retries. Configuration, in the repository's Actions settings: secret
   `CRON_SECRET` (the same value as the web app's `CRON_SECRET`) and variable
-  `APP_BASE_URL` (the deployed https origin). Either one missing → the job ends green with
+  `APP_BASE_URL` (the deployed https origin); while the old site is still up, `OLD_SITE_URL` gets the same sweep. One of the first two missing → the job ends green with
   a "skipped" notice, so a green run alone does not prove a deletion: read its log. GitHub scheduling is
   best effort: runs start only from the default branch, can start late (minutes, longer
   at busy times) or be dropped, and a public repository's schedules are disabled after
@@ -215,7 +215,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; pauses at its limit and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; names in `infra/web-vercel/production.env.example` (moves in T048) | `web/tests/ops/vercel-env.test.ts`, `aws-plan.test.ts` |
+| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; pauses at its limit and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; released by `.github/workflows/web-release.yml` with `infra/ops/web.settings`; all names: `infra/web-vercel/production.env.example` (moves in T050) | `web/tests/ops/web-release.test.ts`, `vercel-env.test.ts`, `aws-plan.test.ts` |
 | `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
 | Database | **AWS Amplify's own Postgres**, $0 (D-149). Until T030 passes, the old site still uses the Supabase free tier, with its daily keep-alive | `web/amplify.jsonc`, `web/migrations/`; access: the role in `modules/uploads-s3` | `web/tests/ops/amplify-database.db.test.ts` (local stand-in), `web/tests/unit/db-rest.test.ts` |
 | Uploaded files | **S3** (D-139); the old site: Supabase Storage | `modules/uploads-s3` | `web/tests/unit/storage-contract.test.ts` |

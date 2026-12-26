@@ -16,9 +16,9 @@ const ROUTE_PATH = "/api/internal/expire-sessions";
 const ROUTE_FILE = path.join(REPO, "web/app/api/internal/expire-sessions/route.ts");
 const text = readFileSync(WORKFLOW, "utf8");
 
-/** The `run: |` block of the only step, de-indented. */
-function runBlock(yaml: string): string {
-  const lines = yaml.split("\n");
+/** The first `run: |` block after `from`, de-indented. */
+function runBlock(yaml: string, from = ""): string {
+  const lines = yaml.slice(Math.max(0, yaml.indexOf(from))).split("\n");
   const start = lines.findIndex((l) => /^\s+run: \|\s*$/.test(l));
   expect(start).toBeGreaterThan(-1);
   const body: string[] = [];
@@ -50,9 +50,9 @@ writeFileSync(
 );
 chmodSync(path.join(bin, "curl"), 0o755);
 
-function runStep(env: Record<string, string>, curlExit = 0) {
+function runStep(env: Record<string, string>, curlExit = 0, file = script) {
   const dir = mkdtempSync(path.join(work, "run-"));
-  const r = spawnSync("bash", [script], {
+  const r = spawnSync("bash", [file], {
     // only these variables: no CRON_SECRET/APP_BASE_URL leaks in from the test runner
     env: { NODE_ENV: "test", PATH: `${bin}:${process.env.PATH}`, FAKE_CURL_DIR: dir, FAKE_CURL_EXIT: String(curlExit), ...env },
     encoding: "utf8",
@@ -129,5 +129,26 @@ describe("expire-sessions workflow step (fake curl)", () => {
     const r = runStep({ CRON_SECRET: SECRET, APP_BASE_URL: "https://app.example" }, 22);
     expect(r.status).not.toBe(0);
     expect(r.out).not.toContain(SECRET);
+  });
+});
+
+describe("the old site, while both are up (002 T030 to T050)", () => {
+  const old = path.join(work, "old.sh");
+  writeFileSync(old, runBlock(text, "- name: The same on the old site"));
+
+  it("is swept too, even when the new site's sweep failed", () => {
+    expect(text.slice(text.indexOf("- name: The same on the old site"))).toMatch(/^.*\n\s+if: \$\{\{ !cancelled\(\) \}\}/);
+    const r = runStep({ CRON_SECRET: SECRET, OLD_SITE_URL: "https://old.example/" }, 0, old);
+    expect(r.status).toBe(0);
+    expect(r.args).toContain(`https://old.example${ROUTE_PATH}`);
+    expect(r.args!.join(" ") + r.out).not.toContain(SECRET);
+    expect(r.stdin).toBe(`Authorization: Bearer ${SECRET}\n`);
+  });
+
+  it("does nothing without the variable; fails without the secret, on http and on a refusal", () => {
+    expect(runStep({ CRON_SECRET: SECRET }, 0, old)).toMatchObject({ status: 0, args: null });
+    expect(runStep({ OLD_SITE_URL: "https://old.example" }, 0, old)).toMatchObject({ status: 1, args: null });
+    expect(runStep({ CRON_SECRET: SECRET, OLD_SITE_URL: "http://old.example" }, 0, old)).toMatchObject({ status: 1, args: null });
+    expect(runStep({ CRON_SECRET: SECRET, OLD_SITE_URL: "https://old.example" }, 22, old).status).not.toBe(0);
   });
 });

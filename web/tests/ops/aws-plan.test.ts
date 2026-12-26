@@ -76,7 +76,9 @@ describe("the main AWS stack", () => {
       ["amplifygen3:Connect", "arn:aws:amplifygen3:us-east-2:${account}:app/*/environment/*/branch/*"],
     ]);
     expect([...all.matchAll(/"amplifygen3:(\w+)"/g)].map((m) => m[1])).toEqual(["Connect"]);
-    expect(aws.uploads).toContain('"arn:aws:amplifygen3:us-east-2:${var.account_id}:app/*/environment/*/branch/*"');
+    // the role itself is narrower than its ceiling: this app's production only
+    expect(aws.uploads).toContain('"arn:aws:amplifygen3:us-east-2:${var.account_id}:app/insurance-simplified/environment/production/branch/*"');
+    expect(aws.uploads).toContain('"aws:SourceArn" = "arn:aws:amplifygen3:us-east-2:${var.account_id}:app/insurance-simplified/environment/*"');
   });
 
   it("uploads are private, encrypted, unversioned, and go by themselves after a day", () => {

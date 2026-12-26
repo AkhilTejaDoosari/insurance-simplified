@@ -14,7 +14,8 @@
 # Configuration (repository settings, names only; values never in git):
 #   secret   CRON_SECRET   the same value as the web app's CRON_SECRET
 #   variable APP_BASE_URL  the deployed app's https origin, e.g. https://example.vercel.app
-# Either one missing -> the job skips with a notice (nothing is deployed yet).
+#   variable OLD_SITE_URL  the old site's https origin, only while both sites are up (002 T030 to T050)
+# One of the first two missing -> the job skips with a notice (nothing is deployed yet).
 #
 # GitHub runs schedules on the default branch only, best effort: a run can start late
 # (often minutes, sometimes longer at busy times) or be dropped, and schedules in a
@@ -55,6 +56,28 @@ jobs:
           esac
           # The header goes to curl on stdin (printf is a shell builtin), so the secret is
           # never on a command line and never printed. The answer holds counts only.
+          printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
+            --silent --show-error --fail-with-body \
+            --proto '=https' --connect-timeout 10 --max-time 60 \
+            --request POST --header @- \
+            --write-out '\nHTTP %{http_code}\n' \
+            "$base/api/internal/expire-sessions"
+      # From the day APP_BASE_URL names the new site until the old one is off (002 T050), the old one
+      # still holds uploads of its last day: the same sweep there. OLD_SITE_URL unset -> nothing to do.
+      - name: The same on the old site
+        if: ${{ !cancelled() }}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          OLD_SITE_URL: ${{ vars.OLD_SITE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OLD_SITE_URL:-}" ]; then echo "No old site."; exit 0; fi
+          [ -n "${CRON_SECRET:-}" ] || { echo "::error title=Old site sweep::CRON_SECRET is not configured"; exit 1; }
+          base="${OLD_SITE_URL%/}"
+          case "$base" in
+            https://*) ;;
+            *) echo "::error title=Old site sweep::OLD_SITE_URL must start with https://"; exit 1 ;;
+          esac
           printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
             --silent --show-error --fail-with-body \
             --proto '=https' --connect-timeout 10 --max-time 60 \

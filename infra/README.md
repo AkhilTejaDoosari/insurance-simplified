@@ -6,7 +6,7 @@ change cloud resources or enable billing (`../docs/operations.md` §4 "Approval 
 - **Web and database:** AWS Amplify (D-148, D-149). **Engine:** Docker on one AWS server, deployed by the approved release workflow. The old site on Vercel
   and Supabase stays until the new one passes its checks. Starkwolf is retired; never deploy there (its version: `git show 3b5d01e:infra/engine-vps/deploy.sh`).
 - **AWS:** one Region, us-east-2. Look with `--profile aws-view`; changes run only in GitHub Actions after the owner clicks
-  Approve; never as admin, except the one bootstrap apply by the owner. Limits and prices: `../docs/operations.md` §4 "AWS
+  Approve; never as admin, except the bootstrap applies by the owner. Limits and prices: `../docs/operations.md` §4 "AWS
   hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.
 - **User uploads:** our own readers, plus Claude and Google's paid Gemini only with the user's consent, inside the daily and
   monthly caps, through the owner's own accounts (`engine-vps/live.settings`). KodeKey is for evaluation only; `deploy.sh` refuses it
@@ -21,15 +21,16 @@ change cloud resources or enable billing (`../docs/operations.md` §4 "Approval 
 | `engine-vps/deploy.sh` | `deploy.sh <commit> <sha256:digest>`: pull the image by digest, keys from Parameter Store into memory, start, wait for `/health`; on failure back to the previous image, files and units |
 | `engine-vps/boot.sh`, `idle-stop.sh`, `install.sh`, `lib.sh`, `systemd/` | Start after every wake; stop after 20 idle minutes or 360 minutes a day; put the systemd units in place; shared functions |
 | `engine-vps/Caddyfile` | Used only with `COMPOSE_PROFILES=tls` |
-| `web-vercel/production.env.example` | Server-only variable NAMES for the web app on Vercel (no `NEXT_PUBLIC_*`) |
+| `web-vercel/production.env.example` | Every server-only variable NAME of the web app, for the old site and the new one (no `NEXT_PUBLIC_*`) |
+| `ops/web-release.sh`, `ops/web.settings`, `ops/aws-cli.pub.asc` | The website's release on AWS Amplify (`.github/workflows/web-release.yml`), its settings that are not secret, and Amazon's public key that proves the AWS CLI |
 | `ops/supabase-keepalive.sh`, `ops/spend-alert.sh`, `ops/daily-upload-check.mjs` | Run by `.github/workflows/supabase-keepalive.yml` (daily), `spend-alert.yml` (hourly), `daily-upload-check.yml` (daily); each skips with a notice until configured |
 | `terraform/` | Root module: Vercel project (+ firewall bot protection), Supabase free project (both **off** by default: `enable_web`, `enable_supabase`) and the AWS part, which only GitHub Actions applies |
-| `terraform/bootstrap/` | AWS, applied once by the owner (002 T005): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names |
+| `terraform/bootstrap/` | AWS, applied by the owner only (002 T005, T048): state bucket, GitHub roles, `terraform-deployer`, Region lock, key names |
 | `ops/infra.sh`, `ops/aws-proof.sh` | Steps of `.github/workflows/infra.yml` (plan, Approve, apply; stop, resume, destroy) and the proof that the limits hold |
 | `terraform/modules/web-vercel/` | `vercel_project` (root `web/`), one sensitive server variable per name (refuses `NEXT_PUBLIC_*`), `vercel_firewall_config`: Bot Protection managed ruleset (`challenge`), bypass for `/api/internal/*` and the daily check header |
 | `terraform/modules/supabase-prod/` | `supabase_project`, free tier (no `instance_size`), `prevent_destroy` |
 | `terraform/modules/engine-aws/` | Network, firewall, one server (t3.medium), its role, fixed address, image registry, the $14 stop of the server |
-| `terraform/modules/uploads-s3/` | Uploads bucket (private, encrypted, 1-day rule), the web app's role for Vercel, the $14 block on waking |
+| `terraform/modules/uploads-s3/` | Uploads bucket (private, encrypted, 1-day rule), the website's role, the $14 block on waking |
 | `terraform/modules/monitoring/` | Log groups (14 days), numbers from log lines, dashboard, alarms, email topic |
 | `terraform/allowed-resources.txt` | The only AWS resource types a plan may hold; `ops/infra.sh` refuses any other |
 | `terraform/staging.tfvars.example` | Staging inputs without secrets (`OPS_DAILY_SPEND_CAP_USD = "2"`, `ENGINE_JOBS = "1"`) |
@@ -138,7 +139,7 @@ Direct accounts are the live setup (`live.settings`). For an evaluation deployme
 4. Revoke the replaced key in its provider's console. The privacy notice
    (`docs/privacy-notice-draft.md`) must name the providers actually used (§4 #48).
 
-### 3. Web on Vercel Hobby
+### 3. The old site on Vercel (until 002 T050; the new one: `../specs/002-aws-launch/runbook.md` step 5)
 
 ```bash
 cd web && vercel link            # the project; root directory web/
