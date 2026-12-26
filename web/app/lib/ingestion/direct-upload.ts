@@ -12,7 +12,7 @@
 // in the documented order (deleteSessionData), like a failed form upload.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, UPLOAD_NOT_SAVED, errorResponse } from "@/app/lib/api-errors";
 import { MAX_FILE_BYTES, MAX_FILES } from "@/app/lib/ingestion/limits";
 import { REASONS } from "@/app/demo/lib/pdf-check";
 import { readUploadedPdf, type ReadUpload } from "@/app/lib/ingestion/read-upload";
@@ -118,7 +118,7 @@ export async function startDirectUpload(
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
-      message: "Durable storage is unavailable; upload was not saved.",
+      message: UPLOAD_NOT_SAVED,
     });
   }
   const context: Record<string, string> = {};
@@ -150,7 +150,7 @@ export async function startDirectUpload(
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
-      message: "Durable persistence failed; upload was not saved.",
+      message: UPLOAD_NOT_SAVED,
     });
   }
   const response = NextResponse.json({ sessionId, uploads }, { headers: { "cache-control": "no-store" } });
@@ -170,7 +170,7 @@ export async function finishDirectUpload(
   try {
     sessionId = requireScopeId(body.sessionId, "POST /api/upload finish");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const { writeSessionPages } = await import("@/app/lib/rag/persist-session");
   let row;
@@ -232,7 +232,7 @@ export async function finishDirectUpload(
     return errorResponse("INTERNAL_ERROR", 503, {
       requestId,
       retryable: true,
-      message: "Durable persistence failed; upload was not saved.",
+      message: UPLOAD_NOT_SAVED,
     });
   }
   try {

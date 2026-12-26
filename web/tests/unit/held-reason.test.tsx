@@ -51,6 +51,10 @@ describe("held reasons (D-090)", () => {
     const line = heldLine({ held: ["instructions_in_document"] }, { reason: "instructions_check_failed", hiddenPages: [] });
     expect(line).toContain("couldn't finish");
     expect(line).not.toContain("instructions_check_failed");
+    // Rule VIII: our failure is never shown as something the document says.
+    expect(line).toContain("on our side");
+    expect(line).toContain("Please try again later.");
+    expect(line).not.toContain("this document contains");
   });
 
   it("invisible text in a value's printed words", () => {

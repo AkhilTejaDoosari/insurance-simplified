@@ -153,8 +153,8 @@ export default function AccuracyPage() {
                 <dd>The document says the plan doesn&apos;t cover it.</dd>
               </div>
               <div>
-                <dt>Not mentioned</dt>
-                <dd>The app searched the document and didn&apos;t find the benefit.</dd>
+                <dt>Not stated</dt>
+                <dd>The app searched the whole document and didn&apos;t find the benefit.</dd>
               </div>
             </dl>
             <p>

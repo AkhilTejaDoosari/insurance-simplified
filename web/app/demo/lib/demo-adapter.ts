@@ -355,9 +355,10 @@ export function plainLine(f: V2Fact): string {
 export function heldLine(f: Pick<V2Fact, "held">, flagged?: V2Document["instructionsFlagged"]): string {
   const held = f.held ?? [];
   if (held.includes("instructions_in_document")) {
-    const why = flagged?.reason && flagged.reason !== "instructions_check_failed"
-      ? ` The check said: “${flagged.reason}”`
-      : " The check couldn't finish, so we held everything to be safe.";
+    // A check that failed is ours: it must never read as something the document says (rule VIII).
+    if (!flagged?.reason || flagged.reason === "instructions_check_failed")
+      return "Held back: a safety check couldn't finish. Something went wrong on our side, so no AI read this document. Please try again later.";
+    const why = ` The check said: “${flagged.reason}”`;
     return `Held back: this document contains text that looks like instructions to an AI, so no AI read it.${why}`;
   }
   if (held.includes("hidden_text"))

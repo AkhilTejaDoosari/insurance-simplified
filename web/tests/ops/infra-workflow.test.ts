@@ -37,7 +37,7 @@ describe("infra.yml", () => {
     expect(code).not.toMatch(/aws-access-key-id|aws-secret-access-key|AWS_ACCESS_KEY|AWS_SECRET/i);
     expect(code).not.toMatch(/upload-artifact|actions\/cache/);
     const secrets = [...code.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]);
-    expect(new Set(secrets)).toEqual(new Set(["AWS_ACCOUNT_ID"])); // a secret only so that logs mask it
+    expect(new Set(secrets)).toEqual(new Set(["AWS_ACCOUNT_ID", "ALERT_EMAIL"])); // both only so that the public logs mask them
   });
 
   it("pins every action to a commit", () => {

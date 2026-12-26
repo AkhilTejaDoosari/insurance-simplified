@@ -31,7 +31,7 @@ concurrency:
 env:
   MODE: ${{ inputs.mode || 'apply' }}
   AWS_REGION: us-east-2
-  # Inputs of the main stack; none is secret.
+  # Inputs of the main stack that are not secret; the alert address is, and only the plan step gets it.
   TF_VAR_github_repository: ${{ github.repository }}
   TF_VAR_site_origin: ${{ vars.APP_BASE_URL }}
   TF_VAR_vercel_team_slug: ${{ vars.VERCEL_TEAM_SLUG }}
@@ -87,6 +87,7 @@ jobs:
         if: env.MODE == 'apply' || env.MODE == 'destroy'
         env:
           STATE_BUCKET: insurance-boot-state-${{ secrets.AWS_ACCOUNT_ID }}
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
         run: bash infra/ops/infra.sh plan "$MODE"
       - if: env.MODE == 'proof'
         run: bash infra/ops/aws-proof.sh plan

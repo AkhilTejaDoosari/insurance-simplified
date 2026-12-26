@@ -29,7 +29,7 @@ For each category × plan: **Verified value** · **Not covered** (the document e
 
 ## 5. Cutoff (what is shown by default)
 - Default view shows Tier 1 and Tier 2; lower tiers collapsed as "N more categories" — user can change the cutoff.
-- Tier 2+ rows that are Not stated in **every** selected plan collapse into one line: "Not mentioned in any of these documents: …".
+- Tier 2+ rows that are Not stated in **every** selected plan collapse into one line: "Not stated in any of these documents: …".
 - Plan-specific rows always shown in their own section (nothing a plan offers is hidden by the taxonomy).
 
 ## 6. Relation to the match score

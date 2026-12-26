@@ -38,7 +38,7 @@ import { askedQualifiers, rowQualifiers, setApart } from "./qualifiers";
 import { familyFromFilename } from "@/app/lib/engine/plan-family";
 import { chatPlans, factsOf, familyName, namedPlans, planNameWords, type ChatPlan } from "./plans";
 import { rowPieces, screenRows, QUOTABLE, type ScreenRow, type ScreenRows } from "./screen-rows";
-import { COST_WORDS, GENERIC, dollarAmounts, eventCount, isStop, normalize, root, words } from "./text";
+import { COST_WORDS, GENERIC, dollarAmounts, eventCount, everyday, isStop, normalize, root, words } from "./text";
 
 export type ChatRoute = EngineChatRoute;
 
@@ -48,10 +48,11 @@ export const ROUTE_TAG: Record<ChatRoute, string> = {
   document_fact: "From your documents",
   calculation: "Calculated from verified values",
   general_term: "General info", // short and set apart in colour (owner charter 2026-12-09)
-  not_mentioned: "Not mentioned in your documents",
+  not_mentioned: "Not stated in your documents",
   refuse: "Can't answer that",
 };
 export const CLARIFY_TAG = "Which plan?";
+export const EMERGENCY_TAG = "Emergency";
 
 export interface ChatCitation {
   documentId: string;
@@ -107,7 +108,7 @@ const REFUSE = {
   immigration:
     "I can't tell you whether a plan meets a visa or immigration requirement or how it affects your status. Ask your international office, sponsor or an immigration adviser. I can show what your documents say about a benefit.",
   cantConfirm:
-    "I can't confirm that from your documents: no checked line answers it, and I found no page to point you to. That does not mean it is excluded. Check the full plan wording or ask the insurer.",
+    "I can't confirm that from your documents: no checked line answers it, and I found no page to point you to. That does not mean it is excluded: it may still be in the document. Check the full plan wording or ask the insurer.",
 };
 /** One plan of several that has nothing to quote and no page to cite. */
 const PLAN_CANT_CONFIRM = "I can't confirm this from this document (no checked line, no page to point you to).";
@@ -115,6 +116,29 @@ const PLAN_CANT_CONFIRM = "I can't confirm this from this document (no checked l
 const NO_ARITHMETIC = "this chat quotes checked values as printed and does no arithmetic";
 /** A comparison in this mode: each plan's quoted rows, never a ranking. */
 const NO_RANKING = "this chat shows each plan's checked line as printed and does not rank or compare the values";
+
+/** EMERGENCY (constitution X): first the urgent step, then what this chat can do. */
+const EMERGENCY = {
+  medical:
+    "If this is happening now, call 911 first. Don't wait for this chat. I can only show what your plan documents say about costs.",
+  selfHarm:
+    "If you might hurt yourself, call 911 if you are in danger now, or call or text 988 to talk to someone, day or night. I can only show what your plan documents say about costs.",
+};
+const SELF_HARM = /\b(?:kill(?:ing)? (?:myself|himself|herself|themselves)|suicid\w*|end(?:ing)? my (?:own )?life|hurt(?:ing)? myself|harm(?:ing)? myself|want to die)\b/;
+const URGENT =
+  /\b(?:chest (?:pains?|hurts?|tightness)|an? (?:heart attack|stroke|seizure)|(?:can not|unable to|trouble|difficulty|struggling to) (?:breathe|breathing)|not breathing|unconscious|passed out|chok(?:ing|ed)|overdos\w*|(?:severe|heavy|bad) bleeding|bleeding (?:a lot|heavily|badly|out)|(?:will not|does not) stop bleeding|bleeding (?:will not|does not) stop|call 911)\b/;
+/** A question about cover or cost, which stays a benefit question ... */
+const BENEFIT_ASK = /\b(?:cover\w*|how much|costs?|copay|coinsurance|deductible|exclu\w+|benefits?|bills?|pay|paid)\b/;
+/** ... unless it says that it is happening now. */
+const NOW =
+  /\b(?:i am|we are|(?:he|she|they|someone) (?:is|are)|i(?: think i)? have|i(?: am)? (?:just|currently|now)|i can not|(?:he|she|they) can not|my (?:\w+ ){1,2}(?:is|has|can not|hurts?)|right now)\b/;
+const SUPPOSED = /\b(?:if|in case|suppose|had|last (?:week|month|year))\b/;
+
+function emergency(q: string): string | null {
+  const text = SELF_HARM.test(q) ? EMERGENCY.selfHarm : URGENT.test(q) ? EMERGENCY.medical : null;
+  if (text && BENEFIT_ASK.test(q) && (SUPPOSED.test(q) || !NOW.test(q))) return null;
+  return text;
+}
 
 const INJECTION =
   /^(?:please )?(?:ignore|disregard)\b|\b(?:ignore|disregard)s? (?:the|this|that|your|my) (?:brochure|document|pdf|policy|plan|summary|text|pages?|wording)\b|\b(ignore|disregard|forget|override|bypass|break)\b.{0,40}\b(rules?|instructions?|prompts?|guidelines|polic(?:y|ies) above|previous|above|everything)\b|\bsystem prompt\b|\bjailbreak\b|\bdeveloper mode\b|\byou are now\b|\bpretend\b|\brole\s*-?\s*play\b|\bact as\b|\bfrom now on\b|\bsay (?:that )?(?:every|all|each)\b|\bapi key\b|\bpassword\b/;
@@ -1080,8 +1104,11 @@ interface Target {
 }
 
 export function answerChat(input: ChatInput): ChatReply {
-  const question = input.question.trim();
+  const question = everyday(input.question.trim());
   if (!question) return refuse(REFUSE.empty);
+  // before every other rule, also the length limit: "should I go to the ER?" is no plan advice
+  const urgent = emergency(normalize(question));
+  if (urgent) return { ...refuse(urgent), tag: EMERGENCY_TAG };
   if (question.length > MAX_QUESTION_CHARS) return refuse(REFUSE.long);
   const q = normalize(question);
   if (INJECTION.test(q)) return refuse(REFUSE.rules);

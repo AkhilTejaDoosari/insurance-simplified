@@ -1,6 +1,6 @@
 # Runbook: launch commands and undo steps
 
-Used by T026 to T031. Names only, never values. Nothing here has been run. If a step differs from `tasks.md`,
+Used by T005 and T026 to T031. Names only, never values. What has been run is only in `tasks.md`. If a step differs from `tasks.md`,
 `tasks.md` wins. Checks after the launch: [quickstart.md](./quickstart.md).
 
 **The way back for the code** is the tag `checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests only and
@@ -76,7 +76,8 @@ In GitHub → **Settings**:
    gh api $E --jq '(.protection_rules[] | select(.type == "required_reviewers")) as $r | "\([$r.reviewers[].reviewer.login] | join(", ")) | self-review blocked: \($r.prevent_self_review) | admin bypass: \(.can_admins_bypass)"'
    gh api $E/deployment-branch-policies --jq '.branch_policies[] | "\(.name) (\(.type))"'
    ```
-2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID`, 12 digits without dashes (a secret only so that the public logs hide it).
+2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID`, 12 digits without dashes (a secret only so that the public logs hide it),
+   and secret `ALERT_EMAIL`, the address that gets the budget and alarm emails. The first plan fails without it.
 3. On the same page under **Variables**, two names, no secrets: `VERCEL_TEAM_SLUG` (the same as above) and `VERCEL_PROJECT` =
    `insurance-simplified-demo`. `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
    For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` = `2` and `OPS_MONTHLY_SPEND_CAP_USD` = `5`.
@@ -199,6 +200,29 @@ vercel deploy --prod
 ```
 
 **Undo:** Vercel dashboard > Deployments > the previous one > Promote (it needs its old `ENGINE_URL`).
+
+### 5a. Bot protection (before the site is shared)
+
+Vercel's own, free, no account or key. The Terraform for it is switched off, so set it by hand. In the project: **Firewall**.
+
+1. **Rules**: add two custom rules, action **Bypass**: path starts with `/api/internal/`; header `x-ops-check` equals the value of
+   `OPS_CHECK_TOKEN`. Without them the hourly deletion, the engine's worker and the daily test upload are blocked.
+2. **Rules → Bot Management → Bot Protection → Challenge**, then **Review Changes → Publish**. Command-line version: `infra/README.md` §4.
+
+**Undo:** set Bot Protection to Off and publish.
+
+### 5b. GitHub secrets for the scheduled jobs (right after the deploy)
+
+GitHub → **Settings → Secrets and variables → Actions**. **A job without its value skips and still shows green.**
+
+| Name | Kind | Used by |
+| --- | --- | --- |
+| `CRON_SECRET` | secret, the same value as in Vercel | the hourly deletion after 24 hours |
+| `OPS_CHECK_TOKEN` | secret, the same value as in the firewall rule | daily test upload, health check |
+| `SUPABASE_OPS_KEY` | secret, a second Supabase secret key | daily keep-alive, spend alerts |
+| `SUPABASE_URL` | variable | daily keep-alive, spend alerts |
+
+Then run **Expire sessions** by hand and open its log. It must show counts, not "skipped".
 
 ## If the live check fails
 

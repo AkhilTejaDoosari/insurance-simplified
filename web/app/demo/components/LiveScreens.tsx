@@ -203,6 +203,7 @@ export function ChecksNotice({ busy = false }: { busy?: boolean }) {
       <div>
         <b>{busy ? BUSY_MESSAGE : "Some checks couldn't run right now"}</b>
         <div className={s.small}>
+          {busy ? "" : "Something went wrong on our side, not in your document. "}
           Anything we couldn&apos;t check is shown as &ldquo;Couldn&apos;t confirm&rdquo; with the page to look at.
           Nothing is marked verified unless both checks passed. You can try again later.
         </div>

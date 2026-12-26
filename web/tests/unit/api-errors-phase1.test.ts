@@ -33,16 +33,19 @@ describe("ApiErrorCode union — new codes", () => {
     expect(res.status).toBe(401);
   });
 
-  // 3. Legacy codes still produce their old messages
-  it("legacy codes still produce their original messages", () => {
-    expect(PUBLIC_MESSAGES.BAD_INPUT).toBe("Invalid request: sessionId and a non-empty question are required.");
-    expect(PUBLIC_MESSAGES.UNKNOWN_SESSION).toBe("Unknown session.");
+  // 3. Legacy codes still have a message
+  // 3b. Wording changed on purpose (D-147, owner 2026-12-26): every message is shown to the
+  // visitor as it is, so it says what to do next and never shows technical text.
+  it.each(Object.entries(PUBLIC_MESSAGES).filter(([code]) => code !== "UNPROCESSABLE_DOCUMENTS"))("%s says what to do next, in plain words", (_code, message) => {
+    expect(message).toMatch(/[Pp]lease (try again|upload|reload)|open it again/);
+    expect(message).not.toMatch(/LLM|API|sessionId|session capability|dependency|internal|provider|engine|durable|_/i);
+  });
+
+  it("a failure of ours says so", () => {
+    for (const code of ["INTERNAL_ERROR", "DEPENDENCY_UNAVAILABLE", "PROVIDER_UNAVAILABLE", "EXTRACTION_FAILED", "CHAT_FAILED"] as const)
+      expect(PUBLIC_MESSAGES[code]).toMatch(/^Something went wrong on our side/);
+    // each refused file carries its own reason beside this one
     expect(PUBLIC_MESSAGES.UNPROCESSABLE_DOCUMENTS).toBe("One or more files could not be processed.");
-    expect(PUBLIC_MESSAGES.PROVIDER_UNAVAILABLE).toBe(
-      'LLM provider unavailable. Set LLM_BASE_URL and LLM_API_KEY, or send engine: "fallback" to use the built-in extraction.',
-    );
-    expect(PUBLIC_MESSAGES.EXTRACTION_FAILED).toBe("Extraction failed.");
-    expect(PUBLIC_MESSAGES.CHAT_FAILED).toBe("Chat failed.");
   });
 });
 

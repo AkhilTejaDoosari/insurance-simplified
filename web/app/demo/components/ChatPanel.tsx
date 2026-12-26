@@ -100,7 +100,7 @@ export function ChatPanel(p: ChatPanelProps) {
         >
           <input
             value={q}
-            placeholder={p.placeholder ?? "Is dental covered on Globe Gold?"}
+            placeholder={p.placeholder ?? "Ask one full question"}
             aria-label="Your question"
             aria-invalid={err ? true : undefined}
             aria-describedby="demo-chat-err"

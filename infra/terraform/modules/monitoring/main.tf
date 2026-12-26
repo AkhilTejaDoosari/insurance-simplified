@@ -167,7 +167,7 @@ locals {
 }
 
 resource "aws_cloudwatch_dashboard" "main" {
-  dashboard_name = "insurance-app"
+  dashboard_name = "insurance-app-main" # the deployer role may only touch insurance-app-*
 
   dashboard_body = jsonencode({
     start = "-PT24H"

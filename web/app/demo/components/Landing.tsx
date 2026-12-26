@@ -143,7 +143,7 @@ export function Landing({
             <ul>
               {[
                 "Every fact on screen comes from your document, with its page.",
-                '"Not covered" and "not mentioned" are never mixed up.',
+                '"Not covered" and "not stated" are never mixed up.',
                 "Every insurance term is explained where it appears.",
               ].map((t) => (
                 <li key={t}>

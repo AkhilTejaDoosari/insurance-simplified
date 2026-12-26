@@ -319,7 +319,7 @@ describe("results screen on the engine's comparison", () => {
     expect(text).toContain("Couldn't confirm Check page 3");
     // the dental row's cell for the other plan; the claims row is only-one (one card, no
     // cell for the plan that doesn't mention it)
-    expect(text.match(/Not mentioned This document doesn/g)?.length).toBe(1);
+    expect(text.match(/Not stated This document doesn/g)?.length).toBe(1);
   });
 
   it("counts per plan come from the engine's sections", () => {

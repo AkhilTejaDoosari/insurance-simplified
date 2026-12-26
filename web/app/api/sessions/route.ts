@@ -65,7 +65,6 @@ export async function POST(request: NextRequest) {
       return errorResponse("DEPENDENCY_UNAVAILABLE", 503, {
         requestId,
         retryable: false,
-        message: "Durable session store is not configured",
       });
     }
     return errorResponse("INTERNAL_ERROR", 500, { requestId, retryable: true });

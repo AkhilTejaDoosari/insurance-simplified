@@ -17,7 +17,7 @@ import { loadSession } from "@/app/lib/session-store";
 import { confirmSavedEngineDocuments, tableFromEngineDocuments } from "@/app/lib/engine/read-back";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSessionCapability } from "@/app/lib/session-auth";
-import { errorResponse, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, newRequestId } from "@/app/lib/api-errors";
 import {
   comparisonTableFromPayload,
   documentFingerprint,
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
   if (!session) {
     return errorResponse("NOT_FOUND", 404, {
       requestId,
-      message: "Unknown session",
+      message: PUBLIC_MESSAGES.UNKNOWN_SESSION,
     });
   }
   // 24-hour session lifetime (app/lib/ops/session-lifetime.ts); also enforced by the
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
   if (!record) {
     return errorResponse("STATE_CONFLICT", 409, {
       requestId,
-      message: "No exportable result for this session. Re-run the comparison.",
+      message: "There is no result to export for this session. Please run the comparison again.",
     });
   }
   if (record.documentFingerprint !== documentFingerprint(session.documents)) {

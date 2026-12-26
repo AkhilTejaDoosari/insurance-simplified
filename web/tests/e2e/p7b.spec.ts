@@ -177,7 +177,7 @@ test.describe("P7b-2 engine comparison at 1440", () => {
     // couldn't confirm always with its page; "not mentioned" never in its place
     const oop = rowOf(page, /^Most you pay in a year/);
     await expect(oop.getByText("Check page 2")).toBeVisible();
-    await expect(oop.getByText("Not mentioned")).toHaveCount(0);
+    await expect(oop.getByText("Not stated")).toHaveCount(0);
     const counts = page.locator("span", { hasText: /^Made-Up Student Care Gold:/ });
     await expect(counts).toHaveText("Made-Up Student Care Gold: 3 benefits found, 2 in all plans, 1 in some, 0 only here");
 

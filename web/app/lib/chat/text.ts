@@ -39,6 +39,22 @@ const PHRASES: [RegExp, string][] = [
   [/\bin excess of\b/g, " over "],
 ];
 
+/** Everyday questions written as the insurance term they ask for. Applied to a question only, never
+ *  to a printed label. A benefit named between "pay" and "before" is left alone. */
+const EVERYDAY: [RegExp, string][] = [
+  [
+    /\b(?:how much|what)\b(?: money)? (?:do|does|would|will|must|should|did) (?:i|we|you)(?: have to| need to)? (?:pay|spend)(?: out of (?:my |our |your )?(?:own )?pocket| myself| ourselves| first)? (?:before|until) (?:my |our |the |your |this )?(?:health )?(?:insurance|plan|coverage|insurer|benefits?)(?: company)? (?:starts?|begins?|kicks? in|pays?|covers?)(?: to (?:pay|cover)| paying| covering)?(?: anything| something| its share)?/gi,
+    "what is the deductible",
+  ],
+  [/\b(?:the )?worst case (?:that )?(i|we|you)\b/gi, "the most $1"],
+  [/\bdeduct[ai]?bles?\b/gi, "deductible"],
+];
+
+/** A question with everyday wording replaced by the term it asks for. */
+export function everyday(question: string): string {
+  return EVERYDAY.reduce((s, [rx, to]) => s.replace(rx, to), question);
+}
+
 /** One word for words that mean the same thing in a benefit name. */
 const SAME: Record<string, string> = {
   max: "maximum",

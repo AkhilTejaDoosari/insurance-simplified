@@ -5,7 +5,7 @@
 // Requires valid session capability. Session ID alone is insufficient for authorization.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { loadSession } from "@/app/lib/session-store";
@@ -21,10 +21,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     requireScopeId(sessionId, "GET /api/jobs");
   } catch {
-    return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+    return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   }
   const session = await loadSession(sessionId);
-  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: "Unknown session" });
+  if (!session) return errorResponse("NOT_FOUND", 404, { requestId, message: PUBLIC_MESSAGES.UNKNOWN_SESSION });
   try {
     const jobs = await jobStore().list(sessionId);
     const names = new Map(session.documents.map((d) => [d.documentId, d.filename] as const));

@@ -3731,3 +3731,18 @@ Owner decision. Replaces the GitHub route for keys in D-145 item 4; `infra/ops/p
    applies. Every GitHub role is denied reading or writing them.
 3. **The $14 stop is split** (found in T004): bootstrap holds its role and policy; the two budget actions are created in the main stack,
    because each must name an existing role or server.
+
+### D-147 — Audit before the launch: five rules, clearer failures, old hosting text archived (2026-12-26)
+
+Owner decision, after an audit of the app at f281bf1. Constitution 2.2.0 → 2.3.0 (principles VIII to XII).
+
+1. **Failures are ours.** Every public error text says whose problem it is and what to do next (`web/app/lib/api-errors.ts`). The test that
+   fixed the old texts now checks the rule instead.
+2. **One wording per state.** "Not mentioned" became "Not stated" on every screen, as the PDF report already said. The meaning is
+   unchanged: only after the engine searched the whole document. The chat still never says it (order of 2026-12-02).
+3. **Emergencies first.** The chat answers 911 (and 988 for self-harm) before any other rule. A question about cover or cost stays one,
+   unless it says that it is happening now.
+4. **The 10 questions** are a test that runs on every change, and a line of the live checklist.
+5. **Documents describe today.** The Google Cloud Run, Starkwolf and V1 workspace texts moved to `docs/archive/`, word for word.
+6. **Alert address:** from the GitHub secret `ALERT_EMAIL`, because the AWS provider never returns the budget's subscribers.
+7. **Rejected:** asking a model to rephrase chat questions. A few fixed everyday wordings cover the known misses at no cost.

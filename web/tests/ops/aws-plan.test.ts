@@ -92,6 +92,21 @@ describe("the main AWS stack", () => {
     expect(all).toContain('data "aws_budgets_budget" "monthly"');
   });
 
+  it("gets the alert address from the workflow's secret: the budget lookup never returns it", () => {
+    expect(all).not.toMatch(/\.notification\b/);
+    expect(all).toMatch(/email\s+= var\.alert_email/);
+    for (const v of all.matchAll(/^variable "alert_email" \{[\s\S]*?^\}/gm)) expect(v[0]).toMatch(/sensitive\s+= true/);
+    const wf = read(".github/workflows/infra.yml");
+    expect(wf.match(/ALERT_EMAIL/g)).toHaveLength(1);
+    expect(wf).toContain("TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}");
+  });
+
+  it("names the dashboard as the deployer role allows", () => {
+    const name = aws.monitoring.match(/dashboard_name = "([^"]+)"/)![1];
+    const prefix = read("infra/terraform/bootstrap/policies/deployer.json.tftpl").match(/dashboard\/([\w-]+)\*/)![1];
+    expect(name.startsWith(prefix), `${name} is outside ${prefix}*`).toBe(true);
+  });
+
   it("keeps logs 14 days and alerts at the contract's numbers", () => {
     expect(aws.monitoring).toMatch(/retention_in_days = 14/);
     expect(aws.monitoring).toContain("requests >= 20");

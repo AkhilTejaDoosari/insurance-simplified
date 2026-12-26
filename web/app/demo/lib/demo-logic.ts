@@ -229,7 +229,7 @@ export function demoModel(B: DemoBundle) {
       if (!c) {
         tot += w;
         unk.push(lab);
-        li.push({ mark: "unknown", text: lab + " — not mentioned" });
+        li.push({ mark: "unknown", text: lab + " — not stated" });
         return;
       }
       if (c.s == "u" || c.s == "k") {
@@ -441,7 +441,7 @@ export function demoModel(B: DemoBundle) {
   function whatIf(ids: string[]): WhatIfRow[] {
     return ids.map((id) => {
       const c = F(id, "ded");
-      if (!c) return { id, fact: undefined, how: "Deductible not mentioned", amount: 0 };
+      if (!c) return { id, fact: undefined, how: "Deductible not stated", amount: 0 };
       // only a verified deductible is worked out: a couldn't-confirm or conflicting cell has
       // no amount, and was shown as "$0 No deductible" (owner 2026-12-05, evidence-core §6)
       if (c.s != "v")

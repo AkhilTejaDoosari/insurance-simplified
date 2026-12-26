@@ -7,7 +7,7 @@
 // Answers 204; reporting the same fact again is the same row.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
+import { PUBLIC_MESSAGES, errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { loadSession } from "@/app/lib/session-store";
@@ -31,7 +31,7 @@ export async function POST(
   } catch {
     return errorResponse("NOT_FOUND", 404, {
       requestId,
-      message: "Unknown session",
+      message: PUBLIC_MESSAGES.UNKNOWN_SESSION,
     });
   }
   const body = (await request.json().catch(() => null)) as {
@@ -54,7 +54,7 @@ export async function POST(
   if (!session)
     return errorResponse("NOT_FOUND", 404, {
       requestId,
-      message: "Unknown session",
+      message: PUBLIC_MESSAGES.UNKNOWN_SESSION,
     });
   // "<documentId>~<level>|<key>" or "<documentId>|<key>": the document must be this session's
   const documentId = factKey.split("|")[0].split("~")[0];
