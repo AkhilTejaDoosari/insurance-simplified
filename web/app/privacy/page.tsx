@@ -76,7 +76,7 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
             <dl className={a.terms}>
               <div>
                 <dt>Your PDFs</dt>
-                <dd>With the text of their pages and what we read from them, to show you the results. Deleted after 24 hours.</dd>
+                <dd>With their file names, the text of their pages and what we read from them, to show you the results. Deleted after 24 hours.</dd>
               </div>
               <div>
                 <dt>One cookie</dt>
@@ -85,8 +85,8 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
               <div>
                 <dt>Your IP address</dt>
                 <dd>
-                  Stored only as a scrambled code (a one-way hash), to limit how often one visitor can use the site. Deleted
-                  within about a day.
+                  Stored only as a scrambled code (a one-way hash), to limit how often one visitor can use the site.
+                  Usually deleted within 3 days.
                 </dd>
               </div>
               <div>
@@ -187,7 +187,7 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
               </div>
               <div>
                 <dt>Supabase</dt>
-                <dd>Our database: the text of the pages, the results and the scrambled IP codes. No PDFs.</dd>
+                <dd>Our database: file names, the text of the pages, the results and the scrambled IP codes. No PDFs.</dd>
               </div>
               <div>
                 <dt>GitHub</dt>

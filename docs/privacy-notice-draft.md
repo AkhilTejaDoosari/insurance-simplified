@@ -33,6 +33,8 @@ Two lines need a clear yes, on the page and beside the AI consent box:
 | Google gets the text of every page first | `engine/app/recovery/instructions.py` `requests()` |
 | Claude gets the unsettled pages and the pages next to them | `engine/app/recovery/pipeline.py` |
 | No early deletion by the visitor: `DELETE /api/upload` exists, but no screen offers it | `web/app/api/upload/route.ts` |
+| The scrambled IP code: a 2-day counter, cleaned up a day after it ends | `web/app/lib/ops/visitor-limit.ts`, `db/migrations/0009_ops_counters.sql` |
+| No AI writes the plain-English lines (D-112), so the consent box no longer says so | `engine/app/api/extract.py` `_plain_lines` |
 | Logs kept 14 days at Amazon; Vercel keeps them 1 hour | `infra/terraform/modules/monitoring/main.tf` |
 
 ## Sources (read 2026-12-23; Supabase backup, deletion and terms pages 2026-11-30; Gemini terms and Anthropic data residency 2026-12-26)
