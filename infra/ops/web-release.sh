@@ -16,7 +16,7 @@ set -euo pipefail
 app=insurance-simplified
 stage=production
 CLI_VERSION=2.44.6 # amplifygen3 needs 2.43 or newer; GitHub's runners had 2.42 (2026-12-26)
-CLI_KEY=FB5DB77FD5C118B80511ADA8A6310ACC4672475C
+CLI_SIGNER=FB5DB77FD5C118B80511ADA8A6310ACC4672475C # fingerprint of the public key in aws-cli.pub.asc, not a secret
 WEB_SECRETS="ENGINE_SERVICE_TOKEN CRON_SECRET OPS_COUNTER_KEY_SALT"
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -45,7 +45,7 @@ case "${1:-}" in
     export GNUPGHOME="$work/gpg"
     gpg --batch --quiet --import "$here/aws-cli.pub.asc" 2>"$log" || fail "could not read Amazon's public key"
     signed=$(gpg --batch --status-fd 1 --verify "$work/cli.zip.sig" "$work/cli.zip" 2>"$log") || fail "the AWS CLI is not signed by Amazon"
-    grep -qE "^\[GNUPG:\] VALIDSIG .*\b$CLI_KEY\$" <<<"$signed" || fail "the AWS CLI is not signed by Amazon"
+    grep -qE "^\[GNUPG:\] VALIDSIG .*\b$CLI_SIGNER\$" <<<"$signed" || fail "the AWS CLI is not signed by Amazon"
     unzip -q "$work/cli.zip" -d "$work" || fail "could not unpack the AWS CLI"
     "$work/aws/install" --install-dir "${RUNNER_TEMP:?}/aws-cli" --bin-dir "$RUNNER_TEMP/aws-bin" >"$log" 2>&1 || fail "could not install the AWS CLI"
     echo "$RUNNER_TEMP/aws-bin" >>"${GITHUB_PATH:?}"

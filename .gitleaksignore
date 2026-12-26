@@ -1,0 +1,3 @@
+# Not a secret: the fingerprint of Amazon's public key for the AWS CLI (infra/ops/aws-cli.pub.asc).
+# One finding in one commit; the scan still covers everything else.
+99d922a080134cf176e10d579467af65f8d4fb84:infra/ops/web-release.sh:generic-api-key:19
