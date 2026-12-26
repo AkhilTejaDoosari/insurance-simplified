@@ -100,6 +100,15 @@ resource "aws_iam_role_policy" "web" {
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.uploads.arn}/*"
       },
+      # Its database (D-149): every request is signed with this role. The names of the app and its
+      # environment don't exist before the first release (002 T030); this account has one Amplify app.
+      {
+        Sid       = "ReachItsDatabase"
+        Effect    = "Allow"
+        Action    = "amplifygen3:Connect"
+        Resource  = "arn:aws:amplifygen3:us-east-2:${var.account_id}:app/*/environment/*/branch/*"
+        Condition = { StringEquals = { "aws:ResourceAccount" = var.account_id } }
+      },
       # It can start this one server and see its state; it cannot stop or change it.
       { Sid = "WakeEngine", Effect = "Allow", Action = "ec2:StartInstances", Resource = var.engine_instance_arn },
       { Sid = "SeeEngine", Effect = "Allow", Action = "ec2:DescribeInstances", Resource = "*" },

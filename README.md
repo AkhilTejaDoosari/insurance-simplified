@@ -39,7 +39,7 @@ The app shows the same numbers on its "How accurate is this?" page (`/accuracy`)
 ```mermaid
 flowchart LR
   you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on AWS"]
-  web <-->|"sessions, PDFs<br/>(deleted after 24 h)"| db[("Supabase<br/>Postgres + Storage")]
+  web <-->|"sessions, PDFs<br/>(deleted after 24 h)"| db[("AWS<br/>Postgres + S3")]
   web <-->|"PDF in, values with proof out"| engine["Engine<br/>Python"]
   engine -->|"1. suggest values"| reader["Reader AI<br/>Claude"]
   engine -->|"2. check the meaning"| judge["Judge AI<br/>Gemini"]
@@ -102,8 +102,8 @@ when they are absent.
 
 ## Where things are
 
-Two services share one generated contract (`contracts/openapi.json`) and Supabase (Postgres and
-private Storage): `web/` (Next.js, React, TypeScript) and `engine/` (Python, FastAPI, Pydantic).
+Two services share one generated contract (`contracts/openapi.json`) and one store on AWS (Postgres and
+a private S3 bucket): `web/` (Next.js, React, TypeScript) and `engine/` (Python, FastAPI, Pydantic).
 
 | Need | Go to |
 | --- | --- |

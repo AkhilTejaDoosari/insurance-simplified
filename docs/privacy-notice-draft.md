@@ -21,8 +21,8 @@ Two lines, on the page and beside the AI consent box, have the owner's yes (2026
 ## Confirmed by the owner
 
 - Contact address: in `web/app/privacy/notice.ts` (2026-12-26).
-- Supabase is on the free plan (2026-12-26), which makes no automatic backups. The owner is not sure that the data was never exported by
-  hand, so the page says nothing about exports.
+- The database moves to AWS (2026-12-26, D-149). AWS makes automatic backups, keeps them one day at least, and offers no way to turn them off;
+  the owner still has to approve the sentence that says so. The page says nothing about exports made by hand.
 
 ## From the code
 
@@ -38,7 +38,8 @@ Two lines, on the page and beside the AI consent box, have the owner's yes (2026
 
 ## Sources (read 2026-12-23; Supabase backup, deletion and terms pages 2026-11-30; Gemini terms and Anthropic data residency 2026-12-26)
 
-- Supabase pricing (Free: no automatic backups): https://supabase.com/pricing
+- AWS Amplify backups (read 2026-12-26): https://docs.aws.amazon.com/amplify/latest/userguide/backend-backups.html
+- Until the switch, the old site: Supabase pricing (Free: no automatic backups): https://supabase.com/pricing
 - Supabase backups: https://supabase.com/docs/guides/platform/backups
 - Supabase Storage deletion: https://supabase.com/docs/guides/storage/management/delete-objects
 - Supabase terms §8(b) (no AI training): https://supabase.com/terms

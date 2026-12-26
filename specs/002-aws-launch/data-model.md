@@ -1,6 +1,7 @@
 # Data Model: AWS Launch
 
-No database table changes. Migration `0011_value_reports`, already in the repository, is applied to the hosted database.
+The tables move to the AWS database (D-149): `web/migrations/`, the same tables and columns as before without `chunks`. No data is copied.
+Database setting: `DATABASE_PROVIDER` = `amplify`; unset = Supabase; there is no silent change to the other one.
 
 ## StoredObject (S3)
 

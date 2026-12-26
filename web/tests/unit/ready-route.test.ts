@@ -240,3 +240,30 @@ describe("GET /api/ready", () => {
     }
   });
 });
+
+describe("GET /api/ready on the AWS database (D-149)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const ask = async (backend: string) => {
+    for (const k of VARS) vi.stubEnv(k, "");
+    vi.stubEnv("DATABASE_PROVIDER", "amplify");
+    vi.stubEnv("AMPLIFY_BACKEND_URL", backend);
+    vi.stubEnv("AWS_REGION", "us-east-2");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(String(url));
+      return new Response("{}");
+    });
+    return { checks: (await (await GET()).json()).checks, calls };
+  };
+
+  it("does not wake the sleeping database: the hourly job checks it", async () => {
+    const { checks, calls } = await ask("https://backend.test");
+    expect(checks.database).toBe("checked_hourly");
+    expect(checks).not.toHaveProperty("supabase");
+    expect(calls.filter((u) => u.includes("backend.test"))).toEqual([]);
+  });
+
+  it("is not ready when its settings are missing", async () => {
+    expect((await ask("")).checks.database).toBe("unconfigured");
+  });
+});

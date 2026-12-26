@@ -12,6 +12,7 @@
 // as absent once expired (the session lifetime, app/lib/ops/session-lifetime.ts);
 // the expiry sweep deletes them with the rest of the session.
 
+import { databaseFetch, resolveDatabase, type DatabaseConfig } from "@/app/lib/db/rest";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,6 @@ import { tmpdir } from "node:os";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import {
   isSessionDbConfigured,
-  type SessionDbConfig,
 } from "@/app/lib/session-db";
 import type { SessionDocument } from "@/app/lib/session";
 import type {
@@ -165,13 +165,8 @@ export function comparisonTableFromPayload(
   };
 }
 
-function resolveConfig(): SessionDbConfig | null {
-  if (!isSessionDbConfigured()) return null;
-  const url = process.env.SUPABASE_URL!.replace(/\/$/, "");
-  const serviceKey =
-    process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
-  if (!serviceKey) return null;
-  return { url, serviceKey };
+function resolveConfig(): DatabaseConfig | null {
+  return isSessionDbConfigured() ? resolveDatabase() : null;
 }
 
 // Local fallback (dev/tests without Supabase): mirrors the session store's
@@ -204,22 +199,14 @@ function loadLocal(sessionId: string, now: number): ComparisonResultRecord | nul
   }
 }
 
-function headers(config: SessionDbConfig): Record<string, string> {
-  return {
-    apikey: config.serviceKey,
-    authorization: `Bearer ${config.serviceKey}`,
-    "content-type": "application/json",
-  };
-}
-
 async function rest(
-  config: SessionDbConfig,
+  config: DatabaseConfig,
   path: string,
   init?: RequestInit,
 ): Promise<Response> {
-  const res = await fetch(`${config.url}${path}`, {
+  const res = await databaseFetch(config, path, {
     ...init,
-    headers: { ...headers(config), ...((init?.headers ?? {}) as Record<string, string>) },
+    headers: { "content-type": "application/json", ...((init?.headers ?? {}) as Record<string, string>) },
   });
   if (!res.ok) {
     if (

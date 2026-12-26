@@ -120,8 +120,9 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
               within about 25 hours of the upload.
             </p>
             <p>
-              Our database plan makes no automatic backups, and our file store keeps no old versions, so a deleted file is
-              gone.
+              Our file store keeps no old versions, so a deleted PDF is gone. Amazon backs up our database by itself and keeps
+              each backup for one day, so deleted text can stay in a backup for about a day longer. We can&apos;t open or
+              restore those backups on our plan.
             </p>
             <p>We can&apos;t delete text that an AI company already received. How long they keep it is below.</p>
           </div>
@@ -173,13 +174,12 @@ function PrivacyNotice({ answers }: { answers: OwnerAnswers }) {
               <div>
                 <dt>Amazon (AWS)</dt>
                 <dd>
-                  Runs this website, so everything you send passes through it. It also stores your PDFs, encrypted, and runs our
-                  reading software, both in Ohio, USA.
+                  <p>Runs this website, so everything you send passes through it.</p>
+                  <p>
+                    It also stores your PDFs, encrypted, runs our reading software, and holds our database: file names, the text
+                    of the pages, the results and the scrambled IP codes. All of this is in Ohio, USA.
+                  </p>
                 </dd>
-              </div>
-              <div>
-                <dt>Supabase</dt>
-                <dd>Our database: file names, the text of the pages, the results and the scrambled IP codes. No PDFs.</dd>
               </div>
               <div>
                 <dt>GitHub</dt>

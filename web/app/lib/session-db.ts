@@ -3,7 +3,7 @@
 // for restart-safe, cross-request authoritative session state.
 //
 // LAZINESS: importing this module never touches the network or environment.
-// Credentials resolve at call time; without SUPABASE_URL / SUPABASE_SECRET_KEY
+// The database is chosen at call time (app/lib/db/rest.ts); without its settings
 // the async methods throw SessionDbUnconfiguredError (callers treat that as
 // the honest-skip signal — tmpdir store remains the fallback).
 //
@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { generateCapability, hashCapability, verifyCapability } from "@/app/lib/session-capability";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import { sessionExpired } from "@/app/lib/ops/session-lifetime";
+import { databaseFetch, resolveDatabase, type DatabaseConfig } from "@/app/lib/db/rest";
 
 export interface SessionRow {
   id: string;
@@ -39,44 +40,28 @@ export interface UpdateSessionContextInput {
 export class SessionDbUnconfiguredError extends Error {
   constructor() {
     super(
-      "SessionDb: SUPABASE_URL and SUPABASE_SECRET_KEY are unset — skipping persistence",
+      "SessionDb: the database is not configured (app/lib/db/rest.ts) — skipping persistence",
     );
     this.name = "SessionDbUnconfiguredError";
   }
 }
 
-export interface SessionDbConfig {
-  url: string;
-  serviceKey: string;
-}
-
-function resolveSessionDbConfig(): SessionDbConfig | null {
-  const url = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
-  if (!url || !serviceKey) return null;
-  return { url: url.replace(/\/$/, ""), serviceKey };
+function resolveSessionDbConfig(): DatabaseConfig | null {
+  return resolveDatabase();
 }
 
 export function isSessionDbConfigured(): boolean {
   return resolveSessionDbConfig() !== null;
 }
 
-function restHeaders(config: SessionDbConfig): Record<string, string> {
-  return {
-    apikey: config.serviceKey,
-    authorization: `Bearer ${config.serviceKey}`,
-    "content-type": "application/json",
-  };
-}
-
 async function restRequest(
-  config: SessionDbConfig,
+  config: DatabaseConfig,
   path: string,
   init?: RequestInit,
 ): Promise<Response> {
-  const res = await fetch(`${config.url}${path}`, {
+  const res = await databaseFetch(config, path, {
     ...init,
-    headers: { ...restHeaders(config), ...(init?.headers ?? {}) },
+    headers: { "content-type": "application/json", ...((init?.headers ?? {}) as Record<string, string>) },
   });
   if (!res.ok) {
     // In development, treat missing sessions table (404) as unconfigured
@@ -186,7 +171,8 @@ export async function loadSessionDocumentsDb(sessionId: string): Promise<Durable
 }
 
 /** Every active `documents` row of this session, with or without pages (a direct upload
- *  not finished yet has rows and no pages; owner §4 #68). Scoped by owner_session; a row
+ *  not finished yet has rows and no pages; owner §4 #68). "Has pages" means page 1, which is
+ *  written last (persist-session `writeSessionPages`). Scoped by owner_session; a row
  *  whose id is outside the session's scope is never returned. */
 export async function listSessionDocumentRowsDb(
   sessionId: string,
@@ -204,7 +190,7 @@ export async function listSessionDocumentRowsDb(
     if (!doc.id.startsWith(`${scope}--`)) continue;
     const pagesRes = await restRequest(
       config,
-      `/rest/v1/pages?document_id=eq.${encodeURIComponent(doc.id)}&select=page_number&limit=1`,
+      `/rest/v1/pages?document_id=eq.${encodeURIComponent(doc.id)}&page_number=eq.1&select=page_number&limit=1`,
     );
     const hasPages = ((await pagesRes.json()) as unknown[]).length > 0;
     out.push({ durableId: doc.id, filename: doc.filename, sha256: doc.sha256, objectKey: doc.object_key, hasPages });

@@ -26,7 +26,10 @@ afterEach(() => {
 describe("privacy page (T025, FR-016)", () => {
   it("names everyone who receives data", async () => {
     const t = await text(NONE);
-    for (const who of ["Anthropic", "Google", "Amazon", "Supabase"]) expect(t).toContain(who);
+    for (const who of ["Anthropic", "Google", "Amazon", "GitHub"]) expect(t).toContain(who);
+    // the database moved to Amazon (D-149), and Amazon keeps backups of it
+    expect(t).not.toContain("Supabase");
+    expect(t).toContain("deleted text can stay in a backup for about a day longer");
     expect(t).toContain("Gets the text of every page first");
   });
 

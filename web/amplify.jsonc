@@ -1,0 +1,19 @@
+{
+  // AWS Amplify settings of the website and its database (D-148, D-149). The `deploy` block comes with
+  // the release workflow (002 T047); nothing is deployed from this file before that.
+  // Tables: web/migrations/, applied by each deployment.
+  "name": "insurance-simplified",
+  "backend": {
+    "database": {
+      // The free plan's limits, written down so that a bigger plan never raises them by itself
+      "maxBackendCapacityUnits": 1,
+      // The shortest AWS allows: deleted text stays in AWS's own backups for up to a day (privacy page)
+      "backupRetentionDays": 1
+    },
+    // The app has no accounts. AWS adds sign-in to every database, so nobody may make one.
+    "auth": {
+      "appName": "Insurance Simplified",
+      "emailAndPassword": { "enabled": true, "disableSignUp": true }
+    }
+  }
+}

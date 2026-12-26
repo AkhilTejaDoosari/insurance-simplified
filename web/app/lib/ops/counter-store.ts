@@ -2,15 +2,17 @@
 //
 // Production state is never in process memory, module globals or /tmp (AGENTS.md), so
 // every counter lives behind this interface in a durable store. The only production
-// implementation is PostgREST over the existing Supabase project, calling the
+// implementation is PostgREST over the app's database (app/lib/db/rest.ts), calling the
 // `ops_counter_hit` function from db/migrations/0009_ops_counters.sql (owner-approved
 // 2026-11-29). Until 0009 is applied and OPS_COUNTER_STORE=postgrest is set,
 // resolveCounterStore() returns null and callers fail closed (rate limits: 503 "busy" in
 // production; spend cap: no paid call).
 //
-// Edge-safe: plain fetch, no node: imports (middleware runs on the Edge runtime).
+// Edge-safe: no node: imports (middleware runs on the Edge runtime).
 // Keys are opaque (hashed client IP / capability, UTC day); never raw IPs, capabilities,
 // filenames or document content.
+
+import { databaseFetch, resolveDatabase, type DatabaseConfig, type FetchLike } from "@/app/lib/db/rest";
 
 export interface CounterHit {
   /** True when `amount` was added (the counter stays within `limit`). */
@@ -35,37 +37,27 @@ export class CounterStoreError extends Error {
   }
 }
 
-export interface PostgrestCounterConfig {
-  url: string;
-  serviceKey: string;
-}
-
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
 /** Counters in Postgres through PostgREST (db/migrations/0009_ops_counters.sql). */
 export class PostgrestCounterStore implements CounterStore {
   constructor(
-    private readonly config: PostgrestCounterConfig,
+    private readonly config: DatabaseConfig,
     private readonly fetchImpl: FetchLike = (input, init) => fetch(input, init),
   ) {}
-
-  private headers(): Record<string, string> {
-    return {
-      apikey: this.config.serviceKey,
-      authorization: `Bearer ${this.config.serviceKey}`,
-      "content-type": "application/json",
-    };
-  }
 
   async hit(key: string, amount: number, limit: number, ttlSeconds: number): Promise<CounterHit> {
     assertCounterArgs(key, amount, limit, ttlSeconds);
     let res: Response;
     try {
-      res = await this.fetchImpl(`${this.config.url}/rest/v1/rpc/ops_counter_hit`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({ p_key: key, p_amount: amount, p_limit: limit, p_ttl_seconds: ttlSeconds }),
-      });
+      res = await databaseFetch(
+        this.config,
+        "/rest/v1/rpc/ops_counter_hit",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ p_key: key, p_amount: amount, p_limit: limit, p_ttl_seconds: ttlSeconds }),
+        },
+        this.fetchImpl,
+      );
     } catch {
       throw new CounterStoreError("hit");
     }
@@ -82,9 +74,11 @@ export class PostgrestCounterStore implements CounterStore {
     if (!isCounterKey(key)) throw new RangeError("invalid counter key");
     let res: Response;
     try {
-      res = await this.fetchImpl(
-        `${this.config.url}/rest/v1/ops_counters?key=eq.${encodeURIComponent(key)}&select=value,expires_at`,
-        { headers: this.headers() },
+      res = await databaseFetch(
+        this.config,
+        `/rest/v1/ops_counters?key=eq.${encodeURIComponent(key)}&select=value,expires_at`,
+        { headers: { "content-type": "application/json" } },
+        this.fetchImpl,
       );
     } catch {
       throw new CounterStoreError("read");
@@ -119,11 +113,9 @@ type Env = Record<string, string | undefined>;
 
 /** The configured durable counter store, or null (callers then fail closed).
  *  Opt-in by OPS_COUNTER_STORE=postgrest so that no request reaches a table that has
- *  not been created; reuses SUPABASE_URL and the server-side secret key. */
+ *  not been created; the same database as everything else (app/lib/db/rest.ts). */
 export function resolveCounterStore(env: Env = process.env): CounterStore | null {
   if ((env.OPS_COUNTER_STORE ?? "").trim() !== "postgrest") return null;
-  const url = env.SUPABASE_URL;
-  const serviceKey = env.SUPABASE_SECRET_KEY ?? env.SUPABASE_SERVICE_KEY;
-  if (!url || !serviceKey) return null;
-  return new PostgrestCounterStore({ url: url.replace(/\/$/, ""), serviceKey });
+  const config = resolveDatabase(env);
+  return config ? new PostgrestCounterStore(config) : null;
 }

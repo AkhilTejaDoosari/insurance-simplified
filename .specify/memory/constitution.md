@@ -123,7 +123,7 @@ Rationale: an agent that reads an old plan as a rule builds the wrong thing.
 
 ## Fixed Boundaries
 
-- Hosting: `web/` and `engine/` on AWS, database on Supabase. The Starkwolf server is retired and
+- Hosting: `web/`, `engine/` and the database on AWS; the database is the one built into AWS Amplify, not RDS. The Starkwolf server is retired and
   MUST NOT be deployed to.
 - The full rules behind these principles live in `docs/`.
 - Free test providers never see a user's document.
@@ -159,4 +159,4 @@ An approved amendment also needs an entry in `docs/decisions.md` and a version b
 principle is removed or redefined, MINOR when one is added or widened, PATCH for wording. Every plan has a
 Constitution Check, and `/speckit-analyze` treats a conflict with a MUST as critical.
 
-**Version**: 2.4.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-26
+**Version**: 2.5.0 | **Ratified**: 2026-09-16 | **Last Amended**: 2026-12-26
