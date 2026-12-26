@@ -108,16 +108,14 @@ function unitsPerRequest(bucket: RateBucket): number {
 
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
 
-/** The client IP as set by the hosting proxy. On Vercel `x-real-ip` / the first
- *  `x-forwarded-for` entry is written by the platform; behind any other proxy these
- *  headers are only trustworthy if that proxy overwrites them (docs/operations.md).
+/** The client IP as set by the hosting proxy: the LAST `x-forwarded-for` entry. AWS adds the
+ *  visitor's address at the end and keeps what the visitor sent before it, so the first entry and
+ *  `x-real-ip` can be made up to get a fresh allowance; neither is read (D-148). If the host ever
+ *  adds an address of its own, all visitors share one allowance: stricter, never open.
  *  Null when absent or not IP-shaped: such requests share one "unknown" allowance. */
 export function clientIp(headers: Headers): string | null {
-  const real = headers.get("x-real-ip")?.trim();
-  if (real && IP_SHAPE.test(real)) return real;
-  const first = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (first && IP_SHAPE.test(first)) return first;
-  return null;
+  const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return last && IP_SHAPE.test(last) ? last : null;
 }
 
 /** The presented session capability (not verified here: it only selects a counter).

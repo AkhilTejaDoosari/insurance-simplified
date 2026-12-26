@@ -60,6 +60,17 @@
       ]
     },
     {
+      "Sid": "WebReachesItsDatabase",
+      "Effect": "Allow",
+      "Action": "amplifygen3:Connect",
+      "Resource": "arn:aws:amplifygen3:us-east-2:${account}:app/*/environment/*/branch/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "${account}"
+        }
+      }
+    },
+    {
       "Sid": "WebWakesEngine",
       "Effect": "Allow",
       "Action": "ec2:StartInstances",

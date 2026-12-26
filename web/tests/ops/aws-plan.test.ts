@@ -69,6 +69,16 @@ describe("the main AWS stack", () => {
     expect(aws.uploads).not.toContain("GenerateDataKey");
   });
 
+  it("the web role reaches its database and has no other Amplify right, in the role and in its ceiling (D-149)", () => {
+    const boundary = JSON.parse(read("infra/terraform/bootstrap/policies/boundary.json.tftpl")) as { Statement: { Action?: string | string[]; Resource?: unknown }[] };
+    const amplify = boundary.Statement.filter((s) => [s.Action ?? []].flat().some((a) => a.startsWith("amplifygen3:")));
+    expect(amplify.map((s) => [s.Action, s.Resource])).toEqual([
+      ["amplifygen3:Connect", "arn:aws:amplifygen3:us-east-2:${account}:app/*/environment/*/branch/*"],
+    ]);
+    expect([...all.matchAll(/"amplifygen3:(\w+)"/g)].map((m) => m[1])).toEqual(["Connect"]);
+    expect(aws.uploads).toContain('"arn:aws:amplifygen3:us-east-2:${var.account_id}:app/*/environment/*/branch/*"');
+  });
+
   it("uploads are private, encrypted, unversioned, and go by themselves after a day", () => {
     for (const k of ["block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"]) expect(aws.uploads).toMatch(new RegExp(`${k}\\s+= true`));
     expect(aws.uploads).toContain('prefix = "sessions/"');
@@ -76,8 +86,8 @@ describe("the main AWS stack", () => {
     expect(aws.uploads).toMatch(/allowed_origins = \[var\.site_origin\]/);
   });
 
-  it("the web role trusts one project's production by exact match, and can only start one server", () => {
-    expect(aws.uploads).toContain('"owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"');
+  it("the web role is for AWS Amplify only, and can only start one server", () => {
+    expect(aws.uploads.match(/Principal = .*/g)).toEqual(['Principal = { Service = "amplifygen3.amazonaws.com" }']);
     expect(all).not.toContain("StringLike");
     const ec2 = [...aws.uploads.matchAll(/"ec2:(\w+)"/g)].map((m) => m[1]);
     expect(ec2.sort()).toEqual(["DescribeInstances", "StartInstances"]);

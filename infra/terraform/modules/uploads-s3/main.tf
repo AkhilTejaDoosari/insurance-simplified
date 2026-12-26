@@ -67,30 +67,21 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
   }
 }
 
-# --- the web app on Vercel: short-lived access, no stored key (FR-012) ---
-
-locals {
-  vercel_issuer = "oidc.vercel.com/${var.vercel_team_slug}"
-}
+# --- the website on AWS Amplify: short-lived access, no stored key (FR-012, D-148) ---
 
 resource "aws_iam_role" "web" {
   name                  = "insurance-app-web"
   permissions_boundary  = var.boundary_arn
   force_detach_policies = true # the $14 stop may have attached insurance-boot-no-wake
 
-  # Exactly this project's production; never a preview.
+  # The trust AWS documents for a role of one's own in Amplify. Who may hand this role to an app is
+  # limited on the other side (iam:PassRole, contracts/deployer-role.md).
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = "arn:aws:iam::${var.account_id}:oidc-provider/${local.vercel_issuer}" }
-      Action    = "sts:AssumeRoleWithWebIdentity"
-      Condition = {
-        StringEquals = {
-          "${local.vercel_issuer}:aud" = "https://vercel.com/${var.vercel_team_slug}"
-          "${local.vercel_issuer}:sub" = "owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"
-        }
-      }
+      Principal = { Service = "amplifygen3.amazonaws.com" }
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -108,6 +99,15 @@ resource "aws_iam_role_policy" "web" {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.uploads.arn}/*"
+      },
+      # Its database (D-149): every request is signed with this role. The names of the app and its
+      # environment don't exist before the first release (002 T030); this account has one Amplify app.
+      {
+        Sid       = "ReachItsDatabase"
+        Effect    = "Allow"
+        Action    = "amplifygen3:Connect"
+        Resource  = "arn:aws:amplifygen3:us-east-2:${var.account_id}:app/*/environment/*/branch/*"
+        Condition = { StringEquals = { "aws:ResourceAccount" = var.account_id } }
       },
       # It can start this one server and see its state; it cannot stop or change it.
       { Sid = "WakeEngine", Effect = "Allow", Action = "ec2:StartInstances", Resource = var.engine_instance_arn },

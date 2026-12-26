@@ -1,4 +1,4 @@
-// Supabase PostgREST configuration for the durable session store (server only).
+// Database configuration for the durable session store (server only).
 //
 // The pgvector store that used to live here (upsert, cosine top-K over the match_chunks
 // RPC, the in-memory staging seam) was removed on 2026-11-29 with the embedding step on
@@ -12,30 +12,24 @@
 //
 // TRANSPORT: package.json has no `pg` (and no Supabase SDK) on purpose: plain fetch.
 // LAZINESS: importing this module never touches the network or the environment.
-// Credentials resolve at call time from SUPABASE_URL / SUPABASE_SECRET_KEY (legacy
-// fallback SUPABASE_SERVICE_KEY).
+// Which database, and how the app signs in to it: app/lib/db/rest.ts, at call time.
 
+import { databaseFetch, resolveDatabase, type DatabaseConfig } from "@/app/lib/db/rest";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 
 /** Thrown when Postgres persistence is invoked without credentials. */
 export class PostgresUnconfiguredError extends Error {
   constructor() {
-    super("Postgres persistence: SUPABASE_URL and SUPABASE_SECRET_KEY are unset");
+    super("Postgres persistence: the database is not configured (app/lib/db/rest.ts)");
     this.name = "PostgresUnconfiguredError";
   }
 }
 
-export interface PostgresConfig {
-  url: string;
-  serviceKey: string;
-}
+export type PostgresConfig = DatabaseConfig;
 
 /** Null when unconfigured — the honest-skip signal. Lazy: call, don't cache at import. */
 export function resolvePostgresConfig(): PostgresConfig | null {
-  const url = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
-  if (!url || !serviceKey) return null;
-  return { url: url.replace(/\/$/, ""), serviceKey };
+  return resolveDatabase();
 }
 
 export function isPostgresConfigured(): boolean {
@@ -53,15 +47,8 @@ export async function deleteSessionDocumentRows(sessionId: string): Promise<void
   const config = resolvePostgresConfig();
   if (!config) throw new PostgresUnconfiguredError();
   const path = `/rest/v1/documents?owner_session=eq.${encodeURIComponent(scope)}`;
-  const res = await fetch(`${config.url}${path}`, {
-    method: "DELETE",
-    headers: {
-      apikey: config.serviceKey,
-      authorization: `Bearer ${config.serviceKey}`,
-      "content-type": "application/json",
-    },
-  });
+  const res = await databaseFetch(config, path, { method: "DELETE", headers: { "content-type": "application/json" } });
   if (!res.ok) {
-    throw new Error(`Supabase REST DELETE /rest/v1/documents failed with status ${res.status}`);
+    throw new Error(`database REST DELETE /rest/v1/documents failed with status ${res.status}`);
   }
 }

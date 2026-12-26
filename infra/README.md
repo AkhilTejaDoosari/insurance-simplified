@@ -3,8 +3,8 @@
 What is applied and what is left: only `../specs/002-aws-launch/tasks.md`. Creating a file here is not permission to deploy, push,
 change cloud resources or enable billing (`../docs/operations.md` §4 "Approval boundary").
 
-- **Web:** Vercel Hobby. **Engine:** Docker on one AWS server, deployed by the approved release workflow. **Database:** Supabase
-  free tier with a daily keep-alive. Starkwolf is retired; never deploy there (its version: `git show 3b5d01e:infra/engine-vps/deploy.sh`).
+- **Web and database:** AWS Amplify (D-148, D-149). **Engine:** Docker on one AWS server, deployed by the approved release workflow. The old site on Vercel
+  and Supabase stays until the new one passes its checks. Starkwolf is retired; never deploy there (its version: `git show 3b5d01e:infra/engine-vps/deploy.sh`).
 - **AWS:** one Region, us-east-2. Look with `--profile aws-view`; changes run only in GitHub Actions after the owner clicks
   Approve; never as admin, except the one bootstrap apply by the owner. Limits and prices: `../docs/operations.md` §4 "AWS
   hosting". The $20 budget and the $5 anomaly alert were made by hand: never add them here.

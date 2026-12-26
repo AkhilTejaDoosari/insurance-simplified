@@ -22,13 +22,13 @@ server, read its state),
 `@aws-sdk/s3-request-presigner`, `@vercel/oidc-aws-credentials-provider`. Nothing new in `engine/`. Exact versions are
 pinned when added (T003, T014). **New in CI**: `pip-audit`, `npm audit`, Trivy (image scan), all pinned.
 
-**Storage**: Supabase Postgres (unchanged) · S3 for PDFs and the sample (**owner of PDF bytes changes from Supabase Storage
+**Storage**: Postgres in AWS Amplify (D-149; was Supabase) · S3 for PDFs and the sample (**owner of PDF bytes changes from Supabase Storage
 to S3**, approved by the owner 2026-12-21) · a disk volume on the server for the engine's spending records
 
 **Testing**: `terraform fmt/validate/plan`; the storage contract suite run against both adapters; existing Vitest, pytest
 and Playwright; the live-site checklist
 
-**Target Platform**: AWS us-east-2; Vercel; Supabase
+**Target Platform**: AWS us-east-2 (D-148, D-149)
 
 **Project Type**: infrastructure plus a storage adapter
 
@@ -51,7 +51,7 @@ month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions;
 | V. Private | Bucket private and encrypted; sweep unchanged; bucket rule as a second net; old store emptied; logs hold no content and last 14 days. |
 | VI. Spending | The budget alert exists before any other resource. The server sleeps when unused, is limited to 6 hours a day, and is stopped at $14. AI: $5 a month, $2 a day, $0.20 a document. |
 | VII. Small changes | Compose file, Caddy, deploy script and storage interfaces are reused. No new service of our own. |
-| Fixed boundaries | Web on Vercel, engine on AWS, database on Supabase; Starkwolf is switched off. |
+| Fixed boundaries | Web, engine and database on AWS (D-148, D-149); Starkwolf is switched off. |
 | Approvals | `terraform apply` waits for the owner's click on Approve in GitHub. Every apply, migration, deploy, tag and push is its own task that waits for the owner's yes. |
 
 **Rules in `docs/` that this feature changes** (T002 records them first): `docs/architecture.md` §1 and §3 (owner of PDF

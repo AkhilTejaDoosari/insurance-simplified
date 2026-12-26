@@ -60,8 +60,6 @@ module "uploads" {
   account_id          = local.account_id
   boundary_arn        = local.boundary_arn
   site_origin         = var.site_origin
-  vercel_team_slug    = var.vercel_team_slug
-  vercel_project      = var.vercel_project
   engine_instance_arn = module.engine.instance_arn
   budget              = local.budget
 }

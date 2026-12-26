@@ -22,6 +22,7 @@
 import { readdir, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isOpaqueScopeId, requireScopeId } from "@/app/lib/rag/ownership";
+import { databaseFetch } from "@/app/lib/db/rest";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import {
   getDefaultObjectStore,
@@ -247,9 +248,11 @@ async function orphanIds(ids: string[], config: PostgresConfig, fetchImpl: Fetch
   const known = new Map<string, string>();
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
-    const res = await fetchImpl(
-      `${config.url}/rest/v1/sessions?id=in.(${batch.map((id) => `"${id}"`).join(",")})&select=id,status`,
-      { headers: { apikey: config.serviceKey, authorization: `Bearer ${config.serviceKey}` }, cache: "no-store" },
+    const res = await databaseFetch(
+      config,
+      `/rest/v1/sessions?id=in.(${batch.map((id) => `"${id}"`).join(",")})&select=id,status`,
+      { cache: "no-store" },
+      fetchImpl,
     ).catch(() => {
       throw new PrefixStoreError("sessions lookup");
     });

@@ -88,7 +88,7 @@ describe("cloudUploadsAvailable", () => {
 
   // 002: the engine's server sleeps when unused
   it("a sleeping engine is 'undecided', never remembered as 'no AI', and asked fresh once awake", async () => {
-    const env = { ...ENV, AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web" };
+    const env = { ...ENV, ENGINE_SLEEPS: "1" };
     const asleep = vi.fn(async () => {
       throw new TypeError("fetch failed");
     });

@@ -17,7 +17,7 @@ Two services, `web/` and `engine/`, with `contracts/openapi.json` between them. 
 only `specs/002-aws-launch/tasks.md`. The earlier single-service picture is in `docs/archive/architecture-before-aws.md`.
 
 ```text
-Browser ──HTTPS──► web/ (Vercel) ──► Supabase PostgreSQL (structured state, page text)
+Browser ──HTTPS──► web/ (AWS) ──► PostgreSQL in AWS Amplify (structured state, page text)
    │                  ├── start, read state ──► engine server (EC2, us-east-2; asleep unless used)
    │                  └── short-lived access ─► S3 private bucket (original PDF bytes)
    └── one-time signed PUT ────────────────────► S3
@@ -36,7 +36,7 @@ engine server ──► web's internal job API (claims jobs, gets the PDF) · Cl
 | AI providers | Proposing and judging inside the evidence contract | Authorization, truth, citations, numbers |
 
 The engine server gets no database or bucket access. When it sleeps, reading and comparing wait for it; the home page does
-not. The `chunks` table and its functions are unused since 2026-11-29 (D-066) and stay until an approved migration drops them.
+not. The old Supabase database serves the old site until the switch (`DATABASE_PROVIDER`, D-149). Its `chunks` table and functions are unused since 2026-11-29 (D-066) and stay until an approved migration drops them.
 
 There is no embedding provider (owner, 2026-11-29: the V2 chat answers from saved
 engine facts with no retrieval, D-057). Coding tools (Claude Code, OpenCode, …) are
@@ -89,7 +89,8 @@ authoritative for anything a later request needs (D-018).
 | AI spending counters, engine wakes per day (002) | `ops_counters` (0009); the engine's own ledger is on its disk |
 | UI selections | Browser |
 
-Migrations (`db/migrations/`, append-only, expand → backfill → contract):
+The AWS database has its own files, `web/migrations/` (D-149): the same tables without `chunks`. The old Supabase ones:
+migrations (`db/migrations/`, append-only, expand → backfill → contract):
 `0001_init` (documents, pages, chunks, `match_chunks`, `fts_search_chunks`,
 global HNSW + GIN indexes, migration ledger) · `0002_object_key` · `0003_rls`
 (owner-scoped RLS) · `0004_sessions` · `0005_comparison_results` (+down) ·
@@ -162,12 +163,14 @@ app/
     evidence-verification.ts,
     evidence-ids.ts, citation.ts      Citation and quote verification
     verdicts.ts                       Verdict vocabulary
+    db/                               Which database, and signing in to it (D-149)
     rag/                              Durable upload (persist-session), Supabase config
                                       (postgres-vector), ownership scope; no retrieval
     llm/                              OpenAI-compatible client, safe prompt framing
     presentation/, report/            Adaptive presentation, PDF export
     observability/                    Request tracing and per-stage timing
-db/                                   Migrations, reference schema
+migrations/                           Tables of the AWS database
+db/                                   The old Supabase migrations
 tests/{unit,contract,integration,e2e,fixtures}
 evals/                                Corpus manifest (manifests/) and the FILT-1 run record
 scripts/                              Fixture generation, acceptance runners,

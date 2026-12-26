@@ -144,6 +144,8 @@ publishes the image, wakes the server and runs `infra/engine-vps/deploy.sh` ther
 
 1. GitHub → **Settings → Secrets and variables → Actions → Variables**: `ENGINE_PUBLIC_HOST` = the engine's host name, without `https://`.
    Without it the run ends after the scan. The name must already point at the fixed address (step 1).
+   A DuckDNS name works (owner 2026-12-26): make a new one, not the old Starkwolf name, and type the fixed address into its IP field
+   on duckdns.org. The address never changes, so no updater is needed. Let's Encrypt counts each DuckDNS name on its own.
 2. The settings (models, prices, providers, caps) are in `infra/engine-vps/live.settings`, in git. `ENGINE_CLOUD_RETENTION_REVIEWED` is
    `anthropic,gemini_paid` since the owner accepted both accounts' data-retention terms (T044); emptied, no AI model is called. A changed setting goes live with the next approved release.
 3. The three keys come from Parameter Store at every start (step 1a). The monthly limits in both provider consoles are T044.
@@ -156,18 +158,16 @@ After the 360 minutes of a day are used up, a wake lasts about a minute, so rele
 **Undo:** a release that does not become healthy goes back to the previous version by itself. Otherwise revert the commit, push and approve
 that release. To stop AI only: empty `ENGINE_SPEND_CAP_USD` in `live.settings` and release.
 
-## 3. Database, before the web (T028)
+## 3. Database, with the web (T028)
 
-Migration `0011_value_reports` adds the table for "Report a wrong value". Closing a session and the
-hourly 24-hour deletion also touch it, so **deletion fails if it is missing.** The hosted database is
-recorded at 0010.
+The AWS database starts empty, and the website's release creates its tables from `web/migrations/` (D-149). Nothing is copied: visitor data
+lives 24 hours. The owner's yes is for the file `20261226233000_first_tables.sql`. The names to set: `DATABASE_PROVIDER` = `amplify`; no
+`SUPABASE_*` name on AWS. The environment's role permissions must be on **full**, or the site loses S3 and the engine's server (AWS's
+default lets it reach only its database).
 
-```sh
-psql "$SUPABASE_DB_URL" -c "SELECT version FROM schema_migrations ORDER BY 1;"
-psql -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL" -f db/migrations/0011_value_reports.sql   # only if 0011 is not listed
-```
+If the database is paused (limit reached, or 7 days unused): `aws amplifygen3 backend resume`, through an approved workflow.
 
-**Undo:** `0011_value_reports.down.sql`, only after the web is rolled back.
+**Undo:** the old site never left Supabase, so nothing has to go back. Rolling the website back does not remove the tables.
 
 ## 4. Sample, after the engine and before the web (T029)
 

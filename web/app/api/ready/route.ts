@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { engineHealth, type EngineHealth } from "@/app/lib/engine/wake";
+import { isAmplify, resolveDatabase } from "@/app/lib/db/rest";
 import { getDefaultObjectStore, isObjectStoreConfigured, objectStoreProvider } from "@/app/lib/storage/objects";
 import { S3ObjectStore } from "@/app/lib/storage/s3-objects";
 
@@ -8,7 +9,10 @@ import { S3ObjectStore } from "@/app/lib/storage/s3-objects";
 // two set without the other is a misconfiguration and stays "unconfigured".
 // The engine alone may also be "asleep" or "waking" (002 US2): both are healthy, and asking here
 // never wakes it. "wake_failed": a wake was asked for and nothing answered within 10 minutes.
-type Check = "reachable" | "unreachable" | "unconfigured" | "off" | EngineHealth;
+// "checked_hourly": the AWS database sleeps when unused and has 100 free hours of work a month. The
+// 15-minute health alert asks this route, and asking the database each time would use them up and pause
+// it (D-149). The hourly deletion job reads it instead, and that job fails when it doesn't answer.
+type Check = "reachable" | "unreachable" | "unconfigured" | "off" | "checked_hourly" | EngineHealth;
 
 async function withTimeout(path: string, init: RequestInit, ms = 3000): Promise<Response> {
   const controller = new AbortController();
@@ -24,7 +28,12 @@ function supabaseHeaders(key: string): Record<string, string> {
   return { apikey: key, authorization: `Bearer ${key}` };
 }
 
-async function checkSupabase(): Promise<Check> {
+async function checkDatabase(): Promise<Check> {
+  if ((process.env.DATABASE_PROVIDER ?? "").trim() !== "") {
+    const database = resolveDatabase();
+    if (!database) return "unconfigured";
+    if (isAmplify(database)) return "checked_hourly";
+  }
   const url = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
   if (!url || !key) return "unconfigured";
@@ -98,15 +107,17 @@ export async function GET() {
   // embeds, so EMBEDDING_* is not a dependency (it is ignored when set). No pgvector
   // check either (§4 #37): nothing writes or reads chunks.embedding since D-059, so
   // readiness does not depend on the column a later migration drops.
-  const [supabase, storage, engine, llm] = await Promise.all([
-    checkSupabase(),
+  const [database, storage, engine, llm] = await Promise.all([
+    checkDatabase(),
     checkStorage(),
     checkEngine(),
     checkLlm(),
   ]);
-  const checks = { supabase, storage, engine, llm };
+  // the old site keeps its name for this check, so its alerts read as before
+  const checks = { [process.env.DATABASE_PROVIDER?.trim() === "amplify" ? "database" : "supabase"]: database, storage, engine, llm };
   const ready =
-    [supabase, storage].every((c) => c === "reachable") &&
+    (database === "reachable" || database === "checked_hourly") &&
+    storage === "reachable" &&
     (engine === "reachable" || engine === "asleep" || engine === "waking") &&
     (llm === "reachable" || llm === "off");
   return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503 });

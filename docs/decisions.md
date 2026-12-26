@@ -3746,3 +3746,44 @@ Owner decision, after an audit of the app at f281bf1. Constitution 2.2.0 → 2.3
 5. **Documents describe today.** The Google Cloud Run, Starkwolf and V1 workspace texts moved to `docs/archive/`, word for word.
 6. **Alert address:** from the GitHub secret `ALERT_EMAIL`, because the AWS provider never returns the budget's subscribers.
 7. **Rejected:** asking a model to rephrase chat questions. A few fixed everyday wordings cover the known misses at no cost.
+
+### D-148 — The website moves from Vercel to AWS Amplify (2026-12-26)
+
+Owner decision. Changes the hosting in D-138 and D-142; the engine, the database and the limits stay. Constitution 2.3.0 → 2.4.0.
+
+1. **Why:** Vercel's free plan is for non-commercial use only, and the app is now the owner's project at his employer. The owner wants one
+   company to run the site and one address for visitors.
+2. **What:** the website on AWS Amplify's Basic plan ($0 a month, always open; at its limit it pauses and bills nothing). The engine stays on the
+   server that sleeps. Visitors use the website's address only; the engine keeps its own, used by the website.
+3. **Rejected:** website and engine on one always-on server (about $36 a month); Starkwolf (retired, D-138); the older Amplify Hosting, which can't take
+   a build of this kind made in our own approved workflow.
+4. **Access:** the website runs with the role `insurance-app-web`, trusted for `amplifygen3.amazonaws.com`. No stored key, no Vercel identity.
+   `ENGINE_SLEEPS=1` replaces `AWS_ROLE_ARN` as the switch for waking.
+5. **Visitor limits** read the last `x-forwarded-for` entry. The first entry and `x-real-ip` can be made up by a visitor on AWS.
+6. **Lost:** Vercel's bot challenge. The app's own limits stay ($2 a day, $5 a month, 5 documents a visitor a day).
+7. **Budget:** the plan stays at $20 a month, AI included; the owner accepts up to $25. No cap or stop is raised.
+8. **Not proven yet:** that AWS's build tool builds this app. Until it does, the old Vercel files stay in the repository.
+
+### D-149 — The database moves from Supabase to AWS Amplify's own, before the launch (2026-12-26)
+
+Owner decision. Changes the database in D-138 and D-148; everything else there stays. Constitution 2.4.0 → 2.5.0.
+
+1. **Why:** the owner wants everything on AWS. Before the launch there is almost nothing to move: the live database holds 51 session
+   records and no documents.
+2. **What:** the Postgres built into AWS Amplify, on the Basic plan: $0 a month, 100 hours of work a month, 1 GB, asleep when unused. At its
+   limit it pauses and bills nothing.
+3. **Rejected:** RDS (about $12 a month plus storage, and forbidden: principle VI stays as it is); Aurora (about $4 a month or more, and a private
+   connection needs Amplify's $20 plan); staying on Supabase.
+4. **Access:** no database key. The site signs each request with its own role (`web/app/lib/db/`), and AWS lets it in as `service_role`. The
+   browser never talks to the database; `anon` and `authenticated` get nothing.
+5. **Tables:** a new ledger, `web/migrations/`, because AWS reads migrations only from there. It leaves out what nothing reads any more: chunks,
+   embeddings and their search. `db/migrations/` stays for the old site until Supabase is switched off, and gets no new files.
+6. **Long documents:** AWS takes at most 1 MiB per request. A longer upload is saved in parts, with the first page of every document last, so
+   half an upload is never shown.
+7. **The free hours:** a health check every 15 minutes would use about 122 hours a month, so `/api/ready` doesn't ask this database. The hourly
+   deletion job does, and in the same minute it reads the site's own warnings (`/api/internal/alerts`), because GitHub has no key to read them.
+8. **Backups:** AWS keeps automatic backups for at least one day, and nobody can turn that off. Deleted text can stay in them for about a day more.
+   The privacy page says so. On this plan we can't restore them.
+9. **Undo:** the old site keeps Supabase untouched until the new site passes every check. `DATABASE_PROVIDER` unset means Supabase.
+10. **Not proven yet, only on real AWS (002 T030, T031):** that the middleware gets the role's access (without it, visitors are refused, never let
+    through uncounted), and how long the database takes to wake.

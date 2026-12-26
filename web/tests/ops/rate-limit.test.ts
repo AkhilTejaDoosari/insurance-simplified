@@ -24,7 +24,7 @@ const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
 function req(path: string, init: { method?: string; ip?: string; cookie?: string; bearer?: string; contentType?: string } = {}) {
   const headers = new Headers();
   if (init.contentType) headers.set("content-type", init.contentType);
-  if (init.ip) headers.set("x-forwarded-for", `${init.ip}, 10.0.0.1`);
+  if (init.ip) headers.set("x-forwarded-for", `10.0.0.1, ${init.ip}`);
   if (init.cookie) headers.set("cookie", `${SESSION_CAPABILITY_COOKIE}=${init.cookie}`);
   if (init.bearer) headers.set("authorization", `Bearer ${init.bearer}`);
   return new NextRequest(`http://localhost${path}`, { method: init.method ?? "POST", headers });
@@ -116,8 +116,8 @@ describe("which requests are limited", () => {
   });
 
   it("takes the platform-set client IP, ignoring anything not IP-shaped", () => {
-    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1" }))).toBe("203.0.113.7");
-    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.1, 10.0.0.1" }))).toBe("198.51.100.1");
+    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.8, 198.51.100.1" }))).toBe("198.51.100.1");
+    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7" }))).toBeNull(); // a visitor can send it
     expect(clientIp(new Headers({ "x-forwarded-for": "2001:db8::1" }))).toBe("2001:db8::1");
     expect(clientIp(new Headers({ "x-forwarded-for": "<script>" }))).toBeNull();
     expect(clientIp(new Headers())).toBeNull();

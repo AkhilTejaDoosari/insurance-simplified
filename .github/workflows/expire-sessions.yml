@@ -5,6 +5,12 @@
 # answers counts only. Reads already refuse a session 24 hours old, so a late or skipped
 # run delays only the physical deletion, never the refusal.
 #
+# The second step asks the site for its hourly warnings (AI budget at 80%, the hidden-instruction check
+# not run; web/app/api/internal/alerts/route.ts, D-149) and fails when there is one: GitHub then e-mails
+# the owner. It is in this job, not in its own, so the sleeping AWS database wakes once an hour. The old
+# site has no such route (404): its warnings come from spend-alert.yml until it is switched off.
+# The sweep is also the check that the database answers; /api/ready doesn't ask it on AWS.
+#
 # Configuration (repository settings, names only; values never in git):
 #   secret   CRON_SECRET   the same value as the web app's CRON_SECRET
 #   variable APP_BASE_URL  the deployed app's https origin, e.g. https://example.vercel.app
@@ -55,3 +61,32 @@ jobs:
             --request POST --header @- \
             --write-out '\nHTTP %{http_code}\n' \
             "$base/api/internal/expire-sessions"
+      - name: POST /api/internal/alerts
+        if: ${{ !cancelled() }}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ] || [ -z "${APP_BASE_URL:-}" ]; then
+            echo "::notice title=Hourly warnings skipped::CRON_SECRET secret or APP_BASE_URL variable is not configured."
+            exit 0
+          fi
+          base="${APP_BASE_URL%/}"
+          case "$base" in
+            https://*) ;;
+            *) echo "::error title=Hourly warnings::APP_BASE_URL must start with https://"; exit 1 ;;
+          esac
+          answer="$(printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
+            --silent --show-error \
+            --proto '=https' --connect-timeout 10 --max-time 60 \
+            --request POST --header @- \
+            --write-out '\n%{http_code}' \
+            "$base/api/internal/alerts")" || { echo "::error title=Hourly warnings::the site did not answer"; exit 1; }
+          code="${answer##*$'\n'}"
+          case "$code" in
+            200) echo "Nothing to warn about: ${answer%$'\n'*}" ;;
+            404) echo "::notice title=Hourly warnings skipped::this site has no warnings route (the old site)." ;;
+            409) echo "::error title=Warning from the site::${answer%$'\n'*} (daily_spend or monthly_spend: 80% of the AI budget is used; instructions_check_not_run: the safety check could not run, so no AI read those documents. docs/operations.md)"; exit 1 ;;
+            *) echo "::error title=Hourly warnings::could not be read (HTTP $code)"; exit 1 ;;
+          esac

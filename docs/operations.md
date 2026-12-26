@@ -9,7 +9,7 @@ SQL-level grant audit of 2026-10-22 is preserved verbatim in
 
 **Trust boundaries.** Untrusted: browser input, uploaded PDFs, filenames, user
 questions, model output. Trusted: the server-side application. Managed
-dependencies: Supabase (Postgres, Storage) and generation providers. There is no
+dependencies: AWS (database, S3), Supabase until the switch, and generation providers. There is no
 embedding provider: upload stopped embedding on 2026-11-29 (the V2 chat does no
 retrieval, D-057).
 
@@ -58,7 +58,8 @@ state with retry.
   deleted rows and objects for their own periods — no claim of immediate physical
   erasure. On the Supabase **free** plan there are no automatic backups and no PITR, and a
   deleted Storage object is permanent unless bucket versioning is on (Supabase docs, read
-  2026-11-30; `docs/privacy-notice-draft.md`); model providers keep what they received
+  2026-11-30; `docs/privacy-notice-draft.md`); AWS keeps automatic backups of its database for one day, which nobody can
+  turn off (D-149), so deleted rows can stay in them that long; model providers keep what they received
   under their own terms (Anthropic 30 days, Google 55 days, longer if flagged or required by law); legacy tmp-fallback `*.result.json` files are not
   wiped at close.
 - Third-party document handling: real PDFs that were authorized only for local
@@ -68,7 +69,7 @@ state with retry.
 **Uploads on S3 (002, built 2026-12-23, not live yet).** The deletion promise does not change: closing a session, a failed upload and
 the hourly sweep delete from the chosen store, including files no row names. The bucket is private and encrypted, public
 access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a second net, because S3 can apply it up to a
-day late. The web app reaches it with short-lived access through Vercel's identity, never a stored AWS key. 24 hours after the
+day late. The web app reaches it with short-lived access through its own role, never a stored AWS key. 24 hours after the
 switch the old Supabase bucket must hold no visitor file, and that is checked (002 T032).
 
 **Deletion: how the code does it (P8 / P8b, 2026-11-29).**
@@ -187,8 +188,9 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 `APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_MONTHLY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
-**Added by 002 (live values are set at the launch).** Web: `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
-behaviour), `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
+**Added by 002 (live values are set at the launch).** Web: `DATABASE_PROVIDER` (`amplify`, or unset = Supabase; `AMPLIFY_BACKEND_URL`
+comes from AWS), `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
+behaviour), `S3_BUCKET`, `AWS_REGION`, `ENGINE_SLEEPS`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
 engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, created by the bootstrap
 stack with a placeholder and pasted by the owner in the AWS console (`specs/002-aws-launch/runbook.md` step 1a); they never reach Terraform's state, and the server holds them in memory only.
 
@@ -196,7 +198,7 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
 ## 4. Deployment
 
-Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live and what is left: only
+AWS (web, engine, database, uploaded files). What is live and what is left: only
 `specs/002-aws-launch/tasks.md`. The older hosting texts (Google Cloud Run, the Starkwolf server) are in
 `docs/archive/hosting-before-aws.md`.
 
@@ -213,9 +215,10 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **Vercel Hobby** (non-commercial use; runtime logs 1 h; daily crons only; AI-training opt-out in Team Settings > Data Preferences, owner #45, `infra/README.md` §3) | `infra/terraform/modules/web-vercel` (project, server-only env, firewall); env names `infra/web-vercel/production.env.example` | `web/tests/ops/vercel-env.test.ts`, `bot-protection.test.ts`; `terraform validate` |
+| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; pauses at its limit and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; names in `infra/web-vercel/production.env.example` (moves in T048) | `web/tests/ops/vercel-env.test.ts`, `aws-plan.test.ts` |
 | `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
-| Database + files | **Supabase free tier** (no automatic backups, no PITR; pauses after a week idle) | `modules/supabase-prod` (no `instance_size` = free); daily keep-alive `.github/workflows/supabase-keepalive.yml` | `web/tests/ops/ops-schedules.test.ts` |
+| Database | **AWS Amplify's own Postgres**, $0 (D-149). Until T030 passes, the old site still uses the Supabase free tier, with its daily keep-alive | `web/amplify.jsonc`, `web/migrations/`; access: the role in `modules/uploads-s3` | `web/tests/ops/amplify-database.db.test.ts` (local stand-in), `web/tests/unit/db-rest.test.ts` |
+| Uploaded files | **S3** (D-139); the old site: Supabase Storage | `modules/uploads-s3` | `web/tests/unit/storage-contract.test.ts` |
 
 **AWS hosting (002; D-141, D-142).** The plan is `specs/002-aws-launch/`; these are the operating rules.
 
@@ -227,6 +230,7 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
 | Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
 | Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
 | Who | `aws-view` looks and can change nothing; AWS changes run only in GitHub Actions after the owner clicks Approve, as `terraform-deployer`; admin applies bootstrap once |
+| Database | the one built into Amplify (D-149): $0, 100 hours of work a month, 1 GB; sleeps after 5 idle minutes; pauses at its limit or after 7 unused days. Every read by a schedule belongs in the hourly job, so that it wakes once an hour |
 | Never | EKS, RDS, NAT gateway, GPU |
 | Alerts | by email: 5xx above 5% for 5 minutes, more than 300 requests in 5 minutes, server on 6 hours in a day, a wake that fails, AI spend at 80% of the day or month cap. A sleeping engine is healthy and must not alert |
 | Logs | CloudWatch, 14 days, numbers and route names only |
@@ -242,7 +246,7 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
-- **Bot protection (§4 #13).** Vercel's Bot Protection managed ruleset (available on all
+- **Bot protection (§4 #13), only on the old Vercel site until the switch (D-148).** Vercel's Bot Protection managed ruleset (available on all
   plans) in **challenge** mode, as Terraform (`vercel_firewall_config`, created with the web
   project): a JavaScript challenge for traffic unlikely to be a browser; a page that passed
   it keeps a session in which its own `/api/*` calls go through. Two bypass rules run first:
@@ -316,6 +320,10 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
     gives counts only, never the document or its text.
   - *After an alert:* check the engine's checker keys (`ENGINE_GEMINI_PAID_*`,
     `ENGINE_OPENAI_*`), `ENGINE_SPEND_CAP_USD` and the engine logs.
+- **Warnings on AWS (D-149).** GitHub can't read the AWS database, so `expire-sessions.yml` asks the site right after the hourly
+  deletion: `/api/internal/alerts` answers 409 with percentages and counts when 80% of the day or month budget is used or the
+  hidden-instruction check did not run, and the job fails, which e-mails the owner. `/api/ready` says `database: "checked_hourly"`.
+  `spend-alert.yml` and the keep-alive below serve the old site and go with Supabase.
 - **Keep-alive.** `.github/workflows/supabase-keepalive.yml` (daily, 06:23 UTC) reads one
   opaque key from `ops_counters` with a dedicated Supabase secret key (`SUPABASE_OPS_KEY`,
   revocable on its own). The spend alert reads the project every hour too.
@@ -344,7 +352,8 @@ Vercel (web), AWS (engine, uploaded files) and Supabase (database). What is live
   upload URL is blocked and every set over 4 MB fails. Not proven until the deploy:
   hosted Storage CORS for that PUT.
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
-- **Privacy notice:** `docs/privacy-notice-draft.md` (DRAFT, not published).
+- **Privacy notice:** the page `/privacy` (`web/app/privacy/`), marked as a draft until the owner's answers in `notice.ts` are filled in.
+  Its sources: `docs/privacy-notice-draft.md`.
 
 ### Abuse and spend controls (P8, 2026-11-29)
 
@@ -371,8 +380,8 @@ pass, a mix, per session, the content-type test). The session key is a hash of t
 presented capability, never the caller-named session id; IPs and capabilities are
 hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
 limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`
-with `Retry-After`. The client IP is `x-real-ip` / the first `x-forwarded-for` entry,
-which Vercel sets; behind another proxy that header must be overwritten by the proxy.
+with `Retry-After`. The client IP is the **last** `x-forwarded-for` entry, which AWS adds;
+the first entry and `x-real-ip` can be made up by the visitor and are not read (D-148).
 Closing a session (`DELETE`) is never limited.
 
 **Daily spend cap** (`web/app/lib/ops/spend-cap.ts`). Every paid model call reserves
@@ -419,7 +428,7 @@ web's cap (`SpendLedger(daily=True)`, owner §4 #46). A used-up engine ledger re
 to busy yet (§4 #52).
 
 **Counters store.** Counters must be durable (never memory or `/tmp`). The store is a
-table and function in the existing Supabase Postgres, migration
+table and function in the app's Postgres (on AWS: `web/migrations/`), migration
 `db/migrations/0009_ops_counters.sql` (owner-approved 2026-11-29; tested on a local
 stack by `web/tests/ops/counter-store.db.test.ts` in the CI e2e job; not applied to any
 hosted project). It is used only when `OPS_COUNTER_STORE=postgrest`. Without it: in
@@ -445,7 +454,7 @@ development the rate limiter is off.
 - Failure classes stay distinct in UI, metrics and retry: REFUSAL ·
   VALIDATION FAILURE · DEPENDENCY FAILURE · APPLICATION DEFECT.
 - `/api/health`: liveness only, no provider calls. `/api/ready`: configured
-  dependencies (Supabase, storage, the engine's `/ready`, and the AI model when one is
+  dependencies (the database, storage, the engine's `/ready`, and the AI model when one is
   configured); 503 with booleans only on failure. An AI model intentionally off (light mode:
   neither `LLM_BASE_URL` nor `LLM_API_KEY` set) is `llm: "off"` and does not fail readiness;
   only one of the two set is a misconfiguration (owner order 2026-12-05).

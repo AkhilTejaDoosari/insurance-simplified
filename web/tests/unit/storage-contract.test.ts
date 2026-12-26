@@ -107,7 +107,7 @@ async function s3(): Promise<Harness> {
       if (how === "status") fake.failStatus = 503;
       else await stop();
     },
-    secrets: [fake.url, "127.0.0.1", "ECONNREFUSED", S3_TEST_CONFIG.bucket, S3_TEST_CONFIG.roleArn, "test-access"],
+    secrets: [fake.url, "127.0.0.1", "ECONNREFUSED", S3_TEST_CONFIG.bucket, "test-access"],
     close: stop,
   };
 }

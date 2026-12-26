@@ -16,6 +16,7 @@ Run after the first launch, after the rebuild test and after every deploy. `infr
 | 8 | (moved to 001 with the Plan Finder) | – |
 | 9 | Close the session | no error; its files are gone from the bucket |
 | 10 | Run the `expire-sessions` workflow by hand | 200 and counts in its log, not "skipped" |
+| 10a | The same run's second step; the site's database use in AWS after a day | "Nothing to warn about"; on course for well under 100 hours a month |
 | 11 | Accuracy page | shows the README's number |
 | 12 | Search the last day's logs for the file name and a sentence of the PDF used in 7 | nothing |
 | 13 | Leave the site alone for 25 minutes, then look in AWS | server stopped; `/api/ready` still 200 |
