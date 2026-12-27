@@ -14,6 +14,7 @@
 
 import { databaseFetch, resolveDatabase, type DatabaseConfig } from "@/app/lib/db/rest";
 import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -224,11 +225,29 @@ async function rest(
   return res;
 }
 
+/** AWS takes at most 1 MB per request, and 4 or 5 plans can be more. A large result is stored packed (it
+ *  shrinks to about a tenth), still in one request: saved whole or not at all. */
+const PACK_ABOVE_CHARS = 256 * 1024;
+interface PackedResult {
+  packed: "gzip-base64";
+  data: string;
+}
+
+export function packResult(payload: PersistedComparisonResultPayload): PersistedComparisonResultPayload | PackedResult {
+  const json = JSON.stringify(payload);
+  return json.length > PACK_ABOVE_CHARS ? { packed: "gzip-base64", data: gzipSync(json).toString("base64") } : payload;
+}
+
+export function unpackResult(stored: PersistedComparisonResultPayload | PackedResult): PersistedComparisonResultPayload {
+  if (!("packed" in stored)) return stored;
+  return JSON.parse(gunzipSync(Buffer.from(stored.data, "base64")).toString("utf8")) as PersistedComparisonResultPayload;
+}
+
 interface DbRow {
   session_id: string;
   status: ComparisonResultStatus;
   document_fingerprint: string;
-  result_json: PersistedComparisonResultPayload;
+  result_json: PersistedComparisonResultPayload | PackedResult;
   created_at: string;
   updated_at: string;
   expires_at: string;
@@ -275,7 +294,7 @@ export async function saveComparisonResult(input: {
           session_id: scope,
           status: "READY",
           document_fingerprint: input.documentFingerprint,
-          result_json: input.payload,
+          result_json: packResult(input.payload),
           created_at: record.createdAt,
           updated_at: record.updatedAt,
           expires_at: expiresAt,
@@ -330,7 +349,7 @@ export async function loadComparisonResult(
     sessionId: row.session_id,
     status: row.status,
     documentFingerprint: row.document_fingerprint,
-    payload: row.result_json,
+    payload: unpackResult(row.result_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,

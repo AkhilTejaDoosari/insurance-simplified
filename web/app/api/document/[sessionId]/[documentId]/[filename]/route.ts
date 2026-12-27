@@ -20,6 +20,15 @@ import { bytesStream, getDocumentStream } from "@/app/lib/storage/objects";
 import { requireSessionCapability } from "@/app/lib/session-auth";
 import { PUBLIC_MESSAGES, errorResponse, newRequestId } from "@/app/lib/api-errors";
 
+/** A header holds Latin letters only: a name with a curly apostrophe or a long dash made the whole answer
+ *  fail. The plain name is for old browsers; `filename*` (RFC 6266) carries the real one. */
+function inlineFilename(name: string): string {
+  const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+  // toWellFormed: half of an emoji would make encodeURIComponent throw
+  const real = encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `inline; filename="${plain}"; filename*=UTF-8''${real}`;
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ sessionId: string; documentId: string }> }
@@ -73,7 +82,7 @@ export async function GET(
   return new NextResponse(body, {
     headers: {
       "content-type": "application/pdf",
-      "content-disposition": `inline; filename="${doc.filename.replace(/["\\\r\n]/g, "_")}"`,
+      "content-disposition": inlineFilename(doc.filename),
       "cache-control": "private, no-store",
     },
   });
