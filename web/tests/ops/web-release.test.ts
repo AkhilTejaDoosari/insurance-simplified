@@ -92,7 +92,8 @@ describe("web.settings", () => {
     expect(settings.OPS_DAILY_SPEND_CAP_USD).toBe(engine("ENGINE_SPEND_CAP_USD"));
     expect(settings.OPS_MONTHLY_SPEND_CAP_USD).toBe(engine("ENGINE_MONTHLY_SPEND_CAP_USD"));
     expect(settings.OPS_COST_ENGINE_DOCUMENT_USD).toBe(engine("ENGINE_DOCUMENT_COST_CAP_USD"));
-    expect(settings.OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY).toBe("5");
+    // D-155: lifted for the test period only; back to "5" before the public release
+    expect(settings.OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY).toBe("100");
     for (const n of Object.keys(settings)) expect(n).not.toMatch(/SECRET|TOKEN|SALT|KEY|SUPABASE|NEXT_PUBLIC|^DISPLAY_/);
   });
 

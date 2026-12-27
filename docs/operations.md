@@ -407,7 +407,7 @@ removes them to prove "no cap → refused".
 ($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
 Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2`,
 `OPS_COST_ENGINE_DOCUMENT_USD=0.30` (owner 2026-12-27, D-153), and at most 5 AI documents per visitor per UTC day
-(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`). **Monthly cap (owner 2026-12-22, D-142): $5 per UTC month**, day and document caps
+(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`; lifted for the test period only, D-155). **Monthly cap (owner 2026-12-22, D-142): $5 per UTC month**, day and document caps
 inside it, in the web and in the engine; a missing monthly cap, or a daily cap above it, means no paid call. Built in 002 T045
 (`OPS_MONTHLY_SPEND_CAP_USD`, `ENGINE_MONTHLY_SPEND_CAP_USD`). The web reserves the day before the month (counter
 `spend:month:<UTC month>`) and reads the month first, so a refusal by either normally uses up neither; the engine checks both

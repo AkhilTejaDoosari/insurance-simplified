@@ -3851,3 +3851,9 @@ Owner's yes (20:49 UTC). $2 a day and $5 a month stay, so the site takes 6 AI do
 3. **Measured** on saved answers (17 SBCs, 5 brochures): 3 rows change, all real cuts. One had lost an age limit. The other two lost
    text about other drugs. Shown and correct 339 to 337 of 454 keyed values, 0 wrong before and after. So "0 hidden conditions" from
    earlier measurements did not cover this case.
+
+### D-155 — The limit per visitor is lifted while testing (2026-12-27)
+
+Owner (21:34 UTC): turn it off while they and friends test, and use it again from the public release. `infra/ops/web.settings` says
+100 instead of 5, more than the money allows. **It MUST be 5 again before the public release.** Unchanged: $0.30 a document, $2 a
+day, $5 a month. Risk until then: one visitor can use up a whole day's AI budget, never more.

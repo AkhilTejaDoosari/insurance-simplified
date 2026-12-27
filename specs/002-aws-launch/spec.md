@@ -154,7 +154,7 @@ email.
 - **FR-003**: EKS, RDS, NAT gateways and GPUs MUST NOT be created. Everything is in one region, us-east-2, enforced by
   a permission lock and not only by habit. The lock lets Bedrock calls reach us-east-1, us-east-2 and us-west-2, nothing else.
 - **FR-004**: The live AI limits MUST be the owner's: $5 per UTC month and, inside it, $2 per UTC day for the site; $0.30 per
-  document; 5 AI-read documents per visitor per day. Both providers' own monthly limits are set as a backstop.
+  document; 5 AI-read documents per visitor per day (lifted for the test period only, D-155). Both providers' own monthly limits are set as a backstop.
 - **FR-025**: The total, AI included, MUST stay at or under $20 a month: AWS at most $15, AI at most $5. At $14 of AWS the server MUST be stopped and MUST NOT start again until the
   next month or the owner's decision.
 - **FR-026**: The server MUST be off when nobody needs it: it wakes on a visitor's action, stops after 20 minutes without use, and
