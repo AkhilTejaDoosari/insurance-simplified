@@ -16,6 +16,9 @@ const MAX_HEAP_MB = 512;
 const MAX_ANSWER = 128 * MB;
 /** PDFs opened at the same time by one server; the others wait their turn. */
 const AT_ONCE = 2;
+/** Files that may wait for that, and for how long. After it the visitor is asked to try again. */
+const MAX_WAITING = 20;
+const MAX_WAIT_MS = 30_000;
 
 export interface RawPage {
   items: RawTextItem[];
@@ -23,7 +26,8 @@ export interface RawPage {
   images?: boolean | "failed";
 }
 export type ChildAnswer =
-  | { pages: RawPage[] }
+  /** `until`: when the time for this file is over, for the work that follows. */
+  | { pages: RawPage[]; until: number }
   | { refused: "encrypted" | "over-page-limit" | "over-size-limit" }
   | { failed: string };
 
@@ -42,29 +46,45 @@ async function memoryOf(pid: number): Promise<number> {
 
 let open = 0;
 const waiting: (() => void)[] = [];
-async function turn(): Promise<() => void> {
-  if (open >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
-  else open++;
-  return () => {
-    const next = waiting.shift();
-    if (next) next();
-    else open--;
-  };
+/** Waits for a free place. False: none came in time, or too many wait already. */
+async function turn(): Promise<boolean> {
+  if (open < AT_ONCE) {
+    open++;
+    return true;
+  }
+  if (waiting.length >= MAX_WAITING) return false;
+  return new Promise<boolean>((resolve) => {
+    const go = () => {
+      clearTimeout(clock);
+      resolve(true); // takes over the place of the one that ended
+    };
+    const clock = setTimeout(() => {
+      waiting.splice(waiting.indexOf(go), 1);
+      resolve(false);
+    }, MAX_WAIT_MS);
+    waiting.push(go);
+  });
+}
+function leave(): void {
+  const next = waiting.shift();
+  if (next) next();
+  else open--;
 }
 
 export async function readInChild(
   bytes: Uint8Array,
   limits: { ms: number; maxPages: number; maxWeight: number; sparseChars: number },
 ): Promise<ChildAnswer> {
-  const done = await turn();
+  if (!(await turn())) return { failed: "busy" };
   try {
     return await readOnce(bytes, limits);
   } finally {
-    done();
+    leave();
   }
 }
 
 function readOnce(bytes: Uint8Array, { ms, ...limits }: Parameters<typeof readInChild>[1]): Promise<ChildAnswer> {
+  const until = Date.now() + ms;
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
@@ -100,7 +120,7 @@ function readOnce(bytes: Uint8Array, { ms, ...limits }: Parameters<typeof readIn
       if (signal === "SIGABRT" || signal === "SIGKILL" || code === 134) return tooMuch();
       if (code !== 0) return end({ failed: `exit ${code ?? signal}` });
       try {
-        end(unpack(JSON.parse(Buffer.concat(parts).toString("utf8"))));
+        end(unpack(JSON.parse(Buffer.concat(parts).toString("utf8")), until));
       } catch {
         end({ failed: "answer" });
       }
@@ -112,9 +132,10 @@ function readOnce(bytes: Uint8Array, { ms, ...limits }: Parameters<typeof readIn
 type PackedItem = [str: string, eol: 0 | 1, transform: number[], width: number];
 type Packed = { refused: "encrypted" | "over-page-limit" | "over-size-limit" } | { pages: { items: PackedItem[]; images?: boolean | "failed" }[] };
 
-function unpack(packed: Packed): ChildAnswer {
+function unpack(packed: Packed, until: number): ChildAnswer {
   if ("refused" in packed) return packed;
   return {
+    until,
     pages: packed.pages.map(({ items, images }) => ({
       items: items.map(([str, eol, transform, width]) => ({ str, hasEOL: eol === 1, transform, width })),
       images,

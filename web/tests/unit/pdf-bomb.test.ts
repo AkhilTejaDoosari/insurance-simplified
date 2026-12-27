@@ -108,6 +108,32 @@ describe("a PDF that gets past the size check", () => {
     expect(next.pages[0]).toContain(LINE);
   }, 90_000);
 
+  it("does not hold up the site with a page of a great many scattered words", async () => {
+    // tiny words, each on a height of its own: the slowest page for the search for tables
+    const words = Array.from({ length: 200_000 }, (_, i) => `0.0004 0 0 0.0004 40 ${(i * 0.0039).toFixed(4)} Tm (w) Tj\n`).join("");
+    const file = pdf(deflateSync(Buffer.from(`BT /F1 9 Tf\n${words}ET\n`)));
+    let longest = 0;
+    let last = Date.now();
+    const pulse = setInterval(() => {
+      longest = Math.max(longest, Date.now() - last);
+      last = Date.now();
+    }, 20);
+    expect(await refused(file)).toBe("read");
+    clearInterval(pulse);
+    longest = Math.max(longest, Date.now() - last);
+    expect(longest).toBeLessThan(5_000);
+  }, 60_000);
+
+  it("reads a few files at a time, lets some wait, and turns the rest away as busy", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const file = pdf(deflateSync(Buffer.from(text(LINE))));
+    const answers = await Promise.all(Array.from({ length: 30 }, () => refused(file)));
+    log.mockRestore();
+    expect(answers.filter((a) => a === "read")).toHaveLength(22);
+    expect(answers.filter((a) => a === "extraction_failed")).toHaveLength(8);
+    expect(await refused(file)).toBe("read"); // every place was given back
+  }, 60_000);
+
   it("is our failure, not the document's, when the reading process cannot run", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const cwd = vi.spyOn(process, "cwd").mockReturnValue("/nowhere");

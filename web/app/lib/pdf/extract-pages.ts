@@ -41,6 +41,9 @@ const tooLarge = (filename: string) =>
     reason: "over-size-limit" satisfies RejectionReason,
   });
 
+/** Most pieces of text on a page that is searched for tables. */
+const MAX_TABLE_ITEMS = 10_000;
+
 /** Very small heuristic: reject buffers with no extractable Latin text. */
 function looksEnglish(text: string): boolean {
   const letters = text.replace(/[^A-Za-z]/g, "");
@@ -71,7 +74,7 @@ export async function extractPages(
 
   // The PDF is opened only in a process of its own, which is ended at the time or memory limit.
   const read = await readInChild(bytes, {
-    ms: Math.max(1, deadline - Date.now()),
+    ms: MAX_READ_MS,
     maxPages: MAX_PAGES,
     maxWeight: MAX_TEXT_WEIGHT,
     sparseChars: PARTLY_READ_MAX_CHARS,
@@ -97,6 +100,8 @@ export async function extractPages(
   const tables: LayoutTable[] = [];
   const readability: PageReadability[] = [];
   for (const [i, { items: raw, images }] of read.pages.entries()) {
+    await new Promise<void>((next) => setImmediate(next)); // other visitors get their turn
+    if (Date.now() > read.until) throw tooLarge(filename);
     const p = i + 1;
     const { text, items } = positionItems(raw);
     pages.push(text);
@@ -104,7 +109,8 @@ export async function extractPages(
       ? classifyPage(p, text, undefined, "failed")
       : classifyPage(p, text, images));
     try {
-      tables.push(...detectTables(text, items, p));
+      // Finding tables compares pieces with each other: a page of far more pieces than any plan has is left to the line engine.
+      if (items.length <= MAX_TABLE_ITEMS) tables.push(...detectTables(text, items, p));
     } catch {
       // Layout reading is an enhancement: a failure leaves the page to the
       // line engine and never fails the upload.
