@@ -65,7 +65,7 @@ describe("documents one visitor can have read with AI per day", () => {
 });
 
 describe("POST /api/extract", () => {
-  const run = async (cap: string, consent = true, month = "1000") => {
+  const run = async (cap: string, consent = true, month = "1000", list = async () => [] as { documentId: string }[]) => {
     vi.resetModules();
     const store = new Memory();
     vi.doMock("@/app/lib/ops/counter-store", async (orig) => ({
@@ -81,7 +81,7 @@ describe("POST /api/extract", () => {
     vi.doMock("@/app/lib/jobs/store", async (orig) => ({
       ...(await orig<typeof import("@/app/lib/jobs/store")>()),
       jobsEnabled: () => true,
-      jobStore: () => ({ enqueue }),
+      jobStore: () => ({ enqueue, list }),
     }));
     const { createSession, SESSION_CAPABILITY_COOKIE } = await import("@/app/lib/session");
     const { POST } = await import("@/app/api/extract/route");
@@ -92,7 +92,7 @@ describe("POST /api/extract", () => {
         headers: { "content-type": "application/json", "x-real-ip": "203.0.113.9", cookie: `${SESSION_CAPABILITY_COOKIE}=${capability}` },
         body: JSON.stringify({ sessionId: session.sessionId, cloudConsent: consent }),
       }));
-    return { post, enqueue };
+    return { post, enqueue, store };
   };
   afterEach(() => vi.doUnmock("@/app/lib/jobs/store"));
 
@@ -104,6 +104,17 @@ describe("POST /api/extract", () => {
     expect(over.status).toBe(429);
     expect((await over.json()).error.message).toContain("up to 2 documents a day");
     expect(enqueue).toHaveBeenCalledTimes(2);
+  });
+
+  it("asking again for a document that already has a job counts and reserves nothing", async () => {
+    const list = vi.fn(async () => [] as { documentId: string }[]);
+    const { post, enqueue, store } = await run("0.20", true, undefined, list); // room for one document
+    expect((await post()).status).toBe(202);
+    list.mockResolvedValue([{ documentId: "doc-1" }]);
+    const hit = vi.spyOn(store, "hit");
+    for (let i = 0; i < 4; i++) expect((await post()).status).toBe(202);
+    expect(hit).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledTimes(5);
   });
 
   it("over the site's daily cap: asks to come back later, and nothing is read", async () => {

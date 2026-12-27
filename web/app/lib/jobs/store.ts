@@ -1,5 +1,5 @@
 // WP5 background jobs: the extraction_jobs table (db/migrations/0008_extraction_jobs.sql)
-// through Supabase REST with the service key. Server-only. The web app is the table's only
+// through the database seam (lib/db/rest.ts). Server-only. The web app is the table's only
 // reader and writer (owner decision 2026-11-28): users reach it through their session
 // capability (/api/jobs/...), the engine worker through the internal job API with the
 // service token (/api/internal/jobs/...). Never PDF bytes or capability material here.

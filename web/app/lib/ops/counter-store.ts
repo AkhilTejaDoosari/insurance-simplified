@@ -4,7 +4,7 @@
 // every counter lives behind this interface in a durable store. The only production
 // implementation is PostgREST over the app's database (app/lib/db/rest.ts), calling the
 // `ops_counter_hit` function from db/migrations/0009_ops_counters.sql (owner-approved
-// 2026-11-29). Until 0009 is applied and OPS_COUNTER_STORE=postgrest is set,
+// 2026-11-29). Until OPS_COUNTER_STORE=postgrest is set,
 // resolveCounterStore() returns null and callers fail closed (rate limits: 503 "busy" in
 // production; spend cap: no paid call).
 //

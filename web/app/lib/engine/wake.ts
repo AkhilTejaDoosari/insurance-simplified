@@ -359,6 +359,12 @@ export async function noteWhenAwake(over: Partial<WakeDeps> = {}): Promise<void>
   }
 }
 
+/** A wake that nobody saw answered within 10 minutes. Reads the counters. */
+export async function wakeLeftUnanswered(store: CounterStore, now: number): Promise<boolean> {
+  const since = await unansweredSince(store);
+  return since !== null && now - since > ANSWER_WITHIN_MS;
+}
+
 /** For /api/ready and the 15-minute health alert. Never starts anything. */
 export async function engineHealth(over: Partial<WakeDeps> = {}): Promise<EngineHealth> {
   const d = defaults(over);
@@ -369,7 +375,11 @@ export async function engineHealth(over: Partial<WakeDeps> = {}): Promise<Engine
   if (!engineSleeps(d.env)) return "unreachable";
   try {
     if (!d.store) return "unreachable"; // no counters: every wake would be refused
-    const [{ server, state }, since] = await Promise.all([look(d), unansweredSince(d.store)]);
+    const { server, state } = await look(d);
+    // The AWS database sleeps too, and reading a counter wakes it: 15-minute checks would use up its free
+    // hours (D-149). With the server off, a wake nobody saw answered is told by /api/internal/alerts.
+    if (d.env.DATABASE_PROVIDER?.trim() === "amplify" && (server?.phase === "stopping" || server?.phase === "stopped")) return "asleep";
+    const since = await unansweredSince(d.store);
     if (state === "awake") {
       await noteAnswered(d);
       return "reachable";

@@ -320,6 +320,20 @@ describe("a failed wake (contracts/alerts.md)", () => {
     expect(ec2.starts).toBe(1); // the health check started nothing
   });
 
+  it("on AWS, asking while the server is off never reads the database: that would keep it awake", async () => {
+    deps.env = { ...ENV, DATABASE_PROVIDER: "amplify" };
+    ec2.set("stopped", 90);
+    const read = vi.spyOn(store, "read");
+    for (const phase of ["stopped", "stopping"] as const) {
+      ec2.servers[0].phase = phase;
+      expect(await health()).toBe("asleep");
+    }
+    expect(read).not.toHaveBeenCalled();
+    ec2.servers[0].phase = "running"; // a visitor woke it: the database is awake too
+    await health();
+    expect(read).toHaveBeenCalled();
+  });
+
   it("a refused start is one too", async () => {
     ec2.set("stopped", 90);
     ec2.refuse = { StartInstances: "UnauthorizedOperation" };

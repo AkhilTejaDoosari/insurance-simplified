@@ -2,7 +2,7 @@
 // their lifetime, and retries deletions left DELETING, at most EXPIRY_BATCH_SIZE per run.
 //
 // Called hourly by the GitHub Actions workflow .github/workflows/expire-sessions.yml
-// (POST with `Authorization: Bearer <CRON_SECRET>`; Vercel Hobby allows daily crons only);
+// (POST with `Authorization: Bearer <CRON_SECRET>`);
 // GET does the same for a scheduler that can only send GET. Secret: app/lib/ops/cron-secret.ts.
 // The answer carries counts only.
 import { NextRequest, NextResponse } from "next/server";

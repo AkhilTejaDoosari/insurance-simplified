@@ -1,5 +1,6 @@
 // The hourly warnings of the site on AWS (D-149): how much of the AI budget is used, and whether the
-// hidden-instruction check failed to run today (D-090). GitHub can't read the AWS database (there is no
+// hidden-instruction check failed to run today (D-090), and whether the engine was asked to wake and
+// never answered. GitHub can't read the AWS database (there is no
 // key to give it), so the app reads its own counters and answers percentages and one count, never more.
 // The numbers and limits are those of infra/ops/spend-alert.sh and instructions-alert.sh, which still
 // watch the old site's Supabase database.
@@ -11,6 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, logFailure, newRequestId } from "@/app/lib/api-errors";
 import { resolveCounterStore } from "@/app/lib/ops/counter-store";
+import { wakeLeftUnanswered } from "@/app/lib/engine/wake";
 import { cronSecretError } from "@/app/lib/ops/cron-secret";
 import { unrunKey } from "@/app/lib/ops/instructions-alert";
 import { monthSpendKey, spendCaps, spendKey } from "@/app/lib/ops/spend-cap";
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ...(dayPercent >= ALERT_PERCENT ? ["daily_spend"] : []),
       ...(monthPercent >= ALERT_PERCENT ? ["monthly_spend"] : []),
       ...(checksNotRun > 0 ? ["instructions_check_not_run"] : []),
+      ...((await wakeLeftUnanswered(store, now)) ? ["engine_wake_failed"] : []),
     ];
     return NextResponse.json(
       { alerts, dayPercent, monthPercent, checksNotRun },

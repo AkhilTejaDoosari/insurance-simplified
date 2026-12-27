@@ -1,5 +1,5 @@
 # The 24-hour session expiry sweep (D-054; docs/operations.md §2), run from GitHub Actions
-# because Vercel Hobby allows daily crons only (owner, 2026-11-29). Each run POSTs once to
+# because the website's host runs no hourly job of its own. Each run POSTs once to
 # the web app's internal route /api/internal/expire-sessions with
 # `Authorization: Bearer <CRON_SECRET>`; the route deletes up to 25 expired sessions and
 # answers counts only. Reads already refuse a session 24 hours old, so a late or skipped
@@ -110,6 +110,6 @@ jobs:
           case "$code" in
             200) echo "Nothing to warn about: ${answer%$'\n'*}" ;;
             404) echo "::notice title=Hourly warnings skipped::this site has no warnings route (the old site)." ;;
-            409) echo "::error title=Warning from the site::${answer%$'\n'*} (daily_spend or monthly_spend: 80% of the AI budget is used; instructions_check_not_run: the safety check could not run, so no AI read those documents. docs/operations.md)"; exit 1 ;;
+            409) echo "::error title=Warning from the site::${answer%$'\n'*} (daily_spend or monthly_spend: 80% of the AI budget is used; engine_wake_failed: the engine was asked to wake and never answered; instructions_check_not_run: the safety check could not run, so no AI read those documents. docs/operations.md)"; exit 1 ;;
             *) echo "::error title=Hourly warnings::could not be read (HTTP $code)"; exit 1 ;;
           esac

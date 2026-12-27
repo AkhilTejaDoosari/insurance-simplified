@@ -46,7 +46,7 @@ async function checkDatabase(): Promise<Check> {
   }
 }
 
-/** S3 with the web app's own role: the whole way is tried, Vercel's token included. */
+/** S3 with the web app's own role: the whole way is tried, the role's sign-in included. */
 async function checkS3(ms = 3000): Promise<Check> {
   try {
     const store = getDefaultObjectStore();

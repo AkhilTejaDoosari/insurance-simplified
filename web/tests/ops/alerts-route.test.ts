@@ -42,6 +42,18 @@ describe("POST /api/internal/alerts", () => {
     expect((await ask(SECRET)).status).toBe(503);
   });
 
+  it("409 when the engine was asked to wake and nobody saw it answer within 10 minutes", async () => {
+    const asked = Math.floor(Date.now() / 1000) - 9 * 60;
+    values.set("wake:asked", asked);
+    expect((await ask(SECRET)).status).toBe(200);
+    values.set("wake:asked", asked - 120);
+    const failed = await ask(SECRET);
+    expect(failed.status).toBe(409);
+    expect((await failed.json()).alerts).toEqual(["engine_wake_failed"]);
+    values.set(`wake:answered:${asked - 120}`, 1);
+    expect((await ask(SECRET)).status).toBe(200);
+  });
+
   it("200 below 80%, 409 from 80% of the day or the month, or when a check did not run", async () => {
     const now = Date.now();
     values.set(spendKey(now), 1_599_999);

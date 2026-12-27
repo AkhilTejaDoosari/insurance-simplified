@@ -41,6 +41,7 @@ function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): 
       compare: { perIp: 3, perSession: 2, windowSeconds: 600 },
       sample: { perIp: 3, perSession: 2, windowSeconds: 600 },
       wake: { perIp: 3, perSession: 2, windowSeconds: 600 },
+      report: { perIp: 3, perSession: 2, windowSeconds: 600 },
     },
     env: {},
     nowMs: () => NOW,
@@ -51,7 +52,7 @@ function deps(store: MemoryCounterStore | null, over: Partial<GuardDeps> = {}): 
 afterEach(() => vi.restoreAllMocks());
 
 describe("which requests are limited", () => {
-  it("counts POST uploads, extraction, job retries and chat; nothing else", () => {
+  it("counts POST uploads, extraction, job retries, chat, reports and the export; nothing else", () => {
     expect(bucketFor("POST", "/api/upload")).toBe("upload");
     expect(bucketFor("POST", "/api/extract")).toBe("extract");
     expect(bucketFor("POST", "/api/jobs/sess-abc/retry")).toBe("extract");
@@ -59,7 +60,9 @@ describe("which requests are limited", () => {
     expect(bucketFor("DELETE", "/api/upload")).toBeNull(); // closing a session is never limited
     expect(bucketFor("GET", "/api/jobs/sess-abc")).toBeNull();
     expect(bucketFor("POST", "/api/jobs/sess-abc/cancel")).toBeNull();
-    expect(bucketFor("POST", "/api/export")).toBeNull();
+    // audit 2026-12-26: these two write a row or build a file, so they are limited too
+    expect(bucketFor("POST", "/api/export")).toBe("report");
+    expect(bucketFor("POST", "/api/reports/sess-abc")).toBe("report");
   });
 
   it("the middleware matcher covers exactly the limited routes", () => {
@@ -74,6 +77,8 @@ describe("which requests are limited", () => {
       "/api/compare",
       "/api/sample",
       "/api/engine/wake",
+      "/api/reports/:sessionId",
+      "/api/export",
     ]);
   });
 
@@ -219,16 +224,17 @@ describe("the middleware guard", () => {
     expect(await opsGuard(req("/api/upload"), deps(null, { production: false }))).toBeNull();
   });
 
-  it("answers busy for chat and extraction once today's spend cap is used up", async () => {
+  it("answers busy for extraction once today's spend cap is used up; chat, which uses no model, goes on", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = new MemoryCounterStore(() => NOW);
     const env = { OPS_DAILY_SPEND_CAP_USD: "2" };
     await store.hit(spendKey(NOW), 2_000_000, 2_000_000, 172_800);
     const chat = await opsGuard(req("/api/chat", { ip: "203.0.113.7" }), deps(store, { env }));
-    expect(chat?.status).toBe(503);
-    expect((await chat!.json()).error.message).toBe(BUSY_MESSAGE);
-    expect(Number(chat?.headers.get("retry-after"))).toBe(12 * 3600); // until 00:00 UTC
-    expect((await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env })))?.status).toBe(503);
+    expect(chat).toBeNull(); // audit 2026-12-26: it was refused, although it costs nothing
+    const extract = await opsGuard(req("/api/extract", { ip: "203.0.113.7" }), deps(store, { env }));
+    expect(extract?.status).toBe(503);
+    expect((await extract!.json()).error.message).toBe(BUSY_MESSAGE);
+    expect(Number(extract?.headers.get("retry-after"))).toBe(12 * 3600); // until 00:00 UTC
     // uploads still go through (an upload makes no paid call)
     expect(await opsGuard(req("/api/upload", { ip: "203.0.113.7" }), deps(store, { env }))).toBeNull();
   });
