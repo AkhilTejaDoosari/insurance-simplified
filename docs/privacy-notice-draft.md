@@ -1,15 +1,11 @@
-# Privacy notice: sources and open points
+# Privacy notice: sources and approvals
 
 The text itself is the page `/privacy` (`web/app/privacy/page.tsx`). This file says where its statements come from.
 The page describes the site **as it will be after the AWS launch**; the old version online today works differently.
 
-## Open: only the owner can settle these
+## Confirmed by the owner
 
-Put the answers in `web/app/privacy/notice.ts`. Until it is there, the page says that it is a draft.
-
-| Point | Why |
-| --- | --- |
-| Approval of the text, with its date | Includes the two lines below |
+- The whole text: approved 2026-12-27, no changes. The date is in `web/app/privacy/notice.ts`; a changed text needs a new yes and date.
 
 Two lines, on the page and beside the AI consent box, have the owner's yes (2026-12-26):
 
@@ -18,11 +14,9 @@ Two lines, on the page and beside the AI consent box, have the owner's yes (2026
 - "These AI companies may process your document's text outside the United States." Google may store it briefly in any country where it has
   facilities; Anthropic runs its models in any available region unless told otherwise. Anthropic can be limited to the US for 10% more.
 
-## Confirmed by the owner
-
 - Contact address: in `web/app/privacy/notice.ts` (2026-12-26).
-- The database moves to AWS (2026-12-26, D-149). AWS makes automatic backups, keeps them one day at least, and offers no way to turn them off;
-  the owner still has to approve the sentence that says so. The page says nothing about exports made by hand.
+- The database moves to AWS (2026-12-26, D-149). AWS makes automatic backups, keeps them one day at least, and offers no way to turn them off.
+  The page says nothing about exports made by hand.
 
 ## From the code
 

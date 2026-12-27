@@ -16,11 +16,11 @@ table only says who does what next.
 
 | # | Task | What the owner does |
 |---|---|---|
-| 1 | T001 | Name the **engine's domain**. Recommended: a subdomain of a domain already owned. Blocks row 7 |
+| 1 | T001 | Done 2026-12-27: `insurance-simplified-engine.duckdns.org`. The owner wants no paid domain |
 | 2 | T048 | After PR 6 is merged: the second bootstrap apply, runbook 0b |
 | 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
 | 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
-| 6 | T025 | Approve the text of the page `/privacy` (PR 6). Everything else is answered: contact address, "18 and over", "outside the United States". The Vercel opt-out is no longer needed (D-148) |
+| 6 | T025 | Done 2026-12-27: the text of `/privacy` is approved |
 | 7 | T026 | Approve the AWS apply, click the confirmation email, check that no key is still the placeholder, point the domain at the fixed address, set the GitHub variable `ENGINE_PUBLIC_HOST` |
 | 8 | T027 | Approve the Engine release run |
 | 9 | T028 | Say yes to the new database's first tables (they are created by the website's release, row 11) |
@@ -52,7 +52,7 @@ to detect abuse, where Google employees may review flagged content. Both longer 
   - yes to start this feature: **given** 2026-12-22
   - the site is non-commercial: **confirmed** 2026-12-22; no longer a condition: the site leaves Vercel's non-commercial plan (D-148)
   - who changes AWS: **decided** 2026-12-22 (D-145): only the approved GitHub workflow; `aws-view` only looks
-  - the engine's domain name: **decided** 2026-12-26, a new DuckDNS name; not made yet. The owner's DuckDNS account had 5 of 5 names in use on
+  - the engine's domain name: **decided** 2026-12-26, a new DuckDNS name; **made** 2026-12-27: `insurance-simplified-engine.duckdns.org`, on a placeholder address. Before that, the owner's DuckDNS account had 5 of 5 names in use on
     2026-12-21, so one must be freed first (never the old engine's before T031 passes). Blocks T026
 - [x] T002 Record the changes before any code: PDF bytes owned by S3 in `docs/architecture.md` §1 and §3; storage, hosting and alerts in `docs/operations.md` §2–4; sleeping server, Parameter Store and the $5 monthly AI cap in `docs/operations.md` §3–4; confirm the open points of `specs/002-aws-launch/research.md` §1 (prices, CPU credits)
 - [x] T003 Raise Terraform to 1.10 or later and add the AWS provider, pinned, in `infra/terraform/versions.tf`; update `infra/README.md`
@@ -145,8 +145,8 @@ Built before the launch, so the first live day is visible.
 **Independent test**: `specs/002-aws-launch/quickstart.md` passes on a laptop and a phone.
 
 - [x] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
-- [ ] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
-- [ ] T026 [US1] **Before starting: ask the owner for the domain name (open in T001).** **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
+- [x] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
+- [ ] T026 [US1] **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
 - [ ] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
 - [ ] T028 [US1] **Owner yes**: the first tables of the AWS database, `web/migrations/20261226233000_first_tables.sql`; the release of T030 applies them (FR-015, D-149). Replaces migration 0011 on Supabase
 - [ ] T029 [US1] **Owner yes**: seed the sample with `web/scripts/seed-demo/seed.ts`, then approve the run that copies it to S3 (commands in `specs/002-aws-launch/runbook.md` step 4)
@@ -157,6 +157,7 @@ Built before the launch, so the first live day is visible.
 - [ ] T048 [US1] **Owner yes**: second bootstrap apply as `akhil-admin`: a release role for the website, the right to hand `insurance-app-web` to Amplify only, the database in both (the release role may create the backend and apply its tables; `boundary.json.tftpl` already lets the website connect to it), and Vercel's identity provider removed. The code is written; the owner's steps are runbook 0b, after PR 6 is merged
 - [x] T051 [US1] Fix what the audit before the launch found and the owner allowed (D-150)
 - [x] T052 [US3] AWS's hourly timer for the deletion, as code (D-151); it is created by T048 and T030 and seen working in T031
+- [x] T053 [US1] A PDF is opened in a process of its own (D-152); T030 uploads one real SBC to show that AWS allows it
 - [ ] T030 [US1] **Owner yes**: the first approved run of `web-release.yml` and the steps after it (runbook 5), check that a made-up `x-forwarded-for` gives no fresh allowance and that the middleware reaches the database, and note the time of the switch in the Log (FR-015)
 - [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result; time 5 wakes and one read (SC-001, SC-002, SC-004, SC-008, SC-009); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
@@ -204,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-27 · T053, T025 · D-152 · crafted files end only the reading process (0.7 s, the site's own memory grows by less than 200 MB), 165 of 165 local PDFs read as before, largest 388 MB; the trial Amplify build holds and runs it. Owner approved the privacy text without changes and the two corrections in `AGENTS.md`
 - 2026-12-27 · T052 · D-151 · the release script sets the timer with stand-ins for AWS (made, then updated; the password only in a file); bootstrap validates and now plans 5 to add. The size check before a PDF is opened also covers odd headers, damaged data and streams that call themselves pictures. **Not shown, for T030/T031:** a real call from AWS, and how many tries it needs while the database wakes
 - 2026-12-27 · T051 · fixes after the audit, D-150 · web: 2,461 tests passed, 52 skipped, and 2 release-script tests timed out while everything ran at once, then passed alone; types, lint and build pass; browser tests 91 passed, 11 skipped, 1 needs a database. Engine: 1,359 passed, 1 skipped; format, lint, types, licenses and image pass. Covered text: none of the 17 plans behind the accuracy number has any, so it is unchanged; no paid call. PDF reader, old against new on 165 local PDFs: same result. Headers seen on a running build. Assertions changed on purpose in `rate-limit.test.ts`: the export is limited now, and chat is not refused when the day's AI money is used. **Not passing, not from this change:** `docker build web` (`npm ci` fails in its Node 20 image; nothing deploys it)
 - 2026-12-26 · T047 done, code half of T048 written; nothing run, applied or merged · `web-release.yml`, `infra/ops/web-release.sh`, `web.settings`, the role `insurance-boot-github-web`. 17 new tests with stand-ins for AWS; bootstrap validates. The hourly deletion also covers the old site once `OLD_SITE_URL` is set. One assertion follows the narrower role: the website signs in to its own app's production database only. The build tool is pinned in `web/package.json` (8 moderate audit findings, no high). **Not shown, for T048/T030:** that AWS accepts these permissions and settings, and the real plan's numbers

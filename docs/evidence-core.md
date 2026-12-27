@@ -32,7 +32,7 @@ and `operations.md` (security) win, and the agent stops and reports.
 
 | Layer | Module | Contract |
 | --- | --- | --- |
-| Page text | `app/lib/pdf/extract-pages.ts` | pdf.js text per page with provenance; scanned/image-only PDFs are rejected by `ingestion/quality-gate.ts` (no OCR). |
+| Page text | `app/lib/pdf/extract-pages.ts` | pdf.js text per page with provenance, read in a process of its own (D-152); scanned/image-only PDFs are rejected by `ingestion/quality-gate.ts` (no OCR). |
 | Layout | `app/lib/pdf/layout-tables.ts`, `extraction/table-notes.ts` | Positioned items (same join as page text) → header-anchored tables with exact page-text spans. Fail-closed geometry: distinct headings; unmodeled column ⇒ row withheld; ≥60 % value-bearing cells; rotated watermark text excluded; footnotes, preambles and general notes recorded with spans. |
 | Table claims | `extraction/table-facts.ts` | Fact from the label; scope from the heading; display `Label (Heading): cell` + governing notes; anchor `{page, table, row, column, label}`. |
 | Statement claims | `extraction/statement-facts.ts` | Closed grammar (e.g. "For <categories> contracts, the [network] deductible is <$amount>"); whole sentence or nothing; governing region = the statement's section. |

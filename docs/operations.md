@@ -350,7 +350,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
   upload URL is blocked and every set over 4 MB fails. Not proven until the deploy:
   hosted Storage CORS for that PUT.
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
-- **Privacy notice:** the page `/privacy` (`web/app/privacy/`), marked as a draft until the owner's answers in `notice.ts` are filled in.
+- **Privacy notice:** the page `/privacy` (`web/app/privacy/`), approved by the owner 2026-12-27 (`notice.ts`).
   Its sources: `docs/privacy-notice-draft.md`.
 
 ### Abuse and spend controls (P8, 2026-11-29)

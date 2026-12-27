@@ -3814,3 +3814,14 @@ Owner: "do which is simpler, faster, and effective". Nothing is created on AWS b
 3. **The password** (`CRON_SECRET`) goes from the approved release to AWS. It is never in Terraform's state or on a command line.
 4. **GitHub's job stays** as the second net and for the warnings.
 5. **Rejected:** changing the promise on the privacy page; a function of our own (more to look after).
+
+### D-152 — A PDF is opened in a process of its own (2026-12-27)
+
+Owner's yes (03:17 UTC): "you can add a separate process for reading PDFs". A new runtime part of the website, no new service or package.
+
+1. **Why:** a PDF made for it can use far more memory than its size shows. Limits inside the site cannot stop every such file.
+2. **What:** `web/app/lib/pdf/read-in-child.ts` starts `read-child.mjs`, the only place that opens a PDF. It gets the file and three limits,
+   no keys or settings. It is ended after 15 seconds or at 700 MB; the site goes on. Two files are read at once per server.
+3. **Same result:** page text, tables and readability are equal on all 165 local PDFs. The largest needed 388 MB.
+4. **A file that is stopped** is refused as too large. A process that cannot start is our failure and says so.
+5. **Not proven until T030:** that AWS lets the site start the process, and has the memory for it. The trial build carries it along.

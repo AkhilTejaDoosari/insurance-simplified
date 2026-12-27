@@ -170,10 +170,10 @@ address, disk and images still cost about $5.40 a month until the stack is destr
 Nothing is typed on the server. The run of **Engine release** that starts with every push to `main` that changes the engine builds, scans and, after your approval,
 publishes the image, wakes the server and runs `infra/engine-vps/deploy.sh` there.
 
-1. GitHub → **Settings → Secrets and variables → Actions → Variables**: `ENGINE_PUBLIC_HOST` = the engine's host name, without `https://`.
+1. GitHub → **Settings → Secrets and variables → Actions → Variables**: `ENGINE_PUBLIC_HOST` = `insurance-simplified-engine.duckdns.org`.
    Without it the run ends after the scan. The name must already point at the fixed address (step 1).
-   A DuckDNS name works (owner 2026-12-26): make a new one, not the old Starkwolf name, and type the fixed address into its IP field
-   on duckdns.org. The address never changes, so no updater is needed. Let's Encrypt counts each DuckDNS name on its own.
+   The owner made this DuckDNS name on 2026-12-27; it holds a placeholder until the owner types the fixed address into its IP field
+   on duckdns.org and presses **update ip**. Never change `starkwolf-insurance`: the old site uses it. The address never changes, so no updater is needed. Let's Encrypt counts each DuckDNS name on its own.
 2. The settings (models, prices, providers, caps) are in `infra/engine-vps/live.settings`, in git. `ENGINE_CLOUD_RETENTION_REVIEWED` is
    `anthropic,gemini_paid` since the owner accepted both accounts' data-retention terms (T044); emptied, no AI model is called. A changed setting goes live with the next approved release.
 3. The three keys come from Parameter Store at every start (step 1a). The monthly limits in both provider consoles are T044.

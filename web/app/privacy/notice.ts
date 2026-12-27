@@ -9,7 +9,7 @@ export interface OwnerAnswers {
 
 export const OWNER_ANSWERS: OwnerAnswers = {
   contactEmail: "doosariakhilteja01@gmail.com",
-  approvedOn: null,
+  approvedOn: "2026-12-27",
 };
 
 export function openPoints(a: OwnerAnswers): string[] {
