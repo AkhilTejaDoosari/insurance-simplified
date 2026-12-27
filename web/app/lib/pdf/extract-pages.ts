@@ -113,13 +113,14 @@ async function before<T>(late: Promise<never>, work: Promise<T>): Promise<T> {
 }
 
 /** page.getTextContent(), piece by piece, so a page made to fill the memory is left part-way. */
-async function readItems(page: PdfPage, late: Promise<never>, room: { left: number }, filename: string): Promise<RawTextItem[]> {
+async function readItems(page: PdfPage, late: Promise<never>, room: { left: number; until: number }, filename: string): Promise<RawTextItem[]> {
   const reader = page.streamTextContent().getReader();
   const items: RawTextItem[] = [];
   try {
     for (;;) {
       const { value, done } = await before(late, reader.read());
       if (done) return items;
+      if (Date.now() > room.until) throw tooLarge(filename);
       for (const item of value.items as RawTextItem[]) {
         room.left -= 20 + (item.str?.length ?? 0);
         if (room.left < 0) throw tooLarge(filename);
@@ -157,21 +158,22 @@ export async function extractPages(
     });
   }
 
-  if (unpacksTooLarge(bytes)) throw tooLarge(filename);
+  const deadline = Date.now() + MAX_READ_MS;
+  if (await unpacksTooLarge(bytes, undefined, deadline)) throw tooLarge(filename);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(tooLarge(filename)), MAX_READ_MS);
+    timer = setTimeout(() => reject(tooLarge(filename)), Math.max(0, deadline - Date.now()));
   });
   late.catch(() => undefined);
   try {
-    return await readPdf(bytes, filename, late);
+    return await readPdf(bytes, filename, late, deadline);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function readPdf(bytes: Uint8Array, filename: string, late: Promise<never>): Promise<ExtractedPdf> {
+async function readPdf(bytes: Uint8Array, filename: string, late: Promise<never>, deadline: number): Promise<ExtractedPdf> {
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
     pdf = await before(late, getDocumentProxy(new Uint8Array(bytes)));
@@ -197,9 +199,11 @@ async function readPdf(bytes: Uint8Array, filename: string, late: Promise<never>
   const tables: LayoutTable[] = [];
   const readability: PageReadability[] = [];
   let imageOps: ImageOperators | undefined | null = null;
-  const room = { left: MAX_TEXT_WEIGHT };
+  const room = { left: MAX_TEXT_WEIGHT, until: deadline };
   try {
     for (let p = 1; p <= pdf.numPages; p++) {
+      // The reader works without a pause, so the timer behind `late` gets its turn only here.
+      await before(late, new Promise<void>((next) => setImmediate(next)));
       const page = await before(late, pdf.getPage(p));
       const { text, items } = positionItems(await readItems(page, late, room, filename));
       pages.push(text);

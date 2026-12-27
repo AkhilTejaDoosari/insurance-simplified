@@ -50,6 +50,33 @@ describe("a PDF that unpacks to far more than its size", () => {
     expect(await refused(pdf(deflateSync(packed), { dict: "/Filter[/FlateDecode/FlateDecode]" }))).toBe("implausible_volume");
   }, 30_000);
 
+  it("is refused when the word stream has more on its line, or the packed data breaks off damaged", async () => {
+    const packed = deflateSync(Buffer.alloc(200 * MB, 32));
+    const junk = Buffer.from(pdf(packed).toString("latin1").replace(">>stream\n", ">>stream  %made up\n"), "latin1");
+    expect(await unpacksTooLarge(junk)).toBe(true);
+    const oddHeader = Buffer.from(packed); // a window size zlib refuses and the PDF reader takes
+    oddHeader[0] = 0x88;
+    oddHeader[1] = 0x1c;
+    expect(((0x88 << 8) | 0x1c) % 31).toBe(0);
+    expect(await unpacksTooLarge(pdf(oddHeader))).toBe(true);
+    const damaged = Buffer.from(packed);
+    damaged.fill(0xff, damaged.length - 2_000);
+    expect(await unpacksTooLarge(pdf(damaged))).toBe(true);
+  }, 30_000);
+
+  it("counts streams that call themselves pictures together", async () => {
+    const one = pdf(deflateSync(Buffer.alloc(120 * MB, 32)), { dict: "/Subtype/Image/Filter/FlateDecode" });
+    expect(await unpacksTooLarge(one)).toBe(false);
+    expect(await unpacksTooLarge(Buffer.concat([one, one, one]))).toBe(true);
+  }, 30_000);
+
+  it("is stopped by the clock when its pages hold work but no text", async () => {
+    const lines = deflateSync(Buffer.from("0 0 m 1 1 l S\n".repeat((20 * MB) / 14)));
+    const began = Date.now();
+    expect(await refused(pdf(lines, { pages: 200 }))).toBe("implausible_volume");
+    expect(Date.now() - began).toBeLessThan(40_000);
+  }, 60_000);
+
   it("is left part-way when its text is too much, on one page or over many", async () => {
     const before = process.memoryUsage().rss;
     expect(await refused(pdf(deflateSync(Buffer.from(text(LINE).repeat((20 * MB) / 105)))))).toBe("implausible_volume");
@@ -67,9 +94,9 @@ describe("an ordinary PDF", () => {
     expect((await extractPages(pdf(Buffer.from(page), { dict: "" }), "made-up.pdf")).pages[0]).toBe(read.pages[0]);
   }, 30_000);
 
-  it("may hold a large picture, and damaged data is left to the PDF reader", () => {
+  it("may hold a large picture, and damaged data is left to the PDF reader", async () => {
     const scan = deflateSync(Buffer.alloc(100 * MB, 255));
-    expect(unpacksTooLarge(pdf(scan, { dict: "/Subtype/Image/Filter/FlateDecode" }))).toBe(false);
-    expect(unpacksTooLarge(pdf(Buffer.from([0x78, 0x9c, 1, 2, 3, 4, 5])))).toBe(false);
+    expect(await unpacksTooLarge(pdf(scan, { dict: "/Subtype/Image/Filter/FlateDecode" }))).toBe(false);
+    expect(await unpacksTooLarge(pdf(Buffer.from([0x78, 0x9c, 1, 2, 3, 4, 5])))).toBe(false);
   });
 });
