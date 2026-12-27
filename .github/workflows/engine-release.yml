@@ -43,6 +43,17 @@ jobs:
             aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
             image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /trivyignore --exit-code 1 \
             insurance-app-engine:scanned
+      # Caddy is the server's only public part. It is not ours to rebuild, and its newest release can hold
+      # high entries for weeks: those are listed as a warning, a critical one blocks.
+      - run: |
+          caddy="$(awk '$1 == "image:" && $2 ~ /^caddy:/ { print $2 }' infra/engine-vps/docker-compose.yml)"
+          [ -n "$caddy" ] || { echo "::error::no Caddy image found in docker-compose.yml"; exit 1; }
+          scan() {
+            docker run --rm aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c \
+              image --quiet --scanners vuln --ignore-unfixed --exit-code 1 "$@" "$caddy"
+          }
+          scan --severity HIGH || echo "::warning title=Caddy::high weaknesses with a fix; look for a newer Caddy"
+          scan --severity CRITICAL
       - id: ready
         env:
           READY: ${{ vars.AWS_INFRA_READY }}
