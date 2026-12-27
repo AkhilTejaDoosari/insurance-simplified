@@ -36,8 +36,8 @@ Read from AWS and the engine each time, never kept in memory. Wakes per UTC day 
 | Counter | Where | Limit |
 |---|---|---|
 | `spend:day:<UTC day>` (exists) | web, `ops_counters` | `OPS_DAILY_SPEND_CAP_USD` = 2 |
-| `spend:month:<UTC month>` (new) | web, `ops_counters` | `OPS_MONTHLY_SPEND_CAP_USD` = 5 |
-| day and month ledger | engine, disk volume | `ENGINE_SPEND_CAP_USD` = 2, `ENGINE_MONTHLY_SPEND_CAP_USD` = 5 |
+| `spend:month:<UTC month>` (new) | web, `ops_counters` | `OPS_MONTHLY_SPEND_CAP_USD` = 15 |
+| day and month ledger | engine, disk volume | `ENGINE_SPEND_CAP_USD` = 2, `ENGINE_MONTHLY_SPEND_CAP_USD` = 15 |
 
 A paid call must fit in the document, the day and the month. A missing or unreadable cap, or a daily cap above the monthly one,
 means no paid call. The day is reserved before the month, so a day that is full cannot eat the month.

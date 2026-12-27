@@ -35,7 +35,7 @@ locals {
   account_id   = data.aws_caller_identity.current.account_id
   boundary_arn = "arn:aws:iam::${local.account_id}:policy/insurance-boot-boundary"
 
-  # AWS may use $15 of the owner's $20; billing data is some hours late, so stop at $14 (FR-025).
+  # AWS may use at most $15 a month; billing data is some hours late, so stop at $14 (FR-025).
   budget = {
     name          = data.aws_budgets_budget.monthly.name
     stop_role_arn = "arn:aws:iam::${local.account_id}:role/insurance-boot-budget-stop"

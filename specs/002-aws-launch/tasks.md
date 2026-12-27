@@ -145,7 +145,7 @@ Built before the launch, so the first live day is visible.
 **Independent test**: `specs/002-aws-launch/quickstart.md` passes on a laptop and a phone.
 
 - [x] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
-- [x] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
+- [x] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from every page (FR-016)
 - [x] T026 [US1] **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
 - [x] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
 - [x] T028 [US1] **Owner yes**: the first tables of the AWS database, `web/migrations/20261226233000_first_tables.sql`; the release of T030 applies them (FR-015, D-149). Replaces migration 0011 on Supabase
@@ -205,6 +205,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-27 · T031 · AI for the live site: $15 a month; the day may use all of it while testing (D-157). **Before the public release: the day back to $2** in `infra/ops/web.settings`, `infra/engine-vps/live.settings`, the GitHub variable `OPS_DAILY_SPEND_CAP_USD` and two tests (`web-release.test.ts`, `vercel-env.test.ts`) · web and engine checks
+- 2026-12-27 · T031 · After a release, a page the browser had kept showed only "Application error": seen by the owner, repeated with the old build against the live site. Pages are now asked for fresh, an old one loads itself again once, and a page that cannot start says so in plain words (D-156). "Privacy" stands at the top beside "How accurate is this?"; the bottom bar is gone (owner) · `old-page.spec.ts`, `privacy.spec.ts`, a production build with each file missing
 - 2026-12-27 · T031 · The limit of 5 AI documents per visitor is lifted while testing (D-155). **Before the public release: set it back to 5** in `infra/ops/web.settings` and its test in `web/tests/ops/web-release.test.ts` · web tests
 - 2026-12-27 · T031 · A condition cut by a page break no longer counts as whole (D-154); $0.30 a document (D-153); the two tests of the owner's limit now expect $0.30. Not live until both releases are approved · engine and web checks, 22 plans compared for free
 - 2026-12-27 · T031 · The engine fell asleep by itself after its last use; the home page does not wake it; choosing a PDF with AI on did, awake in 58 seconds (1 of the 5 measurements of SC-009) · live site and AWS
@@ -276,7 +278,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 | Date | Provider | Cap | Amount | Note |
 |---|---|---|---|---|
 | — | AWS | $15 a month (stop at $14) | not read yet | bootstrap since 2026-12-23; server, disk, address and storage since 2026-12-27 |
-| 2026-12-27 | Live-site AI: Anthropic + Google | $5 a month together | $0.51 by 20:17 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
+| 2026-12-27 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.65 by 20:26 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
 | 2026-12-27 | Paid test from the owner's Mac: Anthropic + Google | $0.60 | $0.44 at the engine's prices (Google bills about half until January) | five reads of the Standard SBC (D-153) |
 
 ## Parked (not in scope; one line each with a verdict)

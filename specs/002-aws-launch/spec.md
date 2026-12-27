@@ -26,7 +26,7 @@ it can be removed and rebuilt by command.
 ### Session 2026-12-22
 
 - Q: Which Region? → A: us-east-2 only. The one exception is Bedrock, whose `us.` profile may use other US Regions.
-- Q: How is the server paid for? → A: at most $20 a month in total, AI included: $5 for AI, $15 for AWS. The server sleeps and wakes when a visitor needs it.
+- Q: How is the server paid for? → A: at most $20 a month in total, AI included: $5 for AI, $15 for AWS (since 2026-12-27 $30: AI $15, D-157). The server sleeps and wakes when a visitor needs it.
 - Q: Who creates the budget? → A: it exists: $20 a month, plus an anomaly alert at $5, both made by hand. Terraform must not
   make a second one.
 - Q: Who runs Terraform? → A: only GitHub Actions, after the owner clicks Approve, as a `terraform-deployer` role with only the
@@ -153,9 +153,9 @@ email.
 - **FR-002**: Every other AWS resource MUST be described as code. A removal followed by a rebuild MUST be tested once.
 - **FR-003**: EKS, RDS, NAT gateways and GPUs MUST NOT be created. Everything is in one region, us-east-2, enforced by
   a permission lock and not only by habit. The lock lets Bedrock calls reach us-east-1, us-east-2 and us-west-2, nothing else.
-- **FR-004**: The live AI limits MUST be the owner's: $5 per UTC month and, inside it, $2 per UTC day for the site; $0.30 per
+- **FR-004**: The live AI limits MUST be the owner's: $15 per UTC month and, inside it, $2 per UTC day for the site (the day is lifted for the test period only, D-157); $0.30 per
   document; 5 AI-read documents per visitor per day (lifted for the test period only, D-155). Both providers' own monthly limits are set as a backstop.
-- **FR-025**: The total, AI included, MUST stay at or under $20 a month: AWS at most $15, AI at most $5. At $14 of AWS the server MUST be stopped and MUST NOT start again until the
+- **FR-025**: The total, AI included, MUST stay at or under $30 a month: AWS at most $15, AI at most $15 (D-157). At $14 of AWS the server MUST be stopped and MUST NOT start again until the
   next month or the owner's decision.
 - **FR-026**: The server MUST be off when nobody needs it: it wakes on a visitor's action, stops after 20 minutes without use, and
   runs at most 6 hours per UTC day. Health checks MUST NOT wake it.

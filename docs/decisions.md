@@ -3857,3 +3857,18 @@ Owner's yes (20:49 UTC). $2 a day and $5 a month stay, so the site takes 6 AI do
 Owner (21:34 UTC): turn it off while they and friends test, and use it again from the public release. `infra/ops/web.settings` says
 100 instead of 5, more than the money allows. **It MUST be 5 again before the public release.** Unchanged: $0.30 a document, $2 a
 day, $5 a month. Risk until then: one visitor can use up a whole day's AI budget, never more.
+
+### D-156 — A page kept from before a release never ends in an error (2026-12-27)
+
+The build tool tells browsers to keep each page for an hour. After a release, a kept page asks for a file that is gone, and the
+visitor saw only "Application error". Now `web/scripts/fresh-pages.mjs` changes the built rules so a browser asks for the newest page every
+time (AWS may still keep it), a small script in the page loads it again once when one of our files is missing, and
+`web/app/global-error.tsx` says in plain words that it is our failure. Not chosen: keeping old files across releases (Amplify
+publishes one build).
+
+### D-157 — $15 of AI a month; no daily stop while testing (2026-12-27)
+
+Owner (21:43 UTC): raise the budget, and no obstacles while they and friends test. $15 a month instead of $5, about 50 documents at $0.30
+each, so the total is $30 a month with AWS. While testing the day may use the whole month ($15). **Before the public release the day MUST be $2
+again, with the limit per visitor (D-155).** $0.30 a document stays. Risk until then: one bad day can use up the month's AI, never more.
+The limits in the two AI accounts are the owner's to raise; until then they stop earlier.

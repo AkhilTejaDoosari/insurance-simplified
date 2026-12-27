@@ -53,6 +53,7 @@ jobs:
         run: |
           npm ci
           npx --no-install adapter-nextjs build
+          node scripts/fresh-pages.mjs
       - id: ready
         env:
           READY: ${{ vars.AWS_WEB_READY }}

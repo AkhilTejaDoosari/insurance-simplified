@@ -39,7 +39,7 @@ function limits(file: string): Record<string, string> {
   return found;
 }
 
-describe("the owner's limits (FR-004, D-138, D-142)", () => {
+describe("the owner's limits (FR-004, D-138, D-157)", () => {
   const web = limits("infra/web-vercel/production.env.example");
   const engine = limits("infra/engine-vps/providers/direct.env.example");
 
@@ -51,14 +51,15 @@ describe("the owner's limits (FR-004, D-138, D-142)", () => {
     });
   });
 
-  it("the engine's: $5 a month, $2 a day, $0.30 a document, and the live settings carry the same", () => {
+  it("the engine's: $15 a month, $2 a day, $0.30 a document, and the live settings carry the same but for the test period's day", () => {
     expect(engine).toEqual({
-      ENGINE_MONTHLY_SPEND_CAP_USD: "5",
+      ENGINE_MONTHLY_SPEND_CAP_USD: "15",
       ENGINE_SPEND_CAP_USD: "2",
       ENGINE_DOCUMENT_COST_CAP_USD: "0.30",
     });
     const live = readFileSync(path.join(REPO, "infra/engine-vps/live.settings"), "utf8");
-    for (const [name, value] of Object.entries(engine)) {
+    // D-157: the day is lifted to the month for the test period only; back to the same "2" before the public release
+    for (const [name, value] of Object.entries({ ...engine, ENGINE_SPEND_CAP_USD: "15" })) {
       expect(live.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1], name).toBe(value);
     }
   });

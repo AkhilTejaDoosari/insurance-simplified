@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import SiteHeader from "@/app/components/SiteHeader";
 import DemoBanner from "@/app/components/DemoBanner";
-import SiteFooter from "@/app/components/SiteFooter";
+import { RELOAD_OLD_PAGE } from "@/app/lib/reload-old-page";
 
 export const metadata: Metadata = {
   title: "Insurance Simplified",
@@ -20,12 +20,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <head></head>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: RELOAD_OLD_PAGE }} />
+      </head>
       <body>
         <DemoBanner />
         <SiteHeader />
         {children}
-        <SiteFooter />
       </body>
     </html>
   );

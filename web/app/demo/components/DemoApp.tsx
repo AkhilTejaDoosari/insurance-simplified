@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, Menu, MessageCircle } from "lucide-react";
+import HeaderLinks from "@/app/components/HeaderLinks";
 import s from "../demo.module.css";
 import {
   bundleFromComparison,
@@ -753,11 +754,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             </button>
             <div className={s.topright}>
               <span className={s.tagline}>Document-first. Evidence-led.</span>
-              {live && (
-                <a className={s.accLink} href="/accuracy">
-                  How accurate is this?
-                </a>
-              )}
+              <HeaderLinks accuracy={live} />
               {!live && (
                 <span className={s.headerTag}>
                   <FlaskConical size={14} aria-hidden />

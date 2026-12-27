@@ -37,6 +37,7 @@ describe("web-release.yml", () => {
     expect(uses.length).toBeGreaterThan(0);
     for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     expect(code).toContain("npx --no-install adapter-nextjs build");
+    expect(code).toMatch(/adapter-nextjs build\n\s+node scripts\/fresh-pages\.mjs\n/); // D-156
     expect(JSON.parse(read("web/package.json")).devDependencies["@aws-amplifygen3/adapter-nextjs"]).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
@@ -278,5 +279,32 @@ esac`,
 
   it("resume: wakes the database and deploys nothing", () => {
     expect(run(["resume"]).calls).toBe("aws amplifygen3 backend resume\n");
+  });
+});
+
+describe("fresh-pages.mjs (D-156)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "fresh-pages-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const HOUR = "public, max-age=3600";
+  const FOREVER = "public, max-age=31536000, immutable";
+  const run = (routes: unknown[]) => {
+    const file = path.join(dir, "manifest.json");
+    writeFileSync(file, JSON.stringify({ version: 1, routes }));
+    const r = spawnSync("node", [path.join(REPO, "web/scripts/fresh-pages.mjs"), file], { encoding: "utf8" });
+    return { status: r.status, routes: JSON.parse(readFileSync(file, "utf8")).routes as { target: { cacheControl?: string } }[] };
+  };
+  const files = { source: "^/_next/static/.*$", target: { kind: "static", cacheControl: FOREVER } };
+  const home = (cacheControl: string) => ({ source: "^/$", target: { kind: "rewrite", targetUri: "/index.html", cacheControl } });
+
+  it("a browser asks for the newest page every time; files with a fingerprint are still kept", () => {
+    const { status, routes } = run([files, home(HOUR), { source: "^/.*$", target: { kind: "static", cacheControl: HOUR } }]);
+    expect(status).toBe(0);
+    expect(routes.map((r) => r.target.cacheControl)).toEqual([FOREVER, "public, max-age=0, s-maxage=3600", "public, max-age=0, s-maxage=3600"]);
+  });
+
+  it("stops the release when the build's rules are not the ones it knows", () => {
+    expect(run([files, home("public, max-age=7200")]).status).not.toBe(0);
+    expect(run([files]).status).not.toBe(0);
+    expect(run([files, home(HOUR), { source: "^/x$", target: { kind: "static", cacheControl: "public, max-age=60" } }]).status).not.toBe(0);
   });
 });

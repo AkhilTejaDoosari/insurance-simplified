@@ -27,12 +27,12 @@ Prices for us-east-2, from AWS's public price files, read 2026-12-22, before tax
 | **AWS, expected** | | **about $7.30** |
 | Server at the daily limit: 6 hours, 31 days | $0.0416 an hour | $7.74 |
 | **AWS, at every limit** | | **about $13.10** |
-| AI (Claude and Gemini, billed by them), at most | the $5 monthly cap | $5.00 |
-| **Total, expected use of AWS and all of the AI cap** | | **about $12.30** |
-| **Total, at every limit** | | **about $18.10** |
+| AI (Claude and Gemini, billed by them), at most | the $15 monthly cap (D-157) | $15.00 |
+| **Total, expected use of AWS and all of the AI cap** | | **about $22.30** |
+| **Total, at every limit** | | **about $28.10** |
 
-The owner's $20 is the total, AI included, so AWS may use at most $15. That is why the daily limit is 6 hours and not 8: with 8
-the worst month would be $20.70. $5 of AI is at least 16 documents a month at the $0.30 each one reserves (D-153);
+The owner's total is $30, AI included, so AWS may use at most $15. That is why the daily limit is 6 hours and not 8: with 8
+AWS alone could pass its $15. $15 of AI is at least 50 documents a month at the $0.30 each one reserves (D-153);
 reservations are not given back.
 
 - **Alternatives**: always on (over $20); no fixed address (saves $3.65, but the name must be changed at every wake and the

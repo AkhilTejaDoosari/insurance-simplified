@@ -34,10 +34,10 @@ and Playwright; the live-site checklist
 
 **Performance Goals**: an SBC read in about the time measured today (157 s); asleep to ready in under 3 minutes (to be measured)
 
-**Constraints**: ports 443 and 80 only; no SSH; no long-lived AWS keys; no EKS, RDS, NAT gateway or GPU; at most $20 a
-month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions; AWS changes only through the approved GitHub workflow, never from the Mac, never admin
+**Constraints**: ports 443 and 80 only; no SSH; no long-lived AWS keys; no EKS, RDS, NAT gateway or GPU; at most $30 a
+month in total ($15 AWS, $15 AI, D-157); us-east-2 only, except Bedrock's `us.` Regions; AWS changes only through the approved GitHub workflow, never from the Mac, never admin
 
-**Scale/Scope**: one server, at most 6 hours a day, at least 25 AI-read documents a month under the $5 cap
+**Scale/Scope**: one server, at most 6 hours a day, at least 50 AI-read documents a month under the $15 cap
 
 ## Constitution Check
 
@@ -49,7 +49,7 @@ month in total ($15 AWS, $5 AI); us-east-2 only, except Bedrock's `us.` Regions;
 | III. Measured | Each task names its proof; destroy and rebuild, port scan, rollback and alert email are really done, not assumed. |
 | IV. Session scope, untrusted input | The S3 adapter sits behind the existing session checks and key rules. One-time upload addresses cover one key for a short time. |
 | V. Private | Bucket private and encrypted; sweep unchanged; bucket rule as a second net; old store emptied; logs hold no content and last 14 days. |
-| VI. Spending | The budget alert exists before any other resource. The server sleeps when unused, is limited to 6 hours a day, and is stopped at $14. AI: $5 a month, $2 a day, $0.30 a document. |
+| VI. Spending | The budget alert exists before any other resource. The server sleeps when unused, is limited to 6 hours a day, and is stopped at $14. AI: $15 a month, $2 a day (lifted while testing, D-157), $0.30 a document. |
 | VII. Small changes | Compose file, Caddy, deploy script and storage interfaces are reused. No new service of our own. |
 | Fixed boundaries | Web, engine and database on AWS (D-148, D-149); Starkwolf is switched off. |
 | Approvals | `terraform apply` waits for the owner's click on Approve in GitHub. Every apply, migration, deploy, tag and push is its own task that waits for the owner's yes. |

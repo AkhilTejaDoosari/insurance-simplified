@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import HeaderBrandLink from "@/app/components/HeaderBrandLink";
+import HeaderLinks from "@/app/components/HeaderLinks";
 
 /** The previous screens' header (/view). The V2 screens at /, /demo, /accuracy and /privacy draw their own. */
 export default function SiteHeader() {
@@ -14,6 +15,7 @@ export default function SiteHeader() {
         <HeaderBrandLink />
         <div className="topright">
           <span className="pill">Document-first. Evidence-led.</span>
+          <HeaderLinks />
         </div>
       </div>
     </header>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import HeaderLinks from "@/app/components/HeaderLinks";
 import s from "../demo/demo.module.css";
 import a from "./accuracy.module.css";
 import { ACCURACY, mean, percent, type ExperimentalNumbers } from "./numbers";
@@ -34,6 +35,7 @@ export default function AccuracyPage() {
           </Link>
           <div className={s.topright}>
             <span className={s.tagline}>Document-first. Evidence-led.</span>
+            <HeaderLinks />
           </div>
         </div>
       </header>

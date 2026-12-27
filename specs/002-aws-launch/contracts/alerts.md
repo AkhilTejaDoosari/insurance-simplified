@@ -10,7 +10,7 @@ response time; they only feed the "unreachable" alarm.
 | Server on too long | running 6 hours in one UTC day | CloudWatch → email |
 | Errors | 5xx above 5% for 5 minutes, with at least 20 requests | CloudWatch → email |
 | Traffic | more than 300 requests in 5 minutes | CloudWatch → email |
-| Daily AI spend | 80% of the $2 cap | existing GitHub job |
-| Monthly AI spend | 80% of the $5 cap | the same GitHub job |
-| AWS bill | the owner's $20 budget; $14 actual also stops the server, because $5 of the $20 is for AI billed outside AWS | AWS Budgets → email |
+| Daily AI spend | 80% of the daily cap ($2; $15 while testing, D-157) | existing GitHub job |
+| Monthly AI spend | 80% of the $15 cap | the same GitHub job |
+| AWS bill | the owner's $20 budget; $14 actual also stops the server, because AWS may use at most $15; AI is billed outside AWS | AWS Budgets → email |
 | Unusual AWS cost | $5 above normal | AWS anomaly alert → email (made by hand) |

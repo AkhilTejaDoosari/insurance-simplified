@@ -8,9 +8,11 @@ OBJECT_STORE_PROVIDER=s3
 ENGINE_SLEEPS=1
 ENGINE_JOBS=1
 OPS_COUNTER_STORE=postgrest
-# The owner's limits (D-138, D-142), the same numbers as the engine's
-OPS_DAILY_SPEND_CAP_USD=2
-OPS_MONTHLY_SPEND_CAP_USD=5
+# The owner's limits (D-138, D-157), the same numbers as the engine's
+# The day is as big as the month while testing (D-157). MUST be 2 again before the public release, here and in
+# infra/engine-vps/live.settings.
+OPS_DAILY_SPEND_CAP_USD=15
+OPS_MONTHLY_SPEND_CAP_USD=15
 OPS_COST_ENGINE_DOCUMENT_USD=0.30
 # Lifted while the owner and friends test (D-155). MUST be 5 again before the public release.
 OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY=100

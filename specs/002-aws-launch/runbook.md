@@ -15,12 +15,12 @@ uploads on the public site fail.
 | Setting | Where | Value |
 | --- | --- | --- |
 | AI for visitor uploads | engine | on, only for a visitor who ticks the consent box |
-| `OPS_MONTHLY_SPEND_CAP_USD` | web | `5` (US dollars per UTC month, all visitors together; new in T045) |
-| `OPS_DAILY_SPEND_CAP_USD` | web | `2` (per UTC day, inside the month) |
-| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.30`, the most one document may cost; 6 documents a day, 16 a month |
+| `OPS_MONTHLY_SPEND_CAP_USD` | web | `15` (US dollars per UTC month, all visitors together; D-157) |
+| `OPS_DAILY_SPEND_CAP_USD` | web | `2` (per UTC day, inside the month). `15` while testing: back to `2` before the public release (D-157) |
+| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.30`, the most one document may cost; 6 documents a day, 50 a month |
 | `OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY` | web | `5` (also the default). Set to `100` in `infra/ops/web.settings` while testing: back to `5` before the public release (D-155) |
-| `ENGINE_MONTHLY_SPEND_CAP_USD` | engine | `5` (per UTC month; new in T045) |
-| `ENGINE_SPEND_CAP_USD` | engine | `2` (per UTC day; a second lock behind the web's) |
+| `ENGINE_MONTHLY_SPEND_CAP_USD` | engine | `15` (per UTC month; D-157) |
+| `ENGINE_SPEND_CAP_USD` | engine | `2` (per UTC day; a second lock behind the web's). `15` while testing, as above |
 | `ENGINE_DOCUMENT_COST_CAP_USD` | engine | `0.30`, equal to the web's number (D-153) |
 | `ENGINE_JOBS` | web | `1` (background reading; an SBC takes about 2.6 minutes, too long for one web request) |
 
@@ -78,7 +78,7 @@ In GitHub → **Settings**:
 2. **Secrets and variables → Actions**: secret `AWS_ACCOUNT_ID`, 12 digits without dashes (a secret only so that the public logs hide it),
    and secret `ALERT_EMAIL`, the address that gets the budget and alarm emails. The first plan fails without it.
 3. On the same page under **Variables**: `APP_BASE_URL` exists already and must be the live site's https address without a slash at the end.
-   For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` = `2` and `OPS_MONTHLY_SPEND_CAP_USD` = `5`.
+   For the spend alerts also `OPS_DAILY_SPEND_CAP_USD` and `OPS_MONTHLY_SPEND_CAP_USD`, the same numbers as `infra/ops/web.settings`.
 4. **Last**, there too: `AWS_INFRA_READY` = `true`. Never before step 1: GitHub creates a missing environment by
    itself, without any approval rule. Until T006 is done, run only `proof`.
 

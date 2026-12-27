@@ -224,7 +224,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 | --- | --- |
 | Region | us-east-2 only, held by a permission lock; Bedrock calls may also reach us-east-1 and us-west-2 |
 | Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day. About 2 minutes to wake (estimate) |
-| Money | $20 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $5 |
+| Money | $30 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $15 (D-157) |
 | Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
 | Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
 | Who | `aws-view` looks and can change nothing; AWS changes run only in GitHub Actions after the owner clicks Approve, as `terraform-deployer`; admin applies bootstrap once |
@@ -405,9 +405,9 @@ removes them to prove "no cap → refused".
 
 **Cap values (configuration, owner 2026-11-29).** Staging: `OPS_DAILY_SPEND_CAP_USD=2`
 ($2 per UTC day; `infra/terraform/staging.tfvars.example`, names in `web/.env.example`).
-Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2`,
+Production (owner 2026-12-21, D-138): `OPS_DAILY_SPEND_CAP_USD=2` (15 for the test period only, D-157),
 `OPS_COST_ENGINE_DOCUMENT_USD=0.30` (owner 2026-12-27, D-153), and at most 5 AI documents per visitor per UTC day
-(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`; lifted for the test period only, D-155). **Monthly cap (owner 2026-12-22, D-142): $5 per UTC month**, day and document caps
+(`OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY`; lifted for the test period only, D-155). **Monthly cap (owner 2026-12-27, D-157): $15 per UTC month**, day and document caps
 inside it, in the web and in the engine; a missing monthly cap, or a daily cap above it, means no paid call. Built in 002 T045
 (`OPS_MONTHLY_SPEND_CAP_USD`, `ENGINE_MONTHLY_SPEND_CAP_USD`). The web reserves the day before the month (counter
 `spend:month:<UTC month>`) and reads the month first, so a refusal by either normally uses up neither; the engine checks both
