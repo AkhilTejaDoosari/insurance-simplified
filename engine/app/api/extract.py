@@ -390,13 +390,28 @@ def incomplete_checks(
         return False, []
     reasons = {
         e.detail or e.status
-        for e in ledger.entries
+        for i, e in enumerate(ledger.entries)
         if e.stage in MODEL_STAGES
         and e.status in ("failed", "invalid_output", "skipped", "refused")
+        and not _read_page_by_page(ledger, i)
     }
     if not models_configured:
         reasons.add(models_refused or "models_not_configured")
     return bool(reasons), sorted(reasons)
+
+
+def _read_page_by_page(ledger: Ledger, failed: int) -> bool:
+    """A text call on several pages came back unusable, and afterwards every one of those
+    pages was answered on its own: that check did run."""
+    entry = ledger.entries[failed]
+    if entry.stage != "text" or len(entry.pages) < 2:
+        return False
+    answered = {
+        e.pages
+        for e in ledger.entries[failed + 1 :]
+        if e.stage == "text" and e.status in ("ok", "cached")
+    }
+    return all((p,) in answered for p in entry.pages)
 
 
 def model_cost(ledger: Ledger) -> float | None:

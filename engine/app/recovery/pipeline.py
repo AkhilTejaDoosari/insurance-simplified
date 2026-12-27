@@ -1696,15 +1696,15 @@ class RecoveryPipeline:
         following = {p for p, g in gaps.items() if GapKind.CONTINUES_ON_NEXT_PAGE in g.kinds}
         out: list[Candidate] = []
         size = self.limits.max_text_pages_per_call
-        for i in range(0, len(targets), size):
+        waiting = [targets[i : i + size] for i in range(0, len(targets), size)]
+        while waiting:
             if ledger.calls("text") >= self.limits.max_text_calls or self._exhausted(ledger):
+                left = tuple(p for b in waiting for p in b)
                 ledger.add(
-                    LedgerEntry(
-                        "text", provider, model.model, tuple(targets[i:]), 0.0, "skipped", "limit"
-                    )
+                    LedgerEntry("text", provider, model.model, left, 0.0, "skipped", "limit")
                 )
                 break
-            batch = targets[i : i + size]
+            batch = waiting.pop(0)
             pages = with_context(batch, len(layouts), True, following)
             texts = {p: layout_text(by_page[p], self.limits.max_page_chars) for p in pages}
             hints = {p: tables_hint(docs, p, self.limits.max_page_chars) for p in batch}
@@ -1774,6 +1774,10 @@ class RecoveryPipeline:
                     clauses_out=clauses_out,
                     prompt_version=proposals.TEXT_PROMPT_VERSION,
                 )
+            # An answer cut off at its length limit, or off-schema, is thrown away whole. Its
+            # pages are asked again one at a time: a shorter answer each, same caps and checks.
+            if len(batch) > 1 and _unusable(ledger, batch):
+                waiting[:0] = [[p] for p in batch]
         return out
 
     def _visual_stage(
@@ -2299,6 +2303,15 @@ def _answered(ledger: Ledger, batch: Sequence[int]) -> bool:
         None,
     )
     return last is not None and last.status in ("ok", "cached")
+
+
+def _unusable(ledger: Ledger, batch: Sequence[int]) -> bool:
+    """The last text call for exactly these pages came back, but as no usable answer."""
+    last = next(
+        (e for e in reversed(ledger.entries) if e.stage == "text" and e.pages == tuple(batch)),
+        None,
+    )
+    return last is not None and last.detail in ("incomplete_generation", "schema_mismatch")
 
 
 def _rule_off(code: CodeCheck) -> CodeCheck:

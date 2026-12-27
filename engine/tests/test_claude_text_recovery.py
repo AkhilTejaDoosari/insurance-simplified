@@ -7,7 +7,9 @@ import pytest
 from app.api.extract import document_cost_cap, extract_pdf
 from app.parsing.base import sha256
 from app.providers.base import ModelReply, Usage
+from app.providers.http import ProviderError
 from app.reconcile.layout import read_layouts
+from app.recovery.budget import Ledger
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from app.recovery.present import page_text
 from tests.test_labelled import _brochure
@@ -138,3 +140,44 @@ def test_facts_carry_their_category_and_absent_categories_are_searched() -> None
     assert x.category_search["rx"] == 1  # "Prescription Drugs" is printed: check page 1
     assert x.category_search["mat"] is None  # no maternity wording anywhere
     assert {c.key for c in x.categories} >= {"ded", "oop", "er", "hosp", "rx", "pre"}
+
+
+class CutOff(FakeClaude):
+    """The first answer is unusable; ``bad``: how many more are."""
+
+    def __init__(self, first: Any, bad: int = 0) -> None:
+        super().__init__()
+        self.first, self.bad = first, bad
+
+    def complete_json(self, system: str, user: str, *rest: Any) -> ModelReply:
+        if self.calls <= self.bad:
+            self.calls += 1
+            if isinstance(self.first, Exception):
+                raise self.first
+            return ModelReply("anthropic", self.model, self.first, Usage(4_000, 1_500), 0.01)
+        return super().complete_json(system, user, *rest)
+
+
+CUT = ProviderError("anthropic", 200, "incomplete_generation", output_tokens=8_000)
+
+
+@pytest.mark.parametrize("first", [CUT, {"off": "schema"}])
+def test_an_unusable_answer_for_two_pages_is_asked_again_page_by_page(first: Any) -> None:
+    ledgers: list[Ledger] = []
+    claude = CutOff(first)
+    x = extract_pdf(PDF, "plan-a", AUTH, text_model=claude, policy=ALLOW, on_ledger=ledgers.append)
+    text = [e for e in ledgers[0].entries if e.stage == "text"]
+    assert [e.pages for e in text] == [(1, 2), (1,), (2,)]
+    assert "$250 per Policy Year" in {p.text for p in x.printed.values()}
+    # both pages were read after all: no check is missing, and the lost call is still paid for
+    assert not x.checks_incomplete and x.checks_incomplete_reasons == []
+    assert text[0].cost_usd and x.model_cost_usd == pytest.approx(
+        sum(e.cost_usd or 0 for e in ledgers[0].entries)
+    )
+
+
+def test_a_page_that_stays_unanswered_still_counts_as_a_missing_check() -> None:
+    claude = CutOff(CUT, bad=1)  # page 1 alone is cut off too: never asked a third time
+    x = extract_pdf(PDF, "plan-a", AUTH, text_model=claude, policy=ALLOW)
+    assert claude.calls == 3
+    assert x.checks_incomplete and x.checks_incomplete_reasons == ["incomplete_generation"]
