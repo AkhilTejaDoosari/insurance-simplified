@@ -1,22 +1,11 @@
 // What only the S3 adapter has to get right (the shared rules: storage-contract.test.ts), with the
 // real AWS SDK against a local fake server: paging past 1,000, refusals hidden in a 200 answer, a
 // missing bucket that must not look like a missing file, what an upload address really signs, and
-// access that comes from Vercel's identity token only.
+// access that comes from the host's own role.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionObjectKeyFor, sha256Hex } from "@/app/lib/storage/objects";
 import { resolveS3Config, S3ObjectStore, S3UnconfiguredError } from "@/app/lib/storage/s3-objects";
 import { FakeS3, S3_TEST_CONFIG } from "./helpers/fake-s3";
-
-const provider = vi.hoisted(() => ({ calls: [] as unknown[], used: 0 }));
-vi.mock("@vercel/oidc-aws-credentials-provider", () => ({
-  awsCredentialsProvider: (init: unknown) => {
-    provider.calls.push(init);
-    return async () => {
-      provider.used++;
-      return { accessKeyId: "test-access-id", secretAccessKey: "test-access-secret", sessionToken: "test-session-token" };
-    };
-  },
-}));
 
 const PDF = new TextEncoder().encode("%PDF-1.7 made-up");
 const SHA = sha256Hex(PDF);
@@ -124,27 +113,24 @@ describe("the signed upload address", () => {
 });
 
 describe("access and settings", () => {
-  it("needs all three names", () => {
-    const env = { S3_BUCKET: "b", AWS_REGION: "us-east-2", AWS_ROLE_ARN: "arn" } as unknown as NodeJS.ProcessEnv;
-    expect(resolveS3Config(env)).toEqual({ bucket: "b", region: "us-east-2", roleArn: "arn" });
-    for (const name of ["S3_BUCKET", "AWS_REGION", "AWS_ROLE_ARN"]) {
+  it("needs both names", () => {
+    const env = { S3_BUCKET: "b", AWS_REGION: "us-east-2" } as unknown as NodeJS.ProcessEnv;
+    expect(resolveS3Config(env)).toEqual({ bucket: "b", region: "us-east-2" });
+    for (const name of ["S3_BUCKET", "AWS_REGION"]) {
       expect(resolveS3Config({ ...env, [name]: undefined })).toBeNull();
       vi.stubEnv(name, "");
     }
     expect(() => new S3ObjectStore()).toThrow(S3UnconfiguredError);
   });
 
-  it("gets its access from Vercel's identity token for that role only, even when AWS keys are in the environment", async () => {
-    vi.stubEnv("AWS_ACCESS_KEY_ID", "other-access-id");
-    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "other-access-secret");
+  it("uses the short-lived access the host gives it, and asks for it only at the first call", async () => {
     vi.stubEnv("AWS_ENDPOINT_URL_S3", fake.url);
-    provider.calls.length = 0;
     const real = new S3ObjectStore({ config: S3_TEST_CONFIG });
-    expect(provider.calls).toEqual([]); // nothing until the first call
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "test-access-id");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-access-secret");
+    vi.stubEnv("AWS_SESSION_TOKEN", "test-session-token");
     await real.put(KEY, PDF); // the fake server refuses any other access id
     expect(await real.get(KEY)).toEqual(PDF);
-    expect(provider.calls).toEqual([{ roleArn: S3_TEST_CONFIG.roleArn, clientConfig: { region: "us-east-2" } }]);
-    expect(provider.used).toBeGreaterThan(0);
   });
 
   it("uses only what the web role allows", async () => {

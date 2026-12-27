@@ -22,6 +22,7 @@
 // (app/lib/ops/session-expiry.ts, /api/internal/expire-sessions).
 
 import { requireScopeId } from "@/app/lib/rag/ownership";
+import { databaseFetch, isAmplify } from "@/app/lib/db/rest";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import { deleteDocumentObjects, getDefaultObjectStore, type ObjectStore } from "@/app/lib/storage/objects";
 import { deleteComparisonResult } from "@/app/lib/comparison-result-db";
@@ -120,16 +121,14 @@ export function postgrestDeletionPorts(
   };
   const rest = async (method: string, table: string, query: string, body?: unknown): Promise<Response> => {
     const c = config();
-    const res = await doFetch(`${c.url}/rest/v1/${table}?${query}`, {
+    const res = await databaseFetch(c, `/rest/v1/${table}?${query}`, {
       method,
       headers: {
-        apikey: c.serviceKey,
-        authorization: `Bearer ${c.serviceKey}`,
         "content-type": "application/json",
         prefer: "return=minimal",
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }).catch(() => {
+    }, doFetch).catch(() => {
       throw new DeletionStoreError(method, table);
     });
     if (!res.ok) throw new DeletionStoreError(method, table, res.status);
@@ -159,7 +158,8 @@ export function postgrestDeletionPorts(
     },
     async deleteDerived(scope, documentIds) {
       if (documentIds.length > 0) {
-        await rest("DELETE", "chunks", `document_id=${inList(documentIds)}`);
+        // the AWS database never had this table; the old one may still hold rows
+        if (!isAmplify(config())) await rest("DELETE", "chunks", `document_id=${inList(documentIds)}`);
         await rest("DELETE", "pages", `document_id=${inList(documentIds)}`);
       }
       await rest("DELETE", "extraction_jobs", `session_id=${eq(scope)}`);

@@ -139,9 +139,15 @@ export async function POST(request: NextRequest) {
   const useLlm =
     cloudConsent && (body.engine === "llm" || (body.engine !== "fallback" && isLlmConfigured()));
 
+  // Asking again for a document that already has a job starts no new read, so nothing is counted for it.
+  let toRead = session.documents.length;
   if (useEngine && cloudConsent) {
     try {
-      const over = await (await import("@/app/lib/ops/visitor-limit")).visitorAiLimit(request.headers, session.documents.length);
+      if (jobsEnabled()) {
+        const known = new Set((await jobStore().list(session.sessionId)).map((j) => j.documentId));
+        toRead = session.documents.filter((d) => !known.has(d.documentId)).length;
+      }
+      const over = toRead ? await (await import("@/app/lib/ops/visitor-limit")).visitorAiLimit(request.headers, toRead) : null;
       if (over) return over;
     } catch (err) {
       logFailure(requestId, "extract.visitorLimit", err);
@@ -154,7 +160,7 @@ export async function POST(request: NextRequest) {
   // read below (the rollback path).
   if (useEngine && jobsEnabled()) {
     try {
-      if (cloudConsent) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", session.documents.length); // P8
+      if (cloudConsent && toRead) await (await import("@/app/lib/ops/spend-cap")).reservePaidCall("engine", toRead); // P8
       const jobs = await jobStore().enqueue(
         session.sessionId,
         session.documents.map((d) => d.documentId),

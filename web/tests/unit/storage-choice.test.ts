@@ -32,7 +32,7 @@ import { fakePostgrest, type Tables } from "../ops/fake-supabase";
 import { FakeS3 } from "./helpers/fake-s3";
 
 const SUPABASE = { SUPABASE_URL: "https://supabase.example", SUPABASE_SECRET_KEY: "test-secret", SUPABASE_STORAGE_BUCKET: "test-bucket" };
-const S3 = { OBJECT_STORE_PROVIDER: "s3", S3_BUCKET: "test-uploads", AWS_REGION: "us-east-2", AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web" };
+const S3 = { OBJECT_STORE_PROVIDER: "s3", S3_BUCKET: "test-uploads", AWS_REGION: "us-east-2" };
 const NAMES = [...Object.keys(SUPABASE), ...Object.keys(S3), "SUPABASE_SERVICE_KEY", "ENGINE_URL", "LLM_BASE_URL", "LLM_API_KEY"];
 
 const saved = { ...process.env };
@@ -113,7 +113,6 @@ describe("which store", () => {
 const BROKEN: [string, Record<string, string>][] = [
   ["s3 without S3_BUCKET", { ...SUPABASE, ...S3, S3_BUCKET: "" }],
   ["s3 without AWS_REGION", { ...SUPABASE, ...S3, AWS_REGION: "" }],
-  ["s3 without AWS_ROLE_ARN", { ...SUPABASE, ...S3, AWS_ROLE_ARN: "" }],
   ["an unknown name", { ...SUPABASE, ...S3, OBJECT_STORE_PROVIDER: "S3 " }],
   ["supabase without its bucket", { ...SUPABASE, ...S3, OBJECT_STORE_PROVIDER: "supabase", SUPABASE_STORAGE_BUCKET: "" }],
 ];

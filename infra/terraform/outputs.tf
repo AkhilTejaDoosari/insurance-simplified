@@ -15,6 +15,6 @@ output "engine_address" {
 }
 
 output "uploads_bucket" {
-  description = "S3_BUCKET in Vercel."
+  description = "S3_BUCKET of the website."
   value       = module.uploads.bucket
 }

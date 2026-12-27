@@ -7,6 +7,7 @@
 // Storage: Supabase (service key, server only). Without Supabase (local dev and tests) the
 // rows live in a file next to the local session store - never authoritative in production.
 
+import { databaseFetch, resolveDatabase } from "@/app/lib/db/rest";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -31,13 +32,6 @@ export class ValueReportError extends Error {
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
-function config(): { url: string; serviceKey: string } | null {
-  const url = process.env.SUPABASE_URL;
-  const serviceKey =
-    process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY;
-  return url && serviceKey ? { url: url.replace(/\/$/, ""), serviceKey } : null;
-}
 
 function localPath(scope: string): string {
   const dir = join(tmpdir(), "insurance-simplified-sessions");
@@ -64,7 +58,7 @@ export async function recordValueReport(
   const scope = requireScopeId(sessionId, "recordValueReport");
   if (!FACT_KEY.test(factKey)) throw new ValueReportError("fact key");
   if (!SHOWN_STATES.includes(shownState)) throw new ValueReportError("state");
-  const c = config();
+  const c = resolveDatabase();
   if (!c) {
     writeFileSync(
       localPath(scope),
@@ -72,13 +66,12 @@ export async function recordValueReport(
     );
     return;
   }
-  const res = await fetchImpl(
-    `${c.url}/rest/v1/value_reports?on_conflict=session_id,fact_key`,
+  const res = await databaseFetch(
+    c,
+    `/rest/v1/value_reports?on_conflict=session_id,fact_key`,
     {
       method: "POST",
       headers: {
-        apikey: c.serviceKey,
-        authorization: `Bearer ${c.serviceKey}`,
         "content-type": "application/json",
         prefer: "resolution=ignore-duplicates,return=minimal",
       },
@@ -88,6 +81,7 @@ export async function recordValueReport(
         shown_state: shownState,
       }),
     },
+    fetchImpl,
   ).catch(() => {
     throw new ValueReportError("insert");
   });
@@ -101,18 +95,18 @@ export async function deleteValueReports(
 ): Promise<void> {
   const scope = requireScopeId(sessionId, "deleteValueReports");
   rmSync(localPath(scope), { force: true });
-  const c = config();
+  const c = resolveDatabase();
   if (!c) return;
-  const res = await fetchImpl(
-    `${c.url}/rest/v1/value_reports?session_id=eq.${encodeURIComponent(scope)}`,
+  const res = await databaseFetch(
+    c,
+    `/rest/v1/value_reports?session_id=eq.${encodeURIComponent(scope)}`,
     {
       method: "DELETE",
       headers: {
-        apikey: c.serviceKey,
-        authorization: `Bearer ${c.serviceKey}`,
         prefer: "return=minimal",
       },
     },
+    fetchImpl,
   ).catch(() => {
     throw new ValueReportError("delete");
   });

@@ -145,6 +145,14 @@ jobs:
       - name: Session deletion, expiry and ops counters against the local stack
         run: npx vitest run tests/ops/session-deletion.db.test.ts tests/ops/upload-delete-route.db.test.ts tests/ops/session-expiry.db.test.ts tests/ops/upload-failure-cleanup.db.test.ts tests/ops/counter-store.db.test.ts tests/ops/migration-0010.db.test.ts tests/ops/session-objects.db.test.ts
         working-directory: web
+      # The app's database code on the AWS schema (web/migrations, D-149), with a stand-in for AWS's door
+      - name: AWS Amplify schema against a throwaway Postgres
+        run: |
+          eval "$(bash ../scripts/local-amplify-database.sh | tail -1)"
+          export AMPLIFY_TEST_POSTGREST
+          npx vitest run tests/ops/amplify-database.db.test.ts
+          bash ../scripts/local-amplify-database.sh stop
+        working-directory: web
       - run: npm run test:e2e
         working-directory: web
       - if: failure()

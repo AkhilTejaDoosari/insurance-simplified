@@ -51,7 +51,7 @@ if [ "$who" = deployer ]; then
 else
   refused "create a network" aws ec2 create-vpc --dry-run --cidr-block 10.99.0.0/16
   roles="terraform-deployer insurance-boot-github-apply"
-  [ "$who" = plan ] || roles="$roles insurance-boot-github-plan insurance-boot-github-release"
+  [ "$who" = plan ] || roles="$roles insurance-boot-github-plan insurance-boot-github-release insurance-boot-github-web"
   for role in $roles; do
     refused "become $role" aws sts assume-role --role-arn "arn:aws:iam::$account:role/$role" --role-session-name proof
   done

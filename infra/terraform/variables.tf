@@ -105,29 +105,6 @@ variable "site_origin" {
   }
 }
 
-variable "vercel_team_slug" {
-  description = "The team part of the Vercel address, the same as in the bootstrap stack (GitHub variable VERCEL_TEAM_SLUG)."
-  type        = string
-  default     = ""
-
-  validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.vercel_team_slug))
-    error_message = "vercel_team_slug must be lower-case letters, digits and dashes: set the GitHub variable VERCEL_TEAM_SLUG."
-  }
-}
-
-variable "vercel_project" {
-  description = "Name of the Vercel project whose production may use the uploads bucket and wake the server (GitHub variable VERCEL_PROJECT)."
-  type        = string
-  default     = ""
-
-  validation {
-    # No wildcard can pass: the trust rule compares the whole name.
-    condition     = can(regex("^[a-z0-9._-]+$", var.vercel_project))
-    error_message = "vercel_project must be the project's exact name: set the GitHub variable VERCEL_PROJECT."
-  }
-}
-
 variable "budget_name" {
   description = "The $20 monthly budget the owner made by hand. Read, never created or changed."
   type        = string

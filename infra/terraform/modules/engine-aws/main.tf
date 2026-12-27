@@ -165,7 +165,7 @@ resource "aws_instance" "engine" {
   instance_initiated_shutdown_behavior = "stop" # idle-stop.sh shuts it down from inside: stop, never delete
   user_data                            = templatefile("${path.module}/first-boot.sh.tftpl", { repository = var.github_repository })
 
-  # The Vercel role, the $14 stop, the release and infra.sh all find the server by this name.
+  # The website's role, the $14 stop, the release and infra.sh all find the server by this name.
   tags        = { Name = "insurance-app-engine" }
   volume_tags = { Name = "insurance-app-engine" }
 

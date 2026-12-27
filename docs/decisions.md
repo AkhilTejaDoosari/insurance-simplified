@@ -3746,3 +3746,85 @@ Owner decision, after an audit of the app at f281bf1. Constitution 2.2.0 → 2.3
 5. **Documents describe today.** The Google Cloud Run, Starkwolf and V1 workspace texts moved to `docs/archive/`, word for word.
 6. **Alert address:** from the GitHub secret `ALERT_EMAIL`, because the AWS provider never returns the budget's subscribers.
 7. **Rejected:** asking a model to rephrase chat questions. A few fixed everyday wordings cover the known misses at no cost.
+
+### D-148 — The website moves from Vercel to AWS Amplify (2026-12-26)
+
+Owner decision. Changes the hosting in D-138 and D-142; the engine, the database and the limits stay. Constitution 2.3.0 → 2.4.0.
+
+1. **Why:** Vercel's free plan is for non-commercial use only, and the app is now the owner's project at his employer. The owner wants one
+   company to run the site and one address for visitors.
+2. **What:** the website on AWS Amplify's Basic plan ($0 a month, always open; at its limit it pauses and bills nothing). The engine stays on the
+   server that sleeps. Visitors use the website's address only; the engine keeps its own, used by the website.
+3. **Rejected:** website and engine on one always-on server (about $36 a month); Starkwolf (retired, D-138); the older Amplify Hosting, which can't take
+   a build of this kind made in our own approved workflow.
+4. **Access:** the website runs with the role `insurance-app-web`, trusted for `amplifygen3.amazonaws.com`. No stored key, no Vercel identity.
+   `ENGINE_SLEEPS=1` replaces `AWS_ROLE_ARN` as the switch for waking.
+5. **Visitor limits** read the last `x-forwarded-for` entry. The first entry and `x-real-ip` can be made up by a visitor on AWS.
+6. **Lost:** Vercel's bot challenge. The app's own limits stay ($2 a day, $5 a month, 5 documents a visitor a day).
+7. **Budget:** the plan stays at $20 a month, AI included; the owner accepts up to $25. No cap or stop is raised.
+8. **Not proven yet:** that AWS's build tool builds this app. Until it does, the old Vercel files stay in the repository.
+
+### D-149 — The database moves from Supabase to AWS Amplify's own, before the launch (2026-12-26)
+
+Owner decision. Changes the database in D-138 and D-148; everything else there stays. Constitution 2.4.0 → 2.5.0.
+
+1. **Why:** the owner wants everything on AWS. Before the launch there is almost nothing to move: the live database holds 51 session
+   records and no documents.
+2. **What:** the Postgres built into AWS Amplify, on the Basic plan: $0 a month, 100 hours of work a month, 1 GB, asleep when unused. At its
+   limit it pauses and bills nothing.
+3. **Rejected:** RDS (about $12 a month plus storage, and forbidden: principle VI stays as it is); Aurora (about $4 a month or more, and a private
+   connection needs Amplify's $20 plan); staying on Supabase.
+4. **Access:** no database key. The site signs each request with its own role (`web/app/lib/db/`), and AWS lets it in as `service_role`. The
+   browser never talks to the database; `anon` and `authenticated` get nothing.
+5. **Tables:** a new ledger, `web/migrations/`, because AWS reads migrations only from there. It leaves out what nothing reads any more: chunks,
+   embeddings and their search. `db/migrations/` stays for the old site until Supabase is switched off, and gets no new files.
+6. **Long documents:** AWS takes at most 1 MiB per request. A longer upload is saved in parts, with the first page of every document last, so
+   half an upload is never shown.
+7. **The free hours:** a health check every 15 minutes would use about 122 hours a month, so `/api/ready` doesn't ask this database. The hourly
+   deletion job does, and in the same minute it reads the site's own warnings (`/api/internal/alerts`), because GitHub has no key to read them.
+8. **Backups:** AWS keeps automatic backups for at least one day, and nobody can turn that off. Deleted text can stay in them for about a day more.
+   The privacy page says so. On this plan we can't restore them.
+9. **Undo:** the old site keeps Supabase untouched until the new site passes every check. `DATABASE_PROVIDER` unset means Supabase.
+10. **Not proven yet, only on real AWS (002 T030, T031):** that the middleware gets the role's access (without it, visitors are refused, never let
+    through uncounted), and how long the database takes to wake.
+
+### D-150 — Fixes before the launch (2026-12-27)
+
+Owner's yes ("fix everything that doesn't need my yes"), after the audit of d4c6e04. No table, key, cap or host changes.
+
+1. **Covered text is hidden text.** Words under a box or a picture, or under newer words, are not evidence: the page is reported as
+   hidden, like white or tiny text (`engine/app/parsing/hidden.py`). A see-through highlight covers nothing.
+2. **Reading a PDF has a ceiling** on unpacked size, text and time (`web/app/lib/ingestion/limits.ts`), checked while reading, not after.
+3. **A large comparison is stored packed** in the same column, so 4 and 5 plans fit in the 1 MiB AWS takes per request. Old rows still read.
+4. **Chat goes on when the day's AI money is used:** it calls no paid model. Reading new documents still stops. A document already being
+   read is not counted or reserved a second time.
+5. **Reports and the PDF export are limited** (60 per address, 30 per session, per 10 minutes). `POST /api/sessions` had no caller and is gone.
+6. **A failed wake is told by the hourly job** (`engine_wake_failed`): a health check no longer wakes the database to find it.
+7. **Security headers** on every answer (`web/next.config.mjs`): only this site may frame its pages.
+8. **Caddy is pinned by digest and scanned** at every engine release. A critical weakness blocks; high ones are a warning, because the
+   image is not ours to rebuild and its newest release can carry some.
+
+### D-151 — AWS's own timer runs the hourly deletion (2026-12-27)
+
+Owner: "do which is simpler, faster, and effective". Nothing is created on AWS before the owner approves T048 and T030.
+
+1. **Why:** GitHub's hourly schedule really starts every 4 to 8 hours, so "deleted after 24 hours" could be late by that much.
+2. **What:** one EventBridge rule calls the website's existing deletion address every hour. No new program, no server. About 720 calls a
+   month at $0.20 per million, and AWS includes the stored password in that price.
+3. **The password** (`CRON_SECRET`) goes from the approved release to AWS. It is never in Terraform's state or on a command line.
+4. **GitHub's job stays** as the second net and for the warnings.
+5. **Rejected:** changing the promise on the privacy page; a function of our own (more to look after).
+
+### D-152 — A PDF is opened in a process of its own (2026-12-27)
+
+Owner's yes (03:17 UTC): "you can add a separate process for reading PDFs". A new runtime part of the website, no new service or package.
+
+1. **Why:** a PDF made for it can use far more memory than its size shows. Limits inside the site cannot stop every such file.
+2. **What:** `web/app/lib/pdf/read-in-child.ts` starts `read-child.mjs`, the only place that opens a PDF. It gets the file and three limits,
+   no keys or settings. It is ended after 15 seconds or at 700 MB; the site goes on. Two files are read at once per server.
+3. **Same result:** page text, tables and readability are equal on all 165 local PDFs. The largest needed 388 MB.
+4. **After it,** a page with more than 1,600 pieces of text, 30,000 characters or 60 possible table headers (most on a
+   real page: 773, 9,631 and 27) gets no tables, and at most 20
+   files wait up to 30 seconds for a place; then the visitor is asked to try again.
+5. **A file that is stopped** is refused as too large. A process that cannot start is our failure and says so.
+6. **Not proven until T030:** that AWS lets the site start the process, and has the memory for it. The trial build carries it along.

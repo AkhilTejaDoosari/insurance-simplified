@@ -12,7 +12,7 @@
 
 import type { CounterStore } from "@/app/lib/ops/counter-store";
 
-export type RateBucket = "upload" | "extract" | "chat" | "compare" | "sample" | "wake";
+export type RateBucket = "upload" | "extract" | "chat" | "compare" | "sample" | "wake" | "report";
 
 export interface RateRule {
   /** Requests allowed per client IP per window. */
@@ -35,6 +35,8 @@ export const DEFAULT_RATE_RULES: Readonly<Record<RateBucket, RateRule>> = Object
   // starts the sleeping engine (002): asked when files are chosen, when they are read, and again
   // while it wakes; the real starts have their own daily limit (app/lib/engine/wake.ts)
   wake: { perIp: 40, perSession: 20, windowSeconds: 600 },
+  // "this looks wrong" (writes a row) and the PDF export (builds a file)
+  report: { perIp: 60, perSession: 30, windowSeconds: 600 },
 });
 
 /** Must equal SESSION_CAPABILITY_COOKIE (app/lib/session-capability.ts imports node:crypto,
@@ -82,6 +84,7 @@ export function bucketFor(method: string, pathname: string): RateBucket | null {
   if (path === "/api/sample") return "sample";
   // may start the engine's server (002 US2); GET only looks and is not counted
   if (path === "/api/engine/wake") return "wake";
+  if (path === "/api/export" || /^\/api\/reports\/[^/]+$/.test(path)) return "report";
   return null;
 }
 
@@ -108,16 +111,14 @@ function unitsPerRequest(bucket: RateBucket): number {
 
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
 
-/** The client IP as set by the hosting proxy. On Vercel `x-real-ip` / the first
- *  `x-forwarded-for` entry is written by the platform; behind any other proxy these
- *  headers are only trustworthy if that proxy overwrites them (docs/operations.md).
+/** The client IP as set by the hosting proxy: the LAST `x-forwarded-for` entry. AWS adds the
+ *  visitor's address at the end and keeps what the visitor sent before it, so the first entry and
+ *  `x-real-ip` can be made up to get a fresh allowance; neither is read (D-148). If the host ever
+ *  adds an address of its own, all visitors share one allowance: stricter, never open.
  *  Null when absent or not IP-shaped: such requests share one "unknown" allowance. */
 export function clientIp(headers: Headers): string | null {
-  const real = headers.get("x-real-ip")?.trim();
-  if (real && IP_SHAPE.test(real)) return real;
-  const first = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (first && IP_SHAPE.test(first)) return first;
-  return null;
+  const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return last && IP_SHAPE.test(last) ? last : null;
 }
 
 /** The presented session capability (not verified here: it only selects a counter).

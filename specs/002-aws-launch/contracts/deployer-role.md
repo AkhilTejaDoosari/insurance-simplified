@@ -9,6 +9,8 @@ Account: the owner's (number kept out of this file; `<ACCOUNT>` below). Region: 
 | `insurance-boot-github-apply` (role) | bootstrap stack | the job that runs after the owner clicks **Approve** | only by assuming `terraform-deployer`; it has no other permission |
 | `terraform-deployer` (role) | bootstrap stack | the main stack | only what is listed below |
 | `insurance-boot-github-release` (role) | bootstrap stack | the approved engine release: push the image, wake the server, run `deploy.sh` on it | only those three |
+| `insurance-boot-github-web` (role) | bootstrap stack, second apply (T048) | the approved website release: make the Amplify app once, publish, set its settings, go back; set the hourly timer (D-151) | only that app's production and that one timer |
+| `insurance-boot-timer` (role) | bootstrap stack, second apply (T048) | the hourly timer: call the website's deletion address | no |
 | `akhil-admin` (IAM user, MFA) | owner, by hand | the bootstrap apply, once, after the owner's yes; later bootstrap changes the same way | yes; the owner signs out right after, and it is never stored as a profile |
 
 **No AWS credentials that can change anything live on the Mac.** There is no `deploy` profile.
@@ -28,8 +30,9 @@ could change AWS without the owner.
 | Role | Trusts only |
 |---|---|
 | `insurance-boot-github-plan` | `repo:<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>:ref:refs/heads/main` |
-| `insurance-boot-github-apply`, `insurance-boot-github-release` | `repo:<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>:environment:production` |
+| `insurance-boot-github-apply`, `insurance-boot-github-release`, `insurance-boot-github-web` | `repo:<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>:environment:production` |
 | `terraform-deployer` | the role `insurance-boot-github-apply`, nothing else |
+| `insurance-boot-timer` | EventBridge, for the rule `insurance-app-hourly` only |
 
 This repository uses GitHub's newer identity format with the numeric IDs (checked 2026-12-22); the older format would never match.
 
@@ -81,12 +84,16 @@ us-east-2 (read 2026-12-22), and AWS's own list of the profile's models (checked
 
 ## Permissions of the other roles
 
-Texts: `github-plan.json.tftpl` and `github-release.json.tftpl` in the same folder.
+Texts: `github-plan.json.tftpl`, `github-release.json.tftpl` and `github-web.json.tftpl` in the same folder.
 
 - **Plan:** reads settings (never the files in `insurance-app-*` buckets) and the main state; its only write is a saved plan under `plans/`.
   It plans without taking the state lock.
 - **Release:** pushes images, starts the server named `insurance-app-engine` and runs the deploy on it.
-- Neither can read a key or act outside us-east-2.
+- **Website release:** makes the app `insurance-simplified` once, publishes to its production, sets its settings, points it back to an older
+  version, wakes a paused database and keeps its logs 14 days. It may hand over only the role `insurance-app-web`, and only to Amplify. It is
+  denied signing in to the database and deleting anything in Amplify. It can apply table changes, because a release does, and it can replace
+  the site's settings. AWS's own "create" command is not used: it would make two roles with nearly full power over the account.
+- None of them can read a stored key or act outside us-east-2.
 
 ## The $14 stop
 
@@ -102,6 +109,6 @@ The script is `infra/ops/aws-proof.sh` (`deployer`, `plan` or `view`).
   database, a NAT gateway; start a GPU server (`--dry-run`); list servers in us-east-1; create a role without the boundary; read a
   stored key's value.
 - The plan role is refused when it tries to assume `terraform-deployer` or to create anything.
-- On the Mac, `aws-view` is refused when it tries to assume each of the four roles, create anything or read a stored key.
+- On the Mac, `aws-view` is refused when it tries to assume each of the five roles, create anything or read a stored key.
 - After the keys are pasted and the state is refreshed, `infra/ops/state-key-check.sh` finds none of them in the bootstrap state.
 - Without Approve, the apply job stays waiting and nothing changes.

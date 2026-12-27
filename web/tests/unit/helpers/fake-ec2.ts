@@ -45,7 +45,7 @@ export class FakeEc2 {
       endpoint: this.url,
       credentials: { accessKeyId: "test-access-id", secretAccessKey: "test-access-secret", sessionToken: "test-session-token" },
     });
-    return new Ec2ServerControl({ roleArn: "arn:aws:iam::111122223333:role/insurance-app-web", client });
+    return new Ec2ServerControl({ client });
   }
 
   set(phase: EngineServer["phase"], minutesUp: number): void {

@@ -1,10 +1,11 @@
 // WP5 background jobs: the extraction_jobs table (db/migrations/0008_extraction_jobs.sql)
-// through Supabase REST with the service key. Server-only. The web app is the table's only
+// through the database seam (lib/db/rest.ts). Server-only. The web app is the table's only
 // reader and writer (owner decision 2026-11-28): users reach it through their session
 // capability (/api/jobs/...), the engine worker through the internal job API with the
 // service token (/api/internal/jobs/...). Never PDF bytes or capability material here.
 
 import { randomUUID } from "node:crypto";
+import { databaseFetch, resolveDatabase, type DatabaseConfig } from "@/app/lib/db/rest";
 import { isSessionDbConfigured } from "@/app/lib/session-db";
 import { isEngineConfigured } from "@/app/lib/engine/client";
 import type { components } from "@/app/lib/engine/contract.gen";
@@ -99,16 +100,15 @@ export class JobStoreError extends Error {
   }
 }
 
-export function supabaseJobStore(): JobStore {
-  const url = (process.env.SUPABASE_URL ?? "").replace(/\/$/, "");
-  const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY ?? "";
-  if (!url || !key) throw new JobStoreError("job store not configured");
-  const headers = { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" };
+export function databaseJobStore(): JobStore {
+  const database = resolveDatabase();
+  if (!database) throw new JobStoreError("job store not configured");
+  const config: DatabaseConfig = database;
 
   async function call(path: string, init: RequestInit = {}): Promise<Row[]> {
-    const res = await fetch(`${url}${path}`, {
+    const res = await databaseFetch(config, path, {
       ...init,
-      headers: { ...headers, ...((init.headers ?? {}) as Record<string, string>) },
+      headers: { "content-type": "application/json", ...((init.headers ?? {}) as Record<string, string>) },
       cache: "no-store",
     });
     // never echo the database's message: it may carry query details
@@ -197,7 +197,7 @@ export function jobView(job: Job, filename: string) {
   };
 }
 
-/** The job store the routes use (Supabase). */
+/** The job store the routes use. */
 export function jobStore(): JobStore {
-  return supabaseJobStore();
+  return databaseJobStore();
 }

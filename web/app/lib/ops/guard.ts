@@ -1,5 +1,5 @@
 // Request guard run by web/middleware.ts before the costly public routes
-// (P8, docs/operations.md §4): rate limits per IP and per session, then a "busy" answer
+// (P8, docs/operations.md §4): rate limits per IP and per session, then, for reading, a "busy" answer
 // once today's spend cap is used up. Returns a response to send instead of the route,
 // or null to let the request through.
 //
@@ -103,8 +103,9 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
   // Uploads and comparisons are not refused for spend here: an upload makes no paid call
   // (no model call, and no embedding call since 2026-11-29), and the engine comparison is
   // model-free (engine/app/api/compare.py). A sample session (D-081) copies a seeded template:
-  // no engine or model call. A wake is no model call either: comparisons need the engine too.
-  if (bucket !== "wake" && bucket !== "upload" && bucket !== "compare" && bucket !== "sample" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
+  // no engine or model call. Chat answers from saved facts with no model; if one is ever configured,
+  // lib/llm/client.ts reserves its cost itself. A wake is no model call either: comparisons need the engine too.
+  if (bucket === "extract" && (await dailyBudgetExhausted({ env: deps.env, store: deps.store, nowMs }))) {
     log("ops.spend_busy", { bucket });
     return busyResponse(secondsUntilUtcMidnight(nowMs));
   }

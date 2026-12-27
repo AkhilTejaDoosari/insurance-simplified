@@ -210,7 +210,7 @@ describe("GET /api/ready", () => {
   it("a sleeping engine is ready and is not woken; a wake not answered within 10 minutes is not ready", async () => {
     const prev = snapshot();
     lightMode();
-    vi.stubEnv("AWS_ROLE_ARN", "arn:aws:iam::111122223333:role/insurance-app-web");
+    vi.stubEnv("ENGINE_SLEEPS", "1");
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       if (String(input).includes("engine.test")) throw new TypeError("fetch failed");
       return new Response("[]", { status: 200 });
@@ -238,5 +238,32 @@ describe("GET /api/ready", () => {
       vi.unstubAllEnvs();
       restore(prev);
     }
+  });
+});
+
+describe("GET /api/ready on the AWS database (D-149)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const ask = async (backend: string) => {
+    for (const k of VARS) vi.stubEnv(k, "");
+    vi.stubEnv("DATABASE_PROVIDER", "amplify");
+    vi.stubEnv("AMPLIFY_BACKEND_URL", backend);
+    vi.stubEnv("AWS_REGION", "us-east-2");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(String(url));
+      return new Response("{}");
+    });
+    return { checks: (await (await GET()).json()).checks, calls };
+  };
+
+  it("does not wake the sleeping database: the hourly job checks it", async () => {
+    const { checks, calls } = await ask("https://backend.test");
+    expect(checks.database).toBe("checked_hourly");
+    expect(checks).not.toHaveProperty("supabase");
+    expect(calls.filter((u) => u.includes("backend.test"))).toEqual([]);
+  });
+
+  it("is not ready when its settings are missing", async () => {
+    expect((await ask("")).checks.database).toBe("unconfigured");
   });
 });

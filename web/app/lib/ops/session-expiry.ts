@@ -19,6 +19,7 @@
 //
 // Logs counts only: never session ids, object keys or filenames.
 
+import { databaseFetch } from "@/app/lib/db/rest";
 import { resolvePostgresConfig, type PostgresConfig } from "@/app/lib/rag/postgres-vector";
 import { isOpaqueScopeId } from "@/app/lib/rag/ownership";
 import { deleteSessionData, type DeletionResult } from "@/app/lib/ops/session-deletion";
@@ -66,10 +67,7 @@ export function postgrestExpiryPorts(options: { config?: PostgresConfig | null; 
   const get = async (table: string, query: string, column: string): Promise<unknown[]> => {
     const c = options.config !== undefined ? options.config : resolvePostgresConfig();
     if (!c) throw new ExpiryStoreError("config");
-    const res = await doFetch(`${c.url}/rest/v1/${table}?${query}`, {
-      headers: { apikey: c.serviceKey, authorization: `Bearer ${c.serviceKey}` },
-      cache: "no-store",
-    }).catch(() => {
+    const res = await databaseFetch(c, `/rest/v1/${table}?${query}`, { cache: "no-store" }, doFetch).catch(() => {
       throw new ExpiryStoreError(table);
     });
     if (!res.ok) throw new ExpiryStoreError(table, res.status);

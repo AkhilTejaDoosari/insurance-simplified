@@ -11,6 +11,7 @@ import {
   isUsable,
   type PersistedComparisonResultPayload,
 } from "@/app/lib/comparison-result-db";
+import { MAX_REQUEST_BYTES } from "@/app/lib/db/rest";
 import { createSession, deleteSession } from "@/app/lib/session";
 
 const SESSIONS_DIR = join(tmpdir(), "insurance-simplified-sessions");
@@ -175,6 +176,23 @@ describe("comparison result persistence (durable)", () => {
       /^https:\/\/db\.example\/rest\/v1\/comparison_results\?expires_at=lt\.\d{4}-\d{2}-\d{2}T/,
     );
     expect(sweepInit.method).toBe("DELETE");
+  });
+
+  it("stores a large result packed, well under what AWS takes in one request, and reads it back the same", async () => {
+    const line = (i: number) => ({ id: `fact-${i}`, words: `Made-up benefit ${i * 7919} costs $${i} per visit`, page: i % 9 });
+    const large = { ...payload, rows: Array.from({ length: 20_000 }, (_, i) => line(i)) };
+    expect(JSON.stringify(large).length).toBeGreaterThan(MAX_REQUEST_BYTES);
+    fetchMock.mockImplementation(async () => new Response("[]", { status: 201 }));
+    const session = ownSession();
+    await saveComparisonResult({ sessionId: session.sessionId, documentFingerprint: documentFingerprint(docs()), payload: large });
+    const body = String(fetchMock.mock.calls[0][1].body);
+    expect(body.length).toBeLessThan(MAX_REQUEST_BYTES / 2);
+
+    fetchMock.mockImplementation(async () => new Response(body));
+    expect((await loadComparisonResult(session.sessionId))?.payload).toEqual(large);
+    // a small one, and one saved before packing, stay as they are
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify([{ ...JSON.parse(body)[0], result_json: payload }])));
+    expect((await loadComparisonResult(session.sessionId))?.payload).toEqual(payload);
   });
 
   it("does not fail the save when the opportunistic sweep fails", async () => {

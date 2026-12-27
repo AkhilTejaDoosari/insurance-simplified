@@ -67,29 +67,24 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
   }
 }
 
-# --- the web app on Vercel: short-lived access, no stored key (FR-012) ---
-
-locals {
-  vercel_issuer = "oidc.vercel.com/${var.vercel_team_slug}"
-}
+# --- the website on AWS Amplify: short-lived access, no stored key (FR-012, D-148) ---
 
 resource "aws_iam_role" "web" {
   name                  = "insurance-app-web"
   permissions_boundary  = var.boundary_arn
   force_detach_policies = true # the $14 stop may have attached insurance-boot-no-wake
 
-  # Exactly this project's production; never a preview.
+  # The trust AWS documents for a role of one's own in Amplify: this account's app of this name only.
+  # Who may hand the role to it is limited on the other side (iam:PassRole, contracts/deployer-role.md).
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = "arn:aws:iam::${var.account_id}:oidc-provider/${local.vercel_issuer}" }
-      Action    = "sts:AssumeRoleWithWebIdentity"
+      Principal = { Service = "amplifygen3.amazonaws.com" }
+      Action    = "sts:AssumeRole"
       Condition = {
-        StringEquals = {
-          "${local.vercel_issuer}:aud" = "https://vercel.com/${var.vercel_team_slug}"
-          "${local.vercel_issuer}:sub" = "owner:${var.vercel_team_slug}:project:${var.vercel_project}:environment:production"
-        }
+        StringEquals = { "aws:SourceAccount" = var.account_id }
+        ArnLike      = { "aws:SourceArn" = "arn:aws:amplifygen3:us-east-2:${var.account_id}:app/insurance-simplified/environment/*" }
       }
     }]
   })
@@ -108,6 +103,24 @@ resource "aws_iam_role_policy" "web" {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.uploads.arn}/*"
+      },
+      # Its database (D-149): every request is signed with this role.
+      {
+        Sid       = "ReachItsDatabase"
+        Effect    = "Allow"
+        Action    = "amplifygen3:Connect"
+        Resource  = "arn:aws:amplifygen3:us-east-2:${var.account_id}:app/insurance-simplified/environment/production/branch/*"
+        Condition = { StringEquals = { "aws:ResourceAccount" = var.account_id } }
+      },
+      # What the site prints. AWS doesn't say whether a role of one's own needs this, so it is spelled out.
+      {
+        Sid    = "WriteItsLogs"
+        Effect = "Allow"
+        Action = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"]
+        Resource = [
+          "arn:aws:logs:us-east-2:${var.account_id}:log-group:/aws/amplifygen3/insurance-simplified/*",
+          "arn:aws:logs:us-east-2:${var.account_id}:log-group:/aws/amplifygen3/insurance-simplified/*:*",
+        ]
       },
       # It can start this one server and see its state; it cannot stop or change it.
       { Sid = "WakeEngine", Effect = "Allow", Action = "ec2:StartInstances", Resource = var.engine_instance_arn },

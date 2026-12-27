@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { databaseFetch, MAX_REQUEST_BYTES } from "@/app/lib/db/rest";
 import { requireScopeId } from "@/app/lib/rag/ownership";
 import {
   isPostgresConfigured,
@@ -59,25 +60,17 @@ export function pageTextHash(text: string): string {
   return createHash("sha256").update(normalized, "utf8").digest("hex").slice(0, 16);
 }
 
-function restHeaders(serviceKey: string): Record<string, string> {
-  return {
-    apikey: serviceKey,
-    authorization: `Bearer ${serviceKey}`,
-    "content-type": "application/json",
-  };
-}
-
 async function restPostgrest(path: string, init: RequestInit): Promise<void> {
   const config = resolvePostgresConfig();
   if (!config)
     throw new PersistenceError(
       "config",
-      "Supabase persistence is not configured",
+      "the database is not configured",
     );
-  const res = await fetch(`${config.url}${path}`, {
+  const res = await databaseFetch(config, path, {
     ...init,
     headers: {
-      ...restHeaders(config.serviceKey),
+      "content-type": "application/json",
       ...((init.headers ?? {}) as Record<string, string>),
     },
   });
@@ -187,8 +180,10 @@ export async function recordDocumentRow(
 }
 
 /**
- * Step 3: the documents' page texts, every document of the upload in ONE request (one
- * INSERT: all rows or none). A session is rebuilt on another instance only from documents
+ * Step 3: the documents' page texts, every document of the upload at once. Normally that is ONE
+ * request (one INSERT: all rows or none). AWS takes at most 1 MiB per request (D-149), so a longer
+ * upload goes in parts, and the LAST part holds page 1 of every document: readers skip a document
+ * whose pages don't start at 1, so until that one INSERT nothing of the upload can be seen. A session is rebuilt on another instance only from documents
  * that have pages (session-db `loadSessionDocumentsDb`), so a document is never served
  * before this write, and the direct upload (owner §4 #68), whose capability cookie exists
  * before its pages do, never shows some of its documents while the rest are still being
@@ -205,7 +200,36 @@ export async function writeSessionPages(sessionId: string, docs: { documentId: s
       text_hash: pageTextHash(text),
     }));
   });
-  await restPostgrest("/rest/v1/pages", { method: "POST", body: JSON.stringify(rows) });
+  for (const body of pageRequests(rows)) await restPostgrest("/rest/v1/pages", { method: "POST", body });
+}
+
+/** The page rows as request bodies of at most `limit` bytes, page 1 of every document in the last
+ *  one. Page 1s that don't fit in one request together are refused: splitting them would show some
+ *  documents before the others. */
+export function pageRequests<R extends { page_number: number }>(rows: R[], limit = MAX_REQUEST_BYTES): string[] {
+  const size = (text: string) => new TextEncoder().encode(text).length;
+  const whole = JSON.stringify(rows);
+  if (size(whole) <= limit) return [whole];
+  const last = JSON.stringify(rows.filter((r) => r.page_number === 1));
+  if (size(last) > limit) throw new PersistenceError("pages", "the first pages are too long to save together");
+  const bodies: string[] = [];
+  let part: string[] = [];
+  let bytes = 2; // the brackets
+  for (const row of rows) {
+    if (row.page_number === 1) continue;
+    const text = JSON.stringify(row);
+    const n = size(text) + 1; // its comma
+    if (n + 2 > limit) throw new PersistenceError("pages", "one page is too long to save");
+    if (bytes + n > limit) {
+      bodies.push(`[${part.join(",")}]`);
+      part = [];
+      bytes = 2;
+    }
+    part.push(text);
+    bytes += n;
+  }
+  if (part.length) bodies.push(`[${part.join(",")}]`);
+  return [...bodies, last];
 }
 
 /** One document's pages (the form upload writes them document by document). */

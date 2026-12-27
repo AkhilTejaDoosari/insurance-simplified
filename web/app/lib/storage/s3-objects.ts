@@ -2,9 +2,9 @@
 // same rules as Supabase Storage, for sessions (ObjectStore), the clean-up of a session's folder
 // (PrefixObjects) and the read-only sample (SampleObjectStore).
 //
-// ACCESS: no stored AWS key. Vercel gives each function an identity token and AWS exchanges it for
-// short-lived access to one role (AWS_ROLE_ARN). That role may only list the bucket and get, put
-// and delete its objects, so only those calls are used here.
+// ACCESS: no stored AWS key. The website runs on AWS Amplify, which gives it short-lived access to one
+// role (insurance-app-web, D-148); the AWS packages find that access by themselves. The role may only
+// list the bucket and get, put and delete its objects, so only those calls are used here.
 //
 // LAZY: importing this file touches no network and no environment; the AWS packages load on the
 // first call. The browser only ever gets a one-time UPLOAD address (signUpload), never a download
@@ -22,20 +22,18 @@ import { isSampleObjectKey, SAMPLE_TEMPLATE_KEY, SAMPLES_FOLDER, type SampleObje
 export interface S3Config {
   bucket: string;
   region: string;
-  roleArn: string;
 }
 
 /** Null when a name is missing: the caller refuses, it never picks another store. */
 export function resolveS3Config(env: NodeJS.ProcessEnv = process.env): S3Config | null {
   const bucket = env.S3_BUCKET;
   const region = env.AWS_REGION;
-  const roleArn = env.AWS_ROLE_ARN;
-  return bucket && region && roleArn ? { bucket, region, roleArn } : null;
+  return bucket && region ? { bucket, region } : null;
 }
 
 export class S3UnconfiguredError extends Error {
   constructor() {
-    super("S3ObjectStore: S3_BUCKET, AWS_REGION and AWS_ROLE_ARN are all required");
+    super("S3ObjectStore: S3_BUCKET and AWS_REGION are both required");
     this.name = "S3UnconfiguredError";
   }
 }
@@ -61,15 +59,8 @@ export const S3_CLIENT_OPTIONS = {
 } as const;
 
 async function connect(config: S3Config): Promise<S3Client> {
-  const [{ S3Client }, { awsCredentialsProvider }] = await Promise.all([
-    import("@aws-sdk/client-s3"),
-    import("@vercel/oidc-aws-credentials-provider"),
-  ]);
-  return new S3Client({
-    ...S3_CLIENT_OPTIONS,
-    region: config.region,
-    credentials: awsCredentialsProvider({ roleArn: config.roleArn, clientConfig: { region: config.region } }),
-  });
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  return new S3Client({ ...S3_CLIENT_OPTIONS, region: config.region });
 }
 
 function requireKey(key: unknown, valid: (k: unknown) => k is string, operation: string): string {

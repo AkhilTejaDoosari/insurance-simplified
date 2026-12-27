@@ -155,10 +155,10 @@ export function LiveUpload(p: {
                 <span className={cx(s.muted, s.small)}>
                   Those pages are sent to Anthropic&apos;s Claude (our paid API account). Every value found is checked word
                   for word against your PDF, then confirmed by a second AI from another company: Google&apos;s Gemini (our
-                  paid API account, whose inputs Google does not use to improve its products) checks every value, and we
-                  only send it the printed lines and nearby text. Claude also writes one plain-English line from the
-                  printed words. Anything that can&apos;t be confirmed is shown as &ldquo;check page N&rdquo;. Without
-                  this, only our own readers run and nothing is marked verified.
+                  paid API account, whose inputs Google does not use to improve its products). Gemini first gets the text of
+                  every page, to look for hidden instructions, and later the printed lines around each value. Anything that can&apos;t be
+                  confirmed is shown as &ldquo;check page N&rdquo;. Without this, only our own readers run and nothing is marked
+                  verified.
                 </span>
               ) : (
               <span className={cx(s.muted, s.small)}>
@@ -170,6 +170,13 @@ export function LiveUpload(p: {
                 nothing is marked verified.
               </span>
               )}
+              <br />
+              <span className={cx(s.muted, s.small)}>
+                For adults, 18 and over. These AI companies may process the text outside the United States.{" "}
+                <a href="/privacy" target="_blank" rel="noopener">
+                  Privacy
+                </a>
+              </span>
             </span>
           </label>
         )}

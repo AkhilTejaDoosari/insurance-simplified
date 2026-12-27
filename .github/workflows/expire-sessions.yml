@@ -1,14 +1,21 @@
 # The 24-hour session expiry sweep (D-054; docs/operations.md §2), run from GitHub Actions
-# because Vercel Hobby allows daily crons only (owner, 2026-11-29). Each run POSTs once to
+# as the second net behind AWS's own hourly timer (D-151), and the only one for the old site. Each run POSTs once to
 # the web app's internal route /api/internal/expire-sessions with
 # `Authorization: Bearer <CRON_SECRET>`; the route deletes up to 25 expired sessions and
 # answers counts only. Reads already refuse a session 24 hours old, so a late or skipped
 # run delays only the physical deletion, never the refusal.
 #
+# The second step asks the site for its hourly warnings (AI budget at 80%, the hidden-instruction check
+# not run; web/app/api/internal/alerts/route.ts, D-149) and fails when there is one: GitHub then e-mails
+# the owner. It is in this job, not in its own, so the sleeping AWS database wakes once an hour. The old
+# site has no such route (404): its warnings come from spend-alert.yml until it is switched off.
+# The sweep is also the check that the database answers; /api/ready doesn't ask it on AWS.
+#
 # Configuration (repository settings, names only; values never in git):
 #   secret   CRON_SECRET   the same value as the web app's CRON_SECRET
 #   variable APP_BASE_URL  the deployed app's https origin, e.g. https://example.vercel.app
-# Either one missing -> the job skips with a notice (nothing is deployed yet).
+#   variable OLD_SITE_URL  the old site's https origin, only while both sites are up (002 T030 to T050)
+# One of the first two missing -> the job skips with a notice (nothing is deployed yet).
 #
 # GitHub runs schedules on the default branch only, best effort: a run can start late
 # (often minutes, sometimes longer at busy times) or be dropped, and schedules in a
@@ -55,3 +62,54 @@ jobs:
             --request POST --header @- \
             --write-out '\nHTTP %{http_code}\n' \
             "$base/api/internal/expire-sessions"
+      # From the day APP_BASE_URL names the new site until the old one is off (002 T050), the old one
+      # still holds uploads of its last day: the same sweep there. OLD_SITE_URL unset -> nothing to do.
+      - name: The same on the old site
+        if: ${{ !cancelled() }}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          OLD_SITE_URL: ${{ vars.OLD_SITE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OLD_SITE_URL:-}" ]; then echo "No old site."; exit 0; fi
+          [ -n "${CRON_SECRET:-}" ] || { echo "::error title=Old site sweep::CRON_SECRET is not configured"; exit 1; }
+          base="${OLD_SITE_URL%/}"
+          case "$base" in
+            https://*) ;;
+            *) echo "::error title=Old site sweep::OLD_SITE_URL must start with https://"; exit 1 ;;
+          esac
+          printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
+            --silent --show-error --fail-with-body \
+            --proto '=https' --connect-timeout 10 --max-time 60 \
+            --request POST --header @- \
+            --write-out '\nHTTP %{http_code}\n' \
+            "$base/api/internal/expire-sessions"
+      - name: POST /api/internal/alerts
+        if: ${{ !cancelled() }}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ] || [ -z "${APP_BASE_URL:-}" ]; then
+            echo "::notice title=Hourly warnings skipped::CRON_SECRET secret or APP_BASE_URL variable is not configured."
+            exit 0
+          fi
+          base="${APP_BASE_URL%/}"
+          case "$base" in
+            https://*) ;;
+            *) echo "::error title=Hourly warnings::APP_BASE_URL must start with https://"; exit 1 ;;
+          esac
+          answer="$(printf 'Authorization: Bearer %s\n' "$CRON_SECRET" | curl \
+            --silent --show-error \
+            --proto '=https' --connect-timeout 10 --max-time 60 \
+            --request POST --header @- \
+            --write-out '\n%{http_code}' \
+            "$base/api/internal/alerts")" || { echo "::error title=Hourly warnings::the site did not answer"; exit 1; }
+          code="${answer##*$'\n'}"
+          case "$code" in
+            200) echo "Nothing to warn about: ${answer%$'\n'*}" ;;
+            404) echo "::notice title=Hourly warnings skipped::this site has no warnings route (the old site)." ;;
+            409) echo "::error title=Warning from the site::${answer%$'\n'*} (daily_spend or monthly_spend: 80% of the AI budget is used; engine_wake_failed: the engine was asked to wake and never answered; instructions_check_not_run: the safety check could not run, so no AI read those documents. docs/operations.md)"; exit 1 ;;
+            *) echo "::error title=Hourly warnings::could not be read (HTTP $code)"; exit 1 ;;
+          esac

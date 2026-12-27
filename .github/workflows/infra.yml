@@ -34,8 +34,6 @@ env:
   # Inputs of the main stack that are not secret; the alert address is, and only the plan step gets it.
   TF_VAR_github_repository: ${{ github.repository }}
   TF_VAR_site_origin: ${{ vars.APP_BASE_URL }}
-  TF_VAR_vercel_team_slug: ${{ vars.VERCEL_TEAM_SLUG }}
-  TF_VAR_vercel_project: ${{ vars.VERCEL_PROJECT }}
 
 jobs:
   ready:

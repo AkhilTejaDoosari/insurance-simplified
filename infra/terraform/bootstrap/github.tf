@@ -13,12 +13,14 @@ locals {
     plan    = "${var.github_subject_prefix}:ref:refs/heads/main"
     apply   = "${var.github_subject_prefix}:environment:production"
     release = "${var.github_subject_prefix}:environment:production"
+    web     = "${var.github_subject_prefix}:environment:production"
   }
 
   github_policies = {
     plan    = templatefile("${path.module}/policies/github-plan.json.tftpl", local.policy_values)
     apply   = jsonencode({ Version = "2012-10-17", Statement = [{ Sid = "BecomeDeployer", Effect = "Allow", Action = "sts:AssumeRole", Resource = aws_iam_role.deployer.arn }] })
     release = templatefile("${path.module}/policies/github-release.json.tftpl", local.policy_values)
+    web     = templatefile("${path.module}/policies/github-web.json.tftpl", local.policy_values)
   }
 }
 

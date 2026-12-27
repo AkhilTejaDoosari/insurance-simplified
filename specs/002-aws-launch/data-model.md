@@ -1,6 +1,7 @@
 # Data Model: AWS Launch
 
-No database table changes. Migration `0011_value_reports`, already in the repository, is applied to the hosted database.
+The tables move to the AWS database (D-149): `web/migrations/`, the same tables and columns as before without `chunks`. No data is copied.
+Database setting: `DATABASE_PROVIDER` = `amplify`; unset = Supabase; there is no silent change to the other one.
 
 ## StoredObject (S3)
 
@@ -16,7 +17,7 @@ sweep removes it.
 
 ## Setting `OBJECT_STORE_PROVIDER`
 
-`s3` or `supabase`; unset keeps today's behaviour. `s3` also needs `S3_BUCKET`, `AWS_REGION`, `AWS_ROLE_ARN`. If one is
+`s3` or `supabase`; unset keeps today's behaviour. `s3` also needs `S3_BUCKET`, `AWS_REGION`. If one is
 missing, uploads answer 503; there is no silent change to another store.
 
 ## EngineState (what the web app knows about the server)

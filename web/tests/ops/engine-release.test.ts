@@ -41,6 +41,7 @@ describe("engine-release.yml", () => {
   it("scans before anything else, blocks on high and critical, and needs CI before the approval", () => {
     expect(job("scan")).toContain("--severity HIGH,CRITICAL --ignore-unfixed");
     expect(job("scan")).toContain("--exit-code 1");
+    expect(job("scan")).toMatch(/^ +scan --severity CRITICAL$/m); // Caddy: nothing after it hides a failure
     expect(job("scan").indexOf("aquasec/trivy")).toBeLessThan(job("scan").indexOf("docker save"));
     expect(job("tests")).toMatch(/needs: scan/);
     expect(job("release")).toMatch(/needs: \[scan, tests\]/);

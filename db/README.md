@@ -1,4 +1,19 @@
-# P2 persistence DB (todo 56)
+# Database
+
+## The AWS database: `web/migrations/` (D-149)
+
+Each deployment of the website to AWS Amplify applies the new files of `web/migrations/`, in name order, each in one
+transaction. AWS fixes the folder's place (next to `amplify.jsonc`). Keep only `.sql` files in it.
+
+- Name: `<UTC time as YYYYMMDDHHMMSS>_<what>.sql`. Never edit, rename or delete a file that was applied. No `COMMIT` in it.
+- A migration still needs the owner's explicit yes, asked for by name before the release that carries it.
+- Rolling the website back does not roll the tables back, so a change must also work with the version before it.
+- Every new table: row level security on, nothing for `anon` and `authenticated`, explicit grants to `service_role`.
+- Try it first: `scripts/local-amplify-database.sh`, then `npx vitest run tests/ops/amplify-database.db.test.ts` in `web/`.
+
+## The old Supabase database: `db/migrations/`
+
+Used by the old site, local work and CI until Supabase is switched off. No new files, except `0011` if the old site needs it.
 
 Supabase Postgres backing for the durable session store (`app/lib/rag/persist-session.ts`,
 `app/lib/session-db.ts`, `app/lib/ops/session-deletion.ts`). Since 2026-11-29 upload writes

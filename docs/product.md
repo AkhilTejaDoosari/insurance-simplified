@@ -40,7 +40,7 @@ validates, the original PDF is the source of truth.
 - **States:** Verified, Couldn't confirm, Not covered, Conflicting, Not stated. Not
   stated is not "no".
 
-**Document types.** SBC (a fixed government form), student plans (free-form) and travel
+**Document types.** The launch reads SBCs only (owner, 2026-12-26); the other two are later work. SBC (a fixed government form), student plans (free-form) and travel
 medical (free-form, with tiers side by side). The same pipeline handles all three. Type
 differences exist only where they were measured (e.g. SBC row-name categories).
 

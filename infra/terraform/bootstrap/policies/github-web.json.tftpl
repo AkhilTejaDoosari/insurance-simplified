@@ -1,0 +1,153 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "MakeAndSeeTheApp",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateApp",
+        "amplifygen3:GetApp",
+        "amplifygen3:ListEnvironments",
+        "amplifygen3:ResumeBackend"
+      ],
+      "Resource": "arn:aws:amplifygen3:us-east-2:${account}:app/insurance-simplified"
+    },
+    {
+      "Sid": "ReleaseToProduction",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateDeployment",
+        "amplifygen3:GetEnvironment",
+        "amplifygen3:UpdateEnvironment",
+        "amplifygen3:ListEnvironmentVariables",
+        "amplifygen3:PutEnvironmentVariables",
+        "amplifygen3:ListAliases",
+        "amplifygen3:ListBranches",
+        "amplifygen3:ListDeploymentsForEnvironment"
+      ],
+      "Resource": "arn:aws:amplifygen3:us-east-2:${account}:app/insurance-simplified/environment/production"
+    },
+    {
+      "Sid": "FollowAndGoBack",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:GetAlias",
+        "amplifygen3:GetBranch",
+        "amplifygen3:GetDeployment",
+        "amplifygen3:UpdateAliasRouting"
+      ],
+      "Resource": [
+        "arn:aws:amplifygen3:us-east-2:${account}:app/insurance-simplified/environment/production/alias/*",
+        "arn:aws:amplifygen3:us-east-2:${account}:app/insurance-simplified/environment/production/branch/*",
+        "arn:aws:amplifygen3:us-east-2:${account}:app/insurance-simplified/environment/production/deployment/*"
+      ]
+    },
+    {
+      "Sid": "AwsNamesNoResourceForThese",
+      "Effect": "Allow",
+      "Action": [
+        "amplifygen3:CreateSourceUpload",
+        "amplifygen3:GetSourceUpload",
+        "amplifygen3:ListIntegrationConnections"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "GiveTheWebRoleToAmplifyOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::${account}:role/insurance-app-web",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "amplifygen3.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "SeeLogGroups",
+      "Effect": "Allow",
+      "Action": "logs:DescribeLogGroups",
+      "Resource": "*"
+    },
+    {
+      "Sid": "KeepSiteLogs14Days",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-2:${account}:log-group:/aws/amplifygen3/insurance-simplified/*",
+        "arn:aws:logs:us-east-2:${account}:log-group:/aws/amplifygen3/insurance-simplified/*:*"
+      ]
+    },
+    {
+      "Sid": "SetTheHourlyTimer",
+      "Effect": "Allow",
+      "Action": [
+        "events:CreateConnection",
+        "events:UpdateConnection",
+        "events:DescribeConnection",
+        "events:CreateApiDestination",
+        "events:UpdateApiDestination",
+        "events:DescribeApiDestination",
+        "events:PutRule",
+        "events:PutTargets"
+      ],
+      "Resource": [
+        "arn:aws:events:us-east-2:${account}:connection/insurance-app-hourly",
+        "arn:aws:events:us-east-2:${account}:connection/insurance-app-hourly/*",
+        "arn:aws:events:us-east-2:${account}:api-destination/insurance-app-hourly",
+        "arn:aws:events:us-east-2:${account}:api-destination/insurance-app-hourly/*",
+        "arn:aws:events:us-east-2:${account}:rule/insurance-app-hourly"
+      ]
+    },
+    {
+      "Sid": "StoreTheTimersPassword",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret"
+      ],
+      "Resource": "arn:aws:secretsmanager:us-east-2:${account}:secret:events!connection/insurance-app-hourly/*"
+    },
+    {
+      "Sid": "GiveTheTimerRoleToEventsOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::${account}:role/insurance-boot-timer",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "events.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "DenyDataAndKeys",
+      "Effect": "Deny",
+      "Action": [
+        "amplifygen3:Connect",
+        "amplifygen3:Delete*",
+        "amplifygen3:GetApiKey",
+        "ssm:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyOtherRegions",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:PassRole",
+        "sts:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "us-east-2"
+        }
+      }
+    }
+  ]
+}

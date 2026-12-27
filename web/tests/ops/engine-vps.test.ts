@@ -47,6 +47,7 @@ describe("engine-vps compose (static)", () => {
     expect(service("worker")).not.toMatch(/ports:/);
     const caddy = service("caddy");
     expect(caddy).toMatch(/profiles: \["tls"\]/);
+    expect(caddy).toMatch(/image: caddy:[\d.]+-alpine@sha256:[0-9a-f]{64}/);
     expect(code.match(/ports:/g)?.length).toBe(1);
   });
 

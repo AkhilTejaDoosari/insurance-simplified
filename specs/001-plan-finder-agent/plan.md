@@ -22,7 +22,7 @@ background reads. Everything from there on (proof links, comparison, chat, 24-ho
 **Testing**: pytest with recorded HealthCare.gov answers and a fake Bedrock client; Vitest; Playwright; no live or
 paid call in any default test run.
 
-**Target Platform**: the web app on Vercel, the engine in Docker (local now, AWS in feature 002)
+**Target Platform**: the web app on AWS Amplify and the engine in Docker on AWS (feature 002)
 
 **Project Type**: web application with a Python engine
 

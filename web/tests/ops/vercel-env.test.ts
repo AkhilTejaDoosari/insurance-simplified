@@ -94,6 +94,7 @@ describe("Vercel production env names", () => {
       "SUPABASE_URL",
       "SUPABASE_SECRET_KEY",
       "SUPABASE_STORAGE_BUCKET",
+      "DATABASE_PROVIDER",
       "ENGINE_URL",
       "ENGINE_SERVICE_TOKEN",
       "ENGINE_JOBS",
@@ -107,10 +108,13 @@ describe("Vercel production env names", () => {
   });
 
   it("names the S3 settings, and never an AWS key", () => {
-    for (const n of ["OBJECT_STORE_PROVIDER", "S3_BUCKET", "AWS_REGION", "AWS_ROLE_ARN"]) expect(required, n).toContain(n);
+    for (const n of ["OBJECT_STORE_PROVIDER", "S3_BUCKET", "AWS_REGION", "ENGINE_SLEEPS"]) expect(required, n).toContain(n);
     for (const n of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]) {
       expect(names).not.toContain(n);
-      expect(read.has(n), n).toBe(false);
+      // D-149: AWS's runtime puts the role's short-lived access under these two names. Only the database
+      // signature reads them, and it refuses a stored key (tests/unit/db-aws-signature.test.ts).
+      const readers = execFileSync("git", ["-C", path.join(REPO, "web"), "grep", "-lwE", `env\\.${n}`, "--", "app", "middleware.ts"], { encoding: "utf8" });
+      expect(readers.trim(), n).toBe("app/lib/db/aws-signature.ts");
       expect(text, `${n} is documented as never`).toContain(n);
     }
   });

@@ -6,6 +6,7 @@ A character is **hidden** when the renderer would not show it:
 * ``near_background``: its colour is within ``NEAR`` of the colour behind it - the last
   filled shape drawn under it before it, else the white page (white text on a white page);
 * ``clipped``: its centre lies outside the clip path its text object is drawn with;
+* ``covered``: a filled shape, an image, a form or an annotation is painted over it later;
 * ``tiny_font`` (under ``TINY`` points) and ``off_page`` (its centre outside the visible
   page) are decided from the text layer itself in ``app.reconcile.layout``.
 
@@ -15,6 +16,13 @@ only if the inside of its box shows no visible contrast (luminance spread under
 gradient, a picture, a form) and the invisible OCR layer of a scanned page, which lies
 over the printed image of the same words. Its limit: invisible text over a busy picture
 reads as visible. Only pages with a candidate are rendered.
+
+**Covered text** gets its own test, because what covers it may be busy (a picture, a new
+number typed over a white box): the page is rendered again without the covered text, and a
+character whose box looks the same with and without its text is hidden. Text inside a form
+can't be taken out, so there, and under an annotation, the plain pixel test decides, in
+colour. Characters printed where a covered one lies are held with it: which of the two a
+reader sees is not told apart.
 
 Behind an image, a shading or a form drawn before it, the colour behind a character is
 unknown: the colour rule is not applied there (usually a dark or busy background, where
@@ -219,6 +227,80 @@ def _seen_dropped(page: Any, found: list[HiddenChar]) -> list[HiddenChar]:
     return out
 
 
+def _covers(page: object) -> list[Rect]:
+    """The boxes of the annotations drawn over the page (a link or a pop-up shows nothing)."""
+    import pypdfium2.raw as c  # noqa: PLC0415
+
+    out: list[Rect] = []
+    for i in range(c.FPDFPage_GetAnnotCount(page)):
+        annot = c.FPDFPage_GetAnnot(page, i)
+        if not annot:
+            continue
+        r = c.FS_RECTF()
+        kind = c.FPDFAnnot_GetSubtype(annot)
+        if kind not in (c.FPDF_ANNOT_LINK, c.FPDF_ANNOT_POPUP) and c.FPDFAnnot_GetRect(
+            annot, ctypes.byref(r)
+        ):
+            out.append(
+                (
+                    min(r.left, r.right),
+                    min(r.bottom, r.top),
+                    max(r.left, r.right),
+                    max(r.bottom, r.top),
+                )
+            )
+        c.FPDFPage_CloseAnnot(annot)
+    return out
+
+
+def _covered(
+    page: Any,
+    at_risk: list[tuple[HiddenChar, Any]],
+) -> list[HiddenChar]:
+    """The characters of ``at_risk`` (with their text object, None when it can't be taken off
+    the page) that show nothing. Takes text off ``page``: nothing may read it afterwards."""
+    import pypdfium2.raw as c  # noqa: PLC0415
+    from PIL import ImageChops  # noqa: PLC0415 - heavy import
+
+    def render() -> Any:
+        return page.render(scale=SCALE).to_pil().convert("RGB")
+
+    full = render()
+    height = float(page.get_height())
+    objects = {ctypes.cast(o, ctypes.c_void_p).value: o for _, o in at_risk if o is not None}
+    taken = {k: o for k, o in objects.items() if c.FPDFPage_RemoveObject(page.raw, o)}
+    changed = ImageChops.difference(full, render()) if taken else None
+    for o in taken.values():
+        c.FPDFPageObj_Destroy(o)
+    out = []
+    for h, o in at_risk:
+        gone = o is not None and ctypes.cast(o, ctypes.c_void_p).value in taken
+        # the glyph's own box when its text was taken off: a neighbour's ink is not its own
+        left, bottom, right, top = (
+            (h.left, h.bottom, h.right, h.top)
+            if gone
+            else h.loose or (h.left, h.bottom, h.right, h.top)
+        )
+        box = (
+            max(0, int(left * SCALE)),
+            max(0, int((height - top) * SCALE)),
+            min(full.width, int(right * SCALE) + 1),
+            min(full.height, int((height - bottom) * SCALE) + 1),
+        )
+        if box[2] <= box[0] or box[3] <= box[1]:
+            out.append(h)
+            continue
+        part = (changed if gone and changed is not None else full).crop(box)
+        spread = 0  # the largest difference in one colour
+        for channel in part.split():
+            ends: Any = channel.getextrema()  # (lowest, highest), one channel
+            lo, hi = ends
+            spread = max(spread, hi if gone else hi - lo)
+        if spread / 255 < SEEN:
+            out.append(h)
+    return out
+
+
 def hidden_chars(pdf: bytes) -> dict[int, list[HiddenChar]]:
     """Per page number (1-based), the characters the renderer would not show. Pages with
     none are left out."""
@@ -249,15 +331,35 @@ def hidden_chars(pdf: bytes) -> dict[int, list[HiddenChar]]:
                     continue
                 boxes[i] = (left.value, bottom.value, right.value, top.value)
             spans = _spans(text.raw, boxes)
+            annotations = _covers(page.raw)
+            at_risk: list[tuple[HiddenChar, Any]] = []
             for i, box in boxes.items():
                 reason = _reason(text.raw, i, box, order=order, shapes=shapes, spans=spans)
                 if reason:
                     found.append(HiddenChar(*box, reason, _loose(text.raw, i)))
+                    continue
+                # a comma or a dash is a few pixels, and its box is often beside its ink: it says
+                # nothing on its own, and the word's letters and digits are tested
+                sign = chr(c.FPDFText_GetUnicode(text.raw, i))
+                if not (sign.isalnum() or sign in "$%"):
+                    continue
+                x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                obj = c.FPDFText_GetTextObject(text.raw, i)
+                at = order.get(ctypes.cast(obj, ctypes.c_void_p).value or 0) if obj else None
+                noted = any(_contains(r, x, y) for r in annotations)
+                # inside a form (`at` None) the drawing order is unknown: any shape may be over it
+                if noted or any(
+                    (at is None or s[0] > at) and _contains(s[1], x, y) for s in shapes
+                ):
+                    char = HiddenChar(*box, "covered", _loose(text.raw, i))
+                    at_risk.append((char, obj if at is not None else None))
             if found:
                 found = _seen_dropped(page, found)
+            if at_risk:
+                found += _covered(page, at_risk)
+            text.close()
             if found:
                 out[number] = found
-            text.close()
             page.close()
     finally:
         doc.close()

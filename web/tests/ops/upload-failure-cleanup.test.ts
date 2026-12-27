@@ -207,7 +207,7 @@ describe("POST /api/upload failure cleanup with S3 chosen", () => {
       OBJECT_STORE_PROVIDER: "s3",
       S3_BUCKET: "test-uploads",
       AWS_REGION: "us-east-2",
-      AWS_ROLE_ARN: "arn:aws:iam::111122223333:role/insurance-app-web",
+      ENGINE_SLEEPS: "1",
     });
     setDefaultObjectStore(s3.store());
   });

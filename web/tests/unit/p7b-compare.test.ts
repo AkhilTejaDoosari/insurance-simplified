@@ -487,7 +487,7 @@ describe("POST /api/compare", () => {
 
   it("a sleeping engine is started and the answer is 'waking', not an error; a refused start says so", async () => {
     engineOn();
-    vi.stubEnv("AWS_ROLE_ARN", "arn:aws:iam::111122223333:role/insurance-app-web");
+    vi.stubEnv("ENGINE_SLEEPS", "1");
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("fetch failed");
     });

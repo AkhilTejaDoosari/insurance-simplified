@@ -6,7 +6,7 @@
 // late reports are refused; cancel and retry are idempotent; finished jobs stay finished.
 import { afterAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { supabaseJobStore } from "@/app/lib/jobs/store";
+import { databaseJobStore } from "@/app/lib/jobs/store";
 
 const url = (process.env.SUPABASE_URL ?? "").replace(/\/$/, "");
 const key = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_KEY ?? "";
@@ -32,7 +32,7 @@ describe.skipIf(!configured)("extraction jobs in Postgres (migration 0008)", () 
       method: "POST",
       body: JSON.stringify({ id: SESSION, capability_hash: "x".repeat(64) }),
     });
-    const store = supabaseJobStore();
+    const store = databaseJobStore();
 
     // enqueue: one job per document, twice is the same
     expect((await store.enqueue(SESSION, ["d1", "d2"], false)).map((j) => j.documentId).sort()).toEqual(["d1", "d2"]);

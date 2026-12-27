@@ -120,6 +120,62 @@ def test_hidden_words_are_unreadable_and_never_match(kind: str, reason: str) -> 
     assert {"deductible", "$250", "coinsurance", "$45"} <= keys  # the printed text is untouched
 
 
+def _over(cover: str) -> bytes:
+    """The ruled table with "$45 copay/visit" covered in one of the ways a PDF can."""
+    from PIL import Image  # noqa: PLC0415
+    from reportlab.lib.utils import ImageReader  # noqa: PLC0415
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter, invariant=1)
+    c.setFont("Helvetica", 9)
+    if cover == "inside a form":
+        c.beginForm("table")
+        c.setFont("Helvetica", 9)
+        _table(c)
+        c.endForm()
+        c.doForm("table")
+    else:
+        _table(c)
+    x, y, w, h = X[1] + 2, 792 - Y[1] - 18, 126, 16
+    if cover == "picture":
+        picture = Image.effect_noise((126, 16), 90).convert("RGB")
+        c.drawImage(ImageReader(picture), x, y, w, h)
+    elif cover != "nothing":
+        c.setFillColorRGB(1, 1, 1)
+        c.rect(x, y, w, h, fill=1, stroke=0)
+    if cover == "new number":
+        c.setFillColorRGB(0, 0, 0)
+        c.drawString(X[1] + 5, 792 - Y[1] - 14, "$95 copay/visit")
+    if cover == "see-through":
+        c.saveState()
+        c.setFillColorRGB(1, 1, 0)
+        c.setFillAlpha(0.3)
+        c.rect(X[1], 792 - Y[2] - 18, w, h, fill=1, stroke=0)
+        c.restoreState()
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("cover", ["white box", "picture", "inside a form", "new number"])
+def test_covered_words_never_match(cover: str) -> None:
+    (page,) = read_layouts(_over(cover))
+    assert "$45" not in {w.key for w in page.words}
+    assert {why for _, why in page.hidden} == {"covered"}
+    assert {"$90", "50%", "specialist"} <= {w.key for w in page.words}  # what is seen is read
+
+
+def test_words_that_show_are_not_covered() -> None:
+    (page,) = read_layouts(_over("nothing"))
+    assert not page.hidden
+    assert "$45" in {w.key for w in page.words}
+
+
+def test_a_see_through_highlight_covers_nothing() -> None:
+    (page,) = read_layouts(_over("see-through"))
+    assert "$90" in {w.key for w in page.words}
+
+
 def test_visible_text_is_never_hidden() -> None:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
