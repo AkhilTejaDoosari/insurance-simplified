@@ -3823,7 +3823,8 @@ Owner's yes (03:17 UTC): "you can add a separate process for reading PDFs". A ne
 2. **What:** `web/app/lib/pdf/read-in-child.ts` starts `read-child.mjs`, the only place that opens a PDF. It gets the file and three limits,
    no keys or settings. It is ended after 15 seconds or at 700 MB; the site goes on. Two files are read at once per server.
 3. **Same result:** page text, tables and readability are equal on all 165 local PDFs. The largest needed 388 MB.
-4. **After it,** a page with more than 10,000 pieces of text (the most on a real page: 773) is not searched for tables, and at most 20
+4. **After it,** a page with more than 1,600 pieces of text or 60 possible table headers (most on a real page: 773 and
+   27) gets no tables, and at most 20
    files wait up to 30 seconds for a place; then the visitor is asked to try again.
 5. **A file that is stopped** is refused as too large. A process that cannot start is our failure and says so.
 6. **Not proven until T030:** that AWS lets the site start the process, and has the memory for it. The trial build carries it along.

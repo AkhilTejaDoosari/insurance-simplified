@@ -3,6 +3,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
+import { detectTables, type PositionedItem } from "@/app/lib/pdf/layout-tables";
 import { classifyExtractorError } from "@/app/lib/ingestion/quality-gate";
 import { unpacksTooLarge } from "@/app/lib/pdf/unpacked-size";
 
@@ -123,6 +124,30 @@ describe("a PDF that gets past the size check", () => {
     longest = Math.max(longest, Date.now() - last);
     expect(longest).toBeLessThan(5_000);
   }, 60_000);
+
+  it("stops looking for tables on a page of repeated headings or of far too many pieces", () => {
+    const tablesAfter = (repeated: number, rows: number) => {
+      const items: PositionedItem[] = [];
+      let words = "";
+      let y = 60_000;
+      const line = (...cells: [x: number, str: string][]) => {
+        for (const [x, str] of cells) {
+          items.push({ start: words.length, end: words.length + str.length, str, x, y, width: 60, fontSize: 9 });
+          words += `${str}\n`;
+        }
+        y -= 40;
+      };
+      for (let i = 0; i < repeated; i++) line([200, "Plan Pays"], [350, "Plan Pays"]); // no table starts here
+      line([200, "In Network"], [350, "Out Of Network"]);
+      for (let i = 0; i < rows; i++) line([40, `Visit ${i}`], [200, "$20 copay"], [350, "$30 copay"]);
+      return detectTables(words, items, 1).length;
+    };
+    expect(tablesAfter(0, 10)).toBe(1);
+    expect(tablesAfter(27, 10)).toBe(1); // the most header lines tried on a real page
+    expect(tablesAfter(200, 10)).toBe(0);
+    expect(tablesAfter(0, 260)).toBe(1); // 782 pieces; the most on a real page is 773
+    expect(tablesAfter(0, 600)).toBe(0);
+  });
 
   it("reads a few files at a time, lets some wait, and turns the rest away as busy", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);

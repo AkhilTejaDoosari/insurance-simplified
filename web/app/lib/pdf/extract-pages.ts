@@ -41,9 +41,6 @@ const tooLarge = (filename: string) =>
     reason: "over-size-limit" satisfies RejectionReason,
   });
 
-/** Most pieces of text on a page that is searched for tables. */
-const MAX_TABLE_ITEMS = 10_000;
-
 /** Very small heuristic: reject buffers with no extractable Latin text. */
 function looksEnglish(text: string): boolean {
   const letters = text.replace(/[^A-Za-z]/g, "");
@@ -109,8 +106,7 @@ export async function extractPages(
       ? classifyPage(p, text, undefined, "failed")
       : classifyPage(p, text, images));
     try {
-      // Finding tables compares pieces with each other: a page of far more pieces than any plan has is left to the line engine.
-      if (items.length <= MAX_TABLE_ITEMS) tables.push(...detectTables(text, items, p));
+      tables.push(...detectTables(text, items, p));
     } catch {
       // Layout reading is an enhancement: a failure leaves the page to the
       // line engine and never fails the upload.
