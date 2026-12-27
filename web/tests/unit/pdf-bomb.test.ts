@@ -54,6 +54,8 @@ describe("a PDF that unpacks to far more than its size", () => {
     const packed = deflateSync(Buffer.alloc(200 * MB, 32));
     const junk = Buffer.from(pdf(packed).toString("latin1").replace(">>stream\n", ">>stream  %made up\n"), "latin1");
     expect(await unpacksTooLarge(junk)).toBe(true);
+    const decoy = Buffer.from(pdf(packed).toString("latin1").replace(">>stream\n", ">>stream(4\n"), "latin1");
+    expect(await unpacksTooLarge(decoy)).toBe(true); // "(4" looks like the start of packed data
     const oddHeader = Buffer.from(packed); // a window size zlib refuses and the PDF reader takes
     oddHeader[0] = 0x88;
     oddHeader[1] = 0x1c;
@@ -62,6 +64,13 @@ describe("a PDF that unpacks to far more than its size", () => {
     const damaged = Buffer.from(packed);
     damaged.fill(0xff, damaged.length - 2_000);
     expect(await unpacksTooLarge(pdf(damaged))).toBe(true);
+  }, 30_000);
+
+  it("looks through 20 MB of nothing but the word stream quickly", async () => {
+    const began = Date.now();
+    expect(await unpacksTooLarge(Buffer.from("stream".repeat((20 * MB) / 6)))).toBe(false);
+    expect(Date.now() - began).toBeLessThan(10_000);
+    expect(await unpacksTooLarge(Buffer.from("stream\n".repeat(1_000)), undefined, Date.now() - 1)).toBe(true);
   }, 30_000);
 
   it("counts streams that call themselves pictures together", async () => {

@@ -24,14 +24,20 @@ export const UNPACK_LIMITS: Readonly<UnpackLimits> = Object.freeze({
 /** The same test as the PDF reader's, which also takes window sizes that zlib refuses. */
 const looksZlib = (b: Uint8Array, at: number) => (b[at] & 0x0f) === 8 && ((b[at] << 8) | b[at + 1]) % 31 === 0;
 
-/** Where the data after the word "stream" can start: right there, and after the rest of that line (the
- *  PDF reader skips it). */
-function starts(file: Buffer, after: number): number[] {
-  let end = after;
-  while (end < file.length && file[end] !== 0x0d && file[end] !== 0x0a) end++;
-  if (file[end] === 0x0d) end++;
-  if (file[end] === 0x0a) end++;
-  return end === after ? [after] : [after, end];
+/** Where the data after the word "stream" starts: on the next line, whatever else is on this one (the PDF
+ *  reader does the same). Each line end is looked up once, so a file of nothing but "stream" stays quick. */
+function dataStarts(file: Buffer): (after: number) => number {
+  let cr = -1;
+  let lf = -1;
+  const next = (byte: number, from: number) => {
+    const at = file.indexOf(byte, from);
+    return at === -1 ? file.length : at;
+  };
+  return (after) => {
+    if (cr < after) cr = next(0x0d, after);
+    if (lf < after) lf = next(0x0a, after);
+    return Math.min(cr, lf) + (lf === cr + 1 ? 2 : 1);
+  };
 }
 
 /** Unpacks one layer and tells `count` the size of every piece. The bytes are kept only when they look
@@ -65,10 +71,14 @@ export async function unpacksTooLarge(
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let total = 0;
   let all = 0;
+  let seen = 0;
+  const dataStart = dataStarts(file);
   for (let at = file.indexOf("stream"); at !== -1; at = file.indexOf("stream", at + 6)) {
+    if (++seen % 1000 === 0) await new Promise<void>((next) => setImmediate(next)); // others get their turn
+    if (Date.now() > deadline) return true;
     if (file.toString("latin1", Math.max(0, at - 3), at) === "end") continue;
-    const start = starts(file, at + 6).find((s) => looksZlib(file, s));
-    if (start === undefined) continue;
+    const start = dataStart(at + 6);
+    if (!looksZlib(file, start)) continue;
     const before = file.toString("latin1", Math.max(0, at - 1000), at);
     const image = /\/Subtype\s*\/Image\b/.test(before.slice(before.lastIndexOf(" obj") + 1));
     try {
