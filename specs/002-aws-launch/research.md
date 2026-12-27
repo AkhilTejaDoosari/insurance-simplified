@@ -32,8 +32,8 @@ Prices for us-east-2, from AWS's public price files, read 2026-12-22, before tax
 | **Total, at every limit** | | **about $18.10** |
 
 The owner's $20 is the total, AI included, so AWS may use at most $15. That is why the daily limit is 6 hours and not 8: with 8
-the worst month would be $20.70. $5 of AI is at least 25 documents a month at the $0.20 each one reserves; the most a
-measured document really cost was $0.127, but reservations are not given back.
+the worst month would be $20.70. $5 of AI is at least 16 documents a month at the $0.30 each one reserves (D-153);
+reservations are not given back.
 
 - **Alternatives**: always on (over $20); no fixed address (saves $3.65, but the name must be changed at every wake and the
   certificate check can fail); ARM server t4g.medium at $0.0336 (saves pennies at these hours; the PDF readers are untested on it).

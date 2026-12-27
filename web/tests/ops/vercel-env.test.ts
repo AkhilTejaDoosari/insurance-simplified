@@ -43,19 +43,19 @@ describe("the owner's limits (FR-004, D-138, D-142)", () => {
   const web = limits("infra/web-vercel/production.env.example");
   const engine = limits("infra/engine-vps/providers/direct.env.example");
 
-  it("the web's: $2 a day, $0.20 a document, 5 documents per visitor and day", () => {
+  it("the web's: $2 a day, $0.30 a document, 5 documents per visitor and day", () => {
     expect(web).toMatchObject({
       OPS_DAILY_SPEND_CAP_USD: "2",
-      OPS_COST_ENGINE_DOCUMENT_USD: "0.20",
+      OPS_COST_ENGINE_DOCUMENT_USD: "0.30",
       OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY: "5",
     });
   });
 
-  it("the engine's: $5 a month, $2 a day, $0.20 a document, and the live settings carry the same", () => {
+  it("the engine's: $5 a month, $2 a day, $0.30 a document, and the live settings carry the same", () => {
     expect(engine).toEqual({
       ENGINE_MONTHLY_SPEND_CAP_USD: "5",
       ENGINE_SPEND_CAP_USD: "2",
-      ENGINE_DOCUMENT_COST_CAP_USD: "0.20",
+      ENGINE_DOCUMENT_COST_CAP_USD: "0.30",
     });
     const live = readFileSync(path.join(REPO, "infra/engine-vps/live.settings"), "utf8");
     for (const [name, value] of Object.entries(engine)) {

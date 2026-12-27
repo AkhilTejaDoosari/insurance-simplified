@@ -55,3 +55,39 @@ def test_a_word_across_the_cell_edge_keeps_the_row_open() -> None:
 def test_without_the_page_layout_nothing_changes() -> None:
     out = link(rows())
     assert all(vf.open_conditions == ["governing_text_unverified"] for vf in out[:2])
+
+
+# --- a verified cell that stops at the bottom of the page (owner's Cigna upload, 2026-12-27) ---
+HEAD = [w("Limitations,", 310, 10), w("Exceptions,", 390, 10), w("Other", 310, 20),
+        w("Important", 345, 20), w("Information", 410, 20)]  # fmt: skip
+
+
+def _broken_over_the_page(
+    last: str, first: str, *, header_rule: bool = False, strip: float = 300
+) -> list[str]:
+    """Open conditions of a row whose verified limitation ends with ``last`` at the bottom of
+    page 1, when page 2 starts a NEW row and its limitation column prints ``first``."""
+    cell = Fact(1, "Specialist visit", (), LIM, 1, f"Plink zorbel {last}",
+                (310, 104, 490, 112), True, label_box=(10, 104, 150, 112))  # fmt: skip
+    words = [*HEAD, w("Plink", 310, 104), w("zorbel", 345, 104), w(last, 390, 104)]
+    one = PageLayout(1, 600, 800, words, [*FRAME, *LABEL_AND_NET_ROWS, *LIM_ROWS], V_RULES)
+    rules = [Rule(0, 0, 500), Rule(40, 0, 500 if header_rule else 300), Rule(120, 0, 500)]
+    columns = [Rule(x, 0, 120) for x in (0, 200, strip, 500)]
+    words = [*HEAD, w("Next", 10, 44), w("benefit", 40, 44), w(first, 310, 44)]
+    out = link(
+        [fact("Specialist visit", 100), cell], [one, PageLayout(2, 600, 800, words, rules, columns)]
+    )
+    assert out[0].restrictions == ([] if out[0].open_conditions else [cell.value])
+    return out[0].open_conditions
+
+
+def test_half_a_limitation_is_never_attached_when_the_next_page_starts_a_new_row() -> None:
+    for header_rule in (False, True):  # the header may share one ruled band with the text
+        opened = _broken_over_the_page("supply", "(designated", header_rule=header_rule)
+        assert opened == ["governing_text_unverified"]
+
+
+def test_a_limitation_that_ends_on_its_page_is_attached_as_before() -> None:
+    assert _broken_over_the_page("supply.", "(designated") == []  # its sentence ended
+    assert _broken_over_the_page("supply", "Quantum") == []  # the next one starts afresh
+    assert _broken_over_the_page("supply", "(designated", strip=400) == []  # another column

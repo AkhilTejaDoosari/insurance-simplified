@@ -725,6 +725,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     setFlashTick((t) => t + 1);
   };
 
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const counts = `${count(loaded.length, "document")}, ${count(selected.length, "plan")}`;
   return (
     <DemoContext.Provider value={actions}>
       <div className={s.root} data-demo-root>
@@ -860,12 +862,12 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   className={s.hamb}
                   ref={hambRef}
                   aria-expanded={sb}
-                  aria-label={`Documents and needs: ${loaded.length} documents, ${selected.length} plans`}
+                  aria-label={`Documents and needs: ${counts}`}
                   onClick={(e) => (sb ? closePanel("sb") : openPanel("sb", e.currentTarget))}
                 >
                   <Menu size={18} aria-hidden />
                   <span className={s.badge}>
-                    {loaded.length} documents, {selected.length} plans
+                    {counts}
                   </span>
                 </button>
                 {!phone && (

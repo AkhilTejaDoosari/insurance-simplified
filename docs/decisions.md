@@ -3829,3 +3829,25 @@ Owner's yes (03:17 UTC): "you can add a separate process for reading PDFs". A ne
    files wait up to 30 seconds for a place; then the visitor is asked to try again.
 5. **A file that is stopped** is refused as too large. A process that cannot start is our failure and says so.
 6. **Not proven until T030:** that AWS lets the site start the process, and has the memory for it. The trial build carries it along.
+
+### D-153 — $0.30 of AI per document instead of $0.20 (2026-12-27)
+
+Owner's yes (20:49 UTC). $2 a day and $5 a month stay, so the site takes 6 AI documents a day and 16 a month.
+
+1. **Why:** each AI call reserves its worst price first. At the January Gemini price the next call is refused from about $0.14, so on
+   longer SBCs checks were skipped and "Some checks couldn't run right now" appeared. A public Cigna SBC ended at $0.139 and $0.137.
+2. **Measured (free, stand-in models):** at $0.30 none of 4 SBCs loses a check. One larger SBC has 74 verified values instead of 30.
+3. **Also:** when a reader's answer for two pages is cut off or off-schema, the engine asks again one page at a time. The notice
+   goes away only when each of those pages was then answered. Paid test on the Standard SBC: 3 normal reads were not cut (3 of 3 were in
+   December); with the answer limit lowered to force a cut, before: two checks lost; after: none, the same 31 verified, 0 wrong,
+   $0.092 instead of $0.086.
+
+### D-154 — Half a condition never counts as the condition (2026-12-27)
+
+1. **Found** on the owner's Cigna upload: a limitation cell cut by the page break was attached up to the break, and its row was shown
+   as confirmed. The old check looked only for an empty row name on the next page; here a new row starts there and the cell goes on.
+2. **Rule:** when the cell stops mid-sentence at the bottom of a page and the same column goes on mid-sentence on the next, the row
+   is "Couldn't confirm". Joining the two halves is accuracy work for later.
+3. **Measured** on saved answers (17 SBCs, 5 brochures): 3 rows change, all real cuts. One had lost an age limit. The other two lost
+   text about other drugs. Shown and correct 339 to 337 of 454 keyed values, 0 wrong before and after. So "0 hidden conditions" from
+   earlier measurements did not cover this case.

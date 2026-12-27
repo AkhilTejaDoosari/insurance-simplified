@@ -17,11 +17,11 @@ uploads on the public site fail.
 | AI for visitor uploads | engine | on, only for a visitor who ticks the consent box |
 | `OPS_MONTHLY_SPEND_CAP_USD` | web | `5` (US dollars per UTC month, all visitors together; new in T045) |
 | `OPS_DAILY_SPEND_CAP_USD` | web | `2` (per UTC day, inside the month) |
-| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.20`, the most one document may cost; 10 documents a day, 25 a month |
+| `OPS_COST_ENGINE_DOCUMENT_USD` | web | `0.30`, the most one document may cost; 6 documents a day, 16 a month |
 | `OPS_AI_DOCUMENTS_PER_VISITOR_PER_DAY` | web | `5` (also the default) |
 | `ENGINE_MONTHLY_SPEND_CAP_USD` | engine | `5` (per UTC month; new in T045) |
 | `ENGINE_SPEND_CAP_USD` | engine | `2` (per UTC day; a second lock behind the web's) |
-| `ENGINE_DOCUMENT_COST_CAP_USD` | engine | `0.20`, equal to the web's number (highest measured: $0.127) |
+| `ENGINE_DOCUMENT_COST_CAP_USD` | engine | `0.30`, equal to the web's number (D-153) |
 | `ENGINE_JOBS` | web | `1` (background reading; an SBC takes about 2.6 minutes, too long for one web request) |
 
 When a limit is reached, the visitor is told so. Nothing is ever shown as confirmed because a check

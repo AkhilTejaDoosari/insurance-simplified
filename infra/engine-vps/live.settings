@@ -34,4 +34,4 @@ ENGINE_CLOUD_RETENTION_REVIEWED=anthropic,gemini_paid
 # --- spending, USD (specs/002-aws-launch/runbook.md): an empty cap = no paid call -----------
 ENGINE_SPEND_CAP_USD=2
 ENGINE_MONTHLY_SPEND_CAP_USD=5
-ENGINE_DOCUMENT_COST_CAP_USD=0.20
+ENGINE_DOCUMENT_COST_CAP_USD=0.30

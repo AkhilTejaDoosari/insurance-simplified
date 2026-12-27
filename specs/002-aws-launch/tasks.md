@@ -40,7 +40,7 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 
 **Smaller decisions, each with a recommendation:**
 
-- **Gemini price:** keep the higher price that starts January 1 in `live.settings`, so spending is never undercounted. Some reads may then reach the $0.20 document cap and lose checks (not measured).
+- **Gemini price:** keep the higher price that starts January 1 in `live.settings`, so spending is never undercounted. Reads did reach the $0.20 limit and lost checks; it is $0.30 now (D-153).
 - **`transformers` security fix:** wait. The flaw is in a command that is never run, the package is not in the live image, and the fix adds two packages.
 - **Alarm after the $14 stop:** leave it. The health job fails every 15 minutes until the stop is lifted.
 
@@ -205,7 +205,9 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
-- 2026-12-27 · T031 · "Some checks couldn't run right now" in at least 3 of 5 AI reads on AWS (one of the five not seen), two causes. **(1) The $0.20 limit per document:** each call reserves its worst price first, so near $0.14 the next one is refused (`document_cost_cap_reservation`). AWS's own numbers: a public Cigna SBC ended at $0.139 and $0.137. A free replay with stand-in models refuses at the same place; at $0.30 none of 4 plans loses a check, and one larger plan has 74 instead of 30 verified. Raising it needs the owner. **(2) A reader's answer cut off at its length limit:** the public Standard plan lost one in 3 of 3 paid runs of B1; on AWS likely, not seen (the look-only sign-in may not read logs). Written, not measured and not released: the lost pages are asked again one at a time
+- 2026-12-27 · T031 · A condition cut by a page break no longer counts as whole (D-154); $0.30 a document (D-153); the two tests of the owner's limit now expect $0.30. Not live until both releases are approved · engine and web checks, 22 plans compared for free
+- 2026-12-27 · T031 · The engine fell asleep by itself after its last use; the home page does not wake it; choosing a PDF with AI on did, awake in 58 seconds (1 of the 5 measurements of SC-009) · live site and AWS
+- 2026-12-27 · T031 · "Some checks couldn't run right now" in at least 3 of 5 AI reads on AWS (one of the five not seen), two causes. **(1) The $0.20 limit per document:** each call reserves its worst price first, so near $0.14 the next one is refused (`document_cost_cap_reservation`). AWS's own numbers: a public Cigna SBC ended at $0.139 and $0.137. A free replay with stand-in models refuses at the same place; at $0.30 none of 4 plans loses a check, and one larger plan has 74 instead of 30 verified. Raising it needs the owner. **(2) A reader's answer cut off at its length limit:** the public Standard plan lost one in 3 of 3 paid runs of B1; on AWS likely, not seen (the look-only sign-in may not read logs); the lost pages are now asked again one at a time (measured, D-153)
 - 2026-12-27 · T030, T031 · release 52161500559 put 538991b live (page, files and database checked), then its last step failed: AWS refused to store the timer's password a second time. The first one stays in use. Fixed: the password is stored once. On the live site the two-illness box and the chat no longer say "$0" for the sample, desktop and phone size. The owner's phone: the sample, its PDF box and the refusal to recommend a plan are right. Also fixed: the sample's PDF said "Your uploaded document"
 - 2026-12-27 · T026 to T029 done, T048 applied, T030 first release · bootstrap 5 added, 1 changed, 1 destroyed; main stack 44 added (run 52054176476); engine 80bf8b2 answers over HTTPS (runs 52054176455, 52158877585); samples copied, pdf=2 template=1 (52155274713); website and its empty database at https://insurance-simplified.amplify.app (52155347916, address switched 19:20 UTC); the browser may upload from there (52158873984). **T031 so far:** automatic lines pass, except the port scan (no `nmap`; the security group opens 80 and 443 only); free test upload, cleanup of both sites and the 10 questions pass; two public SBCs uploaded with AI, 134 and 143 seconds, one closed and gone. AWS lets the site start the PDF process (T053). One of the two reads said "Some checks couldn't run", cause not seen: the look-only sign-in may not read logs. **Found and fixed:** the two-illness box showed "$0 No deductible" for a deductible printed as an individual and a family amount, on the sample and on uploads, on the old site too; it needs the next website release. Still open: T048's `proof` run, T030's made-up `x-forwarded-for`, sleep and 5 wakes, logs, a phone
 - 2026-12-27 · T053, T025 · D-152 · crafted files end only the reading process (0.7 s, the site's own memory grows by less than 200 MB), 165 of 165 local PDFs read as before, largest 388 MB; the trial Amplify build holds and runs it. Owner approved the privacy text without changes and the two corrections in `AGENTS.md`
@@ -273,10 +275,12 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 | Date | Provider | Cap | Amount | Note |
 |---|---|---|---|---|
 | — | AWS | $15 a month (stop at $14) | not read yet | bootstrap since 2026-12-23; server, disk, address and storage since 2026-12-27 |
-| 2026-12-27 | Live-site AI: Anthropic + Google | $5 a month together | not read yet, $0.40 at most | T031: two public SBCs, limit $0.20 each |
+| 2026-12-27 | Live-site AI: Anthropic + Google | $5 a month together | $0.51 by 20:17 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
+| 2026-12-27 | Paid test from the owner's Mac: Anthropic + Google | $0.60 | $0.44 at the engine's prices (Google bills about half until January) | five reads of the Standard SBC (D-153) |
 
 ## Parked (not in scope; one line each with a verdict)
 
+- Join the two halves of a condition cut by a page break (D-154), a coverage example's amount quoted for coinsurance, words with a space inside ("cha rge") · worth doing, with the accuracy work.
 - Rename `infra/engine-vps/` · not worth it now: tests and scripts name it.
 - Engine on AWS Lambda instead of a sleeping server · parked until after 004 (owner, 2026-12-22): it might need no wake-up, address or disk, but the spending records and the PDF sandbox would have to move. Not checked.
 - Demo video of the live site (`docs/v2/demo-script.md`) · worth doing, later (owner, D-144).

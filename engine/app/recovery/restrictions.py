@@ -276,9 +276,12 @@ def _link_rows(
                 )
                 _quote_proposed(values, proposed_text.get((page, group, label), {}))
             continue
-        if _crosses_row_rule(by_page.get(page), governing[0].fact):
+        if _crosses_row_rule(by_page.get(page), governing[0].fact) or _goes_on_over_the_page(
+            by_page.get(page), by_page.get(page + 1), governing[0].fact
+        ):
             # P5 (D-123): the verified text runs across a rule drawn through its column -
-            # it is more than this row's cell; the row takes its own cell from the page
+            # it is more than this row's cell; the row takes its own cell from the page.
+            # Text that goes on over the page is less than the cell: the row stays open
             around = _Around(by_page.get(page + 1), by_page.get(page - 1))
             _attach_cell(values, _governing_cell(by_page.get(page), values, out, around))
             continue
@@ -600,6 +603,55 @@ def _cut_by_page_break(
         first = min(here, key=lambda w: (w.box.top, w.box.x0)).text
         return not (ended and _starts_sentence(first))
     return following is not None
+
+
+def _goes_on_over_the_page(
+    layout: PageLayout | None, following: PageLayout | None, cell: Fact
+) -> bool:
+    """A verified governing cell that stops mid-sentence as the last of its column on its
+    page, while that column goes on mid-sentence at the top of the next page, below a
+    repeated header. The next page's own row label does not end it: one limitation cell
+    can span rows on both pages, so the words here are not all of the condition."""
+    if layout is None or following is None or not (layout.ruled and following.ruled):
+        return False
+    if cell.value.rstrip().endswith(_SENTENCE_END):
+        return False
+    cx = _cx(cell.value_box)
+    strip = layout.v_strip(cx, cell.value_box[1] + 1)
+    if strip is None:
+        return False
+
+    def bands(page: PageLayout, after: float) -> list[list[Word]]:
+        rules = sorted(r.at for r in page.h_rules if r.a - 1 <= cx <= r.b + 1 and r.at >= after)
+        found = [
+            [w for w in page.words if strip[0] <= w.box.cx <= strip[1] and a <= w.box.top < b]
+            for a, b in itertools.pairwise(rules)
+        ]
+        return [words for words in found if words]
+
+    if bands(layout, cell.value_box[3] - 1):
+        return False
+    for band in bands(following, 0.0):
+        words = _below_header([w for line in _lines(band) for w in line], cell.header)
+        if not words:
+            continue
+        first = words[0]
+        there = following.v_strip(cx, first.box.top + 1)
+        return there is not None and _same_strip(strip, there) and not _starts_sentence(first.text)
+    return False
+
+
+def _below_header(words: list[Word], header: str) -> list[Word]:
+    """The column's words without its header, printed again at the top of the page. The
+    header and the text below it can share one ruled band."""
+    target, read = norm(header), ""
+    for i, w in enumerate(words):
+        read += norm(w.text)
+        if not target.startswith(read):
+            return words
+        if read == target:
+            return words[i + 1 :]
+    return words
 
 
 _SENTENCE_END = (".", "!", "?")
