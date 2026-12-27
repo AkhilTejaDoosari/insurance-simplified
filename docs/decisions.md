@@ -3803,3 +3803,14 @@ Owner's yes ("fix everything that doesn't need my yes"), after the audit of d4c6
 7. **Security headers** on every answer (`web/next.config.mjs`): only this site may frame its pages.
 8. **Caddy is pinned by digest and scanned** at every engine release. A critical weakness blocks; high ones are a warning, because the
    image is not ours to rebuild and its newest release can carry some.
+
+### D-151 — AWS's own timer runs the hourly deletion (2026-12-27)
+
+Owner: "do which is simpler, faster, and effective". Nothing is created on AWS before the owner approves T048 and T030.
+
+1. **Why:** GitHub's hourly schedule really starts every 4 to 8 hours, so "deleted after 24 hours" could be late by that much.
+2. **What:** one EventBridge rule calls the website's existing deletion address every hour. No new program, no server. About 720 calls a
+   month at $0.20 per million, and AWS includes the stored password in that price.
+3. **The password** (`CRON_SECRET`) goes from the approved release to AWS. It is never in Terraform's state or on a command line.
+4. **GitHub's job stays** as the second net and for the warnings.
+5. **Rejected:** changing the promise on the privacy page; a function of our own (more to look after).

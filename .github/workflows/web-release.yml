@@ -143,3 +143,7 @@ jobs:
           APP_BASE_URL: ${{ vars.APP_BASE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: bash infra/ops/web-release.sh deploy
+      - if: env.MODE == 'release'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: bash infra/ops/web-release.sh timer

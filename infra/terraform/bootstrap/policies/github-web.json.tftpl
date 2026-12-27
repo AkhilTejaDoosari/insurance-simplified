@@ -82,6 +82,49 @@
       ]
     },
     {
+      "Sid": "SetTheHourlyTimer",
+      "Effect": "Allow",
+      "Action": [
+        "events:CreateConnection",
+        "events:UpdateConnection",
+        "events:DescribeConnection",
+        "events:CreateApiDestination",
+        "events:UpdateApiDestination",
+        "events:DescribeApiDestination",
+        "events:PutRule",
+        "events:PutTargets"
+      ],
+      "Resource": [
+        "arn:aws:events:us-east-2:${account}:connection/insurance-app-hourly",
+        "arn:aws:events:us-east-2:${account}:connection/insurance-app-hourly/*",
+        "arn:aws:events:us-east-2:${account}:api-destination/insurance-app-hourly",
+        "arn:aws:events:us-east-2:${account}:api-destination/insurance-app-hourly/*",
+        "arn:aws:events:us-east-2:${account}:rule/insurance-app-hourly"
+      ]
+    },
+    {
+      "Sid": "StoreTheTimersPassword",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret"
+      ],
+      "Resource": "arn:aws:secretsmanager:us-east-2:${account}:secret:events!connection/insurance-app-hourly/*"
+    },
+    {
+      "Sid": "GiveTheTimerRoleToEventsOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::${account}:role/insurance-boot-timer",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "events.amazonaws.com"
+        }
+      }
+    },
+    {
       "Sid": "DenyDataAndKeys",
       "Effect": "Deny",
       "Action": [

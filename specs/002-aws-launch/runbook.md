@@ -108,10 +108,10 @@ aws login --profile bootstrap-once                         # pick akhil-admin in
 export AWS_PROFILE=bootstrap-once
 export TF_VAR_github_subject_prefix="$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix)"
 terraform init
-terraform plan -out=boot.tfplan                            # expect: 2 to add, 1 to change, 1 to destroy
+terraform plan -out=boot.tfplan                            # expect: 5 to add, 1 to change, 1 to destroy
 ```
 
-To add: the role `insurance-boot-github-web` and its policy. To change: the policy `insurance-boot-boundary`. To destroy: Vercel's identity provider, and
+To add: the role `insurance-boot-github-web` and its policy, the role `insurance-boot-timer` and its policy, and AWS's own role for API destinations. To change: the policy `insurance-boot-boundary`. To destroy: Vercel's identity provider, and
 nothing else. Any other line: stop and show it to Claude. Only then:
 
 ```sh
@@ -224,12 +224,12 @@ Every push to `main` that changes the website builds it, waits for CI and, after
    `CRON_SECRET` exists already as a repository secret and stays the same, because the old site uses it too.
 2. The same **Settings** → **Secrets and variables → Actions → Variables**: `AWS_WEB_READY` = `true`.
 3. **Actions → Website release → Run workflow** (mode `release`), then **Review deployments** → approve. The first run also makes the app and
-   its empty database. It ends with the new address. If its check fails, there is no older version to go back to; the old site is untouched.
+   its empty database. It ends with the new address and sets AWS's hourly timer for the deletion. If its check fails, there is no older version to go back to; the old site is untouched.
 4. Variables again: `OLD_SITE_URL` = the old address now in `APP_BASE_URL`, then `APP_BASE_URL` = the new address, both without a slash at
    the end. The hourly deletion then cleans both sites.
 5. Approve two more runs, in this order, because both hold the site's address: **infra** (mode `apply`; the browser may then upload to
    S3) and **Engine release** (**Re-run all jobs**; the engine then takes its work from the new site).
-6. Run **Expire sessions** by hand and open its log. It must show counts for both sites, not "skipped".
+6. Run **Expire sessions** by hand and open its log. It must show counts for both sites, not "skipped". Then AWS console → EventBridge → **Rules** → `insurance-app-hourly` → **Monitoring**: after the next minute 17 it shows a call without a failure.
 
 Uploads work only after 5. Share the address only after the whole quickstart passes.
 

@@ -59,7 +59,7 @@ describe("the website's release role", () => {
 
   it("cannot read the site's data, delete it, make roles or read a stored key", () => {
     for (const a of allowed) expect(a).not.toMatch(/\*|:(Connect|Delete\w*|GetApiKey)$|^(s3|ec2|ssm|sts|kms):/);
-    expect(allowed.filter((a) => a.startsWith("iam:"))).toEqual(["iam:PassRole"]);
+    expect(allowed.filter((a) => a.startsWith("iam:"))).toEqual(["iam:PassRole", "iam:PassRole"]); // Amplify's and the timer's
     expect([policy.find((s) => s.Sid === "DenyDataAndKeys")!.Action].flat()).toEqual(expect.arrayContaining(["amplifygen3:Connect", "amplifygen3:Delete*", "ssm:*"]));
   });
 
@@ -67,6 +67,16 @@ describe("the website's release role", () => {
     const pass = policy.find((s) => [s.Action].flat().includes("iam:PassRole"))!;
     expect(pass.Resource).toBe("arn:aws:iam::${account}:role/insurance-app-web");
     expect(pass.Condition).toEqual({ StringEquals: { "iam:PassedToService": "amplifygen3.amazonaws.com" } });
+  });
+
+  it("sets one timer, hands its role to EventBridge only, and cannot read the password back", () => {
+    const pass = policy.find((s) => s.Sid === "GiveTheTimerRoleToEventsOnly")!;
+    expect(pass.Resource).toBe("arn:aws:iam::${account}:role/insurance-boot-timer");
+    expect(pass.Condition).toEqual({ StringEquals: { "iam:PassedToService": "events.amazonaws.com" } });
+    for (const s of policy.filter((x) => [x.Action].flat().some((a) => /^(events|secretsmanager):/.test(a ?? "")))) {
+      for (const r of [s.Resource].flat()) expect(r).toContain("/insurance-app-hourly");
+    }
+    expect(allowed).not.toContain("secretsmanager:GetSecretValue");
   });
 
   it("publishes to production of this one app only", () => {
@@ -118,6 +128,11 @@ describe("web-release.sh", { timeout: 60_000 }, () => {
     echo "{\\"Url\\":\\"https://site.example.app\\",\\"ActiveDeployment\\":{\\"DeploymentId\\":\\"$id\\"}}";;
   "amplifygen3 deploy --env") [ -z "\${FAKE_DEPLOY_FAILS:-}" ] || { echo "(AccessDeniedException) arn:aws:iam::${ACCOUNT}:role/x" >&2; exit 254; }
     touch "${work}/deployed"; echo '{"DeploymentId":"newnewnew1"}';;
+  "events describe-connection "*) if [ -n "\${FAKE_NO_TIMER:-}" ] && [ ! -f "${work}/timer" ]; then echo "(ResourceNotFoundException)" >&2; exit 254; fi; echo AUTHORIZED;;
+  "events describe-api-destination "*) [ -z "\${FAKE_NO_TIMER:-}" ] || { echo "(ResourceNotFoundException)" >&2; exit 254; };;
+  "events "*-connection*) touch "${work}/timer"; cat "\${4#file://}" >> "${stdin}"; echo arn:connection;;
+  "events "*-api-destination*) echo arn:destination;;
+  "events put-targets "*) cp "\${6#file://}" "${work}/targets.json"; echo 0;;
   "logs describe-log-groups "*) echo /aws/amplifygen3/insurance-simplified/production/runtime-logs.local;;
 esac`,
   );
@@ -133,7 +148,7 @@ esac`,
   beforeEach(() => {
     writeFileSync(calls, "");
     writeFileSync(stdin, "");
-    for (const f of ["made", "deployed", "create.json"]) rmSync(path.join(work, f), { force: true });
+    for (const f of ["made", "deployed", "create.json", "timer", "targets.json"]) rmSync(path.join(work, f), { force: true });
     writeFileSync(path.join(web, ".amplify/deployment-manifest.json"), "{}");
   });
   const secret = { ENGINE_SERVICE_TOKEN: "zz-engine-zz-engine", CRON_SECRET: "zz-cron-zz-cron-zz", OPS_COUNTER_KEY_SALT: "zz-salt-zz-salt-zz" };
@@ -235,6 +250,24 @@ esac`,
     const r = run(["deploy"], { FAKE_DEPLOY_FAILS: "1" });
     expect(r.code).toBe(1);
     expect(r.log).toContain("(AccessDeniedException)");
+  });
+
+  it("timer: the hourly deletion on this site, the password in a file only, made once and then updated", () => {
+    for (const [env, verb] of [[{ FAKE_NO_TIMER: "1" }, "create"], [{}, "update"]] as [Record<string, string>, string][]) {
+      writeFileSync(calls, "");
+      writeFileSync(stdin, "");
+      const r = run(["timer"], env);
+      expect(r.code, r.log).toBe(0);
+      expect(r.calls).toContain(`events ${verb}-connection`);
+      expect(r.calls).toContain(`events ${verb}-api-destination`);
+      expect(r.calls).toContain("https://site.example.app/api/internal/expire-sessions");
+      expect(r.calls).toContain("--schedule-expression cron(17 * * * ? *) --state ENABLED");
+      expect(JSON.parse(r.stdin).AuthParameters.ApiKeyAuthParameters).toEqual({ ApiKeyName: "Authorization", ApiKeyValue: `Bearer ${secret.CRON_SECRET}` });
+      const [target] = JSON.parse(readFileSync(path.join(work, "targets.json"), "utf8"));
+      expect(target).toMatchObject({ Arn: "arn:destination", RoleArn: `arn:aws:iam::${ACCOUNT}:role/insurance-boot-timer` });
+    }
+    writeFileSync(calls, "");
+    expect(run(["timer"], { CRON_SECRET: "short" }).calls).not.toContain("events");
   });
 
   it("resume: wakes the database and deploys nothing", () => {

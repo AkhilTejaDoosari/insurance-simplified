@@ -35,8 +35,7 @@ change cloud resources or enable billing (`../docs/operations.md` §4 "Approval 
 | `terraform/allowed-resources.txt` | The only AWS resource types a plan may hold; `ops/infra.sh` refuses any other |
 | `terraform/staging.tfvars.example` | Staging inputs without secrets (`OPS_DAILY_SPEND_CAP_USD = "2"`, `ENGINE_JOBS = "1"`) |
 
-The hourly 24-hour expiry sweep runs from GitHub Actions (`.github/workflows/expire-sessions.yml`;
-the app's hosts have no hourly job of their own). Pinned versions: Terraform `>= 1.10, < 2` (state locking in
+The hourly 24-hour expiry sweep: `../docs/operations.md` §2, "The schedule". Pinned versions: Terraform `>= 1.10, < 2` (state locking in
 S3); providers `vercel/vercel ~> 3.17`, `supabase/supabase ~> 1.11`, `hashicorp/aws ~> 6.75` (exact versions and hashes in
 `terraform/.terraform.lock.hcl`); the Caddy image by digest in `engine-vps/docker-compose.yml` (tls profile only).
 

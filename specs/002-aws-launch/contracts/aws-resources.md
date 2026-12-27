@@ -8,6 +8,8 @@
 | bootstrap | `terraform-deployer` role, `insurance-boot-boundary` policy | [deployer-role.md](./deployer-role.md) |
 | bootstrap | State bucket | private, encrypted, versioned, locking on |
 | bootstrap | GitHub identity provider (Vercel's goes with T048); GitHub roles for plan, apply and release | plan: `main`, read-only; apply and release: only the approved `production` environment ([deployer-role.md](./deployer-role.md)) |
+| bootstrap | Role `insurance-boot-timer`; AWS's own role for API destinations | the first may only call the timer's address |
+| website release | The hourly timer `insurance-app-hourly`: EventBridge rule, API destination, connection | calls the deletion on the live site; its password is kept by AWS in Secrets Manager and never in Terraform's state (D-151) |
 | main | VPC, one public subnet, internet gateway | no NAT gateway |
 | main | Firewall group | in: 443 and 80 from anywhere; nothing else |
 | main | EC2 server (t3.medium, `standard` CPU credits), 20 GB encrypted disk, Elastic IP | off unless used; shutdown means stop, not delete; identity service version 2 required; no key pair |

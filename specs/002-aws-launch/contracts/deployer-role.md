@@ -9,7 +9,8 @@ Account: the owner's (number kept out of this file; `<ACCOUNT>` below). Region: 
 | `insurance-boot-github-apply` (role) | bootstrap stack | the job that runs after the owner clicks **Approve** | only by assuming `terraform-deployer`; it has no other permission |
 | `terraform-deployer` (role) | bootstrap stack | the main stack | only what is listed below |
 | `insurance-boot-github-release` (role) | bootstrap stack | the approved engine release: push the image, wake the server, run `deploy.sh` on it | only those three |
-| `insurance-boot-github-web` (role) | bootstrap stack, second apply (T048) | the approved website release: make the Amplify app once, publish, set its settings, go back | only that app's production |
+| `insurance-boot-github-web` (role) | bootstrap stack, second apply (T048) | the approved website release: make the Amplify app once, publish, set its settings, go back; set the hourly timer (D-151) | only that app's production and that one timer |
+| `insurance-boot-timer` (role) | bootstrap stack, second apply (T048) | the hourly timer: call the website's deletion address | no |
 | `akhil-admin` (IAM user, MFA) | owner, by hand | the bootstrap apply, once, after the owner's yes; later bootstrap changes the same way | yes; the owner signs out right after, and it is never stored as a profile |
 
 **No AWS credentials that can change anything live on the Mac.** There is no `deploy` profile.
@@ -31,6 +32,7 @@ could change AWS without the owner.
 | `insurance-boot-github-plan` | `repo:<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>:ref:refs/heads/main` |
 | `insurance-boot-github-apply`, `insurance-boot-github-release`, `insurance-boot-github-web` | `repo:<OWNER>@<OWNER-ID>/<REPO>@<REPO-ID>:environment:production` |
 | `terraform-deployer` | the role `insurance-boot-github-apply`, nothing else |
+| `insurance-boot-timer` | EventBridge, for the rule `insurance-app-hourly` only |
 
 This repository uses GitHub's newer identity format with the numeric IDs (checked 2026-12-22); the older format would never match.
 

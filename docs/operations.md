@@ -131,7 +131,9 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   Bearer <CRON_SECRET>`, compared in constant time; `CRON_SECRET` unset → 503, never
   open. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
   `session-expiry.db.test.ts` (local stack, CI e2e job).
-- **The schedule.** The sweep runs from GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
+- **The schedule.** On AWS a timer calls the sweep every hour at minute 17 (`insurance-app-hourly`, EventBridge; D-151), set by
+  each website release (`infra/ops/web-release.sh timer`). AWS waits 5 seconds and tries up to 5 times more, so a first
+  call that only wakes the database is enough. Not proven until T030. The second net, and the old site's only one, is GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
   minute 17 UTC (`17 * * * *`) plus a manual `workflow_dispatch`. One job, no checkout,
   `permissions: {}`, no third-party action: plain `curl` POSTs to
   `$APP_BASE_URL/api/internal/expire-sessions` (https only, 10 s connect / 60 s total

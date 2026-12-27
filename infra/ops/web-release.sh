@@ -5,9 +5,10 @@
 #   web-release.sh app               make the Amplify app and its database, the first time only
 #   web-release.sh settings          the site's settings, secrets, permission mode and logs
 #   web-release.sh deploy            publish, check the site, go back if the check fails
+#   web-release.sh timer             AWS calls the hourly deletion on this site (D-151)
 #   web-release.sh resume            wake a database that AWS paused
 # Env: AWS_ACCOUNT_ID; unpack: SITE_SHA256; settings: ENGINE_PUBLIC_HOST and the three WEB_SECRETS;
-# deploy: CRON_SECRET. WEB_RELEASE_WAIT_SECONDS is the pause between looks (10).
+# deploy and timer: CRON_SECRET. WEB_RELEASE_WAIT_SECONDS is the pause between looks (10).
 #
 # Why the app is not made with "aws amplifygen3 create": that command makes two roles with nearly full
 # power over the account. Here the site gets insurance-app-web, which Terraform made.
@@ -30,6 +31,14 @@ export AWS_PAGER="" AWS_REGION=us-east-2 AWS_AMPLIFY_TELEMETRY=0 CI=true
 fail() {
   echo "::error title=Website release::$1"
   exit 1
+}
+site_host() {
+  local h
+  h=$(amplify env get --env "$stage" --output json 2>"$log" | jq -r '.Url // ""') || h=""
+  h="${h#https://}"
+  h="${h%/}"
+  [[ "$h" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || fail "AWS named no address for the site"
+  echo "$h"
 }
 # Only AWS's error code reaches the public log, never its message (it can name the account).
 why() { grep -oE '\(([A-Za-z]+(Exception|Denied|Error|Validation))\)' "$log" | head -1 || true; }
@@ -141,10 +150,7 @@ case "${1:-}" in
     # Changes to tables that are applied stay, whatever happens next: a rollback moves only the site.
     id=$(jq -r '.DeploymentId // ""' "$work/deploy.json") || id=""
     [[ "$id" =~ ^[a-z0-9]{10}$ ]] || fail "AWS named no deployment"
-    host=$(amplify env get --env "$stage" --output json 2>"$log" | jq -r '.Url // ""') || host=""
-    host="${host#https://}"
-    host="${host%/}"
-    [[ "$host" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || fail "AWS named no address for the site"
+    host=$(site_host) || { echo "$host"; exit 1; }
     echo "Deployed $id: https://$host"
 
     # What the server prints is kept 14 days (AWS's default is for ever), like the engine's logs.
@@ -183,13 +189,47 @@ case "${1:-}" in
     echo "Live: https://$host"
     ;;
 
+  timer)
+    need_account
+    [[ "${CRON_SECRET:-}" =~ ^[^[:space:]]{16,}$ ]] || fail "the GitHub secret CRON_SECRET is missing, shorter than 16 characters or holds a space"
+    host=$(site_host) || { echo "$host"; exit 1; }
+    timer=insurance-app-hourly
+    # The password goes to AWS in a file, never on a command line; AWS keeps it in Secrets Manager.
+    (umask 077; jq -n --arg name "$timer" '{Name: $name, AuthorizationType: "API_KEY",
+      AuthParameters: {ApiKeyAuthParameters: {ApiKeyName: "Authorization", ApiKeyValue: ("Bearer " + env.CRON_SECRET)}}}' >"$work/connection.json")
+    verb=update
+    aws events describe-connection --name "$timer" >"$log" 2>&1 || { grep -q ResourceNotFound "$log" || fail "could not look for the timer $(why)"; verb=create; }
+    connection=$(aws events "$verb-connection" --cli-input-json "file://$work/connection.json" --query ConnectionArn --output text 2>"$log") ||
+      fail "could not store the timer's password $(why)"
+    state=""
+    for _ in $(seq 1 30); do
+      state=$(aws events describe-connection --name "$timer" --query ConnectionState --output text 2>"$log") || state=unknown
+      [ "$state" != AUTHORIZED ] || break
+      sleep "$pause"
+    done
+    [ "$state" = AUTHORIZED ] || fail "the timer's password is not ready ($state)"
+    verb=update
+    aws events describe-api-destination --name "$timer" >"$log" 2>&1 || { grep -q ResourceNotFound "$log" || fail "could not look for the timer's address $(why)"; verb=create; }
+    destination=$(aws events "$verb-api-destination" --name "$timer" --connection-arn "$connection" --http-method POST \
+      --invocation-endpoint "https://$host/api/internal/expire-sessions" --invocation-rate-limit-per-second 1 \
+      --query ApiDestinationArn --output text 2>"$log") || fail "could not set the timer's address $(why)"
+    # AWS waits 5 seconds for an answer. The first call may only wake the database; the tries after it delete.
+    jq -n --arg to "$destination" --arg role "arn:aws:iam::$AWS_ACCOUNT_ID:role/insurance-boot-timer" \
+      '[{Id: "sweep", Arn: $to, RoleArn: $role, Input: "{}", RetryPolicy: {MaximumRetryAttempts: 5, MaximumEventAgeInSeconds: 1800}}]' >"$work/targets.json"
+    aws events put-rule --name "$timer" --schedule-expression "cron(17 * * * ? *)" --state ENABLED >"$log" 2>&1 || fail "could not set the timer $(why)"
+    missed=$(aws events put-targets --rule "$timer" --targets "file://$work/targets.json" --query FailedEntryCount --output text 2>"$log") ||
+      fail "could not point the timer at the site $(why)"
+    [ "$missed" = 0 ] || fail "could not point the timer at the site"
+    echo "AWS runs the deletion every hour, at minute 17."
+    ;;
+
   resume)
     amplify backend resume >"$log" 2>&1 || fail "could not wake the database $(why)"
     echo "AWS is waking the database."
     ;;
 
   *)
-    echo "usage: web-release.sh cli | unpack <file> | app | settings | deploy | resume" >&2
+    echo "usage: web-release.sh cli | unpack <file> | app | settings | deploy | timer | resume" >&2
     exit 2
     ;;
 esac

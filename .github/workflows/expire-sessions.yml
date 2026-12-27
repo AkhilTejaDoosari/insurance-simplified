@@ -1,5 +1,5 @@
 # The 24-hour session expiry sweep (D-054; docs/operations.md §2), run from GitHub Actions
-# because the website's host runs no hourly job of its own. Each run POSTs once to
+# as the second net behind AWS's own hourly timer (D-151), and the only one for the old site. Each run POSTs once to
 # the web app's internal route /api/internal/expire-sessions with
 # `Authorization: Bearer <CRON_SECRET>`; the route deletes up to 25 expired sessions and
 # answers counts only. Reads already refuse a session 24 hours old, so a late or skipped
