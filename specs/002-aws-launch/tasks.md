@@ -9,16 +9,15 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
-## What needs the owner, in order (saved 2026-12-23)
+## What needs the owner, in order (saved 2026-12-26)
 
-All code that needs no owner step is on `main`. Start at row 1. Commands: [runbook.md](./runbook.md). The checkboxes below stay the status; this
+The code that needs no owner step is on `main` and in PR 6. T005 and T006 are done; start at the first row that is not. Commands: [runbook.md](./runbook.md). The checkboxes below stay the status; this
 table only says who does what next.
 
 | # | Task | What the owner does |
 |---|---|---|
 | 1 | T001 | Name the **engine's domain**. Recommended: a subdomain of a domain already owned. Blocks row 7 |
-| 2 | T005 | Runbook steps 0 and 1a: apply bootstrap once, create the `production` environment, add the secret and the variables, paste the 3 keys, run the key check, sign out. Set `AWS_INFRA_READY` last. Then run and approve `proof`. **Bootstrap is applied; new: the secret `ALERT_EMAIL`** |
-| 3 | T006 | Run the `infra` workflow and read its first plan. Don't approve it yet |
+| 2 | T048 | After PR 6 is merged: the second bootstrap apply, runbook 0b |
 | 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
 | 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
 | 6 | T025 | Approve the text of the page `/privacy` (PR 6). Everything else is answered: contact address, "18 and over", "outside the United States". The Vercel opt-out is no longer needed (D-148) |
@@ -26,7 +25,7 @@ table only says who does what next.
 | 8 | T027 | Approve the Engine release run |
 | 9 | T028 | Say yes to the new database's first tables (they are created by the website's release, row 11) |
 | 10 | T029 | Say yes to seeding the sample, set the GitHub variable `SUPABASE_STORAGE_BUCKET`, approve Copy samples. Not confirmed yet: that the existing Supabase key can read those files |
-| 11 | T030 | After T046 to T048: approve the website's release to AWS Amplify, then add the GitHub secrets for the scheduled jobs (step 5b) |
+| 11 | T030 | After T046 to T048: approve the website's release to AWS Amplify, then add the GitHub secrets for the scheduled jobs (step 5a) |
 | 12 | T031 | Try the site on a laptop and a phone; Claude runs the rest of the checklist |
 | 13 | T032 | 24 hours after row 11, say yes to deleting the old uploads in Supabase |
 | 14 | T033 | Say when the test alert email arrives |
@@ -65,9 +64,6 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 - [x] T004 Create the bootstrap stack (state bucket, `terraform-deployer` role and boundary as in `contracts/deployer-role.md`, GitHub roles for plan, apply and release, GitHub and Vercel identities, budget stop at $14) in `infra/terraform/bootstrap/main.tf` as in `contracts/aws-resources.md`; `terraform-deployer` trusts only the apply role, never `aws-view`. Create `.github/workflows/infra.yml` (plan on `main` with the read-only role; `apply`, `destroy`, `stop` and `proof` only in the `production` environment; skipped with a notice until it is configured) and test its text in `web/tests/ops/infra-workflow.test.ts` (no stored AWS key, no job outside `production` can use the apply role, plan file never an artifact, pinned actions); the $20 budget and $5 anomaly alert are read, never created or imported; settle the "To confirm (T004)" points; `fmt`, `validate`, `plan` clean (FR-001, FR-025, FR-027)
 - [x] T005 **Owner yes**: show the existing budget and anomaly alert; the owner applies `infra/terraform/bootstrap/` once, signed in as `akhil-admin`, and signs out at the end; the owner creates the GitHub environment `production` with the settings in `contracts/deployer-role.md`; owner pastes the three keys (runbook step 1a); after pasting, refresh the state and search it for each key's real value with `infra/ops/state-key-check.sh`: none may be there (names only in the report); show that no AWS login on the Mac can change anything; run the refusals under "Proof" in `contracts/deployer-role.md`; show there is still one budget (FR-001, FR-003, FR-027)
   - done 2026-12-23: bootstrap applied (22 added), state moved to the private bucket, local copies removed
-  - left, unless the owner did it since: the `production` environment, the secrets (now also `ALERT_EMAIL`) and variables, the three keys, the key check, signing out, `AWS_INFRA_READY`, then `proof`
-  - order, from the advisor's handover of 2026-12-26: the Gemini key (it was still being made on 2026-12-23, although T044's line says it exists) →
-    paste the three keys (last seen holding PLACEHOLDER) → key check → sign out → `AWS_INFRA_READY` → `proof`. `ALERT_EMAIL` is added (owner, 2026-12-26)
 - [x] T006 Move the main stack's state to the state bucket in `infra/terraform/versions.tf`; the first plan runs in GitHub, for the AWS part only (Vercel and Supabase stay switched off there)
 
 From here on Terraform changes AWS only through `.github/workflows/infra.yml`, after the owner clicks Approve.
@@ -105,7 +101,7 @@ From here on Terraform changes AWS only through `.github/workflows/infra.yml`, a
 **Independent test**: the storage suite passes on every adapter; the deletion suites pass with S3 chosen.
 
 - [x] T011 [P] [US3] Write the shared storage suite from `contracts/storage.md` in `web/tests/unit/storage-contract.test.ts` and run it on the local and Supabase adapters first
-- [x] T012 [P] [US3] Create the bucket, deletion rule, CORS for the site's address and the Vercel role (`insurance-app-web`) in `infra/terraform/modules/uploads-s3/`, with the $14 action that attaches `insurance-boot-no-wake` to it (FR-009, FR-011, FR-012)
+- [x] T012 [P] [US3] Create the bucket, deletion rule, CORS for the site's address and the website's role (`insurance-app-web`) in `infra/terraform/modules/uploads-s3/`, with the $14 action that attaches `insurance-boot-no-wake` to it (FR-009, FR-011, FR-012)
 - [x] T013 [US3] Confirm that Vercel's free plan issues identity tokens for AWS; record the source in `specs/002-aws-launch/research.md` §4; if not, stop and ask the owner (FR-012)
 - [x] T014 [US3] Create the S3 adapter for the three interfaces in `web/app/lib/storage/s3-objects.ts`, with the rules of `data-model.md` (`StoredObject.key`, `StoredObject.type`, `StoredObject.size`, `StoredObject.age`) and the pinned packages in `web/package.json`; the suite of T011 passes (FR-009, FR-010, FR-013)
 - [x] T015 [US3] Choose the store by `OBJECT_STORE_PROVIDER` with no silent change to another store in `web/app/lib/storage/objects.ts`, `web/app/lib/storage/sample-objects.ts` and `web/app/lib/ops/session-objects.ts`; `/api/ready` checks the chosen store in `web/app/api/ready/route.ts` (FR-010)
@@ -159,6 +155,7 @@ Built before the launch, so the first live day is visible.
 - [x] T049 [US1] Database on AWS, code half (D-149): signed access, tables, hourly job with the site's warnings, privacy page, rule and documents
 - [x] T047 [US1] `.github/workflows/web-release.yml`: build, wait for approval in `production`, `aws amplifygen3 deploy --env production --prebuilt`; test its text like the engine release
 - [ ] T048 [US1] **Owner yes**: second bootstrap apply as `akhil-admin`: a release role for the website, the right to hand `insurance-app-web` to Amplify only, the database in both (the release role may create the backend and apply its tables; `boundary.json.tftpl` already lets the website connect to it), and Vercel's identity provider removed. The code is written; the owner's steps are runbook 0b, after PR 6 is merged
+- [x] T051 [US1] Fix what the audit before the launch found and the owner allowed (D-150)
 - [ ] T030 [US1] **Owner yes**: the first approved run of `web-release.yml` and the steps after it (runbook 5), check that a made-up `x-forwarded-for` gives no fresh allowance and that the middleware reaches the database, and note the time of the switch in the Log (FR-015)
 - [ ] T031 [US1] Run all of `specs/002-aws-launch/quickstart.md`; compare the two sample SBCs with the local result; time 5 wakes and one read (SC-001, SC-002, SC-004, SC-008, SC-009); on a failure follow the undo steps in `specs/002-aws-launch/runbook.md` (FR-017, FR-018)
 
@@ -173,7 +170,7 @@ Built before the launch, so the first live day is visible.
 - [ ] T034 [US4] **Owner yes**: deploy a version that fails its health check, with `.github/workflows/engine-release.yml`; time the return to the previous one (SC-007)
 - [ ] T035 [US2] **Owner yes**: destroy and rebuild the main stack with approved runs of `.github/workflows/infra.yml`, following the rebuild list in `specs/002-aws-launch/research.md` §9 (address, image, sample), time it, run the checklist again; the budget and its stop stayed (FR-002, SC-003)
 - [ ] T043 [US2] **Owner yes**: test the budget stop: the owner runs its actions in the AWS console as `akhil-admin` (it belongs to bootstrap) and signs out, show that a wake is refused and the server is stopped, then undo; check whether AWS lifts the block in the new month, otherwise use `resume`; note the first full month's total (AWS, Anthropic, Google) in Spend (FR-025, SC-010)
-- [ ] T050 [US1] **Owner yes**: after T031 passes, switch off the old site and Supabase; then remove their code and texts: `infra/web-vercel/` (its list of names moves), `infra/terraform/modules/web-vercel/`, the "old site" step of `expire-sessions.yml`, the Supabase paths in `web/app/lib/db/rest.ts` and `storage/objects.ts`, `db/migrations/`, `spend-alert.yml`, `supabase-keepalive.yml`, their scripts and tests (CI then needs another local stack), and the `chunks` tests
+- [ ] T050 [US1] **Owner yes**: after T031 passes, switch off the old site and Supabase; then remove their code and texts: `infra/web-vercel/` (its list of names moves), `infra/terraform/modules/web-vercel/`, `infra/terraform/modules/supabase-prod/`, the "old site" step of `expire-sessions.yml`, the Supabase paths in `web/app/lib/db/rest.ts` and `storage/objects.ts`, `db/migrations/`, `spend-alert.yml`, `supabase-keepalive.yml`, their scripts and tests (CI then needs another local stack), and the `chunks` tests
 - [ ] T036 [US1] Owner: switch off the Starkwolf server after T031 passes; remove its steps from `infra/README.md` and `docs/operations.md`
 
 ---
@@ -190,7 +187,7 @@ Built before the launch, so the first live day is visible.
 
 - Phase 1 → Phase 2 → the rest. The budget exists already; T005 comes before every other AWS resource. T044 and T045 are done before AI reading is on (T027).
 - US2 (T007–T010, T040–T042, T045), US3 (T011–T017), US5 (T018–T020) and US4 (T021–T023) can overlap; all finish before US1's T026.
-- US1: T024 and T025 any time; T026 → T027 → T028 → T029 → T030 → T031 strictly in this order.
+- US1: T024 and T025 any time; merge of PR 6 → T048 → T026 → T027 → T028 → T029 → T030 → T031 strictly in this order. T028 is the yes; T030's release creates the tables.
 - Phase 8 needs T031. T035 comes after T032, because a rebuild empties the bucket.
 
 ### Parallel examples
@@ -204,6 +201,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-27 · T051 · fixes after the audit, D-150 · web: 2,461 tests passed, 52 skipped, and 2 release-script tests timed out while everything ran at once, then passed alone; types, lint and build pass; browser tests 91 passed, 11 skipped, 1 needs a database. Engine: 1,359 passed, 1 skipped; format, lint, types, licenses and image pass. Covered text: none of the 17 plans behind the accuracy number has any, so it is unchanged; no paid call. PDF reader, old against new on 165 local PDFs: same result. Headers seen on a running build. Assertions changed on purpose in `rate-limit.test.ts`: the export is limited now, and chat is not refused when the day's AI money is used. **Not passing, not from this change:** `docker build web` (`npm ci` fails in its Node 20 image; nothing deploys it)
 - 2026-12-26 · T047 done, code half of T048 written; nothing run, applied or merged · `web-release.yml`, `infra/ops/web-release.sh`, `web.settings`, the role `insurance-boot-github-web`. 17 new tests with stand-ins for AWS; bootstrap validates. The hourly deletion also covers the old site once `OLD_SITE_URL` is set. One assertion follows the narrower role: the website signs in to its own app's production database only. The build tool is pinned in `web/package.json` (8 moderate audit findings, no high). **Not shown, for T048/T030:** that AWS accepts these permissions and settings, and the real plan's numbers
 - 2026-12-26 · Launch work compared with PR 5 (owner's question) · the 12 principles are unchanged. Open for the owner: Amazon's one-day database backups against "deleted after 24 hours", and the migrations line in `AGENTS.md`
 

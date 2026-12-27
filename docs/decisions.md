@@ -3787,3 +3787,19 @@ Owner decision. Changes the database in D-138 and D-148; everything else there s
 9. **Undo:** the old site keeps Supabase untouched until the new site passes every check. `DATABASE_PROVIDER` unset means Supabase.
 10. **Not proven yet, only on real AWS (002 T030, T031):** that the middleware gets the role's access (without it, visitors are refused, never let
     through uncounted), and how long the database takes to wake.
+
+### D-150 — Fixes before the launch (2026-12-27)
+
+Owner's yes ("fix everything that doesn't need my yes"), after the audit of d4c6e04. No table, key, cap or host changes.
+
+1. **Covered text is hidden text.** Words under a box or a picture, or under newer words, are not evidence: the page is reported as
+   hidden, like white or tiny text (`engine/app/parsing/hidden.py`). A see-through highlight covers nothing.
+2. **Reading a PDF has a ceiling** on unpacked size, text and time (`web/app/lib/ingestion/limits.ts`), checked while reading, not after.
+3. **A large comparison is stored packed** in the same column, so 4 and 5 plans fit in the 1 MiB AWS takes per request. Old rows still read.
+4. **Chat goes on when the day's AI money is used:** it calls no paid model. Reading new documents still stops. A document already being
+   read is not counted or reserved a second time.
+5. **Reports and the PDF export are limited** (60 per address, 30 per session, per 10 minutes). `POST /api/sessions` had no caller and is gone.
+6. **A failed wake is told by the hourly job** (`engine_wake_failed`): a health check no longer wakes the database to find it.
+7. **Security headers** on every answer (`web/next.config.mjs`): only this site may frame its pages.
+8. **Caddy is pinned by digest and scanned** at every engine release. A critical weakness blocks; high ones are a warning, because the
+   image is not ours to rebuild and its newest release can carry some.

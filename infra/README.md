@@ -36,9 +36,9 @@ change cloud resources or enable billing (`../docs/operations.md` §4 "Approval 
 | `terraform/staging.tfvars.example` | Staging inputs without secrets (`OPS_DAILY_SPEND_CAP_USD = "2"`, `ENGINE_JOBS = "1"`) |
 
 The hourly 24-hour expiry sweep runs from GitHub Actions (`.github/workflows/expire-sessions.yml`;
-Vercel Hobby allows daily crons only). Pinned versions: Terraform `>= 1.10, < 2` (state locking in
+the app's hosts have no hourly job of their own). Pinned versions: Terraform `>= 1.10, < 2` (state locking in
 S3); providers `vercel/vercel ~> 3.17`, `supabase/supabase ~> 1.11`, `hashicorp/aws ~> 6.75` (exact versions and hashes in
-`terraform/.terraform.lock.hcl`); Caddy image `caddy:2.10.2-alpine` (tls profile only).
+`terraform/.terraform.lock.hcl`); the Caddy image by digest in `engine-vps/docker-compose.yml` (tls profile only).
 
 ## Checking it (no account needed)
 
@@ -64,7 +64,7 @@ screen and out of shell history.
 
 ```bash
 umask 077
-openssl rand -hex 32 > ~/.is-engine-service-token   # ENGINE_SERVICE_TOKEN: Vercel + AWS Parameter Store
+openssl rand -hex 32 > ~/.is-engine-service-token   # ENGINE_SERVICE_TOKEN of the old site; AWS gets its own new one (runbook 1a)
 openssl rand -hex 32 > ~/.is-cron-secret            # CRON_SECRET: Vercel + GitHub secret
 openssl rand -hex 32 > ~/.is-ops-check-token        # OPS_CHECK_TOKEN: GitHub secret + Terraform
 openssl rand -hex 32 > ~/.is-counter-salt           # OPS_COUNTER_KEY_SALT: Vercel only

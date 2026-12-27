@@ -140,7 +140,8 @@ Three parameters exist after bootstrap, each holding the word PLACEHOLDER:
 6. Check: each one shows **Version 2** or higher. Don't click "Show decrypted value" while sharing your screen.
 7. **Sign out.**
 
-`ENGINE_SERVICE_TOKEN` must be the same value as the secret of that name in GitHub's `production` environment (step 5). A running engine uses a changed key only after a restart. Terraform never puts the
+`ENGINE_SERVICE_TOKEN` must be a **new** value, never the old site's: until step 5.4 the new engine asks the old site for work, and with
+the same token it would take old visitors' documents. With a new one it is refused and waits. It must be the same value as the secret of that name in GitHub's `production` environment (step 5). A running engine uses a changed key only after a restart. Terraform never puts the
 placeholder back and never stores a real value.
 
 ## 1. AWS, from Terraform (T026)

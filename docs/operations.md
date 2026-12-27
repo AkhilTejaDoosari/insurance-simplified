@@ -121,7 +121,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   each run then lists the session folders under `sessions/` in the bucket, looks their
   sessions up and empties the folder of every session that is DELETED or has no row (at
   most 25 folders per run; a live session, DRAFT included, is never touched). A browser
-  PUT to a one-time upload URL (valid 2 hours) that lands after its session was refused or
+  PUT to a one-time upload URL (valid 10 minutes on S3, 2 hours on Supabase) that lands after its session was refused or
   closed is therefore removed by the next hourly run; the session row is written before
   any URL is signed, so a folder never precedes its row. A failure there counts as one
   failed deletion (503) and the next run retries; the log carries counts only
@@ -131,9 +131,7 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   Bearer <CRON_SECRET>`, compared in constant time; `CRON_SECRET` unset → 503, never
   open. Evidence: `web/tests/ops/session-expiry.test.ts` (fakes) and
   `session-expiry.db.test.ts` (local stack, CI e2e job).
-- **The schedule (owner, 2026-11-29: stay on Vercel Hobby).** Hobby allows daily crons
-  only (an hourly expression fails the deploy), so `web/vercel.json` has no cron and the
-  sweep runs from GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
+- **The schedule.** The sweep runs from GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
   minute 17 UTC (`17 * * * *`) plus a manual `workflow_dispatch`. One job, no checkout,
   `permissions: {}`, no third-party action: plain `curl` POSTs to
   `$APP_BASE_URL/api/internal/expire-sessions` (https only, 10 s connect / 60 s total
@@ -147,8 +145,8 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   best effort: runs start only from the default branch, can start late (minutes, longer
   at busy times) or be dropped, and a public repository's schedules are disabled after
   60 days without activity. Reads are refused at 24 hours whatever the sweep does, so a
-  late or missed run delays only the physical deletion (normally ≤ about 25 hours after
-  upload; at most 25 sessions per run). Evidence: `web/tests/ops/expire-sessions-workflow.test.ts`
+  late or missed run delays only the physical deletion (at most 25 sessions per run). **Measured
+  2026-12-26:** the hourly job really started every 4 to 8 hours. Evidence: `web/tests/ops/expire-sessions-workflow.test.ts`
   (the workflow text, and its shell step against a fake `curl`: skip, https only, the
   route, the secret on stdin only, failure on a non-2xx answer). Not proven: a run
   against a deployed app.
@@ -157,9 +155,6 @@ Not proven, owner/lead action:
 - Hosted Supabase behaviour on the project itself (free plan per its published docs: no
   automatic backups, no PITR, Storage deletion permanent unless versioning is on): to be
   confirmed on the real project (plan, bucket versioning off, no manual exports).
-- The sweep has never run on a deployed project; the GitHub Actions
-  schedules (sweep, keep-alive, spend alert, daily test upload) have never run with
-  their secrets and variables configured.
 - Closed (lane B, 2026-11-29; not deployed): a failed upload now deletes what it stored
   (see "A failed upload" above); before, it only marked the session DELETED and a PDF
   object stored before its `documents` row was named by no row. A request that dies
@@ -179,8 +174,8 @@ browser truly needs may be `NEXT_PUBLIC_*`. Migration credentials are
 operator-only. Abuse and spend controls (§4): `OPS_COUNTER_STORE`,
 `OPS_COUNTER_KEY_SALT`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_MONTHLY_SPEND_CAP_USD`, `OPS_COST_LLM_CALL_USD`,
 `OPS_COST_ENGINE_DOCUMENT_USD`,
-`OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_IP`,
-`OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
+`OPS_RATE_WINDOW_SECONDS`, `OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE|SAMPLE|WAKE|REPORT>_PER_IP`,
+`OPS_RATE_<UPLOAD|EXTRACT|CHAT|COMPARE|SAMPLE|WAKE|REPORT>_PER_SESSION`. Expiry sweep (§2): `CRON_SECRET` (secret;
 unset = the sweep refuses to run). Background reads: `ENGINE_JOBS=1` (production; the VPS
 worker pulls jobs). Production list: `infra/web-vercel/production.env.example` (no
 `NEXT_PUBLIC_*`; `LLM_*` left unset). Engine host: `infra/engine-vps/.env.example`.
@@ -215,7 +210,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; pauses at its limit and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; released by `.github/workflows/web-release.yml` with `infra/ops/web.settings`; all names: `infra/web-vercel/production.env.example` (moves in T050) | `web/tests/ops/web-release.test.ts`, `vercel-env.test.ts`, `aws-plan.test.ts` |
+| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; 5 hours of processor time and 400 GB-hours of memory a month, then the whole site pauses until the next month and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; released by `.github/workflows/web-release.yml` with `infra/ops/web.settings`; all names: `infra/web-vercel/production.env.example` (moves in T050) | `web/tests/ops/web-release.test.ts`, `vercel-env.test.ts`, `aws-plan.test.ts` |
 | `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
 | Database | **AWS Amplify's own Postgres**, $0 (D-149). Until T030 passes, the old site still uses the Supabase free tier, with its daily keep-alive | `web/amplify.jsonc`, `web/migrations/`; access: the role in `modules/uploads-s3` | `web/tests/ops/amplify-database.db.test.ts` (local stand-in), `web/tests/unit/db-rest.test.ts` |
 | Uploaded files | **S3** (D-139); the old site: Supabase Storage | `modules/uploads-s3` | `web/tests/unit/storage-contract.test.ts` |
@@ -290,7 +285,8 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
   includes the engine's `/ready`; the engine publishes no port) must answer 200, with one
   retry. A sleeping or waking engine is healthy and the job never wakes it (002). A wake that was
   asked for and not answered within 10 minutes is `engine=wake_failed` and 503 until the engine
-  answers again (`ops_counters` keys `wake:asked`, `wake:answered:<second>`; to clear it by hand after
+  answers again. On AWS, while the server is off, `/api/ready` doesn't read the counters (that would
+  wake the database); the hourly `/api/internal/alerts` tells it as `engine_wake_failed` (`ops_counters` keys `wake:asked`, `wake:answered:<second>`; to clear it by hand after
   a repair, run the daily test upload). A failure fails the run and opens one GitHub issue "[ops] Production health check
   failing" (or comments on the open one), which e-mails the owner; the next passing run
   closes it. Prints routes, statuses and ready check states only. Evidence: fake-app tests
@@ -347,8 +343,8 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
   `web/tests/ops/session-objects.db.test.ts` (a text file and a 20 MiB + 1 byte file
   refused through a one-time upload URL, a PDF accepted; failed with the limits removed).
   Rate limit: a direct upload counts as one upload (§4 "Abuse and spend controls").
-  **CSP:** no Content-Security-Policy is set today. A future CSP must list the Supabase
-  project origin (`SUPABASE_URL`) in `connect-src`, or the browser's PUT to the signed
+  **CSP:** `web/next.config.mjs` sets who may frame the site, and no rule on scripts or connections. A
+  future one must list the file store's address (the S3 bucket; Supabase on the old site) in `connect-src`, or the browser's PUT to the signed
   upload URL is blocked and every set over 4 MB fails. Not proven until the deploy:
   hosted Storage CORS for that PUT.
 - **Owner commands** (names only): `infra/README.md` "Owner runs these".
@@ -363,7 +359,7 @@ POST `/api/upload`, `/api/extract`, `/api/jobs/[id]/retry` (counts as extraction
 are counted per client IP and per session in fixed windows (defaults per 10 minutes:
 upload 10/IP, 5/session; extraction 20/10; chat 60/30; compare 60/30, enough for every
 selection of 2 or more of 5 plans; `OPS_RATE_*` change them, an invalid value keeps the
-default). POST `/api/engine/wake` (002) is counted the same way, 40/IP and 20/session, and all
+default). POST `/api/reports/[id]` and `/api/export` share one bucket, 60/30. POST `/api/engine/wake` (002) is counted the same way, 40/IP and 20/session, and all
 visitors together start the engine's server at most 40 times per UTC day (`ops_counters` key
 `wake:day:<UTC day>`, `web/app/lib/engine/wake.ts`), 8 of them for one IP. Each sleep is started and
 counted once however many requests ask; a failed start is not counted and is retried after 5 minutes. Production without the counter store answers every one of them 503 (fail
@@ -430,8 +426,7 @@ to busy yet (§4 #52).
 **Counters store.** Counters must be durable (never memory or `/tmp`). The store is a
 table and function in the app's Postgres (on AWS: `web/migrations/`), migration
 `db/migrations/0009_ops_counters.sql` (owner-approved 2026-11-29; tested on a local
-stack by `web/tests/ops/counter-store.db.test.ts` in the CI e2e job; not applied to any
-hosted project). It is used only when `OPS_COUNTER_STORE=postgrest`. Without it: in
+stack by `web/tests/ops/counter-store.db.test.ts` in the CI e2e job). It is used only when `OPS_COUNTER_STORE=postgrest`. Without it: in
 production every guarded route answers 503 busy and paid calls are refused; in
 development the rate limiter is off.
 

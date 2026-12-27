@@ -75,7 +75,7 @@ specs/002-aws-launch/
 infra/
 ├── terraform/bootstrap/               NEW  state bucket, deployer and GitHub roles, Region lock, budget stop, identities, key names; never destroyed
 ├── terraform/modules/engine-aws/      NEW  network, firewall, server, role, address, registry
-├── terraform/modules/uploads-s3/      NEW  bucket, deletion rule, CORS, role for Vercel
+├── terraform/modules/uploads-s3/      NEW  bucket, deletion rule, CORS, role for the website
 ├── terraform/modules/monitoring/      NEW  log groups, metrics, dashboard, alarms, email topic
 ├── terraform/modules/engine-host/     REMOVED (it only recorded the old server)
 ├── terraform/{main,variables,outputs,versions}.tf  EDIT

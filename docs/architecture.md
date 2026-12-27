@@ -84,7 +84,7 @@ authoritative for anything a later request needs (D-018).
 | Session, capability hash, context, lifecycle | `sessions` (0004) |
 | Document metadata, page text | `documents`, `pages` (0001) |
 | Chunks, FTS vector, embedding (not written since 2026-11-29; old rows are removed by session deletion) | `chunks` (0001) |
-| Validated comparison result (export source) | `comparison_results` (0005), 30-day expiry |
+| Validated comparison result (export source) | `comparison_results` (0005), 24-hour expiry; a large one is stored packed (D-150) |
 | Background reads of a session's documents (WP5) | `extraction_jobs` (0008), written only by the web app; the engine worker reaches it through the web's internal job API (service token) |
 | AI spending counters, engine wakes per day (002) | `ops_counters` (0009); the engine's own ledger is on its disk |
 | UI selections | Browser |
@@ -117,7 +117,6 @@ identity needed by retained citations.
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/sessions` | Create a session with an anonymous capability |
 | `POST /api/upload` / `DELETE /api/upload` | Validate and store 1–5 PDFs / close and delete the session (rows, objects, result) |
 | `POST /api/extract` | Build and verify the comparison result (deterministic engine, or LLM engine when configured) |
 | `GET /api/jobs/[sessionId]`, `POST …/cancel`, `POST …/retry` | Background reads (WP5, `ENGINE_JOBS=1`): each document's stage; when all ended, the engine results are saved with the session; cancel and retry are idempotent |
