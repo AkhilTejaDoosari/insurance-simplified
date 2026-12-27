@@ -313,13 +313,14 @@ const MIN_ALIGNED_LINES = 3;
 const MAX_PROSE_RUN = 4;
 /** The search compares pieces and lines with each other, so its work is limited by counts, never by time: the
  *  same page always gives the same answer. A page over a limit has no tables and is left to the line engine.
- *  Most on a real page (165 plans): 773 pieces, 27 header lines tried. */
+ *  Most on a real page (165 plans): 773 pieces, 9,631 characters, 27 header lines tried. */
 const MAX_PIECES = 1_600;
+const MAX_CHARS = 30_000;
 const MAX_HEADERS_TRIED = 60;
 
 /** Detect header-anchored tables on one page. */
 export function detectTables(pageText: string, items: readonly PositionedItem[], page: number): LayoutTable[] {
-  if (items.length > MAX_PIECES) return [];
+  if (items.length > MAX_PIECES || pageText.length > MAX_CHARS) return [];
   const lines = buildLines(items);
   if (lines.length === 0) return [];
   const pageRight = Math.max(...items.map((i) => i.x + i.width)) + 1;
@@ -327,13 +328,14 @@ export function detectTables(pageText: string, items: readonly PositionedItem[],
 
   let i = 0;
   let tried = 0;
+  let notesBelow: LayoutFootnote[] | undefined; // the same for every table of the page
   while (i < lines.length) {
     const cand = headerCandidate(lines[i], i);
     if (!cand) { i++; continue; }
     if (++tried > MAX_HEADERS_TRIED) return [];
     const table = readTable(pageText, lines, cand, pageRight, page);
     if (table) {
-      tables.push({ ...table.table, footnotes: footnotes(pageText, lines) });
+      tables.push({ ...table.table, footnotes: (notesBelow ??= footnotes(pageText, lines)) });
       i = table.nextLine;
     } else {
       i++;

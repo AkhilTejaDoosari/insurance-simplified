@@ -126,7 +126,7 @@ describe("a PDF that gets past the size check", () => {
   }, 60_000);
 
   it("stops looking for tables on a page of repeated headings or of far too many pieces", () => {
-    const tablesAfter = (repeated: number, rows: number) => {
+    const tablesAfter = (repeated: number, rows: number, longText = 0) => {
       const items: PositionedItem[] = [];
       let words = "";
       let y = 60_000;
@@ -140,6 +140,7 @@ describe("a PDF that gets past the size check", () => {
       for (let i = 0; i < repeated; i++) line([200, "Plan Pays"], [350, "Plan Pays"]); // no table starts here
       line([200, "In Network"], [350, "Out Of Network"]);
       for (let i = 0; i < rows; i++) line([40, `Visit ${i}`], [200, "$20 copay"], [350, "$30 copay"]);
+      line([40, "x".repeat(longText)]);
       return detectTables(words, items, 1).length;
     };
     expect(tablesAfter(0, 10)).toBe(1);
@@ -147,6 +148,8 @@ describe("a PDF that gets past the size check", () => {
     expect(tablesAfter(200, 10)).toBe(0);
     expect(tablesAfter(0, 260)).toBe(1); // 782 pieces; the most on a real page is 773
     expect(tablesAfter(0, 600)).toBe(0);
+    expect(tablesAfter(0, 10, 10_000)).toBe(1); // the longest real page has 9,631 characters
+    expect(tablesAfter(0, 10, 40_000)).toBe(0);
   });
 
   it("reads a few files at a time, lets some wait, and turns the rest away as busy", async () => {
