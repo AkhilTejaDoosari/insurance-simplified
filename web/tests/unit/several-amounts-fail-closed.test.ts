@@ -134,6 +134,27 @@ describe("the two-illness card works out only a verified deductible", () => {
     expect(a.how).not.toMatch(/No deductible/);
     expect(b).toMatchObject({ how: "$100 for each illness, so twice", amount: 200 });
   });
+
+  // live check 2026-12-27: a verified deductible kept as printed words ("$4,000 individual / $8,000
+  // family") has no number, and the card said "$0 No deductible"
+  it("a verified deductible without one proven number and basis is never worked out", () => {
+    const value = (o: object) => ({ kind: "text", number: null, currency: null, text: null, basis: "not_applicable", year_kind: null, counts_toward_deductible: null, ...o });
+    const how = (quote: string, o: object) => {
+      const B = bundleFromEngine([doc("a", ded({ state: "verified", quote, value: value(o) } as Partial<V2Fact>))]);
+      return demoModel(B).whatIf(Object.keys(B.PLANS))[0];
+    };
+    const pair = "$4,000 individual $8,000 family";
+    for (const row of [
+      how(pair, { text: pair }),
+      how("Nothing until you reach the limit", { text: "Nothing until you reach the limit" }),
+      how("$500", { kind: "amount", number: "500", currency: "USD" }), // how often it applies is not proven
+    ]) {
+      expect(row).toMatchObject({ fact: undefined, amount: 0, how: "Can't be worked out from the printed deductible - check page 6" });
+    }
+    // one printed amount with its basis still works, and so does a printed $0
+    expect(how("$500 per year", { kind: "amount", number: "500", currency: "USD", basis: "per_year" })).toMatchObject({ how: "Once for the whole year", amount: 500 });
+    expect(how("$0", { kind: "amount", number: "0", currency: "USD" })).toMatchObject({ how: "No deductible", amount: 0 });
+  });
 });
 
 describe("a plan with nothing scored shows no percent (owner 2026-12-05)", () => {

@@ -146,10 +146,10 @@ Built before the launch, so the first live day is visible.
 
 - [x] T024 [US1] Create `infra/ops/live-check.sh` for the lines marked (auto) in `specs/002-aws-launch/quickstart.md`; test it against a fake site in `web/tests/ops/live-check.test.ts`
 - [x] T025 [US1] Bring `docs/privacy-notice-draft.md` up to date with every receiver of data and S3; the owner approves the text; publish it as a page in `web/app/privacy/page.tsx` linked from the footer (FR-016)
-- [ ] T026 [US1] **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
-- [ ] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
-- [ ] T028 [US1] **Owner yes**: the first tables of the AWS database, `web/migrations/20261226233000_first_tables.sql`; the release of T030 applies them (FR-015, D-149). Replaces migration 0011 on Supabase
-- [ ] T029 [US1] **Owner yes**: seed the sample with `web/scripts/seed-demo/seed.ts`, then approve the run that copies it to S3 (commands in `specs/002-aws-launch/runbook.md` step 4)
+- [x] T026 [US1] **Owner yes**: review the plan in GitHub, then click Approve to apply the main stack; owner checks that no key is still the placeholder (runbook step 1a) and points the domain at the fixed address (FR-002, FR-007)
+- [x] T027 [US1] **Owner yes**: push, then approve `.github/workflows/engine-release.yml`, which publishes the first image, wakes the server and deploys with `infra/engine-vps/deploy.sh`; lines 1–4 of the checklist that concern the engine pass
+- [x] T028 [US1] **Owner yes**: the first tables of the AWS database, `web/migrations/20261226233000_first_tables.sql`; the release of T030 applies them (FR-015, D-149). Replaces migration 0011 on Supabase
+- [x] T029 [US1] **Owner yes**: seed the sample with `web/scripts/seed-demo/seed.ts`, then approve the run that copies it to S3 (commands in `specs/002-aws-launch/runbook.md` step 4)
 - [x] T045a [US1] Website on AWS, code half (D-148): access through its own role, visitor limits by the last forwarded address, privacy page without Vercel
 - [x] T046 [US1] **Owner yes** (downloads and runs AWS's build tool): build the website with `@aws-amplifygen3/adapter-nextjs`, pinned; check `after()`, the middleware and the size. If it fails, stop: undo D-148
 - [x] T049 [US1] Database on AWS, code half (D-149): signed access, tables, hourly job with the site's warnings, privacy page, rule and documents
@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-27 · T026 to T029 done, T048 applied, T030 first release · bootstrap 5 added, 1 changed, 1 destroyed; main stack 44 added (run 52054176476); engine 80bf8b2 answers over HTTPS (runs 52054176455, 52158877585); samples copied, pdf=2 template=1 (52155274713); website and its empty database at https://insurance-simplified.amplify.app (52155347916, address switched 19:20 UTC); the browser may upload from there (52158873984). **T031 so far:** automatic lines pass, except the port scan (no `nmap`; the security group opens 80 and 443 only); free test upload, cleanup of both sites and the 10 questions pass; two public SBCs uploaded with AI, 134 and 143 seconds, one closed and gone. AWS lets the site start the PDF process (T053). One of the two reads said "Some checks couldn't run", cause not seen: the look-only sign-in may not read logs. **Found and fixed:** the two-illness box showed "$0 No deductible" for a deductible printed as an individual and a family amount, on the sample and on uploads, on the old site too; it needs the next website release. Still open: T048's `proof` run, T030's made-up `x-forwarded-for`, sleep and 5 wakes, logs, a phone
 - 2026-12-27 · T053, T025 · D-152 · crafted files end only the reading process (0.7 s, the site's own memory grows by less than 200 MB), 165 of 165 local PDFs read as before, largest 388 MB; the trial Amplify build holds and runs it. Owner approved the privacy text without changes and the two corrections in `AGENTS.md`
 - 2026-12-27 · T052 · D-151 · the release script sets the timer with stand-ins for AWS (made, then updated; the password only in a file); bootstrap validates and now plans 5 to add. The size check before a PDF is opened also covers odd headers, damaged data and streams that call themselves pictures. **Not shown, for T030/T031:** a real call from AWS, and how many tries it needs while the database wakes
 - 2026-12-27 · T051 · fixes after the audit, D-150 · web: 2,461 tests passed, 52 skipped, and 2 release-script tests timed out while everything ran at once, then passed alone; types, lint and build pass; browser tests 91 passed, 11 skipped, 1 needs a database. Engine: 1,359 passed, 1 skipped; format, lint, types, licenses and image pass. Covered text: none of the 17 plans behind the accuracy number has any, so it is unchanged; no paid call. PDF reader, old against new on 165 local PDFs: same result. Headers seen on a running build. Assertions changed on purpose in `rate-limit.test.ts`: the export is limited now, and chat is not refused when the day's AI money is used. **Not passing, not from this change:** `docker build web` (`npm ci` fails in its Node 20 image; nothing deploys it)
@@ -269,8 +270,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 | Date | Provider | Cap | Amount | Note |
 |---|---|---|---|---|
-| — | AWS | $15 a month (stop at $14) | not read yet | bootstrap exists since 2026-12-23 (a few cents a month at most); no server yet |
-| — | Live-site AI: Anthropic + Google | $5 a month together | $0.00 | not live yet |
+| — | AWS | $15 a month (stop at $14) | not read yet | bootstrap since 2026-12-23; server, disk, address and storage since 2026-12-27 |
+| 2026-12-27 | Live-site AI: Anthropic + Google | $5 a month together | not read yet, $0.40 at most | T031: two public SBCs, limit $0.20 each |
 
 ## Parked (not in scope; one line each with a verdict)
 

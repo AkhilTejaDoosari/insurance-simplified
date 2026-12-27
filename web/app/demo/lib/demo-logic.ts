@@ -458,6 +458,11 @@ export function demoModel(B: DemoBundle) {
         // how often it applies isn't a year, an illness or a trip: never worked out here
         return { id, fact: undefined, how: "Deductible " + BL[c.b] + " — can't be worked out", amount: 0 };
       }
+      // An uploaded plan is worked out only from one printed amount whose basis is proven, or a printed
+      // $0. "$4,000 individual / $8,000 family" is verified as words, without a number: it was shown
+      // as "$0 No deductible" (live check 2026-12-27).
+      if (c.k !== undefined && !(amount(c) && (c.b || /\$0(?![\d.,])/.test(c.w))))
+        return { id, fact: undefined, how: `Can't be worked out from the printed deductible - check page ${c.p}`, amount: 0 };
       const t = c.b == "incident" ? 2 : 1;
       const how =
         c.b == "incident"
