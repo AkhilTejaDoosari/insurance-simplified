@@ -16,6 +16,8 @@ const nextConfig = {
       ],
     },
   ],
+  // The program that opens PDFs in a process of its own is not part of the bundle: carry it along.
+  outputFileTracingIncludes: { "/api/**": ["./app/lib/pdf/*.mjs", "./node_modules/unpdf/**/*"] },
   distDir: process.env.E2E_DIST_DIR ?? ".next",
   experimental: {
     serverActions: { bodySizeLimit: "20mb" },

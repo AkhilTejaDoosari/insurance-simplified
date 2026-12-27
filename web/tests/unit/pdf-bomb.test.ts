@@ -1,14 +1,14 @@
 // A small PDF made to fill the server's memory or time is refused before or while it is read
 // (audit 2026-12-26). Every file here is made up in the test.
 import { deflateSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { extractPages } from "@/app/lib/pdf/extract-pages";
 import { classifyExtractorError } from "@/app/lib/ingestion/quality-gate";
 import { unpacksTooLarge } from "@/app/lib/pdf/unpacked-size";
 
 const MB = 1024 * 1024;
 
-function pdf(content: Buffer, options: { pages?: number; dict?: string } = {}): Buffer {
+function pdf(content: Buffer, options: { pages?: number; dict?: string; contents?: string } = {}): Buffer {
   const pages = options.pages ?? 1;
   const kids = Array.from({ length: pages }, (_, i) => `${i + 5} 0 R`).join(" ");
   const objects: Buffer[] = [
@@ -18,7 +18,7 @@ function pdf(content: Buffer, options: { pages?: number; dict?: string } = {}): 
   ].map((s) => Buffer.from(s));
   objects.push(Buffer.concat([Buffer.from(`<<${options.dict ?? "/Filter/FlateDecode"}/Length ${content.length}>>stream\n`), content, Buffer.from("\nendstream")]));
   for (let i = 0; i < pages; i++) {
-    objects.push(Buffer.from("<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents 4 0 R>>"));
+    objects.push(Buffer.from(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents ${options.contents ?? "4 0 R"}>>`));
   }
   const parts = [Buffer.from("%PDF-1.4\n")];
   let at = parts[0].length;
@@ -92,6 +92,33 @@ describe("a PDF that unpacks to far more than its size", () => {
     expect(await refused(pdf(deflateSync(Buffer.from(text(LINE).repeat(3_000))), { pages: 200 }))).toBe("implausible_volume");
     expect(process.memoryUsage().rss - before).toBeLessThan(900 * MB);
   }, 60_000);
+});
+
+describe("a PDF that gets past the size check", () => {
+  it("ends only the process that reads it, also when one page lists the same data many times", async () => {
+    for (const piece of ["0 0 m 1 1 l S\n", " ".repeat(14)]) {
+      const packed = deflateSync(Buffer.from(piece.repeat((24 * MB) / 14)));
+      const crafted = pdf(packed, { contents: `[${"4 0 R ".repeat(60)}]` });
+      expect(await unpacksTooLarge(crafted)).toBe(false);
+      const before = process.memoryUsage().rss;
+      expect(await refused(crafted)).toBe("implausible_volume");
+      expect(process.memoryUsage().rss - before).toBeLessThan(200 * MB);
+    }
+    const next = await extractPages(pdf(deflateSync(Buffer.from(text(LINE)))), "made-up.pdf");
+    expect(next.pages[0]).toContain(LINE);
+  }, 90_000);
+
+  it("is our failure, not the document's, when the reading process cannot run", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue("/nowhere");
+    try {
+      expect(await refused(pdf(deflateSync(Buffer.from(text(LINE)))))).toBe("extraction_failed");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("made-up");
+    } finally {
+      cwd.mockRestore();
+      log.mockRestore();
+    }
+  });
 });
 
 describe("an ordinary PDF", () => {

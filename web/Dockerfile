@@ -18,5 +18,7 @@ COPY --from=builder /app/package-lock.json* ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
+# opens PDFs in a process of its own
+COPY --from=builder /app/app/lib/pdf ./app/lib/pdf
 EXPOSE 3333
 CMD ["npm", "start"]
