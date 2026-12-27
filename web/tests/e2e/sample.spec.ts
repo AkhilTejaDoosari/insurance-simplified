@@ -69,6 +69,10 @@ test("the sample opens the results at once, as the visitor's own session", async
   await page.getByRole("button", BUTTON).click();
   await expect(page.getByText("$250 in-network").first()).toBeVisible();
   await expect(page.getByText("$500 out-of-network").first()).toBeVisible();
+  // the sample is not the visitor's own upload, and its PDF never says so (owner's phone test 2026-12-27)
+  await page.getByRole("button", { name: "Check it in the PDF · Page 1" }).first().click();
+  await expect(page.getByRole("dialog")).toContainText("Sample document.");
+  await expect(page.getByRole("dialog")).not.toContainText("Your uploaded document");
   expect(calls.posts()).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem("insurance-simplified:v2-session"))).toBe("sess-sample-1");
 });

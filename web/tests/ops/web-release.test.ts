@@ -128,7 +128,7 @@ describe("web-release.sh", { timeout: 60_000 }, () => {
     echo "{\\"Url\\":\\"https://site.example.app\\",\\"ActiveDeployment\\":{\\"DeploymentId\\":\\"$id\\"}}";;
   "amplifygen3 deploy --env") [ -z "\${FAKE_DEPLOY_FAILS:-}" ] || { echo "(AccessDeniedException) arn:aws:iam::${ACCOUNT}:role/x" >&2; exit 254; }
     touch "${work}/deployed"; echo '{"DeploymentId":"newnewnew1"}';;
-  "events describe-connection "*) if [ -n "\${FAKE_NO_TIMER:-}" ] && [ ! -f "${work}/timer" ]; then echo "(ResourceNotFoundException)" >&2; exit 254; fi; echo AUTHORIZED;;
+  "events describe-connection "*) if [ -n "\${FAKE_NO_TIMER:-}" ] && [ ! -f "${work}/timer" ]; then echo "(ResourceNotFoundException)" >&2; exit 254; fi; case "$*" in *ConnectionArn*) echo arn:connection;; *) echo AUTHORIZED;; esac;;
   "events describe-api-destination "*) [ -z "\${FAKE_NO_TIMER:-}" ] || { echo "(ResourceNotFoundException)" >&2; exit 254; };;
   "events "*-connection*) touch "${work}/timer"; cat "\${4#file://}" >> "${stdin}"; echo arn:connection;;
   "events "*-api-destination*) echo arn:destination;;
@@ -252,17 +252,22 @@ esac`,
     expect(r.log).toContain("(AccessDeniedException)");
   });
 
-  it("timer: the hourly deletion on this site, the password in a file only, made once and then updated", () => {
+  it("timer: the hourly deletion on this site, the password in a file only, stored once and then left alone", () => {
     for (const [env, verb] of [[{ FAKE_NO_TIMER: "1" }, "create"], [{}, "update"]] as [Record<string, string>, string][]) {
       writeFileSync(calls, "");
       writeFileSync(stdin, "");
       const r = run(["timer"], env);
       expect(r.code, r.log).toBe(0);
-      expect(r.calls).toContain(`events ${verb}-connection`);
+      // AWS lets only somebody who may read the stored password change it, and this role may not (live, 2026-12-27)
+      expect(r.calls.includes("events create-connection")).toBe(verb === "create");
+      expect(r.calls).not.toContain("events update-connection");
       expect(r.calls).toContain(`events ${verb}-api-destination`);
+      expect(r.calls).toContain("--connection-arn arn:connection");
       expect(r.calls).toContain("https://site.example.app/api/internal/expire-sessions");
       expect(r.calls).toContain("--schedule-expression cron(17 * * * ? *) --state ENABLED");
-      expect(JSON.parse(r.stdin).AuthParameters.ApiKeyAuthParameters).toEqual({ ApiKeyName: "Authorization", ApiKeyValue: `Bearer ${secret.CRON_SECRET}` });
+      if (verb === "create") expect(JSON.parse(r.stdin).AuthParameters.ApiKeyAuthParameters).toEqual({ ApiKeyName: "Authorization", ApiKeyValue: `Bearer ${secret.CRON_SECRET}` });
+      else expect(r.stdin).toBe("");
+      expect(r.log).not.toContain(secret.CRON_SECRET);
       const [target] = JSON.parse(readFileSync(path.join(work, "targets.json"), "utf8"));
       expect(target).toMatchObject({ Arn: "arn:destination", RoleArn: `arn:aws:iam::${ACCOUNT}:role/insurance-boot-timer` });
     }

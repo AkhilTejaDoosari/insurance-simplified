@@ -194,13 +194,18 @@ case "${1:-}" in
     [[ "${CRON_SECRET:-}" =~ ^[^[:space:]]{16,}$ ]] || fail "the GitHub secret CRON_SECRET is missing, shorter than 16 characters or holds a space"
     host=$(site_host) || { echo "$host"; exit 1; }
     timer=insurance-app-hourly
-    # The password goes to AWS in a file, never on a command line; AWS keeps it in Secrets Manager.
-    (umask 077; jq -n --arg name "$timer" '{Name: $name, AuthorizationType: "API_KEY",
-      AuthParameters: {ApiKeyAuthParameters: {ApiKeyName: "Authorization", ApiKeyValue: ("Bearer " + env.CRON_SECRET)}}}' >"$work/connection.json")
-    verb=update
-    aws events describe-connection --name "$timer" >"$log" 2>&1 || { grep -q ResourceNotFound "$log" || fail "could not look for the timer $(why)"; verb=create; }
-    connection=$(aws events "$verb-connection" --cli-input-json "file://$work/connection.json" --query ConnectionArn --output text 2>"$log") ||
-      fail "could not store the timer's password $(why)"
+    # The password is stored once. AWS changes a stored one only for somebody who may read it, and this role
+    # may not (first seen in run 52161500559). A new CRON_SECRET: docs/operations.md, "The schedule".
+    if connection=$(aws events describe-connection --name "$timer" --query ConnectionArn --output text 2>"$log"); then
+      echo "The timer keeps the password it has."
+    else
+      grep -q ResourceNotFound "$log" || fail "could not look for the timer $(why)"
+      # It goes to AWS in a file, never on a command line; AWS keeps it in Secrets Manager.
+      (umask 077; jq -n --arg name "$timer" '{Name: $name, AuthorizationType: "API_KEY",
+        AuthParameters: {ApiKeyAuthParameters: {ApiKeyName: "Authorization", ApiKeyValue: ("Bearer " + env.CRON_SECRET)}}}' >"$work/connection.json")
+      connection=$(aws events create-connection --cli-input-json "file://$work/connection.json" --query ConnectionArn --output text 2>"$log") ||
+        fail "could not store the timer's password $(why)"
+    fi
     state=""
     for _ in $(seq 1 30); do
       state=$(aws events describe-connection --name "$timer" --query ConnectionState --output text 2>"$log") || state=unknown

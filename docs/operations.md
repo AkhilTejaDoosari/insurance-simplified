@@ -133,7 +133,8 @@ job). Not exercised: hosted Supabase (backups, storage soft-delete windows).
   `session-expiry.db.test.ts` (local stack, CI e2e job).
 - **The schedule.** On AWS a timer calls the sweep every hour at minute 17 (`insurance-app-hourly`, EventBridge; D-151), set by
   each website release (`infra/ops/web-release.sh timer`). AWS waits 5 seconds and tries up to 5 times more, so a first
-  call that only wakes the database is enough. Not proven until T030. The second net, and the old site's only one, is GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
+  call that only wakes the database is enough. AWS gets the password when the timer is first made; later releases leave it.
+  After a new `CRON_SECRET`, the owner deletes the connection `insurance-app-hourly` (EventBridge console) and runs Website release again. The second net, and the old site's only one, is GitHub Actions: `.github/workflows/expire-sessions.yml`, hourly at
   minute 17 UTC (`17 * * * *`) plus a manual `workflow_dispatch`. One job, no checkout,
   `permissions: {}`, no third-party action: plain `curl` POSTs to
   `$APP_BASE_URL/api/internal/expire-sessions` (https only, 10 s connect / 60 s total

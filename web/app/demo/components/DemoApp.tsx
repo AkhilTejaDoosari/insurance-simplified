@@ -517,8 +517,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
             }).catch(() => null)
           )?.ok === true
       : undefined;
-    return { ...viewerActions(M, false, url, "Your uploaded document."), report };
-  }, [live, demoActions, viewerActions, M, sessionId]);
+    return { ...viewerActions(M, false, url, isSample ? "Sample document." : "Your uploaded document."), report };
+  }, [live, demoActions, viewerActions, M, sessionId, isSample]);
   const closeViewer = useCallback(() => {
     setViewerState(null);
     pendingFocus.current = viewerOpener.current;
