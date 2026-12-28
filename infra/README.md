@@ -19,7 +19,7 @@ change cloud resources or enable billing (`../docs/operations.md` §4 "Approval 
 | `engine-vps/live.settings` | The live engine's settings that are not secret: models, prices, providers, caps |
 | `engine-vps/providers/direct.env.example`, `providers/kodekey-evaluation.env.example` | The two paid-model configurations, names only (owner #44): direct accounts for user uploads; KodeKey for evaluation only (§2a below) |
 | `engine-vps/deploy.sh` | `deploy.sh <commit> <sha256:digest>`: pull the image by digest, keys from Parameter Store into memory, start, wait for `/health`; on failure back to the previous image, files and units |
-| `engine-vps/boot.sh`, `idle-stop.sh`, `install.sh`, `lib.sh`, `systemd/` | Start after every wake; stop after 20 idle minutes or 360 minutes a day; put the systemd units in place; shared functions |
+| `engine-vps/boot.sh`, `idle-stop.sh`, `install.sh`, `lib.sh`, `systemd/` | Start after every wake; stop after 20 idle minutes or 360 minutes a day (720 while testing, D-158); put the systemd units in place; shared functions |
 | `engine-vps/Caddyfile` | Used only with `COMPOSE_PROFILES=tls` |
 | `web-vercel/production.env.example` | Every server-only variable NAME of the web app, for the old site and the new one (no `NEXT_PUBLIC_*`) |
 | `ops/web-release.sh`, `ops/web.settings`, `ops/aws-cli.pub.asc` | The website's release on AWS Amplify (`.github/workflows/web-release.yml`), its settings that are not secret, and Amazon's public key that proves the AWS CLI |

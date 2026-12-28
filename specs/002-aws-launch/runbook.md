@@ -181,7 +181,7 @@ publishes the image, wakes the server and runs `infra/engine-vps/deploy.sh` ther
 
 **Before AI is on:** the privacy page is public (T025).
 
-After the 360 minutes of a day are used up, a wake lasts about a minute, so release on the next day.
+After the 360 minutes of a day (720 while testing, D-158) are used up, a wake lasts about a minute, so release on the next day.
 
 **Undo:** a release that does not become healthy goes back to the previous version by itself. Otherwise revert the commit, push and approve
 that release. To stop AI only: empty `ENGINE_SPEND_CAP_USD` in `live.settings` and release.

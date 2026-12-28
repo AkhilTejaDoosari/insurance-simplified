@@ -223,7 +223,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 | Rule | Value |
 | --- | --- |
 | Region | us-east-2 only, held by a permission lock; Bedrock calls may also reach us-east-1 and us-west-2 |
-| Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day. About 2 minutes to wake (estimate) |
+| Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day (12 while testing, D-158). About 2 minutes to wake (estimate) |
 | Money | $30 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $15 (D-157) |
 | Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
 | Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
@@ -364,7 +364,7 @@ upload 10/IP, 5/session; extraction 20/10; chat 60/30; compare 60/30, enough for
 selection of 2 or more of 5 plans; `OPS_RATE_*` change them, an invalid value keeps the
 default). POST `/api/reports/[id]` and `/api/export` share one bucket, 60/30. POST `/api/engine/wake` (002) is counted the same way, 40/IP and 20/session, and all
 visitors together start the engine's server at most 40 times per UTC day (`ops_counters` key
-`wake:day:<UTC day>`, `web/app/lib/engine/wake.ts`), 8 of them for one IP. Each sleep is started and
+`wake:day:<UTC day>`, `web/app/lib/engine/wake.ts`), 8 of them for one IP (35 while testing, D-158). Each sleep is started and
 counted once however many requests ask; a failed start is not counted and is retried after 5 minutes. Production without the counter store answers every one of them 503 (fail
 closed). The comparison is model-free, so it is never refused for spend. **A direct
 upload counts as one upload** (D-076): a set over 4 MB is two JSON POSTs to `/api/upload`

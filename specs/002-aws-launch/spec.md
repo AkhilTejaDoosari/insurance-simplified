@@ -158,7 +158,7 @@ email.
 - **FR-025**: The total, AI included, MUST stay at or under $30 a month: AWS at most $15, AI at most $15 (D-157). At $14 of AWS the server MUST be stopped and MUST NOT start again until the
   next month or the owner's decision.
 - **FR-026**: The server MUST be off when nobody needs it: it wakes on a visitor's action, stops after 20 minutes without use, and
-  runs at most 6 hours per UTC day. Health checks MUST NOT wake it.
+  runs at most 6 hours per UTC day (12 for the test period only, D-158). Health checks MUST NOT wake it.
 - **FR-027**: Terraform MUST run as a role limited to the services this feature uses, in us-east-2, with EKS, RDS, NAT gateways and
   GPUs refused. It MUST run only from the GitHub workflow, after the owner's approval there; no AWS credentials that can change
   anything live on the owner's computer. The admin user is used only for the bootstrap stack, after the owner's yes.
@@ -228,7 +228,7 @@ email.
 - **SC-007**: A deliberately broken version is rolled back with the engine unavailable for under 5 minutes.
 - **SC-008**: A search of stored logs for visitor input and secrets finds 0 matches.
 - **SC-009**: From asleep to ready takes under 3 minutes (measured 5 times).
-- **SC-010**: The first full month costs at most $20 in total: AWS, Anthropic and Google together.
+- **SC-010**: The first full month costs at most $30 in total: AWS, Anthropic and Google together.
 
 ## Assumptions
 

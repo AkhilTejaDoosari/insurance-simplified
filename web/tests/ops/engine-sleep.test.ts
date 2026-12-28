@@ -163,7 +163,7 @@ describe("idle-stop.sh: a read in progress", { timeout: 90_000 }, () => {
 
   it("a hanging read stays visible even when requests keep coming", () => {
     running();
-    s.write(`state/on-time`, `${DAY} 21600\n`);
+    s.write(`state/on-time`, `${DAY} 43200\n`);
     s.write("signs/job.lock", "");
     s.write("lock-8", "");
     look();
@@ -183,26 +183,26 @@ describe("idle-stop.sh: a read in progress", { timeout: 90_000 }, () => {
   });
 });
 
-describe("idle-stop.sh: 360 minutes a day", { timeout: 90_000 }, () => {
+describe("idle-stop.sh: 720 minutes a day while testing (D-158; 360 before the public release)", { timeout: 90_000 }, () => {
   const busy = (seconds: number) => {
     sign("last-request");
     return look(seconds);
   };
 
-  it("counts the minutes on the disk and stops at 360, also when the server is used", () => {
+  it("counts the minutes on the disk and stops at 720, also when the server is used", () => {
     running();
-    s.write("state/on-time", `2027-01-14 9000\n${DAY} 21420\n`);
+    s.write("state/on-time", `2027-01-14 9000\n${DAY} 43020\n`);
     expect(busy(60).stop).toBe(false);
     expect(busy(60).stop).toBe(false);
     const r = busy(60);
     expect(r.stop).toBe(true);
-    expect(r.out).toContain('{"event":"stop","reason":"daily-limit","minutes":360}');
-    expect(onTime()).toBe(`2027-01-14 9000\n${DAY} 21600\n`);
+    expect(r.out).toContain('{"event":"stop","reason":"daily-limit","minutes":720}');
+    expect(onTime()).toBe(`2027-01-14 9000\n${DAY} 43200\n`);
   });
 
   it("lets a read end first", () => {
     running();
-    s.write("state/on-time", `${DAY} 21600\n`);
+    s.write("state/on-time", `${DAY} 43200\n`);
     s.write("signs/job.lock", "");
     s.write("lock-8", "");
     sign("last-job");
@@ -213,13 +213,13 @@ describe("idle-stop.sh: 360 minutes a day", { timeout: 90_000 }, () => {
 
   it("a later wake that day stops at the first look; the next day is open again", () => {
     running();
-    s.write("state/on-time", `${DAY} 21600\n`);
+    s.write("state/on-time", `${DAY} 43200\n`);
     expect(look().stop).toBe(true);
     s.write("day", "2027-01-16\n");
     s.remove("run/idle");
     clock = 0;
     expect(look().stop).toBe(false);
-    expect(onTime()).toBe(`${DAY} 21600\n2027-01-16 60\n`);
+    expect(onTime()).toBe(`${DAY} 43200\n2027-01-16 60\n`);
   });
 
   it("the change of day at midnight starts a new count and loses nothing", () => {
@@ -244,7 +244,7 @@ describe("idle-stop.sh: 360 minutes a day", { timeout: 90_000 }, () => {
       if (damage === null) s.remove("state/on-time");
       else s.write("state/on-time", damage);
       expect(look().stop, JSON.stringify(damage)).toBe(true);
-      expect(onTime(), JSON.stringify(damage)).toContain(`${DAY} 21600\n`);
+      expect(onTime(), JSON.stringify(damage)).toContain(`${DAY} 43200\n`);
       s.write("day", "2027-01-16\n");
       expect(look().stop, "tomorrow").toBe(false);
       s.close();
@@ -275,11 +275,11 @@ describe("idle-stop.sh: 360 minutes a day", { timeout: 90_000 }, () => {
     expect(stopped()).toBe(true);
   });
 
-  it("stops after 14 hours whatever the counters and locks say", () => {
+  it("stops after 26 hours whatever the counters and locks say", () => {
     running();
     s.write("signs/job.lock", "");
     s.write("lock-8", "");
-    look(50_400 - 60);
+    look(93_600 - 60);
     sign("last-job");
     sign("last-request");
     s.write("day", "2027-01-16\n");
@@ -391,7 +391,7 @@ describe("boot.sh", { timeout: 90_000 }, () => {
 
   it("waits quietly before the first deploy, and does not start on a used-up day", () => {
     running();
-    s.write("state/on-time", `${DAY} 21600\n`);
+    s.write("state/on-time", `${DAY} 43200\n`);
     const full = s.sh("boot.sh", ["start"]);
     expect(full.status).toBe(0);
     expect(full.out).toContain("used up");

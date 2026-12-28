@@ -21,7 +21,7 @@ start() {
   remove_containers || die "old containers could not be removed"
   rm -f "$KEYS_FILE"
   if [ -z "${INSURANCE_DEPLOYING:-}" ] && [ "$(used_today)" -ge "$DAY_LIMIT" ]; then
-    log "today's 360 minutes are used up; idle-stop.sh stops the server"
+    log "today's hours are used up; idle-stop.sh stops the server"
     return 0
   fi
   if [ ! -e "$RELEASE_FILE" ]; then

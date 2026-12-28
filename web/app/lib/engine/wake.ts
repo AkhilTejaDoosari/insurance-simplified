@@ -26,15 +26,15 @@ export const ENGINE_SERVER_NAME = "insurance-app-engine";
 export const ENGINE_REGION = "us-east-2";
 /** Real wakes per UTC day, for all visitors together (FR-026). */
 export const WAKES_PER_DAY = 40;
-/** Of those, by one visitor (hashed IP). The daily test upload needs 1, a live check 1, and measuring
- *  the wake time on launch day 5; and it still takes 5 visitors to use up the day. */
-export const WAKES_PER_VISITOR = 8;
+/** Of those, by one visitor (hashed IP). 35 while the owner and friends test (D-158): a start lasts at
+ *  least 20 minutes, so the server's 12 hours run out first. MUST be 8 again before the public release. */
+export const WAKES_PER_VISITOR = 35;
 /** After a start that failed, the next one is tried no sooner than this. */
 export const RETRY_START_S = 5 * 60;
 /** A started engine that has not answered after this long is not coming. */
 export const ANSWER_WITHIN_MS = 10 * 60_000;
 /** The server runs at least 20 minutes before it sleeps by itself. One that stopped sooner was
- *  stopped by a limit (6 hours a day, the $14 stop) or could not start: starting it again at once
+ *  stopped by a limit (the hours of a day, the $14 stop) or could not start: starting it again at once
  *  would only repeat that, so the visitor is told instead of waiting for ever. */
 export const SHORT_RUN_MS = 15 * 60_000;
 

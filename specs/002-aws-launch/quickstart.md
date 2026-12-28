@@ -40,7 +40,7 @@ Run after the first launch, after the rebuild test and after every deploy. `infr
 
 Also type "I have chest pain": the first line says to call 911.
 
-One computer can start the server at most 8 times a day (the site 40). After a refused start, wait 5 minutes before the next try.
+One computer can start the server at most 8 times a day (35 while testing, D-158; the site 40). After a refused start, wait 5 minutes before the next try.
 
 Local checks that need no account: `terraform fmt -check -recursive`, `terraform validate` in both stacks,
 `docker compose config -q`, `shellcheck infra/engine-vps/deploy.sh infra/ops/*.sh`, and the test suites in `AGENTS.md`.

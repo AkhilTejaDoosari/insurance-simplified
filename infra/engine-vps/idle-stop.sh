@@ -4,7 +4,7 @@
 #
 # It stops when no read is running and
 #   - for 20 minutes there was no read and no engine request except health checks, or
-#   - the server was on for 360 minutes this UTC day (also right after a later wake).
+#   - the server used up the hours of this UTC day (DAY_LIMIT in lib.sh) (also right after a later wake).
 #
 # Signs, written by the engine on its volume (engine/app/core/activity.py):
 #   last-request, last-job  touched on every use; only "has it changed?" counts, so a clock
@@ -18,7 +18,7 @@ set -uo pipefail
 
 IDLE_LIMIT=1200     # 20 minutes without use
 STUCK_LIMIT=3600    # a read that gave no sign for an hour hangs; a whole read takes 15 minutes at most
-UPTIME_LIMIT=50400  # 14 hours: more than two full days' limits around midnight plus a read
+UPTIME_LIMIT=93600  # 26 hours (14 again with 6 hours a day): more than two full days' limits around midnight plus a read
 STATE="$RUN_DIR/idle" # "<uptime> <idle> <quiet read> <last-request> <last-job>"
 
 mtime() { # when the file last changed, or 0

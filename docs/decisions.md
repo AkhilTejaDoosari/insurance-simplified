@@ -3872,3 +3872,10 @@ Owner (21:43 UTC): raise the budget, and no obstacles while they and friends tes
 each, so the total is $30 a month with AWS. While testing the day may use the whole month ($15). **Before the public release the day MUST be $2
 again, with the limit per visitor (D-155).** $0.30 a document stays. Risk until then: one bad day can use up the month's AI, never more.
 The limits in the two AI accounts are the owner's to raise; until then they stop earlier.
+
+### D-158 — The server may run 12 hours a day while testing (2026-12-28)
+
+Owner's yes (2026-12-27, 22:00 UTC): 12 hours per UTC day instead of 6, and up to 40 starts per visitor instead of 8. Built as 35: a start lasts
+at least 20 minutes, so the 12 hours always run out first, and other visitors still get a start. At most $0.25 more a day; the $14 stop
+stays. The email "the server ran 6 hours in one day" stays too, and is no fault during the test. **Before the public release: `DAY_LIMIT` 21600, `UPTIME_LIMIT` 50400,
+`WAKES_PER_VISITOR` 8**, together with D-155 and D-157.

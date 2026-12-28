@@ -21,7 +21,8 @@ KEYS_FILE="$RUN_DIR/keys.env"
 IMAGE_NAME=insurance-app-engine
 KEY_NAMES="ENGINE_SERVICE_TOKEN ENGINE_ANTHROPIC_API_KEY ENGINE_GEMINI_PAID_API_KEY"
 FORBIDDEN='GEMINI_API_KEY|GROQ_API_KEY|LLM_BASE_URL|LLM_API_KEY|LLM_MODEL|ENGINE_CACHE_DIR'
-DAY_LIMIT=21600 # seconds: 360 minutes per UTC day
+# Seconds per UTC day. 12 hours while testing (D-158); MUST be 21600 (6 hours) again before the public release.
+DAY_LIMIT=43200
 
 me="$(basename "$0" .sh)"
 log() { echo "$me: $*"; }
