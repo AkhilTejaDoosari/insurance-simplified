@@ -1514,6 +1514,36 @@
 .chForm input[aria-invalid="true"] {
   border-color: var(--signal-ink);
 }
+.suggHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s2);
+  font-size: 13px;
+  color: var(--ink2);
+}
+.suggHead button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -8px;
+  border: 0;
+  background: none;
+  border-radius: var(--r-sm);
+}
+.suggHead button:hover {
+  color: var(--cobalt);
+}
+.suggShow {
+  font-size: 13.5px;
+  padding: 6px 0;
+  color: var(--cobalt);
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .sugg {
   display: flex;
   flex-wrap: wrap;

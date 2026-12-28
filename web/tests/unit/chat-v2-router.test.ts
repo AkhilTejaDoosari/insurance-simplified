@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { answerChat, replyText, ROUTE_TAG, type ChatReply } from "@/app/lib/chat/answer";
 import { chatPlans } from "@/app/lib/chat/plans";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
-import type { V2Document } from "@/app/lib/engine/client";
+import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import { ALL_DOCS, ALL_PAGES, ALPHA, ALPHA_PAGES, BETA, BETA_PAGES, GAMMA, GAMMA_PAGES, amount, fact } from "./chat-fixtures";
 
 const ask = (question: string, planIds?: string[], docs = ALL_DOCS) =>
@@ -396,6 +396,29 @@ describe("calculation", () => {
     const again = ask("Do I pay the deductible again for a second illness?", ["d-gamma~1"]);
     expect(text(again)).not.toContain("= $600");
     expect(text(again)).toContain("Deductible: $300 per illness or injury");
+  });
+
+  it("a deductible printed for a person and a family is quoted once, without the coverage examples' lines", () => {
+    const D: V2Document = {
+      ...ALPHA,
+      documentId: "d-sbc",
+      filename: "made-up-sbc.pdf",
+      facts: [
+        fact({ id: "s1", label: "Overall deductible", quote: "$100 person/ $200 family", page: 1, categoryKey: "ded", value: { ...amount(100, "per_year"), kind: "text", number: null, currency: null, text: "$100 person/ $200 family" } as V2Fact["value"] }),
+        fact({ id: "s2", label: "The plan's overall deductible", quote: "$100", page: 2, state: "couldnt_confirm" }),
+      ],
+    };
+    const Q = "Do I pay the deductible again for a second illness?";
+    const examples = "About these Coverage  Examples: Peg is Having a Baby. The plan's overall deductible $100";
+    const say = (d: V2Document, page2: string) => text(answerChat({ question: Q, documents: [d], pages: { "d-sbc": ["Overall deductible $100 person/ $200 family", page2] } }));
+    const t = say(D, examples);
+    expect(t).toContain("$100 person/ $200 family");
+    expect(t).not.toContain("check page 2");
+    expect(t).not.toContain("no checked amount");
+    expect(t).toContain("Not calculated: this chat quotes checked values as printed");
+    // on any other page, or with nothing verified elsewhere, the unconfirmed line is still said
+    expect(say(D, "The plan's overall deductible $100")).toContain("check page 2");
+    expect(say({ ...D, facts: D.facts.slice(1) }, examples)).toContain("check page 2");
   });
 
   it("coinsurance on a bill only when the order is printed and it is your share", () => {

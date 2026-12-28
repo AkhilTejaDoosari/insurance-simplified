@@ -326,6 +326,16 @@ describe("document kind and scanned pages", () => {
     expect(many).toContain("Pages 9, 10 and 12 are images and were not read.");
   });
 
+  it("says the document's own sentence that costs are after the deductible, read from its page only", () => {
+    const printed = "All copayment and coinsurance costs shown in this cha rt are after your  deductible has been met, if a deductible applies.";
+    const saved = [doc("p", { kind: "sbc", afterDeductiblePage: 1 })];
+    const at = (pages: string[]) =>
+      render(demoModel(bundleFromEngine(confirmSavedEngineDocuments(saved, [{ documentId: "p", pages }]))), ["p"]).text;
+    expect(at(["cover", printed])).toContain("Page 2 says: ");
+    expect(at(["cover", printed])).toContain("are after your deductible has been met, if a deductible applies.");
+    expect(at(["cover", "nothing of the kind"])).not.toContain("after your deductible"); // a saved page is not trusted
+  });
+
   it("old saved results (no kind) render as before: no label, no notice", () => {
     const B = bundleFromEngine([doc("o")]);
     expect(B.DOCS[0].type).toBe("Uploaded document");

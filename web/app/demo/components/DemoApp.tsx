@@ -103,6 +103,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [compact, setCompact] = useState(false);
   const [cut, setCut] = useState<DemoCut>(2);
   const [log, setLog] = useState<ChatEntry[]>([]);
+  const [suggestionsClosed, setSuggestionsClosed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [ctry, setCtry] = useState<Country>("US");
   const [needs, setNeeds] = useState<NeedState[]>(unsetNeeds);
@@ -944,6 +945,8 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
                   suggestions={chat.suggestions
                     .map((text, i) => ({ text, i }))
                     .filter(({ text }) => !live || !/Gold plan/.test(text))}
+                  suggestionsClosed={suggestionsClosed}
+                  onSuggestions={setSuggestionsClosed}
                   closeRef={chCloseRef}
                   onClose={() => closePanel("ch")}
                   onAsk={(i) =>
