@@ -18,7 +18,7 @@ Run after the first launch, after the rebuild test and after every deploy. `infr
 | 10 | Run the `expire-sessions` workflow by hand | 200 and counts in its log, not "skipped" |
 | 10a | The same run's second step; the site's database use in AWS after a day | "Nothing to warn about"; on course for well under 100 hours a month |
 | 11 | Accuracy page | shows the README's number |
-| 12 | Search the last day's logs for the file name and a sentence of the PDF used in 7 | nothing |
+| 12 | Search the last day's logs for the file name and a sentence of the PDF used in 7 (owner, as admin: `infra/ops/log-check.sh`) | nothing |
 | 13 | Leave the site alone for 25 minutes, then look in AWS | server stopped; `/api/ready` still 200 |
 | 14 | Open the home page, then start an upload | the page alone wakes nothing; the upload does, and shows the starting line |
 | 15 | The 10 questions below, on a laptop and a phone | all pass; one failure blocks the release |
