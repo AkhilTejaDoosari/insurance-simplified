@@ -4,6 +4,7 @@ import io
 import math
 import os
 import re
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -50,6 +51,9 @@ class RunLimits:
     # reaches it; with a cap set, a provider without a configured price is not called
     # (an unknown cost cannot be held to a cap). None = no cap (evaluation runs only).
     max_cost_usd: float | None = 0.05
+    # how many of a document's model calls (text batches, judge batches, plain-words
+    # batches) may run at the same time; results are always taken in batch order
+    model_concurrency: int = 1
 
 
 @dataclass(frozen=True)
@@ -173,28 +177,62 @@ class Ledger:
     notify: Callable[[str], None] | None = field(default=None, repr=False, compare=False)
     # providers that refused or timed out during this run: skipped from then on
     unavailable: set[str] = field(default_factory=set)
+    # worst-case cost of this document's calls still in flight (model calls may run side by
+    # side, ENGINE_MODEL_CONCURRENCY): the document cap counts them until they settle
+    held_usd: float = 0.0
+    holds: int = 0  # calls holding; 0 = nothing in flight (never a float test)
+    _lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
+    _settled: threading.Condition = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self._settled = threading.Condition(self._lock)
 
     def elapsed(self) -> float:
         return time.monotonic() - self.started
 
     def note(self, message: str) -> None:
         if self.notify is not None:
-            self.notify(message)
+            with self._lock:  # one line at a time from calls running side by side
+                self.notify(message)
 
     def add(self, entry: LedgerEntry) -> None:
-        self.entries.append(entry)
-        if self.notify is not None and entry.stage not in READER_STAGES:
-            self.notify(progress_line(entry))
+        with self._lock:
+            self.entries.append(entry)
+            if self.notify is not None and entry.stage not in READER_STAGES:
+                self.notify(progress_line(entry))
 
     def calls(self, stage: str) -> int:
-        return sum(
-            e.stage == stage and e.status in ("ok", "invalid_output", "failed")
-            for e in self.entries
-        )
+        with self._lock:
+            return sum(
+                e.stage == stage and e.status in ("ok", "invalid_output", "failed")
+                for e in self.entries
+            )
 
     def cost_usd(self) -> float | None:
-        costs = [e.cost_usd for e in self.entries]
+        with self._lock:
+            costs = [e.cost_usd for e in self.entries]
         return None if any(c is None for c in costs) else round(sum(c or 0.0 for c in costs), 6)
+
+    def hold(self, usd: float, cap: float | None) -> bool:
+        """Hold a call's worst case against the document cap. When only other calls' holds
+        stand in the way it waits for them to settle; it refuses (False, nothing held) only
+        when the call would pass the cap with nothing in flight - the same decision as
+        calls made one at a time."""
+        with self._settled:
+            while cap is not None and (self.cost_usd() or 0.0) + self.held_usd + usd > cap:
+                if self.holds == 0:
+                    return False
+                self._settled.wait()
+            self.held_usd += usd
+            self.holds += 1
+            return True
+
+    def release(self, usd: float) -> None:
+        """The call settled (its cost is now an entry) or was never sent."""
+        with self._settled:
+            self.holds = max(0, self.holds - 1)
+            self.held_usd = max(0.0, self.held_usd - usd) if self.holds else 0.0
+            self._settled.notify_all()
 
     def summary(self) -> dict[str, object]:
         by: dict[str, dict[str, float]] = {}
