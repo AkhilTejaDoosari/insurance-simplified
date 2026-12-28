@@ -16,8 +16,8 @@ from app.api.extract import extract_pdf
 from app.parsing.base import sha256
 from app.providers.base import ModelReply, Usage
 from app.providers.http import ProviderError
-from app.recovery.budget import Ledger
-from app.recovery.pipeline import RecoveryPipeline, _in_turn
+from app.recovery.budget import Ledger, RunLimits
+from app.recovery.pipeline import Engines, RecoveryPipeline, _in_turn
 from app.recovery.policy import CloudAuthorization, CloudPolicy, DocumentClass
 from tests.test_hidden_instructions import LINES, _table
 from tests.test_key2_extract import FakeClaude, FakeGPT, _confirm_all
@@ -181,8 +181,8 @@ def test_side_by_side_never_holds_past_the_document_cap(monkeypatch: pytest.Monk
     worst: list[float] = []
     real_hold = Ledger.hold
 
-    def hold(self: Ledger, usd: float, limit: float | None) -> bool:
-        ok = real_hold(self, usd, limit)
+    def hold(self: Ledger, usd: float, limit: float | None, *a: Any) -> bool:
+        ok = real_hold(self, usd, limit, *a)
         if ok:
             worst.append((self.cost_usd() or 0.0) + self.held_usd)
         return ok
@@ -308,3 +308,43 @@ def test_nothing_stays_held_after_a_read(monkeypatch: pytest.MonkeyPatch) -> Non
         on_ledger=ledgers.append,
     )
     assert ledgers[0].holds == 0 and ledgers[0].held_usd == 0.0
+
+
+# ------------------------------------------------------------------ a call that waited
+
+
+def _pipeline(spend: Any = None, seconds: float = 900.0) -> RecoveryPipeline:
+    reader: Any = None  # no document is read here
+    limits = RunLimits(max_cost_usd=1.0, max_seconds=seconds)
+    return RecoveryPipeline(Engines(reader), limits=limits, spend=spend)
+
+
+def test_a_call_that_waited_is_not_sent_to_a_provider_that_refused_meanwhile() -> None:
+    ledger, got = Ledger(), []
+    assert ledger.hold(0.9, 1.0)
+    p = _pipeline()
+    t = threading.Thread(target=lambda: got.append(p._admit("anthropic", 0.5, 0, ledger, "x")))
+    t.start()
+    time.sleep(0.05)
+    ledger.unavailable.add("anthropic")  # the call in flight was refused, then settled
+    ledger.release(0.9)
+    t.join(3)
+    assert got == [("provider_unavailable", None, None)] and ledger.holds == 0
+
+
+def test_a_wait_ends_at_the_time_limit() -> None:
+    ledger = Ledger()
+    assert ledger.hold(0.9, 1.0)  # never released
+    refusal, _, _ = _pipeline(seconds=0.0)._admit("anthropic", 0.5, 0, ledger, "x")
+    assert refusal and ledger.holds == 1
+
+
+def test_a_ledger_that_cannot_be_written_leaves_nothing_held() -> None:
+    class Broken:
+        def reserve(self, *_: Any) -> str:
+            raise OSError("disk full")
+
+    ledger = Ledger()
+    with pytest.raises(OSError, match="disk full"):
+        _pipeline(Broken())._admit("anthropic", 0.5, 0, ledger, "x")
+    assert ledger.holds == 0 and ledger.held_usd == 0.0

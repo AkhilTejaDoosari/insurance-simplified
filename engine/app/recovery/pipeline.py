@@ -848,12 +848,12 @@ class RecoveryPipeline:
                 stage, reader, pdf, twin, sha, pages, ledger, layouts, cloud=True
             )
         finally:
+            if worst is not None:  # its cost is an entry now
+                ledger.release(worst)
             if rid is not None and self.spend is not None:
                 costs = [e.cost_usd for e in ledger.entries[before:]]
                 charged = worst if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
                 self.spend.settle(rid, charged or 0.0)
-            if worst is not None:
-                ledger.release(worst)
 
     @staticmethod
     def _text_targets(routable: list[int], rec: Reconciled, layouts: list[PageLayout]) -> list[int]:
@@ -1667,7 +1667,12 @@ class RecoveryPipeline:
         refusal, rid = self._reserve(usd, ledger, label, provider)
         if refusal:
             return refusal, None, None
-        refusal, tid = self._reserve_tokens(provider, tokens, label)
+        try:
+            refusal, tid = self._reserve_tokens(provider, tokens, label)
+        except BaseException:  # e.g. a ledger file that cannot be written: nothing was sent
+            if usd is not None:
+                ledger.release(usd)
+            raise
         if refusal:
             if usd is not None:
                 ledger.release(usd)
@@ -1708,8 +1713,14 @@ class RecoveryPipeline:
         spend ledger (per UTC day, #46). Returns (refusal reason or "", reservation id)."""
         if usd is None:  # no price and no cap: _allowed already decided this is free
             return "", None
-        # held until the call settles (_release): calls running side by side all count
-        if not ledger.hold(usd, self.limits.max_cost_usd):
+
+        def give_up() -> bool:  # asked again after a wait: things may have changed
+            return provider in ledger.unavailable or self._exhausted(ledger)
+
+        # held until the call settles (Ledger.release): calls running side by side all count
+        if not ledger.hold(usd, self.limits.max_cost_usd, give_up):
+            if provider in ledger.unavailable:
+                return "provider_unavailable", None
             return "document_cost_cap_reservation", None
         if self.spend is None:
             return "", None
@@ -1718,6 +1729,9 @@ class RecoveryPipeline:
         except BudgetExceededError:
             ledger.release(usd)
             return "evaluation_budget_reservation", None
+        except BaseException:  # e.g. a ledger file that cannot be written: nothing was sent
+            ledger.release(usd)
+            raise
 
     def _read_text(  # noqa: PLR0917 - the text stage's whole input
         self,

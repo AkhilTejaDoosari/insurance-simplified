@@ -213,16 +213,22 @@ class Ledger:
             costs = [e.cost_usd for e in self.entries]
         return None if any(c is None for c in costs) else round(sum(c or 0.0 for c in costs), 6)
 
-    def hold(self, usd: float, cap: float | None) -> bool:
+    def hold(
+        self, usd: float, cap: float | None, give_up: Callable[[], bool] = lambda: False
+    ) -> bool:
         """Hold a call's worst case against the document cap. When only other calls' holds
         stand in the way it waits for them to settle; it refuses (False, nothing held) only
         when the call would pass the cap with nothing in flight - the same decision as
-        calls made one at a time."""
+        calls made one at a time - or when ``give_up`` says so after a wait (the provider
+        refused meanwhile, or the run's time is over). It looks again every second, so it
+        never waits past the time limit."""
         with self._settled:
             while cap is not None and (self.cost_usd() or 0.0) + self.held_usd + usd > cap:
                 if self.holds == 0:
                     return False
-                self._settled.wait()
+                self._settled.wait(1.0)
+                if give_up():
+                    return False
             self.held_usd += usd
             self.holds += 1
             return True
