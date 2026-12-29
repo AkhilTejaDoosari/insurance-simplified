@@ -8,7 +8,6 @@
 # ENGINE_PUBLIC_HOST names the engine's domain (T026). Never name the production environment in a
 # job that can run before that: GitHub would create it without any approval rule.
 name: Engine release
-run-name: ${{ inputs.practice && 'ROLLBACK TEST - an engine that is broken on purpose' || github.event.head_commit.message || 'Engine release' }}
 
 on:
   push:
@@ -19,12 +18,6 @@ on:
       - "infra/ops/release.sh"
       - ".github/workflows/engine-release.yml"
   workflow_dispatch:
-    inputs:
-      # TEMPORARY (T034): goes when the rollback has been timed once
-      practice:
-        description: "Rollback test: release an engine that never answers, to see the server go back by itself"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -71,9 +64,6 @@ jobs:
           else
             echo "::notice title=Release skipped::Built and scanned only: AWS_INFRA_READY or ENGINE_PUBLIC_HOST is not set."
           fi
-      # The same image with a command that only sleeps: /health never answers. No broken code is in the repository.
-      - if: inputs.practice && steps.ready.outputs.ready == 'true'
-        run: printf 'FROM insurance-app-engine:scanned\nCMD ["sleep", "3600"]\n' | docker build --quiet -t insurance-app-engine:scanned -
       # What was scanned is what is published: one file, checked by its SHA-256.
       - id: save
         if: steps.ready.outputs.ready == 'true'
