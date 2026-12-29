@@ -105,3 +105,18 @@ def test_a_cell_carried_from_the_page_before_never_names_the_column() -> None:
     # the value of another column is still refused under it
     other = replace(_candidate("(retail fee)"), value="35% share")
     assert verify(other, page).status is not Status.VERIFIED
+
+
+def test_a_column_name_repeated_in_the_cell_below_is_looked_up_once() -> None:
+    """The cell under the header repeats the column's own name and ends a sentence: the name
+    above it is that same name, so looking it up again would never end."""
+    (page,) = read_layouts(_page("Inside Ring (you pay less).", second_cell="see page 2."))
+    own = replace(_candidate(""), header_path=("Pay Grid", "Inside Ring (you pay less)"))
+    assert verify(own, page).status is Status.VERIFIED
+    other = replace(own, value="35% share")  # the other column's value: refused, not an error
+    assert verify(other, page).status is not Status.VERIFIED
+    # the same when the reader named the carried cell itself
+    carried = replace(
+        own, header_path=("Pay Grid", "Inside Ring (you pay less)."), value="35% share"
+    )
+    assert verify(carried, page).status is not Status.VERIFIED
