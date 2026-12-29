@@ -69,6 +69,8 @@ x-engine-env: &engine-env
   # Signs of use for idle-stop.sh (engine/app/core/activity.py): empty files on the volume
   ENGINE_ACTIVITY_DIR: /engine/state
   ENGINE_PROVIDER_TIMEOUT_S: ${ENGINE_PROVIDER_TIMEOUT_S:-}
+  # model calls one document makes at a time (unset: 4, at most 8; owner 2026-12-08, p95)
+  ENGINE_MODEL_CONCURRENCY: ${ENGINE_MODEL_CONCURRENCY:-}
   ENGINE_PROVIDER_MAX_ATTEMPTS: ${ENGINE_PROVIDER_MAX_ATTEMPTS:-}
   ENGINE_PROVIDER_DEADLINE_S: ${ENGINE_PROVIDER_DEADLINE_S:-}
   HOME: /tmp

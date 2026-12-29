@@ -241,6 +241,9 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
   Settings: `infra/engine-vps/live.settings`. Tests: `web/tests/ops/engine-vps.test.ts`, `engine-sleep.test.ts`.
 - **What the engine logs (FR-024).** One metric line per request and document (`engine/app/core/metrics.py`), and route templates;
   never a path, address or exception text. Caddy writes no access log.
+- **AI calls side by side.** `ENGINE_MODEL_CONCURRENCY` (unset: 4, at most 8, 1 = one after another): how many of one
+  document's AI calls run at once. The calls, votes, checks and caps are the same; a call waits while the calls in flight
+  could reach the document cap.
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).

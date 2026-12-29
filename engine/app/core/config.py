@@ -41,6 +41,24 @@ def light_mode() -> bool:
     return os.environ.get(LIGHT_MODE_VAR, "").strip().lower() not in _LIGHT_OFF
 
 
+MODEL_CONCURRENCY_VAR = "ENGINE_MODEL_CONCURRENCY"
+MODEL_CONCURRENCY_DEFAULT = 4
+MODEL_CONCURRENCY_MAX = 8
+
+
+def model_concurrency() -> int:
+    """How many of one document's model calls may run at the same time (owner 2026-12-08:
+    p95 latency). Each call is still reserved against the document cap and the daily spend
+    cap before it is sent, and each provider's own pacing still spaces call starts. Read at
+    call time; 1 = one at a time (the behaviour before); unset or unreadable = 4; at most 8."""
+    raw = os.environ.get(MODEL_CONCURRENCY_VAR, "").strip()
+    try:
+        n = int(raw) if raw else MODEL_CONCURRENCY_DEFAULT
+    except ValueError:
+        n = MODEL_CONCURRENCY_DEFAULT
+    return max(1, min(n, MODEL_CONCURRENCY_MAX))
+
+
 TEXT_PAGE_IMAGES_VAR = "ENGINE_TEXT_PAGE_IMAGES"
 
 

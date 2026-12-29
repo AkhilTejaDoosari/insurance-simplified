@@ -12,7 +12,9 @@ import hashlib
 import json
 import os
 import re
+import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -365,6 +367,52 @@ def _carried(code: CodeCheck, binding: Binding) -> CodeCheck:
 
 
 _AMOUNT_KINDS = (ValueKind.AMOUNT, ValueKind.PERCENT)
+
+_SKIPPED: Any = object()
+# a text batch's pages, request, request with images, and the images (png, width, height)
+type _TextJob = tuple[list[int], str, str, list[tuple[bytes, int, int]]]
+
+
+def _in_turn[J, R](
+    jobs: Sequence[J], work: Callable[[J], R], stop: Callable[[int], bool], concurrency: int
+) -> tuple[list[R], list[J]]:
+    """(the results of the jobs that ran, in job order; the jobs skipped). Up to
+    ``concurrency`` jobs run at once (owner 2026-12-08: latency). ``stop(in_flight)`` is
+    asked before each job starts, one job at a time; once it says stop, that job and every
+    later one are skipped (jobs start in order). With 1 it is exactly a loop. Only the
+    model calls run in the workers: pages are rendered and requests built before."""
+    if concurrency <= 1 or len(jobs) <= 1:
+        done: list[R] = []
+        for i, job in enumerate(jobs):
+            if stop(0):
+                return done, list(jobs[i:])
+            done.append(work(job))
+        return done, []
+    lock = threading.Lock()
+    state = {"flight": 0, "stopped": 0}
+
+    def run(job: J) -> Any:
+        with lock:
+            if state["stopped"] or stop(state["flight"]):
+                state["stopped"] = 1
+                return _SKIPPED
+            state["flight"] += 1
+        try:
+            return work(job)
+        except BaseException:  # e.g. the visitor cancelled: no later job may start
+            with lock:
+                state["stopped"] = 1
+            raise
+        finally:
+            with lock:
+                state["flight"] -= 1
+
+    with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="model-call") as pool:
+        results = list(pool.map(run, jobs))
+    return (
+        [r for r in results if r is not _SKIPPED],
+        [j for j, r in zip(jobs, results, strict=True) if r is _SKIPPED],
+    )
 
 
 def _person_carried(  # noqa: PLR0917 - one value's row and its headings
@@ -800,6 +848,8 @@ class RecoveryPipeline:
                 stage, reader, pdf, twin, sha, pages, ledger, layouts, cloud=True
             )
         finally:
+            if worst is not None:  # its cost is an entry now
+                ledger.release(worst)
             if rid is not None and self.spend is not None:
                 costs = [e.cost_usd for e in ledger.entries[before:]]
                 charged = worst if any(c is None for c in costs) else sum(c or 0.0 for c in costs)
@@ -1141,12 +1191,10 @@ class RecoveryPipeline:
             for nc, ids in pending.items()
             for start in range(0, len(ids), size)
         ]
-        for not_covered, idx in batches:
+
+        def ask(job: tuple[bool, list[int]]) -> tuple[list[int], Any]:
+            not_covered, idx = job
             batch = [items[i] for i in idx]
-            cap = self.limits.max_judge_calls * max(1, self.limits.judge_votes)
-            if ledger.calls("judge") >= cap or self._exhausted(ledger):
-                ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "skipped", "limit"))
-                break
             request = judge_request(batch)
             batch_key = Cache.key(
                 sha,
@@ -1164,13 +1212,23 @@ class RecoveryPipeline:
                 data = self._judge_call(
                     judge, provider, request, ledger, sha, system=_judge_prompt(not_covered)[1]
                 )
-            if data is None:
-                missed += idx
-            elif not fresh or votes_mode in ("save", "replay"):
+            if data is not None and (not fresh or votes_mode in ("save", "replay")):
                 self._save_per_fact(
                     sha, provider, judge.model, batch, data, vote=vote if fresh else None
                 )
-            for k, v in enumerate(parse_judge(data, len(batch), family, judge.model)):
+            return idx, data
+
+        def stop(in_flight: int) -> bool:
+            cap = self.limits.max_judge_calls * max(1, self.limits.judge_votes)
+            return ledger.calls("judge") + in_flight >= cap or self._exhausted(ledger)
+
+        done, skipped = _in_turn(batches, ask, stop, self.limits.model_concurrency)
+        if skipped:
+            ledger.add(LedgerEntry("judge", provider, judge.model, (), 0.0, "skipped", "limit"))
+        for idx, data in done:  # in batch order, whatever order the replies came in
+            if data is None:
+                missed += idx
+            for k, v in enumerate(parse_judge(data, len(idx), family, judge.model)):
                 out[idx[k]] = v
         return out, missed
 
@@ -1258,58 +1316,63 @@ class RecoveryPipeline:
         if refusal:
             ledger.add(LedgerEntry(stage, provider, judge.model, (), 0.0, "skipped", refusal))
             return None
-        t = ledger.elapsed()
-        ledger.note(f"{stage} {provider}: calling")
         try:
-            reply = judge.complete_json(system, request, schema_name, schema, max_tokens)
-        except Exception as exc:
-            self._settle_tokens(tid, exc, one_tokens)
-            _mark_unavailable(ledger, provider, exc)
-            charged = None
-            if worst is not None and isinstance(exc, ProviderError):
-                charged = (token_cost(price, exc.input_tokens, exc.output_tokens) or 0.0) + (
-                    retry_charge_usd(exc.failed_attempts, worst)
+            t = ledger.elapsed()
+            ledger.note(f"{stage} {provider}: calling")
+            try:
+                reply = judge.complete_json(system, request, schema_name, schema, max_tokens)
+            except Exception as exc:
+                self._settle_tokens(tid, exc, one_tokens)
+                _mark_unavailable(ledger, provider, exc)
+                charged = None
+                if worst is not None and isinstance(exc, ProviderError):
+                    charged = (token_cost(price, exc.input_tokens, exc.output_tokens) or 0.0) + (
+                        retry_charge_usd(exc.failed_attempts, worst)
+                    )
+                elif worst is not None:
+                    charged = worst
+                if rid is not None and self.spend is not None and charged is not None:
+                    self.spend.settle(rid, charged)
+                ledger.add(
+                    LedgerEntry(
+                        stage,
+                        provider,
+                        judge.model,
+                        (),
+                        ledger.elapsed() - t,
+                        "failed",
+                        getattr(exc, "reason", type(exc).__name__),
+                        cost_usd=charged,
+                        bytes_disclosed=len(request.encode()),
+                    )
                 )
-            elif worst is not None:
-                charged = worst
-            if rid is not None and self.spend is not None and charged is not None:
-                self.spend.settle(rid, charged)
+                return None
+            self._settle_tokens(tid, reply, one_tokens)
+            cost = token_cost(price, reply.usage.input_tokens, reply.usage.output_tokens)
+            if cost is not None and worst is not None:
+                cost += retry_charge_usd(reply.failed_attempts, worst)
+            if rid is not None and self.spend is not None and cost is not None:
+                self.spend.settle(rid, cost)
             ledger.add(
                 LedgerEntry(
                     stage,
                     provider,
-                    judge.model,
+                    reply.model,
                     (),
-                    ledger.elapsed() - t,
-                    "failed",
-                    getattr(exc, "reason", type(exc).__name__),
-                    cost_usd=charged,
-                    bytes_disclosed=len(request.encode()),
+                    reply.seconds,
+                    "ok",
+                    "",
+                    reply.usage.input_tokens,
+                    reply.usage.output_tokens,
+                    cost,
+                    len(request.encode()),
                 )
             )
-            return None
-        self._settle_tokens(tid, reply, one_tokens)
-        cost = token_cost(price, reply.usage.input_tokens, reply.usage.output_tokens)
-        if cost is not None and worst is not None:
-            cost += retry_charge_usd(reply.failed_attempts, worst)
-        if rid is not None and self.spend is not None and cost is not None:
-            self.spend.settle(rid, cost)
-        ledger.add(
-            LedgerEntry(
-                stage,
-                provider,
-                reply.model,
-                (),
-                reply.seconds,
-                "ok",
-                "",
-                reply.usage.input_tokens,
-                reply.usage.output_tokens,
-                cost,
-                len(request.encode()),
-            )
-        )
-        return reply.data
+            return reply.data
+
+        finally:  # the call's cost is an entry now, or nothing was sent
+            if reserved is not None:
+                ledger.release(reserved)
 
     # ---------------------------------------------------------------- plain words
 
@@ -1330,11 +1393,9 @@ class RecoveryPipeline:
         if not items or not self._allowed(provider, "plain", sha, authorization, ledger):
             return out
         size = max(1, self.limits.plain_items_per_call)
-        for n, start in enumerate(range(0, len(items), size)):
+
+        def word(start: int) -> tuple[int, Any]:
             batch = items[start : start + size]
-            if n >= self.limits.max_plain_calls or self._exhausted(ledger):
-                ledger.add(LedgerEntry("plain", provider, model.model, (), 0.0, "skipped", "limit"))
-                break
             request = plain_request(batch)
             key = Cache.key(
                 sha,
@@ -1363,6 +1424,10 @@ class RecoveryPipeline:
                 )
                 if data is not None:
                     self.cache.put(key, data)
+            return start, data
+
+        for start, data in self._plain_batches(word, len(items), provider, model.model, ledger):
+            batch = items[start : start + size]
             out[start : start + len(batch)] = parse_plain(data, batch)
         return out
 
@@ -1382,11 +1447,9 @@ class RecoveryPipeline:
         if not items or not self._allowed(provider, "plain", sha, authorization, ledger):
             return out
         size = max(1, self.limits.plain_items_per_call)
-        for n, start in enumerate(range(0, len(items), size)):
+
+        def confirm(start: int) -> tuple[int, Any]:
             batch = items[start : start + size]
-            if n >= self.limits.max_plain_calls or self._exhausted(ledger):
-                ledger.add(LedgerEntry("plain", provider, model.model, (), 0.0, "skipped", "limit"))
-                break
             request = plain_check_request(batch)
             key = Cache.key(
                 sha,
@@ -1415,8 +1478,31 @@ class RecoveryPipeline:
                 )
                 if data is not None:
                     self.cache.put(key, data)
+            return start, data
+
+        for start, data in self._plain_batches(confirm, len(items), provider, model.model, ledger):
+            batch = items[start : start + size]
             out[start : start + len(batch)] = parse_plain_check(data, batch)
         return out
+
+    def _plain_batches(
+        self,
+        work: Callable[[int], tuple[int, Any]],
+        items: int,
+        provider: str,
+        model: str,
+        ledger: Ledger,
+    ) -> list[tuple[int, Any]]:
+        """``work`` on each batch's start, at most ``max_plain_calls`` batches: (start,
+        reply) in batch order."""
+        starts = list(range(0, items, max(1, self.limits.plain_items_per_call)))
+        allowed = starts[: self.limits.max_plain_calls]
+        done, skipped = _in_turn(
+            allowed, work, lambda _: self._exhausted(ledger), self.limits.model_concurrency
+        )
+        if skipped or len(allowed) < len(starts):
+            ledger.add(LedgerEntry("plain", provider, model, (), 0.0, "skipped", "limit"))
+        return done
 
     # ---------------------------------------------------------------- models
 
@@ -1456,7 +1542,7 @@ class RecoveryPipeline:
             ledger.add(LedgerEntry(stage, provider, "-", (), 0.0, "refused", refusal))
         return refusal is None
 
-    def _model_call(
+    def _model_call(  # noqa: PLR0912 - one call: cache, admission, failure, settle
         self,
         stage: str,
         provider: str,
@@ -1504,68 +1590,73 @@ class RecoveryPipeline:
         if refusal:
             ledger.add(LedgerEntry(stage, provider, model, tuple(targets), 0.0, "skipped", refusal))
             return []
-        t = ledger.elapsed()
-        ledger.note(f"{stage} {provider} p{','.join(map(str, targets))}: calling")
         try:
-            reply = call()
-        except Exception as exc:
-            self._settle_tokens(tid, exc, one_tokens)
-            _mark_unavailable(ledger, provider, exc)
-            charged: float | None
-            if worst is None:
-                charged = None
-            elif isinstance(exc, ProviderError):
-                charged = (token_cost(price, exc.input_tokens, exc.output_tokens) or 0.0) + (
-                    retry_charge_usd(exc.failed_attempts, worst)
+            t = ledger.elapsed()
+            ledger.note(f"{stage} {provider} p{','.join(map(str, targets))}: calling")
+            try:
+                reply = call()
+            except Exception as exc:
+                self._settle_tokens(tid, exc, one_tokens)
+                _mark_unavailable(ledger, provider, exc)
+                charged: float | None
+                if worst is None:
+                    charged = None
+                elif isinstance(exc, ProviderError):
+                    charged = (token_cost(price, exc.input_tokens, exc.output_tokens) or 0.0) + (
+                        retry_charge_usd(exc.failed_attempts, worst)
+                    )
+                else:  # unknown failure: assume the worst case was billed
+                    charged = worst
+                if rid is not None and self.spend is not None and charged is not None:
+                    self.spend.settle(rid, charged)
+                ledger.add(
+                    LedgerEntry(
+                        stage,
+                        provider,
+                        model,
+                        tuple(targets),
+                        ledger.elapsed() - t,
+                        "failed",
+                        getattr(exc, "reason", type(exc).__name__),
+                        getattr(exc, "input_tokens", 0),
+                        getattr(exc, "output_tokens", 0),
+                        charged,
+                        bytes_disclosed=disclosed,
+                    )
                 )
-            else:  # unknown failure: assume the worst case was billed
-                charged = worst
-            if rid is not None and self.spend is not None and charged is not None:
-                self.spend.settle(rid, charged)
+                return []
+            self._settle_tokens(tid, reply, one_tokens)
+            cost = token_cost(price, reply.usage.input_tokens, reply.usage.output_tokens)
+            if cost is not None and worst is not None:
+                cost += retry_charge_usd(reply.failed_attempts, worst)
+            if rid is not None and self.spend is not None and cost is not None:
+                self.spend.settle(rid, cost)
+            parsed = proposals.parse(reply.data)
             ledger.add(
                 LedgerEntry(
                     stage,
                     provider,
-                    model,
+                    reply.model,
                     tuple(targets),
-                    ledger.elapsed() - t,
-                    "failed",
-                    getattr(exc, "reason", type(exc).__name__),
-                    getattr(exc, "input_tokens", 0),
-                    getattr(exc, "output_tokens", 0),
-                    charged,
-                    bytes_disclosed=disclosed,
+                    reply.seconds,
+                    "ok" if parsed else "invalid_output",
+                    "" if parsed else "schema_mismatch",
+                    reply.usage.input_tokens,
+                    reply.usage.output_tokens,
+                    cost,
+                    disclosed,
                 )
             )
-            return []
-        self._settle_tokens(tid, reply, one_tokens)
-        cost = token_cost(price, reply.usage.input_tokens, reply.usage.output_tokens)
-        if cost is not None and worst is not None:
-            cost += retry_charge_usd(reply.failed_attempts, worst)
-        if rid is not None and self.spend is not None and cost is not None:
-            self.spend.settle(rid, cost)
-        parsed = proposals.parse(reply.data)
-        ledger.add(
-            LedgerEntry(
-                stage,
-                provider,
-                reply.model,
-                tuple(targets),
-                reply.seconds,
-                "ok" if parsed else "invalid_output",
-                "" if parsed else "schema_mismatch",
-                reply.usage.input_tokens,
-                reply.usage.output_tokens,
-                cost,
-                disclosed,
-            )
-        )
-        if parsed is None:
-            return []  # off-schema output is rejected whole, never repaired
-        self.cache.put(key, parsed.model_dump(mode="json"))
-        if clauses_out is not None:
-            clauses_out += proposals.to_clauses(source, parsed, set(targets))
-        return proposals.to_candidates(source, parsed, set(targets))
+            if parsed is None:
+                return []  # off-schema output is rejected whole, never repaired
+            self.cache.put(key, parsed.model_dump(mode="json"))
+            if clauses_out is not None:
+                clauses_out += proposals.to_clauses(source, parsed, set(targets))
+            return proposals.to_candidates(source, parsed, set(targets))
+
+        finally:  # the call's cost is an entry now, or nothing was sent
+            if reserved is not None:
+                ledger.release(reserved)
 
     def _admit(
         self, provider: str, usd: float | None, tokens: int, ledger: Ledger, label: str
@@ -1576,9 +1667,17 @@ class RecoveryPipeline:
         refusal, rid = self._reserve(usd, ledger, label, provider)
         if refusal:
             return refusal, None, None
-        refusal, tid = self._reserve_tokens(provider, tokens, label)
-        if refusal and rid is not None and self.spend is not None:
-            self.spend.settle(rid, 0.0)  # nothing was sent
+        try:
+            refusal, tid = self._reserve_tokens(provider, tokens, label)
+        except BaseException:  # e.g. a ledger file that cannot be written: nothing was sent
+            if usd is not None:
+                ledger.release(usd)
+            raise
+        if refusal:
+            if usd is not None:
+                ledger.release(usd)
+            if rid is not None and self.spend is not None:
+                self.spend.settle(rid, 0.0)  # nothing was sent
         return refusal, rid, tid
 
     def _reserve_tokens(self, provider: str, tokens: int, label: str) -> tuple[str, str | None]:
@@ -1614,15 +1713,25 @@ class RecoveryPipeline:
         spend ledger (per UTC day, #46). Returns (refusal reason or "", reservation id)."""
         if usd is None:  # no price and no cap: _allowed already decided this is free
             return "", None
-        cap = self.limits.max_cost_usd
-        if cap is not None and (ledger.cost_usd() or 0.0) + usd > cap:
+
+        def give_up() -> bool:  # asked again after a wait: things may have changed
+            return provider in ledger.unavailable or self._exhausted(ledger)
+
+        # held until the call settles (Ledger.release): calls running side by side all count
+        if not ledger.hold(usd, self.limits.max_cost_usd, give_up):
+            if provider in ledger.unavailable:
+                return "provider_unavailable", None
             return "document_cost_cap_reservation", None
         if self.spend is None:
             return "", None
         try:
             return "", self.spend.reserve(usd, label, provider)
         except BudgetExceededError:
+            ledger.release(usd)
             return "evaluation_budget_reservation", None
+        except BaseException:  # e.g. a ledger file that cannot be written: nothing was sent
+            ledger.release(usd)
+            raise
 
     def _read_text(  # noqa: PLR0917 - the text stage's whole input
         self,
@@ -1666,7 +1775,7 @@ class RecoveryPipeline:
                 )
         return out
 
-    def _text_stage(
+    def _text_stage(  # noqa: PLR0915 - build, read, ask again: one stage kept together
         self,
         sha: str,
         layouts: list[PageLayout],
@@ -1694,17 +1803,16 @@ class RecoveryPipeline:
         fallback_provider = self.engines.fallback_text_provider
         by_page = {lay.number: lay for lay in layouts}
         following = {p for p, g in gaps.items() if GapKind.CONTINUES_ON_NEXT_PAGE in g.kinds}
-        out: list[Candidate] = []
         size = self.limits.max_text_pages_per_call
-        waiting = [targets[i : i + size] for i in range(0, len(targets), size)]
-        while waiting:
-            if ledger.calls("text") >= self.limits.max_text_calls or self._exhausted(ledger):
-                left = tuple(p for b in waiting for p in b)
-                ledger.add(
-                    LedgerEntry("text", provider, model.model, left, 0.0, "skipped", "limit")
-                )
-                break
-            batch = waiting.pop(0)
+        readers = [(model, provider)]
+        if fallback is not None:
+            readers.append((fallback, fallback_provider))
+        if self.engines.last_text_model is not None:
+            readers.append((self.engines.last_text_model, self.engines.last_text_provider))
+
+        def build(batch: list[int]) -> _TextJob:
+            """The batch's request (and page images). Never in a worker: pdfium is not
+            thread-safe, only the model calls run side by side."""
             pages = with_context(batch, len(layouts), True, following)
             texts = {p: layout_text(by_page[p], self.limits.max_page_chars) for p in pages}
             hints = {p: tables_hint(docs, p, self.limits.max_page_chars) for p in batch}
@@ -1718,12 +1826,12 @@ class RecoveryPipeline:
             image_request = (
                 proposals.text_request(batch, texts, hints, focus, shown) if shown else ""
             )
+            return batch, plain_request, image_request, pngs
 
-            readers = [(model, provider)]
-            if fallback is not None:
-                readers.append((fallback, fallback_provider))
-            if self.engines.last_text_model is not None:
-                readers.append((self.engines.last_text_model, self.engines.last_text_provider))
+        def read(job: _TextJob) -> tuple[list[Candidate], list[ClauseCandidate]]:
+            batch, plain_request, image_request, pngs = job
+            found: list[Candidate] = []
+            clauses: list[ClauseCandidate] = []
             for k, (reader, name) in enumerate(readers):
                 if k and (
                     _answered(ledger, batch)
@@ -1755,7 +1863,7 @@ class RecoveryPipeline:
                         self.limits.text_max_tokens,
                     )
 
-                out += self._model_call(
+                found += self._model_call(
                     "text",
                     name,
                     reader.model,
@@ -1771,13 +1879,44 @@ class RecoveryPipeline:
                     + sum(estimate_image_tokens(w, h) for _, w, h in pngs if images),
                     max_out=self.limits.text_max_tokens,
                     max_attempts=_attempts(reader),
-                    clauses_out=clauses_out,
+                    clauses_out=clauses,
                     prompt_version=proposals.TEXT_PROMPT_VERSION,
                 )
-            # An answer cut off at its length limit, or off-schema, is thrown away whole. Its
-            # pages are asked again one at a time: a shorter answer each, same caps and checks.
-            if len(batch) > 1 and _unusable(ledger, batch):
-                waiting[:0] = [[p] for p in batch]
+            return found, clauses
+
+        def stop(in_flight: int) -> bool:
+            calls = ledger.calls("text") + in_flight
+            return calls >= self.limits.max_text_calls or self._exhausted(ledger)
+
+        def ask(batches: list[list[int]]) -> list[tuple[list[Candidate], list[ClauseCandidate]]]:
+            jobs = [build(b) for b in batches]
+            done, skipped = _in_turn(jobs, read, stop, self.limits.model_concurrency)
+            if skipped:
+                left = tuple(p for job in skipped for p in job[0])
+                ledger.add(
+                    LedgerEntry("text", provider, model.model, left, 0.0, "skipped", "limit")
+                )
+            return done
+
+        batches = [targets[i : i + size] for i in range(0, len(targets), size)]
+        answers = [[a] for a in ask(batches)]
+        # An answer cut off at its length limit, or off-schema, is thrown away whole. Its
+        # pages are asked again one at a time: a shorter answer each, same caps and checks.
+        # Their answers take the thrown-away one's place in the page order.
+        again = [
+            (k, [p])
+            for k, b in enumerate(batches[: len(answers)])
+            if len(b) > 1 and _unusable(ledger, b)
+            for p in b
+        ]
+        if again:
+            for (k, _), answer in zip(again, ask([b for _, b in again]), strict=False):
+                answers[k].append(answer)
+        out: list[Candidate] = []
+        for found, clauses in (a for batch_answers in answers for a in batch_answers):
+            out += found
+            if clauses_out is not None:
+                clauses_out += clauses
         return out
 
     def _visual_stage(

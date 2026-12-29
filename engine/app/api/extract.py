@@ -48,7 +48,13 @@ from app.categories.dictionary import CATEGORIES, DICTIONARY_VERSION, comparison
 from app.categories.mapping import Method, map_labels
 from app.categories.sbc import sbc_row
 from app.core.auth import require_service_token
-from app.core.config import docling_url, local_ocr, read_all_pages, text_page_images
+from app.core.config import (
+    docling_url,
+    local_ocr,
+    model_concurrency,
+    read_all_pages,
+    text_page_images,
+)
 from app.parsing.base import sha256
 from app.providers.anthropic import AnthropicClient, AnthropicConfig
 from app.providers.gemini_paid import PROVIDER as GEMINI_PAID_PROVIDER
@@ -613,6 +619,7 @@ def extract_pdf(
                 **CLAUDE_TEXT_LIMITS.__dict__,
                 "max_cost_usd": document_cost_cap(),
                 "text_page_images": text_page_images() and not sbc,
+                "model_concurrency": model_concurrency(),
                 **(OPEN_TAP_LIMITS if tap else {}),
             }
         )

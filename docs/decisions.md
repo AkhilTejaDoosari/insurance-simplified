@@ -3893,6 +3893,16 @@ showed "10% coinsurance" as Verified without it. Now the screen says the sentenc
 text prints it. The chat and the exported PDF do not say it yet. Chat: an unconfirmed line from the coverage examples is left out when the plan has
 a verified line for the same question elsewhere; the suggested questions close with an X (owner, 2026-12-28).
 
+### D-161 — A document's AI calls run up to 4 at once (2026-12-29)
+
+Owner's yes (2026-12-29, 01:24 UTC). The wait after an upload was almost all AI calls made one after the other. Now up to 4 run at the same
+time: the same calls, votes and checks, taken in the same order (`ENGINE_MODEL_CONCURRENCY`; 1 goes back to one at a time without a new build).
+Calls in flight are held against the document's cap at their worst case. This brings back what D-092 rolled back, under its speed rule.
+Measured on the 17 keyed SBCs with fresh calls on the owner's Mac, not on the live server: mean 135 → 63 s, slowest 206 → 85 s, $0.079 → $0.080 a
+document, false verified 0 and 0, keyed values shown 337 → 336 of 454. Plain lines: 628 of 630 faithful by GPT (3 votes); the other two are
+the D-114 pair the owner ruled faithful. `keep_or_rollback` says "rollback" for those two lines only. Its noise file came from the runs of
+2026-12-21, which read 11, 17 and 16 documents, so its keyed-value noise is too wide to rely on; the direct comparison above is the evidence.
+
 ### D-162 — Which address counts as the visitor's (2026-12-29)
 
 AWS Amplify delivers through CloudFront, which adds its own server's address after the visitor's. The visitor limits now count the entry before
