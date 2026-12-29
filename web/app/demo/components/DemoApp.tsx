@@ -289,6 +289,13 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     const seq = ++readSeq.current;
     setJobs([]);
     setBundle(null);
+    // the earlier results' plans go with them: without the bundle nothing can look them up,
+    // and a second upload in the same tab crashed the page (live test 2026-12-29)
+    setEngineDocs(null);
+    setCompared(null);
+    setLoaded([]);
+    setSel(new Set());
+    setOrder([]);
     setReadError("");
     setIsSample(false);
     setNeeds(unsetNeeds());

@@ -13,7 +13,7 @@
  */
 import type { components } from "@/app/lib/engine/contract.gen";
 import type { Extraction, V2Document, V2Fact } from "@/app/lib/engine/client";
-import { headlineOf } from "@/app/lib/engine/headline";
+import { headlineOf, indianHealthOnly } from "@/app/lib/engine/headline";
 
 type EngineComparison = components["schemas"]["Comparison"];
 type EngineCell = components["schemas"]["Fact"];
@@ -194,11 +194,15 @@ export function toCompareView(
           if (cell.state === "verified" && fact.state !== "verified") lowered = true;
           const details = (row.details?.[b.request.plan_id] ?? [])
             .map((d) => doc.facts.find((f) => f.id === d.id && f.state === d.state))
-            .filter((f): f is V2Fact => Boolean(f?.outOfNetwork) && (!f!.planLevel || f!.planLevel === b.level));
-          const out = headlineOf([fact, ...details])?.out;
+            .filter((f): f is V2Fact => Boolean(f) && (!f!.planLevel || f!.planLevel === b.level));
+          // the engine's cell can be a price only for Indian Health Care Providers: then the
+          // plan's own next one is shown
+          const special = indianHealthOnly(fact);
+          const h = headlineOf([fact, ...details.filter((f) => special || f.outOfNetwork)])!;
+          const shown = special ? h.fact : fact;
           // "Differs" is about prices the row no longer headlines side by side
-          if (out) lowered = true;
-          cells[b.planId] = { kind: "fact", fact, ...(out ? { out } : {}) };
+          if (h.out || special) lowered = true;
+          cells[b.planId] = { kind: "fact", fact: shown, ...(h.out ? { out: h.out } : {}) };
           continue;
         }
         // the saved fact and the engine disagree: never the stronger of the two

@@ -13,7 +13,8 @@ import { Cell, DemoContext } from "@/app/demo/components/shared";
 import { screenRows } from "@/app/lib/chat/screen-rows";
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import { toCompareView } from "@/app/lib/engine/compare-view";
-import { headlineOf } from "@/app/lib/engine/headline";
+import { headlineOf, indianHealthOnly } from "@/app/lib/engine/headline";
+import { chatPlans, factsOf } from "@/app/lib/chat/plans";
 
 (globalThis as { React?: typeof React }).React ??= React;
 
@@ -157,5 +158,48 @@ describe("a plan's name", () => {
     expect(name("acme-savings-plan.pdf")[0]).toMatch(/savings plan$/i);
     expect(name("acme-savings-plan.pdf")[0]).not.toMatch(/plan plan$/i);
     expect(name("acme-savings.pdf")[0]).toMatch(/savings Plan$/i);
+  });
+});
+
+/** Live test 2026-12-29 (D-166): a state exchange plan's first column is only for Indian Health
+ *  Care Providers, and its "No charge" was shown as the plan's price. Made-up plans. */
+describe("a price only for Indian Health Care Providers", () => {
+  const IHCP = "Indian Health Care Provider (IHCP) (You will pay the least)";
+  const free = fact("ihcp", "No charge", "0", { column: IHCP });
+  const mine = fact("non", "40% coinsurance", "40", { column: "Non-IHCP In-Network Provider (You will pay more)" });
+  const mineUnsure = { ...mine, state: "couldnt_confirm" as const, value: null };
+  const bindings = [{ planId: "da", documentId: "da", level: null, request: { plan_id: "p1", document_sha256: "0".repeat(64), level_id: null } }];
+  const compared = (facts: V2Fact[]) => {
+    const docs = [doc("da", facts)];
+    const f = (x: V2Fact) => ({ id: x.id, state: x.state, benefit_label: x.label });
+    const row = { key: "row-er", label: "ER visit", category_key: "er", group: "must_know", section: "in_all", weight: 3, markers: [], cells: { p1: f(facts[0]) }, details: { p1: facts.map(f) } };
+    return demoModel(bundleFromComparison(docs, toCompareView({ plan_ids: ["p1"], rows: [row] } as never, bindings, docs))).F("da", "row-er");
+  };
+
+  it("is told by its printed column, also when the PDF splits the words", () => {
+    for (const column of [IHCP, "Indian Heal th Care Provider (IHC P)"]) expect(indianHealthOnly({ column })).toBe(true);
+    for (const column of ["Non-IHCP Network Provider", `${IHCP} Non-IHCP In-Network Provider`, "Tier 1 Provider", ""])
+      expect(indianHealthOnly({ column })).toBe(false);
+  });
+  it("is never the headline: the plan's own price is, and this one keeps a row naming its column", () => {
+    const B = bundleFromEngine([doc("d", [free, mine])]);
+    expect(B.FACTS.d.er).toMatchObject({ s: "v", w: "40% coinsurance" });
+    const own = Object.entries(B.FACTS.d).filter(([k]) => k !== "er");
+    expect(own.map(([k, c]) => [B.CAT[k][1], c!.w])).toEqual([[`Emergency room care (${IHCP})`, "No charge"]]);
+    expect(compared([free, mine])).toMatchObject({ s: "v", w: "40% coinsurance" });
+  });
+  it("the plan's own price not confirmed or not read: the row says so, never the special price", () => {
+    expect(bundleFromEngine([doc("d", [free, mineUnsure])]).FACTS.d.er).toMatchObject({ s: "u", w: "40% coinsurance" });
+    expect(compared([free, mineUnsure])).toMatchObject({ s: "u" });
+    const B = bundleFromEngine([doc("d", [free])]);
+    expect(B.FACTS.d.er).toMatchObject({ s: "u", d: "In-network price not confirmed", w: "", n: 0 });
+    expect(Object.values(B.FACTS.d).map((c) => c!.w)).toContain("No charge");
+    expect(compared([free])).toMatchObject({ s: "u", d: "In-network price not confirmed", w: "" });
+  });
+  it("the chat says the plan's own price first, and names the column of the other", () => {
+    const d = doc("d", [free, mine]);
+    expect(factsOf(chatPlans([d])[0], d).map((f) => f.id)).toEqual(["non", "ihcp"]);
+    expect(screenRows([d]).rowOf("d", "d", "ihcp")!.label).toBe(`Emergency room care (${IHCP})`);
+    expect(screenRows([d]).rowOf("d", "d", "non")).toMatchObject({ label: "ER visit", quote: "40% coinsurance" });
   });
 });

@@ -454,3 +454,26 @@ test("saved results and documents need this session's capability", async ({ page
   expect((await page.request.get(`/api/results/${sessionId}`)).status()).toBe(404);
   expect((await page.request.get(doc)).status()).toBe(200);
 });
+
+test("a second upload in the same tab reads and shows its results, never an error page", async ({ page }) => {
+  await mock(page, { status: 200, body: { engine: { documents: DOCS } } });
+  await upload(page, false);
+  await page.getByRole("button", { name: "See results" }).click();
+  await expect(page.getByText("$250 per Policy Year")).toBeVisible();
+  await page.getByRole("button", { name: "Insurance Simplified home" }).click();
+  await page.getByRole("button", { name: "Compare my documents" }).click();
+  // the second read is slow, so the screen shown while the first results are gone is seen too
+  let answer = () => {};
+  const held = new Promise<void>((r) => (answer = r));
+  await page.route("**/api/extract", async (r) => {
+    await held;
+    await r.fulfill({ status: 200, json: { engine: { documents: [{ ...DOCS[1], documentId: "d9", filename: "gamma-plan.pdf" }] } } });
+  });
+  await page.getByRole("button", { name: "Read my documents" }).click();
+  await expect(page.getByRole("heading", { name: "Reading your documents" })).toBeVisible();
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  answer();
+  await page.getByRole("button", { name: "See results" }).click();
+  await expect(page.getByText("$100 per Period of Coverage")).toBeVisible();
+  await expect(page.getByText("$250 per Policy Year")).toHaveCount(0);
+});

@@ -3970,3 +3970,18 @@ first line of an address ("www.caremark."); it now ends where the address ends, 
 **Measured (free, saved answers):** 17 keyed SBCs 402 confirmed, 400 on screen, unchanged; 144 quotes on the 17 and the 15 other SBCs get their marks back,
 no fact lost. 53 PDFs, 1,264 contacts: values, pages, purposes and filters unchanged; only quoted sentences differ.
 Not covered: a condition read from the notes column can still lose a lone mark ("Occupational & Speech Therapy").
+
+### D-166 — A price only for Indian Health Care Providers is never the plan's price (2026-12-29)
+
+Found in the live test. Some state exchange SBCs print a first column only for Indian Health Care Providers ("No charge"). The headline rule (owner 2026-12-21)
+took the first fact that was not out of network, so that price was shown, Verified, as the plan's price in the list, the comparison and the chat. The value and
+its column were read correctly; choosing it as the headline was wrong. `headline.ts` now passes over such a column (told by its printed words; "Non-IHCP"
+columns are for everyone). The plan's own price is the headline, or "In-network price not confirmed" when it isn't confirmed. The other price keeps its own
+row, which names the column, and the chat says it after the plan's own.
+
+**Measured (free, saved runs, the screen before and after):** 11 wrong headlines on 3 of the 17 keyed SBCs, now 0; none on the 15 other SBCs; 400 of 454 on
+screen, unchanged. **What "0 false verified" did not cover:** the answer keys check each value in its printed column, not which value a row shows first, so
+every earlier "0" missed this. Not changed: on plans with two in-network levels (Tier 1 and Tier 2, preferred and other) the first level is still the
+headline and the row does not name the level; that is a question for the owner.
+
+Also fixed: a second upload in the same tab crashed the page (the first results' plan ids outlived them), and "Waiting…" beside documents already read.

@@ -5,6 +5,7 @@
  * (`bundleFromEngine`): `<documentId>~<n>` for the n-th level, else the document id.
  */
 import type { V2Document, V2Fact } from "@/app/lib/engine/client";
+import { indianHealthOnly } from "@/app/lib/engine/headline";
 import { familyFromFilename, planFamilyName } from "@/app/lib/engine/plan-family";
 import { GENERIC, hasPhrase, words } from "./text";
 
@@ -39,7 +40,9 @@ export function chatPlans(documents: V2Document[]): ChatPlan[] {
 
 /** The facts that belong to a plan: its level's own values and the document's shared ones. */
 export function factsOf(plan: ChatPlan, doc: V2Document): V2Fact[] {
-  return doc.facts.filter((f) => !f.planLevel || f.planLevel === plan.level);
+  const own = doc.facts.filter((f) => !f.planLevel || f.planLevel === plan.level);
+  // a price only for Indian Health Care Providers is never said before the plan's own
+  return [...own.filter((f) => !indianHealthOnly(f)), ...own.filter(indianHealthOnly)];
 }
 
 /** Words a document's family is known by: its shown family name and its file name. */

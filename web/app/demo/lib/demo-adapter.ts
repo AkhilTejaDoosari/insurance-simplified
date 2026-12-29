@@ -11,7 +11,7 @@
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
-import { IN_NETWORK_NOT_CONFIRMED, headlineOf, type Headline } from "@/app/lib/engine/headline";
+import { IN_NETWORK_NOT_CONFIRMED, headlineOf, indianHealthOnly, type Headline } from "@/app/lib/engine/headline";
 import { display, NOT_STATED_WORDS, shownValue } from "@/app/lib/engine/shown-value";
 import { carried, FOUND_REASONS, foundReasonText, shownConditions, yellowLimitationText, yellowReasonText, yellowReferenceText } from "@/app/lib/engine/shown-claim";
 import { validBox, type EvidenceBox } from "@/app/lib/pdf/evidence-box";
@@ -421,6 +421,10 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
 /** A row's cell from its headline fact (headline.ts): the fact itself, or "In-network price
  *  not confirmed" with the out-of-network fact named under it. */
 function headlineFact({ fact, out }: Headline<V2Fact>, flagged?: V2Document["instructionsFlagged"]): DemoFact {
+  if (!out && indianHealthOnly(fact)) {
+    const only = factOf(fact, "u", flagged);
+    return { s: "u", d: IN_NETWORK_NOT_CONFIRMED, n: 0, b: "", w: "", p: only.p, pl: "", look: only.look, ...(only.bx ? { bx: only.bx } : {}), k: "" };
+  }
   if (!out) return factOf(fact, STATE[fact.state] as DemoState, flagged);
   const shown = factOf(out, STATE[out.state] as DemoState, flagged);
   const o: DemoOutOfNetwork = {
@@ -546,8 +550,8 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
         const h = headlineOf(group)!;
         mine[key] = headlineFact(h, doc.instructionsFlagged);
         used.add(key);
-        // an out-of-network fact keeps a row of its own, as it does beside a confirmed one
-        if (h.fact !== h.out) taken.add(h.fact);
+        // an out-of-network or Indian Health Care Provider fact keeps a row of its own, as it does beside a confirmed one
+        if (h.fact !== h.out && !indianHealthOnly(h.fact)) taken.add(h.fact);
       }
       const extra = here.filter((x) => !taken.has(x.f));
       for (const { f, s, i } of extra.sort((a, b) => a.i - b.i)) {

@@ -331,7 +331,7 @@ export function LiveReading(p: {
           return (
             <div className={cx(s.file, s.fileBlock)} key={name + i} style={i == 0 ? { borderTop: 0, paddingTop: 0 } : undefined}>
               <b style={{ overflowWrap: "anywhere" }}>{name}</b>
-              <div className={cx(s.muted, s.small)}>{stage >= 2 && d ? "1 plan: " + d.family : "Waiting…"}</div>
+              <div className={cx(s.muted, s.small)}>{stage >= 2 && d ? "1 plan: " + d.family : stage === 0 ? "Waiting…" : null}</div>
               <div
                 className={s.bar}
                 role="progressbar"

@@ -31,7 +31,9 @@ Three fresh test runs, 2026-12-21, compared with answer keys made from the print
 - **Limits of this test.** These documents were also used while building the app, so a new
   document can do better or worse. The 0 covers values in the answer keys; the app also shows
   confirmed values the keys don't list, and this test doesn't check those. No blind test has
-  been run.
+  been run. The test also didn't check which of a benefit's prices is shown first: on 3 of the
+  17 SBCs a price only for Indian Health Care Providers was shown as the plan's price. Found and
+  fixed on 2026-12-29 (D-166).
 
 The app shows the same numbers on its "How accurate is this?" page (`/accuracy`). Method:
 [`docs/quality.md`](docs/quality.md) §0. Decisions: D-137 and D-138 in [`docs/decisions.md`](docs/decisions.md).
