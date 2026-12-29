@@ -130,6 +130,15 @@ describe("which requests are limited", () => {
     expect(clientIp(new Headers())).toBeNull();
   });
 
+  it("the address check names no address: only which entry is the caller's own", async () => {
+    const headers = new Headers({ "x-forwarded-for": "203.0.113.8, 198.51.100.1, 192.0.2.1:443", "x-real-ip": "203.0.113.8", cookie: "a=b", "x-address-check": "198.51.100.1" });
+    const answer = await opsGuard(new NextRequest("http://localhost/api/chat", { method: "POST", headers }), deps(null));
+    const body = await answer!.text();
+    expect(JSON.parse(body).forwarded.map((e: { kind: string; yours: boolean }) => [e.kind, e.yours])).toEqual([["v4", false], ["v4", true], ["v4+port", false]]);
+    expect(body).not.toMatch(/\d+\.\d+\.\d+/);
+    expect(body).not.toContain("a=b");
+  });
+
   it("configuration can tighten or loosen limits, but a typo never means unlimited", () => {
     const rules = rateRulesFromEnv({
       OPS_RATE_CHAT_PER_IP: "5",

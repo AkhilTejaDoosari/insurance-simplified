@@ -123,6 +123,22 @@ export function clientIp(headers: Headers): string | null {
   return IP_SHAPE.test(ip) ? ip : null;
 }
 
+/** What the host passes on about the caller's address, for the check that D-162 asks for. The caller
+ *  names its own address; the answer says only which entry equals it, each entry's kind, and the names of
+ *  headers about addresses. Never an address, and nothing about anyone else. */
+export function addressShape(headers: Headers, claimed: string) {
+  const kind = (value: string) => ({
+    kind: /^\d+(\.\d+){3}$/.test(value) ? "v4" : /^\d+(\.\d+){3}:\d+$/.test(value) ? "v4+port" : /^[0-9A-Fa-f:.]+$/.test(value) ? "v6" : "other",
+    yours: value === claimed,
+    startsWithYours: value.startsWith(claimed),
+  });
+  const about = [...headers.keys()].filter((name) => /addr|forward|viewer|client|real-?ip|source/i.test(name));
+  return {
+    forwarded: (headers.get("x-forwarded-for") ?? "").split(",").map((entry) => kind(entry.trim())),
+    headers: Object.fromEntries(about.filter((n) => n !== "x-forwarded-for").map((n) => [n, kind(headers.get(n) ?? "")])),
+  };
+}
+
 /** The presented session capability (not verified here: it only selects a counter).
  *  Same transports as app/lib/session-capability.ts extractCapability. */
 export function presentedCapability(headers: Headers, cookieValue: string | undefined): string | null {
