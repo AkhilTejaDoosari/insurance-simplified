@@ -125,12 +125,13 @@ export function clientIp(headers: Headers): string | null {
 
 /** What the host passes on about the caller's address, for the check that D-162 asks for. The caller
  *  names its own address; the answer says only which entry equals it, each entry's kind, and the names of
- *  headers about addresses. Never an address, and nothing about anyone else. */
+ *  headers about addresses. Never an address, and nothing about anyone else. TEMPORARY: it goes with the
+ *  release that follows the check. */
 export function addressShape(headers: Headers, claimed: string) {
   const kind = (value: string) => ({
     kind: /^\d+(\.\d+){3}$/.test(value) ? "v4" : /^\d+(\.\d+){3}:\d+$/.test(value) ? "v4+port" : /^[0-9A-Fa-f:.]+$/.test(value) ? "v6" : "other",
-    yours: value === claimed,
-    startsWithYours: value.startsWith(claimed),
+    // the whole address, with or without a port: no guessing piece by piece
+    yours: value === claimed || (value.startsWith(`${claimed}:`) && /^\d+$/.test(value.slice(claimed.length + 1))),
   });
   const about = [...headers.keys()].filter((name) => /addr|forward|viewer|client|real-?ip|source/i.test(name));
   return {

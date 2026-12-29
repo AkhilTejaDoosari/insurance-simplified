@@ -137,6 +137,8 @@ describe("which requests are limited", () => {
     expect(JSON.parse(body).forwarded.map((e: { kind: string; yours: boolean }) => [e.kind, e.yours])).toEqual([["v4", false], ["v4", true], ["v4+port", false]]);
     expect(body).not.toMatch(/\d+\.\d+\.\d+/);
     expect(body).not.toContain("a=b");
+    headers.set("x-address-check", "198.51.100."); // a piece of an address gets no answer
+    expect((await opsGuard(new NextRequest("http://localhost/api/chat", { method: "POST", headers }), deps(null)))?.status).toBe(503); // treated like any other
   });
 
   it("configuration can tighten or loosen limits, but a typo never means unlimited", () => {

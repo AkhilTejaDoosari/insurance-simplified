@@ -74,8 +74,9 @@ export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGu
   const bucket = bucketFor(request.method, request.nextUrl.pathname);
   if (!bucket) return null;
 
+  // TEMPORARY (D-162): reads and calls nothing, so it is not counted; one whole address only
   const claimed = request.headers.get("x-address-check");
-  if (bucket === "chat" && claimed && claimed.length <= 45) {
+  if (bucket === "chat" && claimed && /^(\d{1,3}(\.\d{1,3}){3}|(?=(.*:){2})[0-9A-Fa-f:]{3,39})$/.test(claimed)) {
     return NextResponse.json(addressShape(request.headers, claimed), { headers: { "cache-control": "no-store" } });
   }
 
