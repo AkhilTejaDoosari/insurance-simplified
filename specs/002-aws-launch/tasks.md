@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · live site after website release 52525106349 (932f405) · the 10 questions and "I have chest pain" pass on the samples, laptop and phone size (question 10 with requests blocked in the page).
 - 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
 - 2026-12-29 · live test, second part · D-167: an exclusions list's "Not covered" no longer hides an unconfirmed table price; a PDF link of an ended session shows a plain sentence. On the Northwestern PDF the cause was another one (D-168).
