@@ -779,10 +779,13 @@ def _match_header(
     layout: PageLayout,
     previous: PageLayout | None,
     rowed: list[tuple[Occurrence, Occurrence]],
+    *,
+    renamed: bool = False,
 ) -> tuple[Verdict | None, list[str]]:
     """Only the innermost header element can confirm the column: falling back to an
     outer element (e.g. "What You Will Pay") would accept a header that does not name
-    one column."""
+    one column. ``renamed``: the element is already the name found above a carried cell;
+    it is looked up once, since the carried cell may repeat that name."""
     elements = [e for e in candidate.header_path if e.strip()]
     if not elements:
         return None, ["no_header"]
@@ -797,8 +800,11 @@ def _match_header(
                 reasons.append(refusal)
                 continue
             if page_layout is layout and (above := _header_above(layout, head)):
+                if renamed or norm(above) == norm(element):
+                    reasons.append("header_is_carried_text")
+                    continue
                 named = replace(candidate, header_path=(above,))
-                return _match_header(named, layout, previous, rowed)
+                return _match_header(named, layout, previous, rowed, renamed=True)
             if page_layout is layout and _header_is_continued_data(layout, previous, head):
                 reasons.append("header_is_first_row_of_continued_table")
                 assert previous is not None  # noqa: S101 - _header_is_continued_data checked

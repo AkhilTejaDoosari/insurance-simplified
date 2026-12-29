@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · correction to D-169, NOT LIVE · The name above a carried cell is looked up once; a cell that repeats its column's name can't confirm a value. New test fails without the change; ruff, mypy, licenses and all engine tests pass. Not measured on the SBC set: no paid run
 - 2026-12-29 · the live retest's findings and the accuracy page (D-169, LIVE with the owner's yes: website run 52551872904, engine run 52551873063) · chat order, column name, reason log, upload note; page and README at 87.9% (400 and 398 of 454, 0 wrong on keyed values). Free replays: 17 + 15 SBCs unchanged. Engine checks green; web 2,496 unit tests, types and build green; e2e 95 passed, 11 skipped, 1 failed (`live.spec.ts:437`, a known local failure; green in CI). After the releases: site and engine healthy, the page shows 87.9%, the 10 questions and "I have chest pain" pass on the live samples at laptop and phone size. Not checked live: Molina's chat order and column name (a paid read).
 - 2026-12-29 · the second surgeon-fee row (D-170) and the deductible beside a price (D-171), NOT LIVE, waits for the owner's yes · 17 SBCs on screen 400 and 405 of 454,
   0 false verified; the sample plans' own data at laptop and phone size; web and engine checks in the commit message.
