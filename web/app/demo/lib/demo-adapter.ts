@@ -10,6 +10,7 @@
  */
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
 import { deductibleNote } from "@/app/lib/engine/deductible-note";
+import { limitNote } from "@/app/lib/engine/limit-note";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { IN_NETWORK_NOT_CONFIRMED, headlineOf, indianHealthOnly, type Headline } from "@/app/lib/engine/headline";
@@ -76,7 +77,8 @@ export interface DemoFact {
    *  (app/lib/engine/shown-claim.ts `shownConditions`). Never on another state. */
   c?: string[];
   /** Uploaded documents only: whether the deductible comes before this VERIFIED price, said as
-   *  strongly as the document prints it (app/lib/engine/deductible-note.ts). */
+   *  strongly as the document prints it (app/lib/engine/deductible-note.ts); on the yearly
+   *  limit, what it leaves out (app/lib/engine/limit-note.ts). */
   dn?: string;
   /** Uploaded documents only (flag DISPLAY_FOUND_NOT_CONFIRMED): a couldn't-confirm value
    *  the read-back found but could not fully confirm, and why, in words. */
@@ -382,7 +384,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
   const bx = box ? { bx: box } : {};
   const conditions = shownConditions(f);
   if (s === "v" && f.value) {
-    const dn = doc ? deductibleNote(f, doc) : "";
+    const dn = doc ? deductibleNote(f, doc) || limitNote(f, doc) : "";
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
     // deductible"), then the note - never a guessed basis (shown-value.ts)
     return {

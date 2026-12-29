@@ -4056,3 +4056,12 @@ share is of the plan's allowed amount. With deductible words in the cell, the pr
 
 **Found, not changed:** both sample SBCs print a $3,000 out-of-pocket limit for one person in network as "the most you could pay in a year", though Savings has a $4,000
 deductible. The insurer's own 2026 Insurance Summary (page 6) says that $3,000 maximum excludes copayments and the deductible. The app shows what the SBC prints.
+
+### D-172 — The yearly limit says what it leaves out, as far as the document proves it (2026-12-29, NOT LIVE)
+
+A follow-up to D-171's "Found, not changed" (`web/app/lib/engine/limit-note.ts`). Two sentences can stand under a verified yearly limit:
+1. **Copayments**, only when the SBC's own answer to "What is not included in the out-of-pocket limit?" is verified and names them.
+2. **The deductible**, only when one person's verified deductible is higher than one person's in-network limit. The document does not say why, so the sentence states
+the two facts and says to ask the plan. It never says the deductible is left out: only the insurer's other booklet prints that, and a value comes from the uploaded PDF.
+
+So the two samples read differently: Savings gets the second sentence (its copayment answer couldn't be confirmed), Standard gets the first.
