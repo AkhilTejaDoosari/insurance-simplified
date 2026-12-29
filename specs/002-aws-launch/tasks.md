@@ -183,7 +183,7 @@ Built before the launch, so the first live day is visible.
 
 - [x] T037 [P] Update `README.md` (live address, hosting picture, S3) and `docs/v2/demo-script.md`
 - [ ] T038 Run every check in `AGENTS.md`, including `infra/`
-- [ ] T039 **Owner yes**: tag `v2.0.0`; write the 5-line "what we built and why" in this file's Log (FR-017)
+- [x] T039 **Owner yes**: tag `v2.0.0`; write the 5-line "what we built and why" in this file's Log (FR-017)
 
 ---
 
@@ -205,12 +205,19 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · T039 · Version 2.0.0. The code is e722e5e, live with the owner's yes (website run 52620051043, engine run 52620051085, CI 52620051316 green; site, storage and engine answer at 22:07 UTC). Not done at this version: day 3 of the deletion check (due December 30), T033's screenshot, T035, T036, T038's local `terraform plan`, T043's first full month, T050; the version text inside the app still says 2.0.0-alpha.1.
+  **What we built and why:**
+  1. A website that reads US health plan summaries (SBCs) and shows costs and coverage side by side, because these forms are hard to compare by hand.
+  2. An AI (Claude) only suggests a value, a second AI from another company (Gemini) checks its meaning, and code proves that it is printed on the page. A model can sound right and be wrong.
+  3. Without that proof the app says "Couldn't confirm": 399 of 454 known values are confirmed, 0 wrong among them. No blind test on unseen plans with answer keys has been run.
+  4. It all runs on AWS, described as code. The reading server sleeps when unused, which keeps the cost low, and nothing goes live without the owner's approval.
+  5. Uploads are deleted after 24 hours, and AI spending has a hard stop, because plans are private and a public page can be drained.
 - 2026-12-29 · T032 · Day 2 of 3 (21:16 UTC): 30 session files in the AWS store, the oldest 22.0 hours, 0 over 24 and 0 over 26 hours. The files of the 03:31 look that had passed 24 hours are gone (by the deletion or because their session was closed; the list can't tell which). The `expire-sessions` runs of 01:04, 08:17 and 17:12 UTC answered 200 for both sites with 0 failed, and "Nothing to warn about"
-- 2026-12-29 · correction to D-169, NOT LIVE · The name above a carried cell is looked up once; a cell that repeats its column's name can't confirm a value. New test fails without the change; ruff, mypy, licenses and all engine tests pass. Free replays with saved answers, with and without the fix: no value differs on the 17 + 15 SBCs (3 runs, $0)
+- 2026-12-29 · correction to D-169, LIVE with the owner's yes (engine run 52620051085, engine healthy) · The name above a carried cell is looked up once; a cell that repeats its column's name can't confirm a value. New test fails without the change; ruff, mypy, licenses and all engine tests pass. Free replays with saved answers, with and without the fix: no value differs on the 17 + 15 SBCs (3 runs, $0)
 - 2026-12-29 · the live retest's findings and the accuracy page (D-169, LIVE with the owner's yes: website run 52551872904, engine run 52551873063) · chat order, column name, reason log, upload note; page and README at 87.9% (400 and 398 of 454, 0 wrong on keyed values). Free replays: 17 + 15 SBCs unchanged. Engine checks green; web 2,496 unit tests, types and build green; e2e 95 passed, 11 skipped, 1 failed (`live.spec.ts:437`, a known local failure; green in CI). After the releases: site and engine healthy, the page shows 87.9%, the 10 questions and "I have chest pain" pass on the live samples at laptop and phone size. Not checked live: Molina's chat order and column name (a paid read).
 - 2026-12-29 · the second surgeon-fee row (D-170) and the deductible beside a price (D-171), LIVE with the owner's yes (website run 52615474511, engine run 52615474374; site and engine healthy; the 10 questions, "What do I pay before the plan helps?" and "I have chest pain" pass on the live samples at laptop and phone size; D-170 not checked with a live upload, a paid read) · 17 SBCs on screen 400 and 405 of 454,
   0 false verified; the sample plans' own data at laptop and phone size; web and engine checks in the commit message.
-- 2026-12-29 · the note beside the yearly limit (D-172), NOT LIVE, waits for the owner's yes on its wording · 2,532 unit tests, types and build pass; laptop and phone screenshots of both samples; `live.spec.ts:437` still fails locally as before.
+- 2026-12-29 · the note beside the yearly limit (D-172), LIVE with the owner's yes (website run 52620051043; both notes show on the live samples and the 10 questions pass at laptop and phone size) · 2,532 unit tests, types and build pass; laptop and phone screenshots of both samples; `live.spec.ts:437` still fails locally as before.
 - 2026-12-29 · live site after website release 52525106349 (932f405) · the 10 questions and "I have chest pain" pass on the samples, laptop and phone size (question 10 with requests blocked in the page).
 - 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
