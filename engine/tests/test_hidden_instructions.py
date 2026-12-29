@@ -373,6 +373,22 @@ def test_a_check_that_could_not_run_is_logged_for_operations(
         assert not [r for r in caplog.records if getattr(r, "alert", "")]
 
 
+def test_checks_that_did_not_run_are_logged_with_short_codes_only(
+    caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """D-169: the site said "Some checks couldn't run right now" and nothing said why."""
+    spent = SpendLedger(str(tmp_path / "spend.jsonl"), 1.0)
+    spent.reserve(1.0, "earlier reads")
+    with caplog.at_level(logging.WARNING, logger="engine.extract"):
+        x, *_ = _read(_pdf(), FakeChecker(FLAG), spend=spent)
+    [rec] = [r for r in caplog.records if getattr(r, "event", "") == "checks_incomplete"]
+    assert getattr(rec, "why", None) == x.checks_incomplete_reasons != []
+    assert getattr(rec, "missed", None)
+    logged = str(getattr(rec, "why", "")) + str(getattr(rec, "missed", "")) + rec.getMessage()
+    for word in ("Ignore", "plan-a", x.document_sha256):
+        assert word not in logged
+
+
 def test_a_check_the_spend_cap_refuses_is_not_run_not_flagged(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

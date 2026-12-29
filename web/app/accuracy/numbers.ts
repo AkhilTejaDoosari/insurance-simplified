@@ -1,10 +1,14 @@
 /** Every measured number on /accuracy. The page, its unit test and its e2e spec read them from
  *  here: replace a value in this file and nowhere else. Percentages and means are computed.
- *  Current values: the final fresh runs of docs/decisions.md D-137 item 4 (2026-12-21),
- *  counted on screen (engine/evaluation/on_screen.py), after the web's own checks. */
+ *  Counted on screen (engine/evaluation/on_screen.py), after the web's own checks. SBC: docs/decisions.md
+ *  D-169 (2026-12-29). Student and travel: D-137 item 4 (2026-12-21), not measured again since. */
 export interface AccuracyNumbers {
-  /** Day of the last fresh runs, YYYY-MM-DD. */
+  /** Day the SBC values were last measured, YYYY-MM-DD. */
   measuredOn: string;
+  /** The AI's answers of the fresh runs were saved, and the current app checked them again. */
+  savedAnswersRechecked?: boolean;
+  /** Day the student and travel plans were last measured, when it is another day. */
+  experimentalMeasuredOn?: string;
   sbc: {
     documents: number;
     /** Values in the answer keys of those documents. */
@@ -30,11 +34,13 @@ export interface ExperimentalNumbers {
 }
 
 export const ACCURACY: AccuracyNumbers = {
-  measuredOn: "2026-12-21",
+  measuredOn: "2026-12-29",
+  savedAnswersRechecked: true,
+  experimentalMeasuredOn: "2026-12-21",
   sbc: {
     documents: 17,
     keyedValues: 454,
-    confirmedPerRun: [315, 317, 318],
+    confirmedPerRun: [400, 398],
     wrongShownAsConfirmed: 0,
     hiddenConditions: 0,
     aiCostPerDocumentUsd: 0.08,

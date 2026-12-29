@@ -37,6 +37,7 @@ import hashlib
 import logging
 import os
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -670,6 +671,10 @@ def extract_pdf(
         )  # fmt: skip
     open_items = _open_items(result, facts, printed)
     incomplete = _incomplete(result.ledger, authorization, text_model, models_refused, check)
+    if set(incomplete[1]) - {
+        instructions_check.INSTRUCTIONS
+    }:  # a flagged document is not a failure
+        _warn_incomplete(result.ledger, incomplete[1])
     calls = sum(
         e.stage in MODEL_STAGES and e.status in ("ok", "failed", "invalid_output")
         for e in result.ledger.entries
@@ -743,6 +748,27 @@ def _alert_unrun(ledger: Ledger, check: instructions_check.Verdict | None) -> No
             "provider": last.engine if last else "",
             "checker": check.checker if check else "",
             "why": f"{last.status}:{last.detail}" if last else "no_entry",
+        },
+    )
+
+
+def _warn_incomplete(ledger: Ledger, reasons: list[str]) -> None:
+    """One warning for operations when a consented read shows "Some checks couldn't run right
+    now": the short codes the contract already carries, and how many calls of each stage did
+    not run. Never the document, its name or any text (D-169)."""
+    missed = Counter(
+        f"{e.stage}:{e.status}"
+        for i, e in enumerate(ledger.entries)
+        if e.stage in MODEL_STAGES
+        and e.status in ("failed", "invalid_output", "skipped", "refused")
+        and not _read_page_by_page(ledger, i)
+    )
+    _log.warning(
+        "some checks did not run",
+        extra={
+            "event": "checks_incomplete",
+            "why": reasons,
+            "missed": dict(sorted(missed.items())),
         },
     )
 

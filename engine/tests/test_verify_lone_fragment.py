@@ -4,12 +4,13 @@ column header. Made-up words in the geometry of 85c5ad0d p3 (an SBC page whose
 network column starts with "amount.", the end of the previous page's last cell)."""
 
 import io
+from dataclasses import replace
 
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
 from app.reconcile.layout import read_layouts
-from app.reconcile.verify import Candidate, Status, verify
+from app.reconcile.verify import Candidate, Status, column_header, verify
 
 H = 792.0
 # columns: event | service | network | out-of-network | notes
@@ -92,3 +93,15 @@ def test_a_lone_cell_named_like_a_column_is_not_a_fragment() -> None:
     v = verify(_candidate("Tier One"), page)
     assert "header_is_a_lone_fragment" not in v.reasons
     assert v.status is Status.VERIFIED
+
+
+def test_a_cell_carried_from_the_page_before_never_names_the_column() -> None:
+    """D-169 (live test 2026-12-29): the row above holds words in two columns, so it is no lone
+    fragment, and "(retail fee)" was shown as the name of the network column."""
+    (page,) = read_layouts(_page("(retail fee)", second_cell="see page 2."))
+    v = verify(_candidate("(retail fee)"), page)
+    assert v.status is Status.VERIFIED
+    assert v.header is not None and column_header(v.header) == "Inside Ring (you pay less)"
+    # the value of another column is still refused under it
+    other = replace(_candidate("(retail fee)"), value="35% share")
+    assert verify(other, page).status is not Status.VERIFIED

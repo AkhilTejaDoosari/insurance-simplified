@@ -21,7 +21,7 @@ recorded but never counts as evidence.
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from app.parsing.grid import has_value
@@ -413,6 +413,36 @@ def _starts_above(layout: PageLayout, head: Occurrence) -> bool:
     return not _same_strip(first_row, layout.v_strip(head.box.cx, head.box.top + 1))
 
 
+def _header_above(layout: PageLayout, head: Occurrence) -> str:
+    """The column name printed right above the claimed header, in its own ruled strip, when the
+    claimed "header" is words that continue a sentence: a cell carried over from the page before
+    ("(professional fee)"), under the header row this page prints again (D-169). Else ""."""
+    if not layout.ruled or not _fragment_shaped(column_header(head)):
+        return ""
+    strip = layout.v_strip(head.box.cx, head.box.top + 1)
+    top = min((w.box.top for w in head.cell), default=head.box.top)
+    above = [
+        w
+        for w in layout.words
+        if w.box.bottom <= top + 1
+        and _same_strip(layout.v_strip(w.box.cx, w.box.top + 1), strip)
+        and strip is not None
+        and strip[0] <= w.box.cx <= strip[1]
+        # one table: a rule on the strip's edge runs unbroken from that name to the words
+        and any(
+            min(abs(r.at - e) for e in strip) < 1.5
+            and r.a - 1 <= w.box.bottom
+            and r.b + 1 >= head.box.bottom
+            for r in layout.v_rules
+        )
+    ]
+    if not above:
+        return ""
+    cell, bounded = _cell_words(layout, max(above, key=lambda w: w.box.bottom))
+    name = " ".join(w.text for w in cell)
+    return name if bounded and _header_shaped(name) and not _fragment_shaped(name) else ""
+
+
 def _header_is_continued_data(
     layout: PageLayout, previous: PageLayout | None, head: Occurrence
 ) -> bool:
@@ -753,6 +783,9 @@ def _match_header(
             if refusal:
                 reasons.append(refusal)
                 continue
+            if page_layout is layout and (above := _header_above(layout, head)):
+                named = replace(candidate, header_path=(above,))
+                return _match_header(named, layout, previous, rowed)
             if page_layout is layout and _header_is_continued_data(layout, previous, head):
                 reasons.append("header_is_first_row_of_continued_table")
                 assert previous is not None  # noqa: S101 - _header_is_continued_data checked

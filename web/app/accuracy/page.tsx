@@ -17,7 +17,7 @@ const longDate = (iso: string) =>
 
 /** /accuracy: static. Every number comes from numbers.ts (measured), never typed here. */
 export default function AccuracyPage() {
-  const { sbc, student, travel, measuredOn } = ACCURACY;
+  const { sbc, student, travel, measuredOn, savedAnswersRechecked, experimentalMeasuredOn } = ACCURACY;
   const confirmed = mean(sbc.confirmedPerRun);
   const runs = sbc.confirmedPerRun.length;
   const share = percent(confirmed, sbc.keyedValues, 1);
@@ -75,6 +75,12 @@ export default function AccuracyPage() {
               We did {runs} fresh test runs. The app confirmed {list(sbc.confirmedPerRun)} values correctly. That is {share} on
               average. Last measured {longDate(measuredOn)}.
             </p>
+            {savedAnswersRechecked && (
+              <p>
+                In each run the AI read every document from scratch. We changed the app&apos;s own checks after that, so we ran
+                the current checks on the AI&apos;s saved answers. The AI didn&apos;t read the documents again.
+              </p>
+            )}
             <p>
               <b>The limit of this test:</b> these are documents we also used while building the app. A new document can do
               better or worse.
@@ -98,6 +104,11 @@ export default function AccuracyPage() {
               Both counts are from the same {runs} test runs. The first one covers the {count(sbc.keyedValues)} values in
               our answer keys. The app also shows confirmed values that the keys don&apos;t list, and this test
               doesn&apos;t check those.
+            </p>
+            <p>
+              This test checks a value, its row and its column. It doesn&apos;t check which of a plan&apos;s prices we show
+              first, or the name we show it under. In a separate check of the live site, a price that was only for some
+              people was shown as the plan&apos;s price. We fixed that, but the counts above would not have caught it.
             </p>
             <p>
               {count(sbc.wrongShownAsConfirmed)} found in testing is not a promise. Before you rely on a value, look at the
@@ -179,7 +190,7 @@ export default function AccuracyPage() {
         <section className={a.row}>
           <h2>Student and travel plans are experimental</h2>
           <div className={a.body}>
-            <p>The app confirms far fewer values in these documents, and the test was small.</p>
+            <p>The app confirms far fewer values in these documents, and the test was small.{experimentalMeasuredOn && ` Last measured ${longDate(experimentalMeasuredOn)}.`}</p>
             <ul className={a.counts}>
               <Experimental name="student" n={student} />
               <Experimental name="travel" n={travel} />

@@ -53,6 +53,8 @@ export function LiveUpload(p: {
   uploadJudge?: "gemini_paid" | "openai" | null;
   /** The reading engine, asked for once files are chosen. While it starts the files wait here. */
   reader?: ReaderState;
+  /** Some of the files were read already and stay chosen: reading starts them all again. */
+  readBefore?: boolean;
   onAdd: (added: File[]) => void;
   onRemove: (i: number) => void;
   onConsent: (v: boolean) => void;
@@ -123,6 +125,11 @@ export function LiveUpload(p: {
             </button>
           </div>
         ))}
+        {p.readBefore && (
+          <p className={cx(s.muted, s.small)} role="status">
+            Files from your last reading are still here and will be read again. Remove any you don&apos;t need.
+          </p>
+        )}
         {p.checking && (
           <div className={cx(s.file, s.muted, s.small)} role="status">
             Checking your files: type, size, pages and text…

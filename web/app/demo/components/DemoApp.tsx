@@ -117,6 +117,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
   const [checking, setChecking] = useState(0);
   const filesRef = useRef<File[]>([]);
   filesRef.current = files;
+  const [readFiles, setReadFiles] = useState<File[]>([]); // files a finished reading already used
   const [consent, setConsent] = useState(false);
   // live: whether the consent checkbox is offered (owner 2026-12-04). Hidden until the
   // server says a consented upload can reach a cloud model; asked when the upload screen
@@ -301,9 +302,10 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
     setNeeds(unsetNeeds());
     setPhase("uploading");
     go("reading");
+    const sent = filesRef.current;
     try {
       // one form for a small set; straight to Storage for a larger one (owner §4 #68)
-      const up = await uploadFiles(filesRef.current);
+      const up = await uploadFiles(sent);
       const ud = up.body as { sessionId?: string } | null;
       if (seq !== readSeq.current) return;
       const refused = up.status === 422 ? uploadFailures(ud) : [];
@@ -332,12 +334,14 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
       if (ex.status === 202) {
         // read in the background: one job per document
         await follow(ud.sessionId, seq);
+        if (seq === readSeq.current) setReadFiles(sent);
         return;
       }
       const docs = ed?.engine?.documents;
       if (!docs?.length)
         throw new Error("The document reader isn't connected right now, so nothing could be read. Please try again later.");
       show(docs);
+      setReadFiles(sent);
       setPhase("done");
       remember(ud.sessionId);
     } catch (e) {
@@ -788,6 +792,7 @@ export default function DemoApp({ source = "demo" }: { source?: "demo" | "live" 
               cloudUploads={cloudUploads}
               uploadJudge={uploadJudge}
               reader={reader}
+              readBefore={files.some((f) => readFiles.includes(f))}
               onAdd={async (added) => {
                 setChecking((n) => n + 1);
                 try {

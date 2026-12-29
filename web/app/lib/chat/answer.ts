@@ -35,6 +35,7 @@ import type { EngineChatRoute } from "@/app/lib/engine/contract";
 import { NOT_BENEFIT, namedBenefits } from "./benefits";
 import { findTerm } from "./glossary";
 import { askedQualifiers, rowQualifiers, setApart } from "./qualifiers";
+import { indianHealthOnly } from "@/app/lib/engine/headline";
 import { familyFromFilename } from "@/app/lib/engine/plan-family";
 import { chatPlans, factsOf, familyName, namedPlans, planNameWords, type ChatPlan } from "./plans";
 import { rowPieces, screenRows, QUOTABLE, type ScreenRow, type ScreenRows } from "./screen-rows";
@@ -432,6 +433,7 @@ const wanted = (topic: Topic) => (topic.core.length ? topic.core : topic.cost.fi
 
 interface Indexed {
   f: V2Fact;
+  /** its place in a reply: the document's order */
   i: number;
   /** label, category name and person: what the fact is about */
   about: Set<string>;
@@ -480,7 +482,9 @@ function index(doc: V2Document): Map<V2Fact, Indexed> {
       const row = new Set([...own, ...extra]);
       const roots = new Set([...all].map(root));
       const item = f.state === "verified" ? [] : [...new Set(words(f.quote).filter(contentWord).map(root))];
-      return [f, { f, i, about, all, cols, row, own, cat, roots, item }] as const;
+      // a price only for Indian Health Care Providers is never said before the plan's own (D-166)
+      const order = indianHealthOnly(f) ? doc.facts.length + i : i;
+      return [f, { f, i: order, about, all, cols, row, own, cat, roots, item }] as const;
     }),
   );
 }
