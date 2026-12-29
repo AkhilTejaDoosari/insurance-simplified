@@ -18,16 +18,19 @@ It is information, not advice, and it never recommends a plan.
 
 ## How accurate is it?
 
-Three fresh test runs, 2026-12-21, compared with answer keys made from the printed pages:
+Measured on screen, compared with answer keys made from the printed pages. SBC: 2 fresh runs, last measured 2026-12-29.
+Student and travel: 3 fresh runs, 2026-12-21, not measured again since.
 
-| Document type | Values confirmed (mean of 3 runs) | Wrong values shown as confirmed |
+| Document type | Values confirmed (mean of the runs) | Wrong values shown as confirmed |
 | --- | --- | --- |
-| **SBC** (17 documents, 454 keyed values) | **316.7 of 454 = 69.8%** (runs: 315, 317, 318) | **0** |
+| **SBC** (17 documents, 454 keyed values) | **399 of 454 = 87.9%** (runs: 398, 400) | **0** |
 | Student, experimental (2 documents, 298 keyed values) | 45.3 of 298 = 15.2% | 0 |
 | Travel, experimental (3 documents, 234 keyed values) | 30.3 of 234 = 13.0% | 0 |
 
 - Confirmed values shown without an important condition the app had found: **0**.
 - AI cost: about **$0.08 per SBC**.
+- In each SBC run the AI read every document from scratch (2026-12-28 and 2026-12-29). The app's own checks changed after that,
+  so the current checks were run on the AI's saved answers; the AI didn't read the documents again (D-169).
 - **Limits of this test.** These documents were also used while building the app, so a new
   document can do better or worse. The 0 covers values in the answer keys; the app also shows
   confirmed values the keys don't list, and this test doesn't check those. No blind test has
@@ -36,7 +39,7 @@ Three fresh test runs, 2026-12-21, compared with answer keys made from the print
   fixed on 2026-12-29 (D-166).
 
 The app shows the same numbers on its "How accurate is this?" page (`/accuracy`). Method:
-[`docs/quality.md`](docs/quality.md) §0. Decisions: D-137 and D-138 in [`docs/decisions.md`](docs/decisions.md).
+[`docs/quality.md`](docs/quality.md) §0. Decisions: D-137, D-138 and D-169 in [`docs/decisions.md`](docs/decisions.md).
 
 ## How it fits together
 

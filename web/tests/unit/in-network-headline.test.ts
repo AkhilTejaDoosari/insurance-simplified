@@ -15,6 +15,7 @@ import type { V2Document, V2Fact } from "@/app/lib/engine/client";
 import { toCompareView } from "@/app/lib/engine/compare-view";
 import { headlineOf, indianHealthOnly } from "@/app/lib/engine/headline";
 import { chatPlans, factsOf } from "@/app/lib/chat/plans";
+import { answerChat, replyText } from "@/app/lib/chat/answer";
 
 (globalThis as { React?: typeof React }).React ??= React;
 
@@ -195,6 +196,13 @@ describe("a price only for Indian Health Care Providers", () => {
     expect(B.FACTS.d.er).toMatchObject({ s: "u", d: "In-network price not confirmed", w: "", n: 0 });
     expect(Object.values(B.FACTS.d).map((c) => c!.w)).toContain("No charge");
     expect(compared([free])).toMatchObject({ s: "u", d: "In-network price not confirmed", w: "" });
+  });
+  it("the chat's answer lists it after the plan's own price, whatever the document's order (D-169)", () => {
+    const d = doc("d", [free, mine]);
+    const said = replyText(answerChat({ question: "How much do I pay for an emergency room visit?", documents: [d], pages: {} }));
+    expect(said).toContain("40% coinsurance");
+    expect(said).toContain("No charge");
+    expect(said.indexOf("40% coinsurance")).toBeLessThan(said.indexOf("No charge"));
   });
   it("the chat says the plan's own price first, and names the column of the other", () => {
     const d = doc("d", [free, mine]);

@@ -27,7 +27,7 @@ Plan says **In-network price not confirmed** and gives the page. "The page print
 box, $193 and then 20%. The app shows you the words and the page. It won't pick one and sound sure."
 
 **1:35 · Accuracy page.** Click **How accurate is this?** at the top. "On 17 of these documents
-it confirmed 69.8% of the values, and in three fresh runs none of the values we
+it confirmed 87.9% of the values, and in two fresh runs none of the values we
 checked was wrong. An AI reads, a second AI from another company checks the meaning, and code
 proves the value against the page."
 

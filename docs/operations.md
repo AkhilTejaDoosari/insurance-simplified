@@ -240,7 +240,8 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
   `engine-state`, never in `/tmp`. Only allow-listed variable names reach a container.
   Settings: `infra/engine-vps/live.settings`. Tests: `web/tests/ops/engine-vps.test.ts`, `engine-sleep.test.ts`.
 - **What the engine logs (FR-024).** One metric line per request and document (`engine/app/core/metrics.py`), and route templates;
-  never a path, address or exception text. Caddy writes no access log.
+  never a path, address or exception text. When a consented read ends with "Some checks couldn't run right now", one more line
+  (`checks_incomplete`) gives the short reason codes and how many calls of each stage did not run (D-169). Caddy writes no access log.
 - **AI calls side by side.** `ENGINE_MODEL_CONCURRENCY` (unset: 4, at most 8, 1 = one after another): how many of one
   document's AI calls run at once. The calls, votes, checks and caps are the same; a call waits while the calls in flight
   could reach the document cap.

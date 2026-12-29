@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · the live retest's findings and the accuracy page (D-169, NOT LIVE, waits for the owner's yes) · chat order, column name, reason log, upload note; page and README at 87.9% (400 and 398 of 454, 0 wrong on keyed values). Free replays: 17 + 15 SBCs unchanged. Engine checks green; web 2,496 unit tests, types and build green; e2e 95 passed, 11 skipped, 1 failed (`live.spec.ts:437`, a known local failure).
 - 2026-12-29 · live site after website release 52525106349 (932f405) · the 10 questions and "I have chest pain" pass on the samples, laptop and phone size (question 10 with requests blocked in the page).
 - 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
@@ -321,3 +322,4 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 - Demo video of the live site (`docs/v2/demo-script.md`) · worth doing, later (owner, D-144).
 - Owner's explain checkpoint, "why false verified stays 0" · worth doing, later (owner, D-144); the 5-line summaries in each Log are the material for it.
 - A staging copy · not at this size: rollback and approval cover the risk.
+- The missing second "Physician/surgeon fees" row (8 of 17 SBCs) · worth doing: more right rows on half the plans. Needs a paid run and the owner's yes (D-169).

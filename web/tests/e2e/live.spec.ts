@@ -462,6 +462,8 @@ test("a second upload in the same tab reads and shows its results, never an erro
   await expect(page.getByText("$250 per Policy Year")).toBeVisible();
   await page.getByRole("button", { name: "Insurance Simplified home" }).click();
   await page.getByRole("button", { name: "Compare my documents" }).click();
+  // the files of the first reading are still chosen, and the screen says they are read again
+  await expect(page.getByText("will be read again")).toBeVisible();
   // the second read is slow, so the screen shown while the first results are gone is seen too
   let answer = () => {};
   const held = new Promise<void>((r) => (answer = r));

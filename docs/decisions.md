@@ -4011,3 +4011,22 @@ and read correctly, only its place under "Generic prescriptions" was wrong.
 
 **Measured (paid, $0.21):** the three plans that had lost their table, read from scratch: 168 of 231 values confirmed, on screen too (24 before the fix). Compared by
 hand with the printed pages, by Claude: 0 wrong, and no printed condition is missing. 63 stay "couldn't confirm".
+
+### D-169 — The public number is 87.9%, and what the live retest left open (2026-12-29)
+
+1. **The accuracy page shows the live version.** SBC: 400 and 398 of 454 keyed values on screen, 399 on average = 87.9% (69.8% on 2026-12-21). False
+verified 0 on keyed values, conflicts 0, no confirmed value shown without a material condition the engine read. Two runs in which the AI read every document
+from scratch (2026-12-29, and 2026-12-28 with 4 calls at once); the live version's checks were then run on those saved answers ($0), and the page says so. It
+also says what the count can't catch: which price is shown first and under which name (D-166 to D-168). Student and travel keep their 2026-12-21 numbers and date.
+2. **The chat sorted the Indian Health Care Provider price back to the front.** D-166 put it last in `factsOf`; the matcher then sorted by the document's order.
+The matcher's order now puts it last too.
+3. **Words carried over from the page before never name a column.** "(professional fee)", the end of a cell on the page before, stood right under the header row
+and was shown as the network column's name. The name is now the header printed right above it in the same ruled column; the value must still be that column's
+whole cell. D-102 §7 did not fire because another cell of that row holds words too. **Measured (free, saved answers):** 17 keyed SBCs (both runs) and 15 other
+SBCs: no fact changed. The live-test plan: 4 rows get their right column name.
+4. **"Some checks couldn't run right now" is now logged with its reason codes** (`docs/operations.md`). Why it appeared in the retest is not known: nothing recorded it.
+5. **The upload screen says that files from the last reading are read again.** They stay chosen, because a comparison needs all of them.
+
+**Found, not changed:** an SBC prints "Physician/surgeon fees" twice (outpatient surgery, hospital stay). When both rows print the same price, both readings end
+on the first row and the second is missing: 8 of the 17 keyed SBCs and the live-test plan. Reading the named group's row first finds them, but it also changes
+which pages the AI is asked to read (826 to 817 confirmed on saved answers, which can't answer the new questions), so it needs a paid run before it is kept.
