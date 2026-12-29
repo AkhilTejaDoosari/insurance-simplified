@@ -4006,5 +4006,8 @@ under "Tier 1 - Your Lowest Cost Option". The line keeps its own row. We don't c
 
 **Measured (free, saved answers):** 17 keyed SBCs: 402 of 454, 400 on screen, 0 false verified, every fact unchanged. 15 other SBCs: two had the same lost price
 table (56 and 58 more rows found; on the live-test plan 61 more); two wrongly showed "Generic prescriptions: Not covered" as confirmed, now none. The found rows
-still need the judge, a paid step, so how many become confirmed is not measured. "0 false verified" did not catch the drugs row: the line itself is printed
+need the judge, a paid step (measured below). "0 false verified" did not catch the drugs row: the line itself is printed
 and read correctly, only its place under "Generic prescriptions" was wrong.
+
+**Measured (paid, $0.21):** the three plans that had lost their table, read from scratch: 168 of 231 values confirmed, on screen too (24 before the fix). Compared by
+hand with the printed pages, by Claude: 0 wrong, and no printed condition is missing. 63 stay "couldn't confirm".

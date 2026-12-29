@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
 - 2026-12-29 · live test, second part · D-167: an exclusions list's "Not covered" no longer hides an unconfirmed table price; a PDF link of an ended session shows a plain sentence. On the Northwestern PDF the cause was another one (D-168).
 - 2026-12-29 · live test with six public SBCs · D-166: an Indian Health Care Provider price is no longer the headline (11 wrong headlines on 3 of 17 SBCs, now 0), a second upload in the same tab no longer crashes, "Waiting…" no longer shows beside read documents; new unit and browser tests (the crash test fails on the old code).
@@ -300,6 +301,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 | — | AWS | $15 a month (stop at $14) | not read yet | bootstrap since 2026-12-23; server, disk, address and storage since 2026-12-27 |
 | 2026-12-27 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.65 by 20:26 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
 | 2026-12-29 | Accuracy check from the owner's Mac: Anthropic + Google | $4 | $3.66 at the engine's prices (Anthropic $0.41, Google $3.25) | D-163: votes on two saved runs, a from-scratch read of the 17 keyed SBCs, and 15 other SBCs ($3.31); D-164: votes for the visit-limit rule ($0.34) |
+| 2026-12-29 | Recovered price tables (D-168) from the owner's Mac: Anthropic + Google | $0.50 (owner yes; $4.15 in all) | $0.21 (Anthropic $0.02, Google $0.19); accuracy work $3.86 in all | three plans read from scratch |
 | 2026-12-29 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.15 by 01:32 UTC, from the metric | one Cigna reading after the practice stop |
 | 2026-12-28 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.45 by 23:15 UTC, from the metric | T031: three live readings of the Cigna SBC, two by Claude and one by the owner |
 | 2026-12-27 | Paid test from the owner's Mac: Anthropic + Google | $0.60 | $0.44 at the engine's prices (Google bills about half until January) | five reads of the Standard SBC (D-153) |
