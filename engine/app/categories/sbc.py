@@ -80,6 +80,11 @@ ROWS: dict[str, str | None] = {
     "nonpreferredbranddrugstier3": None,
     "specialtydrugs": None,
     "specialtydrugstier4": None,
+    # an excluded-services line about all drugs, not the generic drugs row (D-168): shown as
+    # "Generic prescriptions: Not covered" beside a drug table that prints prices
+    "prescriptiondrugs": None,
+    "prescriptiondrug": None,
+    "outpatientprescriptiondrugs": None,
 }
 
 

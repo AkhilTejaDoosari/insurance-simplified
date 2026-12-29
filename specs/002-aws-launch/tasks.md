@@ -205,7 +205,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
-- 2026-12-29 · live test, second part · D-167: an exclusions list's "Not covered" no longer hides an unconfirmed table price; a PDF link of an ended session shows a plain sentence. Not yet checked on the Northwestern PDF.
+- 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
+- 2026-12-29 · live test, second part · D-167: an exclusions list's "Not covered" no longer hides an unconfirmed table price; a PDF link of an ended session shows a plain sentence. On the Northwestern PDF the cause was another one (D-168).
 - 2026-12-29 · live test with six public SBCs · D-166: an Indian Health Care Provider price is no longer the headline (11 wrong headlines on 3 of 17 SBCs, now 0), a second upload in the same tab no longer crashes, "Waiting…" no longer shows beside read documents; new unit and browser tests (the crash test fails on the old code).
 - 2026-12-29 · security review of D-164 · its visit-limit pattern could hang on a crafted word (40 letters: 8 s); fixed before any release, 5,000 letters now about 1 ms, the 406 real limit clauses read the same; timing test added.
 - 2026-12-29 · the owner's first live upload (public Purdue Global SBC) · D-165: quotes keep "+", "/" and "&" (144 quotes on 32 SBCs), web addresses split over two lines are quoted whole; free replays 402 of 454, false verified 0. Its 6 maternity rows pass every code check, so the judge step held them; the reason was not readable (log access denied).

@@ -13,7 +13,9 @@ from app.reconcile.verify import Candidate, Status, verify
 H = 792.0
 
 
-def _page(rows: list[tuple[str, str]], *, link: str = "", size: int = 9) -> PageLayout:
+def _page(
+    rows: list[tuple[str, str]], *, link: str = "", size: int = 9, header_link: bool = False
+) -> PageLayout:
     """group | label | Network Provider, one 40 pt row each from y=60. ``link``: the first
     word of a two-line label underlined past its end, over the space printed after it."""
     buf = io.BytesIO()
@@ -25,7 +27,16 @@ def _page(rows: list[tuple[str, str]], *, link: str = "", size: int = 9) -> Page
     for x in (20, 140, 300, 600):
         c.line(x, H - 20, x, H - bottom)
     c.drawString(25, H - 38, "Common Event")
-    c.drawString(310, H - 38, "Network Provider")
+    if header_link:  # a 12 pt header whose underline is drawn inside the letters' own box
+        c.setFont("Helvetica", 12)
+        c.drawString(310, H - 38, "Network Provider")
+        c.rect(
+            310, H - 37.6, stringWidth("Network Provider", "Helvetica", 12), 0.6, fill=1, stroke=0
+        )
+        c.drawString(310, H - 51, "(You will pay the least)")
+        c.setFont("Helvetica", 9)
+    else:
+        c.drawString(310, H - 38, "Network Provider")
     c.drawString(25, H - 78, "Gadget clinic")
     for i, (label, value) in enumerate(rows):
         y = 78 + 40 * i
@@ -62,3 +73,14 @@ def test_a_longer_label_holding_the_same_words_is_another_row() -> None:
     page = _page([("Widget fees", "$25 copay"), ("Inpatient widget fees", "$90 copay")])
     assert _status(page, "Widget fees", "$25 copay") is Status.VERIFIED
     assert _status(page, "Widget fees", "$90 copay") is not Status.VERIFIED
+
+
+def test_an_underline_inside_the_headers_letters_does_not_split_the_header() -> None:
+    """Live test 2026-12-29 (D-168): the underline of "Network Provider" was read as a cell
+    border, so "(You will pay the least)" was another cell and every price was dropped."""
+    page = _page([("Widget visit", "$25 copay")], header_link=True)
+    word = next(w for w in page.words if w.text == "Network")
+    assert not page.h_rule_between(word.box.cx, word.box.top, word.box.bottom + 12)
+    header = ("Network Provider (You will pay the least)",)
+    candidate = Candidate("text", 1, ("Gadget clinic",), "Widget visit", header, "$25 copay")
+    assert verify(candidate, page).status is Status.VERIFIED

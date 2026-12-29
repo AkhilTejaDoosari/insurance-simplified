@@ -161,13 +161,20 @@ THIN = 2.5  # a filled rectangle this thin is a drawn border, not a background
 # a linked word's underline also runs under the space printed after it (dbd77c91 p2:
 # "Preventive " ends 3.4 pt past the word): up to this share of the word's height
 TRAILING_SPACE = 0.35
+# a link's underline is drawn inside the word's box, above its bottom: up to this share of
+# the word's height (a bold 12 pt header, 3.2 pt above it; live test 2026-12-29, D-168)
+UNDERLINE_RISE = 0.3
 
 
 def _is_underline(y: float, a: float, b: float, words: list[Word]) -> bool:
     above = [
         w
         for w in words
-        if -2.5 <= y - w.box.bottom <= UNDERLINE_GAP and w.box.x1 > a - 1 and w.box.x0 < b + 1
+        if -max(2.5, UNDERLINE_RISE * (w.box.bottom - w.box.top))
+        <= y - w.box.bottom
+        <= UNDERLINE_GAP
+        and w.box.x1 > a - 1
+        and w.box.x0 < b + 1
     ]
     if not above:
         return False

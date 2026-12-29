@@ -128,6 +128,14 @@ def test_categorise_uses_the_form_in_an_sbc_only() -> None:
     assert [f.category_key for f in unknown] == expected_other
 
 
+def test_an_excluded_drugs_line_is_not_the_generic_drugs_row() -> None:
+    """D-168: "Prescription drugs" in an SBC's list of excluded services made the row
+    "Generic prescriptions" say "Not covered" while the drug table printed $10."""
+    line = _fact("Prescription drugs")
+    assert [f.category_key for f in categorise([line], {}, DocumentKind.SBC)[0]] == [None]
+    assert [f.category_key for f in categorise([line], {})[0]] == ["rx"]
+
+
 def _sbc(facts: list[Fact]) -> CompareDocument:
     d = doc("a", facts)
     cls = DocumentClassification(

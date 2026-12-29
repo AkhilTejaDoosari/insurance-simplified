@@ -3989,9 +3989,22 @@ Also fixed: a second upload in the same tab crashed the page (the first results'
 ### D-167 — The exclusions list's "Not covered" gives way to an unconfirmed price in the table (2026-12-29)
 
 The live test saw "Generic prescriptions: Not covered" on a plan whose table prints $10 on page 3 and whose exclusions list names prescription drugs on page 7.
-"Not covered" ranks above "Couldn't confirm", so with the $10 not confirmed the list won the row. Now, when the price table also prints the benefit and its
-price isn't confirmed, the row says "Couldn't confirm - check page N" and the list's line keeps its own row; a confirmed price still wins. This is the likely
-cause, read from the code: that PDF is not in our test set, so it is not yet checked on it. Saying "Conflicting" instead would be an engine rule, not built.
+"Not covered" ranks above "Couldn't confirm", so an exclusions list could win a row over a price not confirmed. Now, when the price table also prints the
+benefit and its price isn't confirmed, the row says "Couldn't confirm - check page N" and the list's line keeps its own row; a confirmed price still wins.
+Checked on that PDF afterwards: this was not its cause (D-168 is). The rule stays, for tables whose row we do recognise.
 **Measured (free, saved runs):** no such pair on the 17 keyed or the 15 other SBCs, so nothing changes there.
 
 Also: a PDF link opened in a tab after its session ended shows the plain sentence, not the raw answer with its code; the status is still 401.
+
+### D-168 — Two causes found on the live test's own PDFs (2026-12-29)
+
+1. **A link's underline drawn inside a word's box is not a border.** One plan lost its whole price table: under the bold header "Network Provider" the underline
+is drawn 3.2 pt above the word box's bottom, past our 2.5 pt limit, so it was read as a cell border and cut "(You will pay the least)" off the header. The
+limit is now also 30% of the word's height. A stroke that meets a column rule at both ends is still a border (rule D).
+2. **"Prescription drugs" in an SBC's list of excluded services is not the row "Generic prescriptions".** It said "Not covered" while the drug table printed $10
+under "Tier 1 - Your Lowest Cost Option". The line keeps its own row. We don't call Tier 1 "generic": the form there doesn't say so.
+
+**Measured (free, saved answers):** 17 keyed SBCs: 402 of 454, 400 on screen, 0 false verified, every fact unchanged. 15 other SBCs: two had the same lost price
+table (56 and 58 more rows found; on the live-test plan 61 more); two wrongly showed "Generic prescriptions: Not covered" as confirmed, now none. The found rows
+still need the judge, a paid step, so how many become confirmed is not measured. "0 false verified" did not catch the drugs row: the line itself is printed
+and read correctly, only its place under "Generic prescriptions" was wrong.
