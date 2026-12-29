@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests the $14 stop on purpose (T043). The owner runs it as admin; `status` also works with `aws-view`.
-#   AWS_PROFILE=... budget-stop-test.sh status | block | stop | unblock | rearm
+#   AWS_PROFILE=... budget-stop-test.sh status | rights | block | stop | unblock | rearm
+# rights: asks AWS whether the stop's role may do its three steps; changes nothing
+# The others work only once AWS has started an action: it refuses them in STANDBY (seen 2026-12-29).
 # block: no more waking · stop: stop the server · unblock: allow waking again
 # rearm: watch the spending again. Needed: AWS ignores an undone action for the rest of the month.
 # Prints states only, never the account number or an address.
@@ -28,9 +30,29 @@ act() {
   fi
 }
 
+# may <words> <action> <resource> <context key> <context value>
+may() {
+  local answer
+  answer=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::${account}:role/insurance-boot-budget-stop" \
+    --action-names "$2" --resource-arns "$3" \
+    --context-entries "ContextKeyName=$4,ContextKeyValues=$5,ContextKeyType=string" \
+    --query 'EvaluationResults[0].EvalDecision' --output text 2>/dev/null) || answer="AWS did not answer"
+  if [ "$answer" = allowed ]; then echo "PASS  $1: allowed"; else echo "FAIL  $1: $answer"; return 1; fi
+}
+
 bad=0
 case "${1:-}" in
   status) show; exit 0 ;;
+  rights)
+    server=$(aws ec2 describe-instances --region us-east-2 --filters Name=tag:Name,Values=insurance-app-engine \
+      Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text)
+    may "block waking" iam:AttachRolePolicy "arn:aws:iam::${account}:role/insurance-app-web" \
+      iam:PolicyARN "arn:aws:iam::${account}:policy/insurance-boot-no-wake" || bad=1
+    may "start the stop" ssm:StartAutomationExecution '*' aws:RequestedRegion us-east-2 || bad=1
+    may "stop the server" ec2:StopInstances "arn:aws:ec2:us-east-2:${account}:instance/$server" \
+      aws:ResourceTag/Name insurance-app-engine || bad=1
+    exit "$bad"
+    ;;
   block) act APPLY_IAM_POLICY APPROVE_BUDGET_ACTION || bad=1 ;;
   stop) act RUN_SSM_DOCUMENTS APPROVE_BUDGET_ACTION || bad=1 ;;
   unblock) act APPLY_IAM_POLICY REVERSE_BUDGET_ACTION || bad=1 ;;
@@ -38,7 +60,7 @@ case "${1:-}" in
     act APPLY_IAM_POLICY RESET_BUDGET_ACTION || bad=1
     act RUN_SSM_DOCUMENTS RESET_BUDGET_ACTION || bad=1
     ;;
-  *) echo "usage: budget-stop-test.sh status | block | stop | unblock | rearm"; exit 2 ;;
+  *) echo "usage: budget-stop-test.sh status | rights | block | stop | unblock | rearm"; exit 2 ;;
 esac
 sleep "${WAIT:-10}"
 show
