@@ -78,7 +78,14 @@ from app.recovery.engines import (
 )
 from app.recovery.exclusions import exclusion_facts
 from app.recovery.gaps import GapKind, PageGaps, find_gaps
-from app.recovery.governing import Unit, exclusion_items, outside_reference, resolve, units
+from app.recovery.governing import (
+    Unit,
+    exclusion_items,
+    outside_reference,
+    resolve,
+    starred_pages,
+    units,
+)
 from app.recovery.grid_cells import grid_candidates
 from app.recovery.identity import classify, scanned_pages
 from app.recovery.labelled import TIER_WORDS
@@ -2360,15 +2367,18 @@ def _governing(
     items += [
         (c, c.evidence.anchor, [c.evidence.text, *c.restrictions, *c.footnotes]) for c in clauses
     ]
+    starred = starred_pages(all_units, layouts) if sbc else frozenset()
     for fact, label, texts in items:
+        page = fact.page if isinstance(fact, ClauseFact) else fact.fact.page
         g = resolve(
             texts=texts,
             label=label,
             all_units=all_units,
             n_pages=len(layouts),
             exclusions=excluded,
-            page=fact.page if isinstance(fact, ClauseFact) else fact.fact.page,
+            page=page,
             pointers=sbc,
+            starred=page in starred,
         )
         fact.context += [t for _p, t in g.context]
         fact.definitions += [t for _p, t in g.definitions]

@@ -497,6 +497,12 @@ def _answer_tier(value: str, header: str) -> NetworkTier:
     return _tier(closing.group(0))
 
 
+def _only_network(words: str) -> NetworkTier:
+    """The one network these words print, unspecified when they print none or two."""
+    tiers = {t for _a, _b, t in _network_words(words)}
+    return tiers.pop() if len(tiers) == 1 else NetworkTier.UNSPECIFIED
+
+
 def _level(word: str | None) -> PersonLevel:
     if word is None:
         return PersonLevel.UNSPECIFIED
@@ -705,6 +711,57 @@ def _paired_readings(
     return pairs
 
 
+# A named group of amounts, printed as a lead-in at the start of the cell or of a
+# statement: "Preferred Generic: $3 ...", or a numbered tier with no colon ("Tier 2 $1,000")
+_GROUP_LEAD = re.compile(
+    r"(?:^|(?<=[.;])\s+)(?:(?P<name>[A-Z][\w/-]*(?:\s+[A-Z][\w/-]*){0,3})\s*:|(?P<tier>Tier\s\d))"
+    r"\s*(?=\$|\d)"
+)
+
+
+def grouped_amounts(
+    value: str,
+    found: Sequence[re.Match[str]],
+    levels: Sequence[PersonLevel],
+    qualifiers: Sequence[str],
+) -> list[str]:
+    """Each amount's printed statement when a cell prints several statements and two things
+    together name every amount: its statement, and its place inside it ("Preferred Generic:
+    $3 (retail) / $9 (home delivery). Generic: $25 (retail) / ...", "$115/facility visit,
+    then 20% coinsurance; $15/office visit, then 20% coinsurance"). [] unless every
+    statement is told apart by its own printed name (all of them named, or all of them by
+    the words after their first amount) and so is every amount inside its statement: by its
+    person, by its own words, or as the one copay and the one percentage. Accuracy batch 2."""
+    leads = list(_GROUP_LEAD.finditer(value))
+    cuts = [m.start() for m in leads] or [0, *(m.end() for m in re.finditer(r";\s+", value))]
+    if len(cuts) < 2 or value[: cuts[0]].strip():
+        return []
+    bounds = [*cuts, len(value)]
+    groups = [[k for k, m in enumerate(found) if a <= m.start() < b] for a, b in pairwise(bounds)]
+    if not all(groups):
+        return []
+    names = (
+        [" ".join((m.group("name") or m.group("tier")).lower().split()) for m in leads]
+        if leads
+        else [qualifiers[g[0]].lower() for g in groups]
+    )
+    if not all(names) or len(set(names)) != len(names):
+        return []
+    for g in groups:
+        own = [levels[k] for k in g]
+        words = [qualifiers[k].lower() for k in g]
+        by_level = PersonLevel.UNSPECIFIED not in own and len(set(own)) == len(own)
+        by_words = all(words) and len(set(words)) == len(words)
+        copay_then_share = len(g) == 2 and [found[k].re for k in g] == [_MONEY, _PERCENT]
+        if not (len(g) == 1 or by_level or by_words or copay_then_share):
+            return []
+    out = [""] * len(found)
+    for g, (a, b) in zip(groups, pairwise(bounds), strict=True):
+        for k in g:
+            out[k] = value[a:b].strip(" ;")
+    return out
+
+
 def _told_apart(
     value: str,
     found: list[re.Match[str]],
@@ -760,6 +817,35 @@ def _cell_problems(
         # (a proven "Coinsurance" column heading is not enough). SBCs: the form says (D-047)
         problems.append("percent_meaning_unproven")
     return problems
+
+
+def _proven_apart(
+    check: CodeCheck,
+    value: str,
+    found: list[re.Match[str]],
+    names: tuple[list[PersonLevel], list[str]],  # each amount's level and qualifier
+    base: dict[str, Any],
+) -> bool:
+    """Several amounts _told_apart cannot read: by person and network (_paired_readings), or
+    by statement (grouped_amounts). Then each reading carries the whole statement it is
+    printed in, never a neighbour's."""
+    levels, qualifiers = names
+    if _paired_readings(check, value, found, base["network_tier"], qualifiers) is not None:
+        return True
+    own = grouped_amounts(value, found, levels, qualifiers)
+    if own:
+        check.interpretations[-len(own) :] = [
+            replace(
+                r,
+                conditions=(*base["conditions"], statement),
+                # "Tier 2 $1,000/person ... for In-Network Providers.": its own network
+                network_tier=r.network_tier
+                if r.network_tier is not NetworkTier.UNSPECIFIED
+                else _only_network(statement),
+            )
+            for r, statement in zip(check.interpretations[-len(own) :], own, strict=True)
+        ]
+    return bool(own)
 
 
 def interpret(
@@ -883,10 +969,10 @@ def interpret(
                 printed=m.group(0),
             )
         )
-    pairs = (
-        _paired_readings(check, value, found, base["network_tier"], qualifiers)
-        if several and not _told_apart(value, found, levels, qualifiers, (money, pct))
-        else None
+    proven = (
+        several
+        and not _told_apart(value, found, levels, qualifiers, (money, pct))
+        and _proven_apart(check, value, found, (levels, qualifiers), base)
     )
     check.problems += _cell_problems(
         value,
@@ -896,7 +982,7 @@ def interpret(
         qualifiers=qualifiers,
         amounts=(money, pct),
         term_rules=term_rules,
-        paired=pairs is not None,
+        paired=proven,
     )
     if any(i.basis is Basis.UNCLEAR for i in check.interpretations):
         check.problems.append("basis_unclear")

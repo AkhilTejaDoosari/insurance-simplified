@@ -409,7 +409,7 @@ def _hidden_reason(w: dict[str, Any], page: Any, hidden: "list[HiddenChar]") -> 
 def read_layouts(pdf: bytes) -> list[PageLayout]:
     layouts = []
     hidden_by_page = hidden_chars(pdf)
-    with pdfplumber.open(io.BytesIO(pdf)) as doc:
+    with pdfplumber.open(io.BytesIO(pdf), raise_unicode_errors=False) as doc:
         for number, page in enumerate(doc.pages, start=1):
             printed: list[Word] = []
             hidden: list[tuple[str, str]] = []

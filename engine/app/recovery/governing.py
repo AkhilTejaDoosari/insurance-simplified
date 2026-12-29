@@ -132,10 +132,19 @@ _POINTER = re.compile(
     rf"(?:\s+(?:about|on|regarding)\s+(?P<topic>[^;:]{{2,80}}?))?"
     rf"|for\s+{_INFO}(?:\s+(?:about|on|regarding)\s+(?P<topic2>[^;:]{{2,80}}?))?,?\s+"
     rf"(?:please\s+)?(?:see|refer\s+to|visit|go\s+to)\s+(?:{_URL})"
+    rf"|for\s+{_INFO},?\s+(?:see|refer\s+to)\s+(?P<target2>[^;:]{{2,60}}?)\s+at\s+"
+    rf"(?:{_URL})(?:\s+[\w-]+/)?"  # an address broken over two printed lines
     rf"|see\s+a\s+list\s+of\s+covered\s+preventive\s+services\s+at\s+(?:{_URL})"
     r")\s*[.;]?\s*",
     re.I,
 )
+# A starred note ("*See Prescription Drug section") says what the page's own footnote for
+# the star says. The SBC form's footnote is itself an information pointer.
+_STAR_FOOTNOTE = re.compile(
+    rf"\W*?(?P<star>\*)?\s*for\s+{_INFO}\s+about\s+limitations\s+and\s+exceptions,?\s+see\b", re.I
+)
+_STAR_GAP = 18.0  # points: a quarter inch
+_STAR_NOTE = re.compile(r"\*\s*see\s+(?P<name>[A-Z][\w &/-]{2,60}?)\s+section\s*\.?\s*", re.I)
 # ... unless what it points to for more is itself a condition of the value
 _CONDITION_WORD = re.compile(
     r"limit|exclu|except|restrict|authori[sz]|certification|approv|requir|eligib|charge|"
@@ -458,17 +467,47 @@ def _only_information(sentence: str) -> bool:
     before = m.group("before").strip(" \u2020*")
     if before and not _WHOLE_CONDITION.fullmatch(before):
         return False
-    named = " ".join(filter(None, (m.group("target"), m.group("topic"), m.group("topic2"))))
+    named = " ".join(
+        filter(None, (m.group("target"), m.group("target2"), m.group("topic"), m.group("topic2")))
+    )
     return not _CONDITION_WORD.search(named)
 
 
-def _without_pointers(texts: Sequence[str]) -> list[str]:
+def starred_pages(all_units: Sequence[Unit], layouts: Sequence[PageLayout]) -> frozenset[int]:
+    """The pages that print the SBC form's starred footnote, "* For more information about
+    limitations and exceptions, see ...": the star on the footnote's line, just left of it."""
+    signs = {
+        layout.number: [w.box for w in layout.marks if w.text.strip("[( ") == "*"]
+        for layout in layouts
+    }
+    return frozenset(
+        u.page
+        for u in all_units
+        if (m := _STAR_FOOTNOTE.match(u.text))
+        and (
+            m["star"]
+            or any(
+                s.top < u.box[3] and u.box[1] < s.bottom and -1 <= u.box[0] - s.x1 <= _STAR_GAP
+                for s in signs.get(u.page, [])
+            )
+        )
+    )
+
+
+def _without_star_notes(text: str) -> str:
+    """``text`` without its starred section names; the caller has seen the footnote."""
+    return _STAR_NOTE.sub(lambda m: m[0] if _CONDITION_WORD.search(m["name"]) else " ", text)
+
+
+def _without_pointers(texts: Sequence[str], *, starred: bool = False) -> list[str]:
     """``texts`` without the sentences that only point to more information. They stay
     printed with the fact and stay in front of the judge; they just hold nothing. Each
     text is read on its own: a value without a full stop is not part of the sentence
     printed in the next cell."""
     if any(_UNSAID_CONDITION.search(t) for t in texts):
         return list(texts)
+    if starred:
+        texts = [_without_star_notes(t) for t in texts]
     return [" ".join(s for s in _SENTENCE.split(t) if not _only_information(s)) for t in texts]
 
 
@@ -480,6 +519,7 @@ def _cross_references(
     page: int | None = None,
     *,
     pointers: bool = False,
+    starred: bool = False,
 ) -> None:
     """Every sentence that sends the reader elsewhere must be located in this document
     before the row's reference condition is cleared: one located reference never clears
@@ -488,7 +528,7 @@ def _cross_references(
     only says where to read more holds nothing either (``_only_information``)."""
     joined = [" ".join(t.split()) for t in texts]
     whole = " ".join(joined)
-    text = " ".join(_without_pointers(joined)) if pointers else whole
+    text = " ".join(_without_pointers(joined, starred=starred)) if pointers else whole
     masked = _PAGE_COUNTER.sub(" ", text)
     refs = [s for s in _SENTENCE.split(masked) if CROSS_REFERENCE.search(s)]
     located = [_locate(g, s, all_units, n_pages, page) for s in refs]
@@ -627,13 +667,15 @@ def resolve(
     exclusions: Sequence[Unit] = (),
     page: int | None = None,
     pointers: bool = False,
+    starred: bool = False,
 ) -> Governing:
     """Governing context for one fact. ``texts``: its printed value and attached text;
     ``exclusions``: the document's exclusion list items (``exclusion_items``); ``page``:
     the fact's page (a reference "below"/"above" is located only when it is known);
-    ``pointers``: release the sentences that only say where to read more (SBCs)."""
+    ``pointers``: release the sentences that only say where to read more (SBCs);
+    ``starred``: the page's own footnote says a star means more information."""
     g = Governing()
-    _cross_references(g, texts, all_units, n_pages, page, pointers=pointers)
+    _cross_references(g, texts, all_units, n_pages, page, pointers=pointers, starred=starred)
     _exclusions(g, label, exclusions)
     _definitions(g, set(_terms(" ".join((label, *texts)))), all_units)
     return g
@@ -648,5 +690,6 @@ __all__ = [
     "resolve",
     "retrieve",
     "rrf",
+    "starred_pages",
     "units",
 ]

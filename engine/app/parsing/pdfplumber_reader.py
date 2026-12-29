@@ -20,7 +20,7 @@ class PdfplumberReader:
     def read(self, pdf: bytes) -> Document:
         pages = []
         tables = TableAssembler()
-        with pdfplumber.open(io.BytesIO(pdf)) as doc:
+        with pdfplumber.open(io.BytesIO(pdf), raise_unicode_errors=False) as doc:
             for number, page in enumerate(doc.pages, start=1):
                 text = page.extract_text() or ""
                 pages.append(
