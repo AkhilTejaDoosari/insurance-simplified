@@ -48,7 +48,7 @@ to detect abuse, where Google employees may review flagged content. Both longer 
 
 ## Phase 1: Setup
 
-- [ ] T001 Owner: answers for the start:
+- [x] T001 Owner: answers for the start:
   - yes to start this feature: **given** 2026-12-22
   - the site is non-commercial: **confirmed** 2026-12-22; no longer a condition: the site leaves Vercel's non-commercial plan (D-148)
   - who changes AWS: **decided** 2026-12-22 (D-145): only the approved GitHub workflow; `aws-view` only looks
@@ -154,7 +154,7 @@ Built before the launch, so the first live day is visible.
 - [x] T046 [US1] **Owner yes** (downloads and runs AWS's build tool): build the website with `@aws-amplifygen3/adapter-nextjs`, pinned; check `after()`, the middleware and the size. If it fails, stop: undo D-148
 - [x] T049 [US1] Database on AWS, code half (D-149): signed access, tables, hourly job with the site's warnings, privacy page, rule and documents
 - [x] T047 [US1] `.github/workflows/web-release.yml`: build, wait for approval in `production`, `aws amplifygen3 deploy --env production --prebuilt`; test its text like the engine release
-- [ ] T048 [US1] **Owner yes**: second bootstrap apply as `akhil-admin`: a release role for the website, the right to hand `insurance-app-web` to Amplify only, the database in both (the release role may create the backend and apply its tables; `boundary.json.tftpl` already lets the website connect to it), and Vercel's identity provider removed. The code is written; the owner's steps are runbook 0b, after PR 6 is merged
+- [x] T048 [US1] **Owner yes**: second bootstrap apply as `akhil-admin`: a release role for the website, the right to hand `insurance-app-web` to Amplify only, the database in both (the release role may create the backend and apply its tables; `boundary.json.tftpl` already lets the website connect to it), and Vercel's identity provider removed. The code is written; the owner's steps are runbook 0b, after PR 6 is merged
 - [x] T051 [US1] Fix what the audit before the launch found and the owner allowed (D-150)
 - [x] T052 [US3] AWS's hourly timer for the deletion, as code (D-151); it is created by T048 and T030 and seen working in T031
 - [x] T053 [US1] A PDF is opened in a process of its own (D-152); T030 uploads one real SBC to show that AWS allows it
@@ -181,7 +181,7 @@ Built before the launch, so the first live day is visible.
 
 ## Phase 9: Finish
 
-- [ ] T037 [P] Update `README.md` (live address, hosting picture, S3) and `docs/v2/demo-script.md`
+- [x] T037 [P] Update `README.md` (live address, hosting picture, S3) and `docs/v2/demo-script.md`
 - [ ] T038 Run every check in `AGENTS.md`, including `infra/`
 - [ ] T039 **Owner yes**: tag `v2.0.0`; write the 5-line "what we built and why" in this file's Log (FR-017)
 
@@ -205,10 +205,12 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
-- 2026-12-29 · correction to D-169, NOT LIVE · The name above a carried cell is looked up once; a cell that repeats its column's name can't confirm a value. New test fails without the change; ruff, mypy, licenses and all engine tests pass. Not measured on the SBC set: no paid run
+- 2026-12-29 · T032 · Day 2 of 3 (21:16 UTC): 30 session files in the AWS store, the oldest 22.0 hours, 0 over 24 and 0 over 26 hours. The files of the 03:31 look that had passed 24 hours are gone (by the deletion or because their session was closed; the list can't tell which). The `expire-sessions` runs of 01:04, 08:17 and 17:12 UTC answered 200 for both sites with 0 failed, and "Nothing to warn about"
+- 2026-12-29 · correction to D-169, NOT LIVE · The name above a carried cell is looked up once; a cell that repeats its column's name can't confirm a value. New test fails without the change; ruff, mypy, licenses and all engine tests pass. Free replays with saved answers, with and without the fix: no value differs on the 17 + 15 SBCs (3 runs, $0)
 - 2026-12-29 · the live retest's findings and the accuracy page (D-169, LIVE with the owner's yes: website run 52551872904, engine run 52551873063) · chat order, column name, reason log, upload note; page and README at 87.9% (400 and 398 of 454, 0 wrong on keyed values). Free replays: 17 + 15 SBCs unchanged. Engine checks green; web 2,496 unit tests, types and build green; e2e 95 passed, 11 skipped, 1 failed (`live.spec.ts:437`, a known local failure; green in CI). After the releases: site and engine healthy, the page shows 87.9%, the 10 questions and "I have chest pain" pass on the live samples at laptop and phone size. Not checked live: Molina's chat order and column name (a paid read).
-- 2026-12-29 · the second surgeon-fee row (D-170) and the deductible beside a price (D-171), NOT LIVE, waits for the owner's yes · 17 SBCs on screen 400 and 405 of 454,
+- 2026-12-29 · the second surgeon-fee row (D-170) and the deductible beside a price (D-171), LIVE with the owner's yes (website run 52615474511, engine run 52615474374; site and engine healthy; the 10 questions, "What do I pay before the plan helps?" and "I have chest pain" pass on the live samples at laptop and phone size; D-170 not checked with a live upload, a paid read) · 17 SBCs on screen 400 and 405 of 454,
   0 false verified; the sample plans' own data at laptop and phone size; web and engine checks in the commit message.
+- 2026-12-29 · the note beside the yearly limit (D-172), NOT LIVE, waits for the owner's yes on its wording · 2,532 unit tests, types and build pass; laptop and phone screenshots of both samples; `live.spec.ts:437` still fails locally as before.
 - 2026-12-29 · live site after website release 52525106349 (932f405) · the 10 questions and "I have chest pain" pass on the samples, laptop and phone size (question 10 with requests blocked in the page).
 - 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
@@ -219,7 +221,6 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 - 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-164 built on `claude/project-thread-048yb6`, not on `main`: a visit or day limit no longer hides the price; 395 → 402 of 454 confirmed, false verified 0; 15 other SBCs 620 → 656; the 105 released values match their pages. The owner said yes to the merge (05:27 UTC).
 - 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-163 checked with fresh votes on `claude/project-thread-048yb6`, not on `main`: read from scratch 395 of 454 confirmed, 393 on screen, false verified 0; 15 other SBCs 588 → 611 replayed the same way, none lost, the new values match their pages. Merged to `main` with the owner's yes; live since 05:12 UTC (runs 52453001689 and 52453001711, approved by the owner): site, engine and storage answer, the 10 questions and the 911 reply pass on the live samples, laptop and phone size. Skipped: a new paid reading on the live site.
 - 2026-12-28 · accuracy (owner's order; not a task of this feature) · D-163 built on `claude/project-thread-048yb6`, not on `main`: engine and web checks pass; saved answers replayed for $0, 333 → 343 of 454 keyed values, false verified 0. Waits for the owner: fresh judge votes, then the release.
-- 2026-12-29 · T032 · Day 2 of 3 (21:16 UTC): 30 session files in the AWS store, the oldest 22.0 hours, 0 over 24 and 0 over 26 hours. The files of the 03:31 look that had passed 24 hours are gone (by the deletion or because their session was closed; the list can't tell which). The `expire-sessions` runs of 01:04, 08:17 and 17:12 UTC answered 200 for both sites with 0 failed, and "Nothing to warn about"
 - 2026-12-29 · T031 done · The two sample plans on the live site against the saved reading on the owner's Mac (03:29 UTC, today's code): 79 of 79 and 60 of 60 facts identical, all other fields too, and both PDFs are the same bytes. Line 13: the server had stopped by itself at 03:31 UTC. Line 3 stays proven by AWS's firewall rules, not by an outside scan. T032: 12 session files, the oldest 9.9 hours, none over 26 hours (03:31 UTC; day 2 is checked again later on December 29). T035 (destroy and rebuild) is planned after 2.0.0; the owner may still change that
 - 2026-12-29 · T034 · Rollback on the live server, approved by the owner (run 52439523111, red as intended): an engine whose command only sleeps replaced the working one, did not become healthy within 120 s, and the server went back to 639d590 by itself. The engine's `/health` was away from 03:24:34 to 03:27:07 UTC: 2 min 33 s (SC-007: under 5 minutes). The switch for it (103c291) is out of the workflow again; no broken code was in the repository
 - 2026-12-29 · T030, T031, T038 · Visitor limits by address work on the live site (D-162, runs 52431141223 and 52433133466, 03:08 UTC): of 70 empty chat requests from one connection 60 passed and 10 were refused; 12 of 12 with a made-up `x-forwarded-for` and 3 of 3 with a made-up `cloudfront-viewer-address` refused. Until then the address counted was one of AWS's own servers, so this limit did not hold; the one per session did. Fifth wake 56 s: 58, 58, 59, 53, 56 s (SC-009). Local checks at 2f3836d: engine format, lint, types, licenses and tests pass; web types, lint, build and unit tests pass (one timed out while everything ran at once, passes alone); Terraform format and validate pass (no plan); browser tests 94 passed, 11 skipped, 1 fails on this Mac as before (`live.spec.ts:437`), GitHub's CI is green. **Left for T031:** the two samples compared with the local result; T038: `docker build engine`
@@ -328,4 +329,3 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 - Owner's explain checkpoint, "why false verified stays 0" · worth doing, later (owner, D-144); the 5-line summaries in each Log are the material for it.
 - A staging copy · not at this size: rollback and approval cover the risk.
 - "Not  covered" printed with two spaces is shown as Verified instead of "Not covered" (11 cells of one SBC, one run) · worth doing: small, wrong label, right meaning (D-170).
-- A yearly maximum printed below the deductible (both sample plans) · worth doing: say beside it that the deductible may not count towards it (D-171).

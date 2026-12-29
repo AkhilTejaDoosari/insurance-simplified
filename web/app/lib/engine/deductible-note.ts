@@ -44,7 +44,7 @@ function says(f: V2Fact): "applies" | "waived" | "silent" | "unclear" {
 }
 
 /** The overall deductible's facts that hold for this fact's plan level. */
-const overall = (f: V2Fact, doc: Doc) =>
+const overall = (f: V2Fact, doc: Pick<V2Document, "facts">) =>
   doc.facts.filter((d) => d.categoryKey === "ded" && (!d.planLevel || !f.planLevel || d.planLevel === f.planLevel));
 
 /** One person's overall deductible as printed, or "" when it is not proven to be one amount. */
@@ -53,6 +53,9 @@ function onePerson(facts: V2Fact[]): string {
   const amounts = new Set(facts.map((d) => ONE_PERSON.exec(d.quote)?.[1] ?? ""));
   return amounts.size === 1 ? [...amounts][0] : "";
 }
+
+/** One person's verified overall deductible for this fact's plan, or "" (limit-note.ts). */
+export const onePersonDeductible = (f: V2Fact, doc: Pick<V2Document, "facts">): string => onePerson(overall(f, doc));
 
 /** The SBC question "Are there other deductibles for specific services?" is answered "No". */
 const noOther = (doc: Doc) =>
