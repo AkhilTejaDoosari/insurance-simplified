@@ -4031,7 +4031,7 @@ SBCs: no fact changed. The live-test plan: 4 rows get their right column name.
 on the first row and the second is missing: 8 of the 17 keyed SBCs and the live-test plan. Reading the named group's row first finds them, but it also changes
 which pages the AI is asked to read (826 to 817 confirmed on saved answers, which can't answer the new questions), so it needs a paid run before it is kept.
 
-### D-170 — Two groups that print the same row are both read (2026-12-29, NOT LIVE)
+### D-170 — Two groups that print the same row are both read (2026-12-29, LIVE)
 
 The gap D-169 left open. A price is first proven on the row that sits beside the group the reader named ("If you have a hospital stay"), with no rule between
 them in the group's own column (`_in_named_group`, `verify.py`). Without a named group on the page the order is as before. **Measured (paid, $0.45 of the
@@ -4042,7 +4042,7 @@ on pages asked again, not the rule. No value on screen without a material condit
 **Found, not changed:** in one run 11 cells printed "Not  covered" with two spaces were shown as Verified "Not covered" instead of the state "Not covered". The
 accuracy page keeps 87.9% (D-169), because this measurement mixes saved and new answers.
 
-### D-171 — A price says when the deductible may come first (2026-12-29, NOT LIVE)
+### D-171 — A price says when the deductible may come first (2026-12-29, LIVE)
 
 The owner read the sample plans on a phone and took "20%" (Savings, $4,000 deductible) as cheaper for an ER visit than "$193, then 20%" (Standard, $515).
 1. **A sentence under the price, only as strong as the print** (`web/app/lib/engine/deductible-note.ts`). The price's own words say "after deductible": "You pay
