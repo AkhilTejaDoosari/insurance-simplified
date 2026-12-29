@@ -4012,7 +4012,7 @@ and read correctly, only its place under "Generic prescriptions" was wrong.
 **Measured (paid, $0.21):** the three plans that had lost their table, read from scratch: 168 of 231 values confirmed, on screen too (24 before the fix). Compared by
 hand with the printed pages, by Claude: 0 wrong, and no printed condition is missing. 63 stay "couldn't confirm".
 
-### D-169 — The public number is 87.9%, and what the live retest left open (2026-12-29)
+### D-169 — The public number is 87.9%, and what the live retest left open (LIVE 2026-12-29)
 
 1. **The accuracy page shows the live version.** SBC: 400 and 398 of 454 keyed values on screen, 399 on average = 87.9% (69.8% on 2026-12-21). False
 verified 0 on keyed values, conflicts 0, no confirmed value shown without a material condition the engine read. Two runs in which the AI read every document
