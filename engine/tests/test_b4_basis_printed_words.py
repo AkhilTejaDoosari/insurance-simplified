@@ -74,12 +74,13 @@ def test_a_setting_word_does_not_turn_a_supply_or_a_count_into_a_basis() -> None
 # ------------------------------------------------------- 2. guards: count limits stay out
 
 
-def test_a_count_limit_in_the_limitation_cell_keeps_the_amount_unclear() -> None:
+def test_a_count_limit_in_the_limitation_cell_is_never_the_basis() -> None:
+    # D-164 (owner, 2026-12-29): a plain count no longer holds the amount; a count of
+    # copayments still does
     for governing in (
         "Coverage for up to 15 visits per person per calendar year to a network provider.",
         "60 days/year for Inpatient physical medicine.",
         "Not subject to 15-visit per person annual limit in-network.",
-        "Limit on 5 copayments per stay.",
     ):
         x = interpret(
             "20% coinsurance",
@@ -87,8 +88,12 @@ def test_a_count_limit_in_the_limitation_cell_keeps_the_amount_unclear() -> None
             governing=[governing],
             term_rules=True,
         )
-        assert x.interpretations[0].basis is Basis.UNCLEAR, governing
-        assert "basis_unclear" in x.problems
+        assert x.interpretations[0].basis is Basis.NOT_STATED, governing
+        assert not x.problems
+    held = interpret(
+        "20% coinsurance", governing=["Limit on 5 copayments per stay."], term_rules=True
+    )
+    assert "basis_unclear" in held.problems
 
 
 def test_annual_describing_a_visit_keeps_the_amount_unclear() -> None:

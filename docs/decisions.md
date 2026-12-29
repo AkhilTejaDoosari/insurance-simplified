@@ -3910,7 +3910,7 @@ sent with a made-up one, the live site still saw the real address, on IPv4 and I
 the visitor, and they change from request to request. An IPv6 home network (/64) counts as one visitor. After every change of hosting or of this
 rule: send more requests than one limit allows, with and without a made-up address, and see both refused.
 
-### D-163 — More right values shown as Verified on an SBC (2026-12-28, BUILT ON A BRANCH; the release waits for the owner)
+### D-163 — More right values shown as Verified on an SBC (2026-12-28, LIVE 2026-12-29 with the owner's yes: engine run 52453001689, website run 52453001711)
 
 1. **A value stays with its own row.** A link's underline that runs under the space after its word is no longer read as a table line, a named
    row that is not found is never looked up by its group, and a label printed whole wins over a longer label that contains it.
@@ -3938,9 +3938,24 @@ values. Not known until fresh votes: how many of those the judge confirms.
 confirmed, 382 on screen. The same reads with rules 5-7: 395 and 393. The saved runs: 388 and 387, then 400 and 398. False verified 0 on keyed values (value,
 column, basis, clauses), conflicts 0, no verified value shown without a material condition. A line has moved between runs because the models answer a
 little differently each time.
-**Not only these 17:** 15 other SBCs with no answer key, never used to build the rules, same saved reads with the old and the new code: 588 → 620
-confirmed, none lost. All 32 new values were compared with their printed pages by Claude: value, row, column and printed conditions match. One of the 15
+**Not only these 17:** 15 other SBCs with no answer key, never used to build the rules, same saved reads with the old and the new code: 588 → 611
+confirmed, none lost, both replayed the same way (corrected 2026-12-29: 620 is the paid run, 9 of its values are missing from any replay). All 32 values
+the paid run adds were compared with their printed pages by Claude: value, row, column and printed conditions match. One of the 15
 could not be read at all before rule 7 (its count under the old code uses rule 7, so the 588 is generous). Skipped: the second company's line
 grading (OpenAI), not approved for this check.
 **Still held, by rule:** 22 keyed values where the limitations cell prints a visit or day limit, or the copay is per prescription or per test
 (D-047, D-130).
+
+### D-164 — A visit or day limit no longer hides the price on an SBC (owner's yes to build, 2026-12-29; BUILT ON A BRANCH, the release waits for the owner)
+
+Changes D-047 and D-130 for one case. When the limitations cell only counts a service ("Limited to 60 visits per calendar year", "30 days/admission", "one
+pair of glasses/year"), the price beside it is shown as Verified with that limit printed as its condition. The limit's period is still never the price's own
+basis: the price says "basis not stated in document" when it prints none.
+
+**Still held:** a clause that also speaks of money (a dollar amount, copay, coinsurance, deductible, charge, fee, penalty), such as "Limit of 5 copayments per
+stay"; a count without its period ("Physician visits limited to one per day"); a copay per prescription or per test; any document that is not an SBC.
+Two test assertions that stated the old rule were changed with it (`test_semantic.py`, `test_b4_basis_printed_words.py`); `test_count_limits.py` is new.
+
+**Measured (2026-12-29, fresh judge votes, $0.34).** 17 keyed SBCs, 454 keyed values: 395 → 402 confirmed, 393 → 400 on screen, false verified 0 on keyed values,
+conflicts 0, no line lost. 15 other SBCs without an answer key: 620 → 656, none lost. The 105 values the rule released (69 and 36) were compared with their printed
+pages by Claude, and code checked that each carries its printed limit: 105 of 105.

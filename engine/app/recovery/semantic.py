@@ -362,6 +362,36 @@ def amount_role(label: str, value: str) -> str | None:
     return None
 
 
+# A limit on how much of a service is covered: "60 visits per calendar year", "one pair of
+# glasses/year", "100 visits annual max", "45 visit maximum per plan year" (owner 2026-12-29,
+# D-164). It counts a service, so its period is not what the member pays per. Closed list.
+_COUNT = r"(?:\d{1,3}|one|two|three|four|five|six|ten|twelve|twenty|thirty|sixty|ninety)"
+_COUNTED = r"(?:visits?|days?|exams?|treatments?|sessions?|pairs?|screenings?|cleanings?)"
+_COUNT_PERIOD = (
+    r"(?:(?:per|/|each|every)\s*(?:(?:calendar|plan|benefit|policy|contract)\s+)?"
+    r"(?:years?|periods?|admissions?|stays?|confinements?|days?)\b"
+    r"|\bannual(?:ly)?\b|\blifetime\b)"
+)
+_COUNT_LIMIT = re.compile(
+    rf"\b{_COUNT}[\s-]*(?:[a-z][\w/,-]*\s+){{0,5}}?{_COUNTED}\b"
+    rf"(?:\s*/?\s*[a-z][\w,-]*){{0,8}}?\s*{_COUNT_PERIOD}(?:\s+(?:limit|max(?:imum)?)\b)?",
+    re.I,
+)
+# words about money in the same clause: the count may then say what is paid, and when
+_COST_WORDS = re.compile(
+    r"\$|%|\bco-?pay|\bco-?insurance|\bdeductible|\bcost|\bcharge|\bpay|\bfee\b|\bpenalt"
+    r"|\bfree\b|\bwaive|\bamounts?\b|\bprice",
+    re.I,
+)
+
+
+def _without_count_limits(text: str) -> str:
+    """Governing words without their plain service-count limits. A clause that also speaks of
+    money keeps its words, so a basis printed there still holds the value."""
+    clauses = re.split(r"(?<=[.;])\s+", text)
+    return " ".join(c if _COST_WORDS.search(c) else _COUNT_LIMIT.sub(" ", c) for c in clauses)
+
+
 def _basis(
     value: str,
     label: str,
@@ -378,7 +408,8 @@ def _basis(
     (``term_rules``), the named SBC term rules. A basis the contract cannot hold, or two
     different bases in the same words, is unclear. Governing text printed elsewhere never
     gives a basis - a limitation such as "20 visits per year" is not a copay's basis - but
-    when it prints one, it may define this amount's: unclear, never "not stated". Nothing
+    when it prints one, it may define this amount's: unclear, never "not stated" (on an SBC
+    a plain visit or day limit is not one: ``_without_count_limits``, D-164). Nothing
     printed anywhere near the amount: ``not_stated`` (shown so, never guessed; D-047).
     ``context``: heading lines above the amount and the document's governing lines
     (app.recovery.page_context). When one prints a basis, it may define this amount's:
@@ -402,6 +433,8 @@ def _basis(
         # form's "other deductibles for specific services" print no period: no term rule
         # (owner's SBC key answer 1, 2026-11-29)
         return Basis.PER_YEAR, "term:annual_limit"
+    if term_rules:  # SBCs: a visit or day limit is shown beside the value, never holds it
+        governing = [_without_count_limits(t) for t in governing]
     if any(_printed_basis(t, "governing") is not None for t in governing):
         return Basis.UNCLEAR, "governing:may_define"
     if any(prints_basis(t) for t in context or ()):

@@ -39,10 +39,10 @@ def test_out_of_network_header() -> None:
 def test_a_limitation_never_gives_a_copay_its_basis() -> None:
     c = interpret("$45 copay", governing=["Limited to 20 visits per year."], term_rules=True)
     (r,) = c.interpretations
-    # the limitation's "per year" is never the copay's basis; since it may define one,
-    # the basis is unclear (couldn't confirm), not "not stated"
-    assert r.basis is Basis.UNCLEAR and r.basis_source == "governing:may_define"
-    assert not c.passed
+    # the limitation's "per year" counts visits: never the copay's basis, and since D-164
+    # (owner, 2026-12-29) no longer a reason to hold the copay either
+    assert r.basis is Basis.NOT_STATED and r.basis_source == "none"
+    assert c.passed
 
 
 def test_annual_limits_take_their_basis_from_the_printed_label() -> None:
