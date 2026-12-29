@@ -76,11 +76,17 @@ function printedWho(quote: string): string[] {
   return [before, after].filter((w): w is string => !!w).map((w) => w.toLowerCase().replace(/\s+/g, " "));
 }
 
+/** The SBC form's first table has one value column, printed "Answers". */
+const ANSWERS_COLUMN = /^\s*answers\s*$/i;
+
 /** The value shown for a fact with this reading: a basis not stated shows the printed
  *  words as they stand, then the note - never a guessed basis. A named basis is said only
  *  when the value or its column prints it, and a person or network printed with the amount
  *  is kept (beta.1 step 1, owner 2026-12-12: "$500 per person", never an added "per
- *  year"). "" with no value. */
+ *  year"). A cell that prints several amounts ("$1,500 individual / $3,000 family",
+ *  "$60 copay/visit (lab) $185 copay/visit (x-ray)") is shown as printed, whole, when the
+ *  cell itself prints the basis or it answers one of the SBC form's own questions: every
+ *  amount keeps its own words. "" with no value. */
 export function shownValue(
   f: Pick<V2Fact, "quote" | "value"> & Partial<Pick<V2Fact, "column" | "planLevel" | "person">>,
 ): string {
@@ -90,6 +96,8 @@ export function shownValue(
   const words = (v.kind === "amount" || v.kind === "percent" || v.kind === "count") && f.quote;
   if (!words) return display(v);
   const printedBasis = BASIS_PRINTED[v.basis]?.test([f.quote, f.column ?? "", f.planLevel ?? "", f.person ?? ""].join(" "));
+  const wholeCell = BASIS_PRINTED[v.basis]?.test(f.quote) || ANSWERS_COLUMN.test(f.column ?? "");
+  if (printedAmountCount(f.quote) > 1 && wholeCell) return f.quote;
   const n = v.number == null ? null : Number(v.number);
   const head =
     v.kind === "amount" ? (n == null ? (v.text ?? "") : money(n)) : v.kind === "percent" ? `${n}%` : (v.text ?? String(n));

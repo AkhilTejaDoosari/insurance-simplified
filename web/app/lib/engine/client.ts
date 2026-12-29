@@ -370,7 +370,7 @@ export function toV2Documents(
       if (!printed || !ev) continue;
       const planLevel = levelName(ex, fact);
       const person = fact.qualifiers?.covered_person ?? "";
-      const state = shownState(fact.state, printed.text, shownValue({ quote: printed.text, value: fact.value ?? null }));
+      const state = shownState(fact.state, printed.text, shownValue({ quote: printed.text, value: fact.value ?? null, column: printed.column_header ?? "" }));
       // the box of the very evidence item that gives the page (never another item's)
       const box = validBox(ev.bbox);
       const shown: V2Fact = {

@@ -608,12 +608,18 @@ def column_header(header: Occurrence) -> str:
 
 
 def _labels(candidate: Candidate, layout: PageLayout) -> list[Occurrence]:
-    texts = [t for t in (candidate.label, *reversed(candidate.group_labels)) if t.strip()]
-    for text in texts[:2]:  # the row's own label; when blank, its group label
-        found = locate(layout, text)
-        if found:
-            return found
-    return []
+    """Where the row's own label is printed; only when it is blank, its group label. A
+    named row that is not found is never looked up by its group instead: the group's
+    label sits beside another of its rows, and the value would be read from that one
+    (dbd77c91 p2: "Preventive care" bound to the "Specialist visit" cells).
+
+    A cell that prints the label whole is the row; a longer cell that only holds its
+    words ("Inpatient Physician/surgeon fees") is another row and is used only when no
+    cell prints the label whole."""
+    text = next((t for t in (candidate.label, *reversed(candidate.group_labels)) if t.strip()), "")
+    found = locate(layout, text)
+    whole = [o for o in found if o.bounded and norm(o.cell_text) == norm(text)]
+    return whole or found
 
 
 def _rest_of_cell(val: Occurrence, lab: Occurrence, head: Occurrence, same_page: bool) -> str:

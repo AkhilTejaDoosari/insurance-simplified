@@ -122,6 +122,38 @@ _NAMED_DOCUMENT = re.compile(
     rf"(?P<name>(?:{_NOT_A_NAME_WORD}[\w\u2019'-]+\s+){{0,5}}?{_DOCUMENT_NOUN})\b",
     re.I,
 )
+# Information pointers (accuracy batch, 2026-12-28): a sentence that only says where to
+# read more states no condition of its own. The whole sentence must read as one of these.
+_INFO = r"(?:more|additional|further)\s+(?:information|details?)"
+_URL = r"(?:https?://|www\.)\S+|[\w-]+(?:\.[\w-]+)*\.(?:com|gov|org|net)\b\S*"
+_POINTER = re.compile(
+    rf"(?P<before>.*?)\W*\b(?:please\s+)?(?:"
+    rf"(?:see|refer\s+to)\s+(?P<target>[^;:]{{2,80}}?)\s+for\s+{_INFO}"
+    rf"(?:\s+(?:about|on|regarding)\s+(?P<topic>[^;:]{{2,80}}?))?"
+    rf"|for\s+{_INFO}(?:\s+(?:about|on|regarding)\s+(?P<topic2>[^;:]{{2,80}}?))?,?\s+"
+    rf"(?:please\s+)?(?:see|refer\s+to|visit|go\s+to)\s+(?:{_URL})"
+    rf"|see\s+a\s+list\s+of\s+covered\s+preventive\s+services\s+at\s+(?:{_URL})"
+    r")\s*[.;]?\s*",
+    re.I,
+)
+# ... unless what it points to for more is itself a condition of the value
+_CONDITION_WORD = re.compile(
+    r"limit|exclu|except|restrict|authori[sz]|certification|approv|requir|eligib|charge|"
+    r"\bcosts?\b|copay|coinsurance|deductible|maximum|not\s+cover|penalt|\bpay",
+    re.I,
+)
+# The only words allowed before a pointer in its sentence: a condition printed whole
+_WHOLE_CONDITION = re.compile(
+    r"\W*(?:prior\s+authorization|pre-?authorization|pre-?certification)\s+"
+    r"(?:may\s+be|is)\s+required\W*",
+    re.I,
+)
+# "Limits apply." names a condition without saying it: a pointer beside it stays held
+_UNSAID_CONDITION = re.compile(
+    r"\b(?:limits?|limitations?|restrictions?|exclusions?|exceptions?|conditions?)\s+"
+    r"(?:may\s+|also\s+)?apply\b",
+    re.I,
+)
 _REFERRED = ("see", "refer to", "refers to", "referred to", "check")
 # a printed page counter ("Page 3 of 7", a footer read into a note) points nowhere
 _PAGE_COUNTER = re.compile(
@@ -417,18 +449,52 @@ def _locate(
     return ok and bool(spans) and not more and not CROSS_REFERENCE.search(rest)
 
 
+def _only_information(sentence: str) -> bool:
+    """The sentence only says where to read more: it names no condition, points at
+    nothing in this document, and says nothing else but a condition printed whole."""
+    m = _POINTER.fullmatch(sentence)
+    if m is None or _IN_DOCUMENT.search(sentence):
+        return False
+    before = m.group("before").strip(" \u2020*")
+    if before and not _WHOLE_CONDITION.fullmatch(before):
+        return False
+    named = " ".join(filter(None, (m.group("target"), m.group("topic"), m.group("topic2"))))
+    return not _CONDITION_WORD.search(named)
+
+
+def _without_pointers(texts: Sequence[str]) -> list[str]:
+    """``texts`` without the sentences that only point to more information. They stay
+    printed with the fact and stay in front of the judge; they just hold nothing. Each
+    text is read on its own: a value without a full stop is not part of the sentence
+    printed in the next cell."""
+    if any(_UNSAID_CONDITION.search(t) for t in texts):
+        return list(texts)
+    return [" ".join(s for s in _SENTENCE.split(t) if not _only_information(s)) for t in texts]
+
+
 def _cross_references(
-    g: Governing, joined: str, all_units: Sequence[Unit], n_pages: int, page: int | None = None
+    g: Governing,
+    texts: Sequence[str],
+    all_units: Sequence[Unit],
+    n_pages: int,
+    page: int | None = None,
+    *,
+    pointers: bool = False,
 ) -> None:
     """Every sentence that sends the reader elsewhere must be located in this document
     before the row's reference condition is cleared: one located reference never clears
     another that is not (not found -> stays held). A printed page counter ("Page 2 of 7")
-    points nowhere: it neither locates nor holds."""
-    text = " ".join(joined.split())
+    points nowhere: it neither locates nor holds. ``pointers`` (an SBC): a sentence that
+    only says where to read more holds nothing either (``_only_information``)."""
+    joined = [" ".join(t.split()) for t in texts]
+    whole = " ".join(joined)
+    text = " ".join(_without_pointers(joined)) if pointers else whole
     masked = _PAGE_COUNTER.sub(" ", text)
     refs = [s for s in _SENTENCE.split(masked) if CROSS_REFERENCE.search(s)]
     located = [_locate(g, s, all_units, n_pages, page) for s in refs]
-    if _EXTERNAL.search(joined):
+    if text != whole and not CROSS_REFERENCE.search(masked) and not _EXTERNAL.search(text):
+        g.conditions_remove.append("cross_reference_unresolved")
+    elif _EXTERNAL.search(text):
         g.conditions_add.append("external_reference")  # outside material: stays open
         g.conditions_remove.append("cross_reference_unresolved")
     elif (
@@ -560,12 +626,14 @@ def resolve(
     n_pages: int,
     exclusions: Sequence[Unit] = (),
     page: int | None = None,
+    pointers: bool = False,
 ) -> Governing:
     """Governing context for one fact. ``texts``: its printed value and attached text;
     ``exclusions``: the document's exclusion list items (``exclusion_items``); ``page``:
-    the fact's page (a reference "below"/"above" is located only when it is known)."""
+    the fact's page (a reference "below"/"above" is located only when it is known);
+    ``pointers``: release the sentences that only say where to read more (SBCs)."""
     g = Governing()
-    _cross_references(g, " ".join(texts), all_units, n_pages, page)
+    _cross_references(g, texts, all_units, n_pages, page, pointers=pointers)
     _exclusions(g, label, exclusions)
     _definitions(g, set(_terms(" ".join((label, *texts)))), all_units)
     return g

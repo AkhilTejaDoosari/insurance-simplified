@@ -2088,7 +2088,7 @@ class RecoveryPipeline:
         # D-136: only an SBC's empty limitation cell may be proven to mean no limitations
         sbc_form = classify(layouts).kind is DocumentKind.SBC
         facts = link(rec.facts, layouts, rec.verdicts, sbc=sbc_form)
-        _governing(facts, clauses, layouts)
+        _governing(facts, clauses, layouts, sbc=sbc_form)
         self._checked(
             sha,
             facts,
@@ -2337,9 +2337,14 @@ def _shown_rows(facts: list[VerifiedFact], clauses: list[ClauseFact]) -> set[tup
 
 
 def _governing(
-    facts: list[VerifiedFact], clauses: list[ClauseFact], layouts: list[PageLayout]
+    facts: list[VerifiedFact],
+    clauses: list[ClauseFact],
+    layouts: list[PageLayout],
+    *,
+    sbc: bool = False,
 ) -> None:
-    """P1-01: context printed elsewhere in the document (see governing.py)."""
+    """P1-01: context printed elsewhere in the document (see governing.py). ``sbc``: on
+    the federal form a sentence that only says where to read more holds nothing."""
     all_units = units(layouts)
     excluded = exclusion_items(all_units, layouts)
     complete = not scanned_pages(layouts)  # lane X: a page without text proves nothing absent
@@ -2363,6 +2368,7 @@ def _governing(
             n_pages=len(layouts),
             exclusions=excluded,
             page=fact.page if isinstance(fact, ClauseFact) else fact.fact.page,
+            pointers=sbc,
         )
         fact.context += [t for _p, t in g.context]
         fact.definitions += [t for _p, t in g.definitions]

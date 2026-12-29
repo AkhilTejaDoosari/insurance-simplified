@@ -477,6 +477,26 @@ def _tier(header: str) -> NetworkTier:
     return NetworkTier.UNSPECIFIED
 
 
+# "$1,800/person or $3,600/family for In-Network Providers." closes on the network that
+# every amount before it is for
+_FOR_NETWORK = re.compile(r"\bfor\s+(?:in|out[-\s]of|non)[-\s]network\s+providers?\W*$", re.I)
+
+
+def _answer_tier(value: str, header: str) -> NetworkTier:
+    """The network of an SBC "Answers" value, whose column names none: read from the
+    value only when it is one statement that ends "for In-Network Providers" and prints
+    no other network. Anything else stays unspecified (the judge decides)."""
+    tier = _tier(header)
+    if tier is not NetworkTier.UNSPECIFIED or header.strip().casefold() != "answers":
+        return tier
+    closing = _FOR_NETWORK.search(value)
+    if closing is None or re.search(
+        r"network|participating|[.;]\s", value[: closing.start()], re.I
+    ):
+        return tier
+    return _tier(closing.group(0))
+
+
 def _level(word: str | None) -> PersonLevel:
     if word is None:
         return PersonLevel.UNSPECIFIED
@@ -759,7 +779,7 @@ def interpret(
     governing = governing or []
     negated, conditions, problems = _negation(value, governing, prose)
     base: dict[str, Any] = {
-        "network_tier": _tier(header),
+        "network_tier": _answer_tier(value, header),
         "negated": negated,
         "conditions": conditions,
     }

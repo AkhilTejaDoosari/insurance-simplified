@@ -158,15 +158,22 @@ BULLETS = frozenset("\u2022\u25cf\u25aa\u25a0\u25e6\u2023\u2043\uf0b7\uf0a7")
 THIN = 2.5  # a filled rectangle this thin is a drawn border, not a background
 
 
+# a linked word's underline also runs under the space printed after it (dbd77c91 p2:
+# "Preventive " ends 3.4 pt past the word): up to this share of the word's height
+TRAILING_SPACE = 0.35
+
+
 def _is_underline(y: float, a: float, b: float, words: list[Word]) -> bool:
     above = [
         w
         for w in words
         if -2.5 <= y - w.box.bottom <= UNDERLINE_GAP and w.box.x1 > a - 1 and w.box.x0 < b + 1
     ]
-    return bool(above) and (
-        min(w.box.x0 for w in above) - 3 <= a and b <= max(w.box.x1 for w in above) + 3
-    )
+    if not above:
+        return False
+    last = max(above, key=lambda w: w.box.x1).box
+    space = max(3.0, TRAILING_SPACE * (last.bottom - last.top))
+    return min(w.box.x0 for w in above) - 3 <= a and b <= last.x1 + space
 
 
 DARK = 0.55  # fill luminance below this reads as a solid band, not a page tint
