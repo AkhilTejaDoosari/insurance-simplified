@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · live test, second part · D-167: an exclusions list's "Not covered" no longer hides an unconfirmed table price; a PDF link of an ended session shows a plain sentence. Not yet checked on the Northwestern PDF.
 - 2026-12-29 · live test with six public SBCs · D-166: an Indian Health Care Provider price is no longer the headline (11 wrong headlines on 3 of 17 SBCs, now 0), a second upload in the same tab no longer crashes, "Waiting…" no longer shows beside read documents; new unit and browser tests (the crash test fails on the old code).
 - 2026-12-29 · security review of D-164 · its visit-limit pattern could hang on a crafted word (40 letters: 8 s); fixed before any release, 5,000 letters now about 1 ms, the 406 real limit clauses read the same; timing test added.
 - 2026-12-29 · the owner's first live upload (public Purdue Global SBC) · D-165: quotes keep "+", "/" and "&" (144 quotes on 32 SBCs), web addresses split over two lines are quoted whole; free replays 402 of 454, false verified 0. Its 6 maternity rows pass every code check, so the judge step held them; the reason was not readable (log access denied).
@@ -307,6 +308,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 ## Parked (not in scope; one line each with a verdict)
 
 - Join the two halves of a condition cut by a page break (D-154), a coverage example's amount quoted for coinsurance, words with a space inside ("cha rge") · worth doing, with the accuracy work.
+- A second upload in another tab ends the first session (one capability cookie per browser) · worth doing, needs the owner's yes: it changes the session-auth model.
 - Name the network level (Tier 1, preferred) beside a headline price when a plan prints two in-network levels · worth doing, needs the owner's wording (D-166).
 - Read more of the Columbia Hawaii PPO layout, and warn when most of a plan wasn't read · worth doing: the live test found 29 of about 90 benefits.
 - A condition from the notes column keeps its lone marks ("&", "/") · worth doing, small: it changes the judge's question, so it needs a paid check (D-165).

@@ -3985,3 +3985,13 @@ every earlier "0" missed this. Not changed: on plans with two in-network levels 
 headline and the row does not name the level; that is a question for the owner.
 
 Also fixed: a second upload in the same tab crashed the page (the first results' plan ids outlived them), and "Waiting…" beside documents already read.
+
+### D-167 — The exclusions list's "Not covered" gives way to an unconfirmed price in the table (2026-12-29)
+
+The live test saw "Generic prescriptions: Not covered" on a plan whose table prints $10 on page 3 and whose exclusions list names prescription drugs on page 7.
+"Not covered" ranks above "Couldn't confirm", so with the $10 not confirmed the list won the row. Now, when the price table also prints the benefit and its
+price isn't confirmed, the row says "Couldn't confirm - check page N" and the list's line keeps its own row; a confirmed price still wins. This is the likely
+cause, read from the code: that PDF is not in our test set, so it is not yet checked on it. Saying "Conflicting" instead would be an engine rule, not built.
+**Measured (free, saved runs):** no such pair on the 17 keyed or the 15 other SBCs, so nothing changes there.
+
+Also: a PDF link opened in a tab after its session ended shows the plain sentence, not the raw answer with its code; the status is still 401.

@@ -23,6 +23,9 @@ export function indianHealthOnly(f: Pick<V2Fact, "column">): boolean {
   return /indianhealth|ihcp|tribalhealth/.test(c) && !/non(?:ihcp|indian|tribal)/.test(c);
 }
 
+/** "Not covered" read from the document's list of excluded services: it has no price column. */
+export const excludedByList = (f: HeadlineFact): boolean => f.state === "not_covered" && !f.column.trim();
+
 export interface Headline<T> {
   /** The fact the row is about (its page and printed words). */
   fact: T;
@@ -33,7 +36,11 @@ export interface Headline<T> {
 
 /** `facts`: one plan's facts of one benefit, strongest state first. */
 export function headlineOf<T extends HeadlineFact>(facts: readonly T[]): Headline<T> | null {
-  const other = facts.find((f) => !f.outOfNetwork && !indianHealthOnly(f));
+  const own = facts.filter((f) => !f.outOfNetwork && !indianHealthOnly(f));
+  // the price table prints this benefit too, but its price isn't confirmed: the document may
+  // contradict itself, so the list's "Not covered" is not the plan's answer (D-167)
+  const priced = own.find((f) => f.column.trim() && !settled(f));
+  const other = own[0] && excludedByList(own[0]) && priced ? priced : own[0];
   const out = facts.find((f) => f.outOfNetwork);
   // only an Indian Health Care Provider price: the row says the in-network one wasn't confirmed
   if (!other) return out ? { fact: out, out } : facts.length ? { fact: facts[0] } : null;

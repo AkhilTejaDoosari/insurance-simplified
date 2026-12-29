@@ -30,3 +30,21 @@ describe("GET /api/document", () => {
     expect(decodeURIComponent(header.split("UTF-8''")[1])).toBe(filename.toWellFormed());
   });
 });
+
+describe("a PDF link opened after its session ended", () => {
+  const open = (accept: string) =>
+    GET(new NextRequest("http://localhost/api/document/x/doc-1/x.pdf", { headers: { accept } }), {
+      params: Promise.resolve({ sessionId: "ended", documentId: "doc-1" }),
+    });
+  it("in a browser tab it is a plain sentence, still refused", async () => {
+    const res = await open("text/html,application/xhtml+xml,*/*;q=0.8");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(await res.text()).toBe("This session has ended or can't be opened here. Please upload your documents again.");
+  });
+  it("the app's own requests keep the JSON answer", async () => {
+    const res = await open("*/*");
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe("SESSION_AUTH_REQUIRED");
+  });
+});

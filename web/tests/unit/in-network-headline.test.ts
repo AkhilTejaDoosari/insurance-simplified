@@ -203,3 +203,23 @@ describe("a price only for Indian Health Care Providers", () => {
     expect(screenRows([d]).rowOf("d", "d", "non")).toMatchObject({ label: "ER visit", quote: "40% coinsurance" });
   });
 });
+
+/** Live test 2026-12-29 (D-167): a plan's price table prints a price for a benefit its list of
+ *  excluded services also names; with the price not confirmed the row said "Not covered". */
+describe("the exclusions list against an unconfirmed price", () => {
+  const listed = fact("list", "Emergency services", null, { state: "not_covered", column: "", page: 5 });
+  it("is not the answer: the row says the price isn't confirmed; the list keeps its own row", () => {
+    expect(headlineOf([listed, innUnsure])).toEqual({ fact: innUnsure });
+    const B = bundleFromEngine([doc("d", [listed, innUnsure])]);
+    expect(B.FACTS.d.er).toMatchObject({ s: "u", p: 3 });
+    expect(Object.values(B.FACTS.d).filter((c) => c!.s === "x")).toHaveLength(1);
+  });
+  it("stands when the table prints nothing for it, or itself says not covered", () => {
+    expect(headlineOf([listed])).toEqual({ fact: listed });
+    const cell = { ...inn, state: "not_covered" as const };
+    expect(headlineOf([cell, innUnsure])).toEqual({ fact: cell });
+  });
+  it("a confirmed price stays the headline", () => {
+    expect(headlineOf([inn, listed])).toEqual({ fact: inn });
+  });
+});

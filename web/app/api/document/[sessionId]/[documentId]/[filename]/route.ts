@@ -29,10 +29,24 @@ function inlineFilename(name: string): string {
   return `inline; filename="${plain}"; filename*=UTF-8''${real}`;
 }
 
-export async function GET(
+type Params = { params: Promise<{ sessionId: string; documentId: string }> };
+
+/** The link is opened in a browser tab too: there a refusal is its plain sentence, never the
+ *  raw answer with its code (constitution VIII; live test 2026-12-29). Same status. */
+export async function GET(request: NextRequest, context: Params) {
+  const answer = await serve(request, context);
+  if (answer.ok || !request.headers.get("accept")?.includes("text/html")) return answer;
+  const body = (await answer.clone().json().catch(() => null)) as { error?: { message?: string } } | null;
+  return new NextResponse(body?.error?.message ?? PUBLIC_MESSAGES.INTERNAL_ERROR, {
+    status: answer.status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" },
+  });
+}
+
+async function serve(
   request: NextRequest,
-  { params }: { params: Promise<{ sessionId: string; documentId: string }> }
-) {
+  { params }: Params,
+): Promise<NextResponse> {
   const requestId = newRequestId();
   const { sessionId, documentId } = await params;
 
