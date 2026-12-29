@@ -3909,14 +3909,14 @@ AWS Amplify delivers through CloudFront, which adds its own server's address aft
 the last in `x-forwarded-for`. After every change of hosting or of this rule: send more requests than one limit allows, with and without a
 made-up address, and see both refused.
 
-### D-163 — More right values shown as Verified on an SBC (2026-12-28, BUILT ON A BRANCH; waits for the owner)
+### D-163 — More right values shown as Verified on an SBC (2026-12-28, BUILT ON A BRANCH; the release waits for the owner)
 
 1. **A value stays with its own row.** A link's underline that runs under the space after its word is no longer read as a table line, a named
    row that is not found is never looked up by its group, and a label printed whole wins over a longer label that contains it.
 2. **"For more information" is not a condition.** On an SBC, a sentence that only says where to read more no longer holds the value ("Refer to the
    policy for more information about Virtual Care Services"). It stays printed with the value and the judge still reads it. Still held: any
    reference that names a limit, an exclusion, an approval or a charge, points into the same document, or stands beside "limits apply".
-   This changes part of the rule D-105 kept, so it needs the owner's yes.
+   This changes part of the rule D-105 kept (owner's yes, 2026-12-29).
 3. **Several amounts, shown whole.** "$1,500 individual / $3,000 family" is shown as printed when it answers one of the form's own questions or the
    cell prints its basis, so D-083's rule (every amount with its words) is met instead of hiding it.
 4. **The network an answer ends with** ("for In-Network Providers") is read from the answer.
@@ -3925,3 +3925,21 @@ Measured with saved AI answers only ($0, no new judge votes), 17 keyed SBCs, 454
 (348 from the run with one call at a time, which has no replay of the old code). On screen, both with the new screen rule: 332 → 342. False verified 0
 on keyed values; false conflicts between rows 23 → 0. A value whose judge question changed has no saved vote and counts as not shown: 45 and 40
 values. Not known until fresh votes: how many of those the judge confirms.
+
+**Second batch (2026-12-29).**
+
+5. **A cell with several statements.** Each amount keeps the whole statement it is printed in, and the one network that statement names.
+6. **A star that only means "for more information".** When the page's own footnote says so, "*See Therapy Services section" is read as rule 2 reads a
+   sentence. With no such footnote on the page the value stays held. This is one step past the wording the owner approved for rule 2.
+7. **A link label the PDF library cannot decode** no longer stops the whole read; only the link's box is used.
+
+**Paid check (2026-12-29, $3.31 of a $4 cap, Anthropic and Google), 17 keyed SBCs, 454 keyed values.** Read from scratch with rules 1-4: 383
+confirmed, 382 on screen. The same reads with rules 5-7: 395 and 393. The saved runs: 388 and 387, then 400 and 398. False verified 0 on keyed values (value,
+column, basis, clauses), conflicts 0, no verified value shown without a material condition. A line has moved between runs because the models answer a
+little differently each time.
+**Not only these 17:** 15 other SBCs with no answer key, never used to build the rules, same saved reads with the old and the new code: 588 → 620
+confirmed, none lost. All 32 new values were compared with their printed pages by Claude: value, row, column and printed conditions match. One of the 15
+could not be read at all before rule 7 (its count under the old code uses rule 7, so the 588 is generous). Skipped: the second company's line
+grading (OpenAI), not approved for this check.
+**Still held, by rule:** 22 keyed values where the limitations cell prints a visit or day limit, or the copay is per prescription or per test
+(D-047, D-130).

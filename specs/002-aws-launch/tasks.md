@@ -205,6 +205,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-163 checked with fresh votes on `claude/project-thread-048yb6`, not on `main`: read from scratch 395 of 454 confirmed, 393 on screen, false verified 0; 15 other SBCs 588 → 620, none lost, the 32 new values match their pages. Waits for the owner: the release.
 - 2026-12-28 · accuracy (owner's order; not a task of this feature) · D-163 built on `claude/project-thread-048yb6`, not on `main`: engine and web checks pass; saved answers replayed for $0, 333 → 343 of 454 keyed values, false verified 0. Waits for the owner: fresh judge votes, then the release.
 
 - 2026-12-28 · speed (owner request, D-161; owner's yes to merge, release waits for the Approve click) · up to 4 of a document's AI calls run at once: 17 keyed SBCs, fresh calls, mean 135 → 63 s, slowest 206 → 85 s, $0.079 → $0.080 a document, false verified 0 and 0, keyed values shown 337 → 336 of 454; plain lines: 628 of 630 judged faithful, the other 2 are the D-114 pair the owner ruled faithful; two documents the sleeping Mac interrupted were read again and only the re-reads count
@@ -289,6 +290,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 |---|---|---|---|---|
 | — | AWS | $15 a month (stop at $14) | not read yet | bootstrap since 2026-12-23; server, disk, address and storage since 2026-12-27 |
 | 2026-12-27 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.65 by 20:26 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
+| 2026-12-29 | Accuracy check from the owner's Mac: Anthropic + Google | $4 | $3.31 at the engine's prices (Anthropic $0.40, Google $2.91) | D-163: votes on two saved runs, a from-scratch read of the 17 keyed SBCs, and 15 other SBCs |
 | 2026-12-29 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.15 by 01:32 UTC, from the metric | one Cigna reading after the practice stop |
 | 2026-12-28 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.45 by 23:15 UTC, from the metric | T031: three live readings of the Cigna SBC, two by Claude and one by the owner |
 | 2026-12-27 | Paid test from the owner's Mac: Anthropic + Google | $0.60 | $0.44 at the engine's prices (Google bills about half until January) | five reads of the Standard SBC (D-153) |
