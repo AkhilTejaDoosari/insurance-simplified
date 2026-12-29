@@ -111,14 +111,16 @@ function unitsPerRequest(bucket: RateBucket): number {
 
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
 
-/** The client IP as set by the hosting proxy: the LAST `x-forwarded-for` entry. AWS adds the
- *  visitor's address at the end and keeps what the visitor sent before it, so the first entry and
- *  `x-real-ip` can be made up to get a fresh allowance; neither is read (D-148). If the host ever
- *  adds an address of its own, all visitors share one allowance: stricter, never open.
+/** The client IP as AWS reports it in `x-forwarded-for`. Two addresses are added at the end, after
+ *  anything the visitor sent: the visitor's own, then the one of AWS's delivery server, which changes
+ *  from request to request. So it is the entry BEFORE the last; an entry further left and `x-real-ip`
+ *  can be made up to get a fresh allowance and are not read (D-162). With one entry only (no delivery
+ *  server in front) that one counts.
  *  Null when absent or not IP-shaped: such requests share one "unknown" allowance. */
 export function clientIp(headers: Headers): string | null {
-  const last = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return last && IP_SHAPE.test(last) ? last : null;
+  const entries = (headers.get("x-forwarded-for") ?? "").split(",").map((entry) => entry.trim());
+  const ip = entries.at(-2) ?? entries[0];
+  return IP_SHAPE.test(ip) ? ip : null;
 }
 
 /** The presented session capability (not verified here: it only selects a counter).

@@ -3759,7 +3759,7 @@ Owner decision. Changes the hosting in D-138 and D-142; the engine, the database
    a build of this kind made in our own approved workflow.
 4. **Access:** the website runs with the role `insurance-app-web`, trusted for `amplifygen3.amazonaws.com`. No stored key, no Vercel identity.
    `ENGINE_SLEEPS=1` replaces `AWS_ROLE_ARN` as the switch for waking.
-5. **Visitor limits** read the last `x-forwarded-for` entry. The first entry and `x-real-ip` can be made up by a visitor on AWS.
+5. **Visitor limits** read the last `x-forwarded-for` entry (since D-162 the one before it). The first entry and `x-real-ip` can be made up by a visitor on AWS.
 6. **Lost:** Vercel's bot challenge. The app's own limits stay ($2 a day, $5 a month, 5 documents a visitor a day).
 7. **Budget:** the plan stays at $20 a month, AI included; the owner accepts up to $25. No cap or stop is raised.
 8. **Not proven yet:** that AWS's build tool builds this app. Until it does, the old Vercel files stay in the repository.
@@ -3892,3 +3892,9 @@ An SBC prints one sentence over its cost table: all copayment and coinsurance co
 showed "10% coinsurance" as Verified without it. Now the screen says the sentence with its page, above the plan's values, only when the page's own
 text prints it. The chat and the exported PDF do not say it yet. Chat: an unconfirmed line from the coverage examples is left out when the plan has
 a verified line for the same question elsewhere; the suggested questions close with an X (owner, 2026-12-28).
+
+### D-162 — Which address counts as the visitor's (2026-12-29)
+
+AWS Amplify delivers through CloudFront, which adds its own server's address after the visitor's. The visitor limits now count the entry before
+the last in `x-forwarded-for`. After every change of hosting or of this rule: send more requests than one limit allows, with and without a
+made-up address, and see both refused.
