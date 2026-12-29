@@ -4,7 +4,7 @@
  */
 import type { DemoBasis, DemoBundle, DemoCut, DemoFact, DemoState, DemoTier, LiveContact } from "./demo-adapter";
 import { printedAmountCount } from "@/app/lib/engine/shown-value";
-import { conditionsText } from "@/app/lib/engine/shown-claim";
+import { AFTER_DEDUCTIBLE, conditionsText } from "@/app/lib/engine/shown-claim";
 
 export const BL: Record<string, string> = {
   year: "per year",
@@ -374,6 +374,7 @@ export function demoModel(B: DemoBundle) {
       out.push("This document only covers what it prints — upload the full plan document for the rest.");
     if (d.kind == "international_student_plan" || d.kind == "travel_medical_plan")
       out.push("Experimental: fewer details are found for this kind of document.");
+    if (d.afterDeductiblePage) out.push(`Page ${d.afterDeductiblePage} says: "${AFTER_DEDUCTIBLE}"`);
     if (d.scanned) out.push("Scanned document — it has no text we can read.");
     else if (d.scannedPages?.length) {
       const ps = d.scannedPages;

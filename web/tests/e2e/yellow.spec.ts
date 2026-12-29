@@ -76,8 +76,18 @@ async function open(page: Page, docs: V2Document[]) {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("one plan's card shows a yellow value with its reason, limitation words and page", async ({ page }) => {
+test("with its flag off (default) a yellow value is plain couldn't confirm on the card", async ({ page }) => {
   const docs = confirmSavedEngineDocuments(SAVED, SESSION).filter((d) => d.documentId === "d1");
+  expect(docs[0].facts[0].yellow).toBeUndefined();
+  await open(page, docs);
+  await expect(page.getByRole("row", { name: /^Diagnostic test/ })).toContainText("Couldn't confirm");
+  await expect(page.getByText("Found, not fully confirmed")).toHaveCount(0);
+});
+
+test("with its flag on one plan's card shows a yellow value with its reason, limitation words and page", async ({ page }) => {
+  process.env.DISPLAY_FOUND_NOT_CONFIRMED = "1";
+  const docs = confirmSavedEngineDocuments(SAVED, SESSION).filter((d) => d.documentId === "d1");
+  delete process.env.DISPLAY_FOUND_NOT_CONFIRMED;
   expect(docs[0].facts[0].yellow).toBeDefined(); // the read-back gate re-confirmed it
   await open(page, docs);
   const row = page.getByRole("row", { name: /^Diagnostic test/ });

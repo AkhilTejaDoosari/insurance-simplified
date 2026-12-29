@@ -149,6 +149,8 @@ export interface DemoDoc {
   scanned?: boolean;
   /** Pages that are images and were not read. */
   scannedPages?: number[];
+  /** The page printing that the table's costs are after the deductible. */
+  afterDeductiblePage?: number;
   /** Uploaded documents: the contacts the engine proved (D-070), grouped by value; absent
    *  when contacts were not read (results saved before P5). */
   liveContacts?: LiveContact[];
@@ -225,6 +227,7 @@ export function parseDemoBundle(input: unknown): DemoBundle {
     if (d.nameFrom === "document" && d.namePage === undefined) fail(`${at}.namePage`, "is needed for a printed name");
     if (d.kind !== undefined && !(String(d.kind) in KIND_LABEL)) fail(`${at}.kind`, "is not a known kind");
     if (d.scanned !== undefined && typeof d.scanned !== "boolean") fail(`${at}.scanned`, "must be a boolean");
+    if (d.afterDeductiblePage !== undefined) num(d.afterDeductiblePage, `${at}.afterDeductiblePage`);
     if (d.scannedPages !== undefined) {
       if (!Array.isArray(d.scannedPages)) fail(`${at}.scannedPages`, "must be an array");
       d.scannedPages.forEach((x, j) => num(x, `${at}.scannedPages[${j}]`));
@@ -446,7 +449,7 @@ function yellowOf(f: V2Fact, y: NonNullable<V2Fact["yellow"]>): DemoYellow {
  *  the document's printed name, linked to its page; with no printed name proven, "Plan in
  *  <file name>" (labelled on screen as not printed in the document). Results saved before
  *  D-063 carry none of this: the name comes from the file, as before, and no kind is shown. */
-function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" | "namePage" | "kind" | "scanned" | "scannedPages"> {
+function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" | "namePage" | "kind" | "scanned" | "scannedPages" | "afterDeductiblePage"> {
   // one rule for the screen and the chat (app/lib/engine/plan-family.ts)
   const fam = planFamilyName(d);
   const named =
@@ -461,6 +464,7 @@ function identity(d: V2Document): Pick<DemoDoc, "family" | "type" | "nameFrom" |
     ...(d.kind ? { kind: d.kind } : {}),
     ...(d.scanned ? { scanned: true } : {}),
     ...(d.scannedPages?.length ? { scannedPages: d.scannedPages } : {}),
+    ...(d.afterDeductiblePage ? { afterDeductiblePage: d.afterDeductiblePage } : {}),
   };
 }
 

@@ -1,6 +1,6 @@
 # Two-minute demo
 
-Before you start: open the home page. Locally that is http://127.0.0.1:3333 after
+Before you start: open https://insurance-simplified.amplify.app. Locally that is http://127.0.0.1:3333 after
 `bash scripts/run-local.sh`. The sample is already read, so nothing here waits for AI or costs
 anything.
 

@@ -18,7 +18,7 @@ import type { SessionDocument } from "@/app/lib/session";
 import type { RegisteredComparisonTable, RegisteredTableRow } from "@/app/lib/extraction/types";
 import { withEvidenceId } from "@/app/lib/evidence-ids";
 import { printedAmountCount, shownValue } from "@/app/lib/engine/shown-value";
-import { displayFlags, shownConditions, type DisplayFlags, type FoundReason } from "@/app/lib/engine/shown-claim";
+import { AFTER_DEDUCTIBLE, displayFlags, shownConditions, type DisplayFlags, type FoundReason } from "@/app/lib/engine/shown-claim";
 import { validBox } from "@/app/lib/pdf/evidence-box";
 import {
   DOCUMENT_KINDS,
@@ -202,7 +202,7 @@ function confirmYellow(f: V2Fact, y: unknown, pages: string[], levels: string[],
     const at = pages[referencePage - 1];
     if (at === undefined || !Array.isArray(reference) || !reference.length) return undefined;
     if (!reference.every((w) => typeof w === "string" && w.trim() !== "" && printedLoosely(w, at))) return undefined;
-  } else if (referencePage !== undefined || reference !== undefined) return undefined;
+  } else if (!flags.foundNotConfirmed || referencePage !== undefined || reference !== undefined) return undefined; // off: D-159
   if (limitation != null && typeof limitation !== "string") return undefined;
   if (conditions !== undefined && !(Array.isArray(conditions) && conditions.every((c) => typeof c === "string"))) return undefined;
   const { plainChecked: _line, ...rest } = f;
@@ -373,13 +373,16 @@ export function confirmSavedEngineDocuments(
         scannedPages: _scannedPages,
         contacts: _contacts,
         instructionsFlagged: _flagged,
+        afterDeductiblePage: _after,
         ...rest
       } = d;
+      const after = pages.findIndex((p) => printedLoosely(AFTER_DEDUCTIBLE, p)) + 1;
       return {
         ...rest,
         ...confirmFlag(d),
         ...confirmIdentity(d, pages),
         ...confirmContacts(d.contacts, pages),
+        ...(after ? { afterDeductiblePage: after } : {}),
         ...(d.levels ? { levels } : {}),
         checksIncomplete: d.checksIncomplete === true,
         ...(d.checksBusy === true ? { checksBusy: true } : {}),

@@ -576,6 +576,18 @@ function guarded(topic: Topic, x: Indexed): V2Fact {
  *  read as an answer to a question about another row - "No." under a referral row). */
 const HELD = new WeakSet<V2Fact>();
 
+/** The page of an SBC with the made-up patients ("About these Coverage Examples", the
+ *  standard form's own words). */
+const EXAMPLES_PAGE = /about these coverage examples/i;
+
+/** An unconfirmed line of the coverage examples repeats a plan amount for a made-up patient.
+ *  It is left out only when the plan has a verified line for the same question elsewhere. */
+function withoutExamples(facts: V2Fact[], pages: string[] | undefined): V2Fact[] {
+  const example = (f: V2Fact) => EXAMPLES_PAGE.test((pages?.[f.page - 1] ?? "").replace(/\s+/g, " "));
+  if (!facts.some((f) => f.state === "verified" && !example(f))) return facts;
+  return facts.filter((f) => f.state !== "couldnt_confirm" || !example(f));
+}
+
 /** The fact as couldn't confirm: its label, printed words and page, no value. */
 function held(f: V2Fact): V2Fact {
   const { planLevel, person, ...rest } = f;
@@ -1034,7 +1046,8 @@ function calculate(r: Reply, targets: Target[], topic: Topic, question: string):
     }
     if (!facts.length) {
       for (const f of distinct(t.facts).slice(0, MAX_LINES_PER_PLAN)) factLine(r, f, t.plan);
-      r.add([name, { text: "Not calculated: no checked amount for it." }]);
+      const quoted = t.facts.some((f) => f.state === "verified");
+      r.add([name, { text: `Not calculated: ${quoted ? NO_ARITHMETIC : "no checked amount for it"}.` }]);
       extraNote(r, t);
       continue;
     }
@@ -1182,7 +1195,7 @@ export function answerChat(input: ChatInput): ChatReply {
     const own = away.length ? all.filter((f) => !away.includes(f)) : all;
     const pages = input.pages[plan.documentId];
     const find = (rows: V2Fact[]) => {
-      const facts = match(topic, rows, idx).map((f) => guarded(topic, idx.get(f)!));
+      const facts = withoutExamples(match(topic, rows, idx).map((f) => guarded(topic, idx.get(f)!)), pages);
       const { printed, listed } = facts.length ? { printed: [], listed: [] } : namesPrinted(topic, rows, idx);
       const narrowed = !facts.length && !printed.length && !listed.length ? byCategory(question, topic, doc, rows, idx, pages) : null;
       return { facts, printed, listed, narrowed, shown: narrowed?.facts ?? facts };

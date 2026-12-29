@@ -3879,3 +3879,16 @@ Owner's yes (2026-12-27, 22:00 UTC): 12 hours per UTC day instead of 6, and up t
 at least 20 minutes, so the 12 hours always run out first, and other visitors still get a start. At most $0.25 more a day; the $14 stop
 stays. The email "the server ran 6 hours in one day" stays too, and is no fault during the test. **Before the public release: `DAY_LIMIT` 21600, `UPTIME_LIMIT` 50400,
 `WAKES_PER_VISITOR` 8**, together with D-155 and D-157.
+
+### D-159 — "Found, not fully confirmed" is really off (2026-12-28)
+
+The constitution says this yellow state stays off, but the kind of D-116 (a value whose limitation words could not be confirmed) had no
+switch, so an uploaded Cigna SBC showed it for its generic drugs. Now it shows only with `DISPLAY_FOUND_NOT_CONFIRMED=1`, which is set nowhere;
+otherwise the value says "Couldn't confirm" with its page. The website's release refuses any `DISPLAY_` setting.
+
+### D-160 — The plan's own "after your deductible" sentence stands above its values (2026-12-28)
+
+An SBC prints one sentence over its cost table: all copayment and coinsurance costs are after the deductible, if a deductible applies. The results
+showed "10% coinsurance" as Verified without it. Now the screen says the sentence with its page, above the plan's values, only when the page's own
+text prints it. The chat and the exported PDF do not say it yet. Chat: an unconfirmed line from the coverage examples is left out when the plan has
+a verified line for the same question elsewhere; the suggested questions close with an X (owner, 2026-12-28).

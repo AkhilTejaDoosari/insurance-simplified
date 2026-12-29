@@ -91,8 +91,10 @@ describe("its own flag, off by default", () => {
 
   it("its flag does not touch the limitations yellow", () => {
     const governing = engineYellow({ id: "f-g" }, { reason: "governing_text_unverified", reference_page: null, reference_words: [] });
-    expect(firstView([governing])[0].facts[0].yellow?.reason).toBe("governing_text_unverified");
+    expect(firstView([governing])[0].facts[0].yellow).toBeUndefined(); // off by default too (D-159)
     vi.stubEnv(FLAG, "1");
+    expect(firstView([governing])[0].facts[0].yellow).toBeUndefined();
+    vi.stubEnv("DISPLAY_FOUND_NOT_CONFIRMED", "1");
     expect(firstView([governing])[0].facts[0].yellow?.reason).toBe("governing_text_unverified");
   });
 });

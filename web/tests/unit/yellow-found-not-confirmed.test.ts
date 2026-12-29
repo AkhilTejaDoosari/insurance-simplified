@@ -8,7 +8,7 @@
  */
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toV2Documents, type V2Document, type V2Fact } from "@/app/lib/engine/client";
 import { confirmSavedEngineDocuments, tableFromEngineDocuments } from "@/app/lib/engine/read-back";
 import { bundleFromEngine } from "@/app/demo/lib/demo-adapter";
@@ -71,6 +71,8 @@ function render(docs: V2Document[], card: boolean): string {
   return html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
 }
 
+// Yellow is off by default (constitution II, D-159); these tests switch it on.
+beforeEach(() => vi.stubEnv("DISPLAY_FOUND_NOT_CONFIRMED", "1"));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("the engine's yellow reaches the card, re-confirmed on its page", () => {
@@ -107,9 +109,20 @@ describe("the engine's yellow reaches the card, re-confirmed on its page", () =>
     expect(t).not.toContain(LIMIT);
   });
 
-  it("is shown with the DISPLAY_FOUND_NOT_CONFIRMED flag off (default) and on alike", () => {
-    expect(firstView([engineYellow()])[0].facts[0].yellow).toBeDefined();
-    vi.stubEnv("DISPLAY_FOUND_NOT_CONFIRMED", "1");
+  it("with the flag off (default) it is plain couldn't confirm, also one saved before", () => {
+    const saved = firstView([engineYellow()]);
+    expect(saved[0].facts[0].yellow).toBeDefined();
+    vi.stubEnv("DISPLAY_FOUND_NOT_CONFIRMED", "");
+    expect(confirmSavedEngineDocuments(saved, SESSION)[0].facts[0].yellow).toBeUndefined();
+    const docs = firstView([engineYellow()]);
+    expect(docs[0].facts[0].yellow).toBeUndefined();
+    const t = render(docs, true);
+    expect(t).toContain("Couldn't confirm");
+    expect(t).not.toContain("Found, not fully confirmed");
+    expect(t).toContain("Page 2");
+  });
+
+  it("with the flag on it carries its own reason only", () => {
     const f = firstView([engineYellow()])[0].facts[0];
     expect(f.yellow).toBeDefined();
     expect(f.found).toBeUndefined();

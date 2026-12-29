@@ -22,7 +22,7 @@
  *  - DISPLAY_YELLOW_OUTSIDE_REFERENCE=1: the second yellow kind, "Depends on another document
  *    - check page X" (reason `outside_reference`, owner 2026-12-12, beta.1 plan 2 lane X).
  *    Off: the read-back drops that yellow (plain couldn't confirm). The limitations yellow
- *    (`governing_text_unverified`) is not behind any flag (D-116).
+ *    (`governing_text_unverified`, D-116) is behind DISPLAY_FOUND_NOT_CONFIRMED (D-159).
  */
 import type { V2Fact, YellowReason } from "@/app/lib/engine/client";
 
@@ -62,6 +62,11 @@ export const cardConditions = (conditions: readonly string[], line: string): str
 
 /** One line of conditions, as chat and the export say it. */
 export const conditionsText = (conditions: readonly string[]): string => conditions.join("; ");
+
+/** The standard SBC form's sentence above its cost table. It holds for every copay and
+ *  coinsurance there, so the screen says it with the plan (constitution II). */
+export const AFTER_DEDUCTIBLE =
+  "All copayment and coinsurance costs shown in this chart are after your deductible has been met, if a deductible applies.";
 
 /* ------------------------------------------------------------------ flagged slots */
 

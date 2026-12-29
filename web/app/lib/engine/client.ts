@@ -265,6 +265,9 @@ export interface V2Document {
   scanned?: boolean;
   /** Pages that are images with no text layer: not read (D-063). */
   scannedPages?: number[];
+  /** The page that prints the SBC form's sentence that costs are after the deductible
+   *  (`AFTER_DEDUCTIBLE`). Read from the page by the read-back gate, never from storage. */
+  afterDeductiblePage?: number;
   /** Some checks the user consented to couldn't run (a provider refused, timed out or a
    *  cap was reached): what wasn't checked shows as "couldn't confirm" with its page. */
   checksIncomplete: boolean;
@@ -338,6 +341,8 @@ function yellowOf(fact: EngineFact, state: EngineFact["state"]): Pick<V2Fact, "y
   if (state !== "couldnt_confirm" || !found || fact.held_because?.length || !YELLOW_REASONS.has(found.reason)) return {};
   // the "depends on another document" kind only behind its own flag (off by default)
   if (found.reason === "outside_reference" && !displayFlags().outsideReference) return {};
+  // and the other kinds behind theirs: yellow stays off (constitution II, D-159)
+  if (found.reason !== "outside_reference" && !displayFlags().foundNotConfirmed) return {};
   const conditions = fact.semantics?.conditions ?? [];
   const outside = found.reason === "outside_reference" ? { referencePage: found.reference_page ?? undefined, reference: found.reference_words ?? [] } : {};
   return {

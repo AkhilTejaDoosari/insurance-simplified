@@ -2,6 +2,8 @@
 
 **Understand and compare US health plans (Summary of Benefits and Coverage).**
 
+**Live: https://insurance-simplified.amplify.app** · "Try a sample plan" needs no upload.
+
 Upload one to five plan PDFs. The app shows what you'll pay, what's covered and what isn't, in
 plain words, side by side. Every value links to the page it came from, with the value boxed on
 the original PDF. When the app can't prove a value, it says "Couldn't confirm" and gives you the
@@ -38,16 +40,17 @@ The app shows the same numbers on its "How accurate is this?" page (`/accuracy`)
 
 ```mermaid
 flowchart LR
-  you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on AWS"]
+  you([You]) -->|"PDF or sample plan"| web["Web app<br/>Next.js, on AWS Amplify"]
   web <-->|"sessions, PDFs<br/>(deleted after 24 h)"| db[("AWS<br/>Postgres + S3")]
-  web <-->|"PDF in, values with proof out"| engine["Engine<br/>Python"]
+  web <-->|"PDF in, values with proof out"| engine["Engine<br/>Python, on AWS EC2<br/>(sleeps when unused)"]
   engine -->|"1. suggest values"| reader["Reader AI<br/>Claude"]
   engine -->|"2. check the meaning"| judge["Judge AI<br/>Gemini"]
   engine -->|"3. prove it in code"| page["The printed page"]
 ```
 
-The public site still runs an older version on Vercel. The website and the engine move to AWS
-([`specs/002-aws-launch/`](specs/002-aws-launch/spec.md)).
+Everything runs on AWS, described as code in `infra/`. GitHub Actions tests each change; it goes live only after the owner
+approves it ([`specs/002-aws-launch/`](specs/002-aws-launch/spec.md)). The engine's server sleeps when nobody uses it: the first upload
+after a pause takes about a minute longer.
 
 ## How a value is checked
 

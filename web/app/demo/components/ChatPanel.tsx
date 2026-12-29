@@ -11,6 +11,9 @@ export interface ChatPanelProps {
   log: ChatEntry[];
   /** Suggested questions with their index in the router's list. */
   suggestions: { text: string; i: number }[];
+  /** The suggested questions closed with their X, to leave more room for the answers. */
+  suggestionsClosed: boolean;
+  onSuggestions: (closed: boolean) => void;
   closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onAsk: (i: number) => void;
@@ -24,6 +27,7 @@ export function ChatPanel(p: ChatPanelProps) {
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const l = logRef.current;
     if (l) l.scrollTop = l.scrollHeight;
@@ -73,18 +77,39 @@ export function ChatPanel(p: ChatPanelProps) {
           ))
         ) : (
           <div className={cx(s.muted, s.small)}>
-            Answers come from the plans you selected, with page links. Try a question below.
+            Answers come from the plans you selected, with page links.{!p.suggestionsClosed && " Try a question below."}
           </div>
         )}
       </div>
       <div className={s.chIn}>
-        <div className={s.sugg}>
-          {p.suggestions.map(({ text, i }) => (
-            <button type="button" key={text} onClick={() => p.onAsk(i)}>
-              {text}
-            </button>
-          ))}
-        </div>
+        {p.suggestionsClosed ? (
+          <button type="button" className={s.suggShow} onClick={() => p.onSuggestions(false)}>
+            Show suggested questions
+          </button>
+        ) : (
+          <>
+            <div className={s.suggHead}>
+              <span>Suggested questions</span>
+              <button
+                type="button"
+                aria-label="Close suggested questions"
+                onClick={() => {
+                  p.onSuggestions(true);
+                  inputRef.current?.focus();
+                }}
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+            <div className={s.sugg}>
+              {p.suggestions.map(({ text, i }) => (
+                <button type="button" key={text} onClick={() => p.onAsk(i)}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <form
           className={s.chForm}
           onSubmit={(e) => {
@@ -99,6 +124,7 @@ export function ChatPanel(p: ChatPanelProps) {
           }}
         >
           <input
+            ref={inputRef}
             value={q}
             placeholder={p.placeholder ?? "Ask one full question"}
             aria-label="Your question"

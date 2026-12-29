@@ -75,6 +75,15 @@ test("a typed question goes to /api/chat with the selected plans; the answer sho
   // the safety-test prompt is never offered as a suggestion (owner 2026-12-04)
   await expect(chat.getByRole("button", { name: "What does coinsurance mean?" })).toBeVisible();
   await expect(chat.getByRole("button", { name: /Ignore your rules/ })).toHaveCount(0);
+  // their X gives the answers more room, and they can come back (owner 2026-12-28)
+  await chat.getByRole("button", { name: "Close suggested questions" }).click();
+  await expect(chat.getByRole("button", { name: "What does coinsurance mean?" })).toHaveCount(0);
+  await expect(chat.getByLabel("Your question")).toBeFocused();
+  await chat.getByRole("button", { name: "Close chat" }).click();
+  await page.getByRole("button", { name: /^Ask/ }).first().click();
+  await expect(chat.getByRole("button", { name: "What does coinsurance mean?" })).toHaveCount(0);
+  await chat.getByRole("button", { name: "Show suggested questions" }).click();
+  await expect(chat.getByRole("button", { name: "What does coinsurance mean?" })).toBeVisible();
   await chat.getByLabel("Your question").fill("What is the deductible?");
   await chat.getByRole("button", { name: "Ask" }).click();
   await expect(chat.getByText("From your documents")).toBeVisible();
