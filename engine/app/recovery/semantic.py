@@ -374,7 +374,10 @@ _COUNT_PERIOD = (
 )
 _COUNT_LIMIT = re.compile(
     rf"\b{_COUNT}[\s-]*(?:[a-z][\w/,-]*\s+){{0,5}}?{_COUNTED}\b"
-    rf"(?:\s*/?\s*[a-z][\w,-]*){{0,8}}?\s*{_COUNT_PERIOD}(?:\s+(?:limit|max(?:imum)?)\b)?",
+    # each word needs its own separator and is taken whole ("*+"): without that one long word
+    # could be cut in many ways, and 40 crafted letters in a PDF took 8 seconds
+    rf"(?:(?:\s*/\s*|\s+)[a-z][\w,-]*+){{0,8}}?\s*{_COUNT_PERIOD}"
+    r"(?:\s+(?:limit|max(?:imum)?)\b)?",
     re.I,
 )
 # words about money in the same clause: the count may then say what is paid, and when

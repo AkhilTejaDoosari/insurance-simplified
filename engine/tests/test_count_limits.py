@@ -1,9 +1,11 @@
 """D-164 (owner, 2026-12-29): on an SBC, a limit on how many visits or days are covered is shown
 beside the price and does not hold it. Any clause that also speaks of money still holds it."""
 
+import time
+
 import pytest
 
-from app.recovery.semantic import interpret
+from app.recovery.semantic import _without_count_limits, interpret
 from app.schemas.facts import Basis
 
 
@@ -61,3 +63,11 @@ def test_the_limit_is_kept_as_a_condition_for_the_reader() -> None:
 
 def test_other_documents_are_read_as_before() -> None:
     assert _read("Limited to 20 visits per year.", term_rules=False) == (Basis.UNCLEAR, True)
+
+
+def test_a_long_crafted_word_takes_no_time() -> None:
+    """A PDF is untrusted: a word that never reaches a period must not hang the engine."""
+    for text in ("a" * 5000, "a-" * 2500, "a, " * 1600, " " * 5000, "/a" * 2500, "1 visit " * 600):
+        start = time.monotonic()
+        _without_count_limits("1 visit " + text)
+        assert time.monotonic() - start < 1.0
