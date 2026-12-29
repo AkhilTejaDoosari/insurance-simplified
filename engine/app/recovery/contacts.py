@@ -562,11 +562,18 @@ def _classify(
                 layout.number,
                 h.words,
                 purpose or ContactPurpose.OTHER,
-                label[:MAX_LABEL],
+                _unbroken(label, h)[:MAX_LABEL],
                 reason,
             )
         )
     return out
+
+
+def _unbroken(label: str, h: _Hit) -> str:
+    """The sentence with an address printed over two lines written as one address."""
+    if h.kind is not ContactKind.WEBSITE or len(h.words) < 2:
+        return label
+    return label.replace(" ".join(w.text for w in h.words), "".join(w.text for w in h.words))
 
 
 def _boilerplate(h: _Hit, sentence: str, in_notice: bool, plan_hosts: set[str]) -> str:
@@ -655,7 +662,9 @@ def _page_contacts(
         for chunk in block:
             for value, ws in _websites(layout, chunk, line_end, line_start, used):
                 at = next(p for p in pos if p[2] is ws[0])
-                hits.append(_Hit(ContactKind.WEBSITE, value, ws, at[0], at[1]))
+                # an address read on into the next line ends there ("www.caremark." + "com")
+                end = max((p[1] for p in pos if p[2] is ws[-1]), default=at[1])
+                hits.append(_Hit(ContactKind.WEBSITE, value, ws, at[0], max(at[1], end)))
         for p in pos:
             token = _strip(p[2].text)
             if "@" in token and EMAIL.match(token):

@@ -3946,7 +3946,7 @@ grading (OpenAI), not approved for this check.
 **Still held, by rule:** 22 keyed values where the limitations cell prints a visit or day limit, or the copay is per prescription or per test
 (D-047, D-130).
 
-### D-164 — A visit or day limit no longer hides the price on an SBC (owner's yes to build, 2026-12-29; BUILT ON A BRANCH, the release waits for the owner)
+### D-164 — A visit or day limit no longer hides the price on an SBC (owner's yes to build and to merge, 2026-12-29)
 
 Changes D-047 and D-130 for one case. When the limitations cell only counts a service ("Limited to 60 visits per calendar year", "30 days/admission", "one
 pair of glasses/year"), the price beside it is shown as Verified with that limit printed as its condition. The limit's period is still never the price's own
@@ -3959,3 +3959,14 @@ Two test assertions that stated the old rule were changed with it (`test_semanti
 **Measured (2026-12-29, fresh judge votes, $0.34).** 17 keyed SBCs, 454 keyed values: 395 → 402 confirmed, 393 → 400 on screen, false verified 0 on keyed values,
 conflicts 0, no line lost. 15 other SBCs without an answer key: 620 → 656, none lost. The 105 values the rule released (69 and 36) were compared with their printed
 pages by Claude, and code checked that each carries its printed limit: 105 of 105.
+
+### D-165 — The quoted words keep their printed marks; a web address split over two lines is quoted whole (2026-12-29)
+
+Two bugs older than D-163, seen in the owner's first live upload. (1) `present.box_text`, the words the user reads as "In the document" and, for a cell with
+several amounts, as the value itself, left out marks that stand alone: "$3,000 person + 1" was shown as "$3,000 person 1". The checks and the judge read the
+marks; only the shown words lost them. They are now kept, and the page text the evidence offsets index is unchanged. (2) A contact's sentence ended at the
+first line of an address ("www.caremark."); it now ends where the address ends, written without the line break.
+
+**Measured (free, saved answers):** 17 keyed SBCs 402 confirmed, 400 on screen, unchanged; 144 quotes on the 17 and the 15 other SBCs get their marks back,
+no fact lost. 53 PDFs, 1,264 contacts: values, pages, purposes and filters unchanged; only quoted sentences differ.
+Not covered: a condition read from the notes column can still lose a lone mark ("Occupational & Speech Therapy").

@@ -205,7 +205,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
-- 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-164 built on `claude/project-thread-048yb6`, not on `main`: a visit or day limit no longer hides the price; 395 → 402 of 454 confirmed, false verified 0; 15 other SBCs 620 → 656; the 105 released values match their pages. Waits for the owner: the release.
+- 2026-12-29 · the owner's first live upload (public Purdue Global SBC) · D-165: quotes keep "+", "/" and "&" (144 quotes on 32 SBCs), web addresses split over two lines are quoted whole; free replays 402 of 454, false verified 0. Its 6 maternity rows pass every code check, so the judge step held them; the reason was not readable (log access denied).
+- 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-164 built on `claude/project-thread-048yb6`, not on `main`: a visit or day limit no longer hides the price; 395 → 402 of 454 confirmed, false verified 0; 15 other SBCs 620 → 656; the 105 released values match their pages. The owner said yes to the merge (05:27 UTC).
 - 2026-12-29 · accuracy (owner's order; not a task of this feature) · D-163 checked with fresh votes on `claude/project-thread-048yb6`, not on `main`: read from scratch 395 of 454 confirmed, 393 on screen, false verified 0; 15 other SBCs 588 → 611 replayed the same way, none lost, the new values match their pages. Merged to `main` with the owner's yes; live since 05:12 UTC (runs 52453001689 and 52453001711, approved by the owner): site, engine and storage answer, the 10 questions and the 911 reply pass on the live samples, laptop and phone size. Skipped: a new paid reading on the live site.
 - 2026-12-28 · accuracy (owner's order; not a task of this feature) · D-163 built on `claude/project-thread-048yb6`, not on `main`: engine and web checks pass; saved answers replayed for $0, 333 → 343 of 454 keyed values, false verified 0. Waits for the owner: fresh judge votes, then the release.
 - 2026-12-29 · T031 done · The two sample plans on the live site against the saved reading on the owner's Mac (03:29 UTC, today's code): 79 of 79 and 60 of 60 facts identical, all other fields too, and both PDFs are the same bytes. Line 13: the server had stopped by itself at 03:31 UTC. Line 3 stays proven by AWS's firewall rules, not by an outside scan. T032: 12 session files, the oldest 9.9 hours, none over 26 hours (03:31 UTC; day 2 is checked again later on December 29). T035 (destroy and rebuild) is planned after 2.0.0; the owner may still change that
@@ -304,6 +305,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 ## Parked (not in scope; one line each with a verdict)
 
 - Join the two halves of a condition cut by a page break (D-154), a coverage example's amount quoted for coinsurance, words with a space inside ("cha rge") · worth doing, with the accuracy work.
+- A condition from the notes column keeps its lone marks ("&", "/") · worth doing, small: it changes the judge's question, so it needs a paid check (D-165).
 - Rename `infra/engine-vps/` · not worth it now: tests and scripts name it.
 - Engine on AWS Lambda instead of a sleeping server · parked until after 004 (owner, 2026-12-22): it might need no wake-up, address or disk, but the spending records and the PDF sandbox would have to move. Not checked.
 - Demo video of the live site (`docs/v2/demo-script.md`) · worth doing, later (owner, D-144).

@@ -262,3 +262,26 @@ def test_a_fact_the_contract_refuses_is_held_back_never_failing_the_document(
     (c,) = _contract(fact, pdf, result.document_sha256)
     assert c.state is FactState.COULDNT_CONFIRM
     assert c.value is None and c.check_page == fact.fact.page
+
+
+def test_box_text_keeps_the_marks_printed_between_the_words() -> None:
+    """ "$3,000 person + 1" was shown as "$3,000 person 1" (live check 2026-12-29)."""
+    from app.reconcile.layout import Box, PageLayout, Word  # noqa: PLC0415
+    from app.recovery.present import box_text  # noqa: PLC0415
+
+    def w(text: str, x0: float, top: float = 10.0) -> Word:
+        key = "".join(c for c in text.lower() if c.isalnum())
+        return Word(text=text, key=key, box=Box(x0, top, x0 + 20, top + 10))
+
+    printed = ["$1,500", "person", "/", "$3,000", "person", "+", "1"]
+    words = [w(t, 10 + 25 * i) for i, t in enumerate(printed)]
+    lay = PageLayout(
+        number=1,
+        width=600,
+        height=800,
+        words=[x for x in words if x.key] + [w("Why", 400)],
+        marks=[x for x in words if not x.key] + [w("&", 430), w("*", 10, 60)],
+    )
+    assert box_text(lay, (0.0, 5.0, 200.0, 40.0)) == "$1,500 person / $3,000 person + 1"
+    # the page text the evidence offsets index is unchanged
+    assert page_text(lay) == "$1,500 person $3,000 person 1 Why"

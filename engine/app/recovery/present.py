@@ -21,7 +21,7 @@ order (top to bottom, then left to right) joined by single spaces (``page_text``
 """
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import NamedTuple
 
@@ -141,8 +141,12 @@ def group_heading(fact: VerifiedFact, layout: PageLayout) -> str | None:
 
 
 def _order(layout: PageLayout) -> list[Word]:
+    return _in_order(layout.words)
+
+
+def _in_order(words: Sequence[Word]) -> list[Word]:
     rows: list[list[Word]] = []
-    for w in sorted(layout.words, key=lambda w: (w.box.top, w.box.x0)):
+    for w in sorted(words, key=lambda w: (w.box.top, w.box.x0)):
         if rows and abs(rows[-1][0].box.top - w.box.top) <= 2.5:
             rows[-1].append(w)
         else:
@@ -157,11 +161,13 @@ def page_text(layout: PageLayout) -> str:
 def box_text(layout: PageLayout, box: tuple[float, float, float, float]) -> str:
     """Only the words printed inside ``box``, in reading order. Unlike the
     ``page_text`` span (a positional anchor), this never takes in a neighbouring
-    column's words between the lines of a multi-line cell."""
+    column's words between the lines of a multi-line cell. The marks printed between the
+    words ("+", "/", "&") are kept: the user reads this as the document's own words, and
+    "$3,000 person + 1" was shown as "$3,000 person 1" (live check 2026-12-29)."""
     x0, top, x1, bottom = box
     return " ".join(
         w.text
-        for w in _order(layout)
+        for w in _in_order([*layout.words, *layout.marks])
         if x0 - 1 <= w.box.cx <= x1 + 1 and top - 1 <= (w.box.top + w.box.bottom) / 2 <= bottom + 1
     )
 

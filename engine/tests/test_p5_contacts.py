@@ -206,6 +206,22 @@ def test_an_address_split_across_lines_is_read_whole_and_a_sentence_word_is_not(
     assert "www.example-plan.com/rx/" in values
 
 
+def test_the_sentence_of_an_address_split_across_lines_shows_it_whole() -> None:
+    """The quote stopped at "www.example." (live check 2026-12-29)."""
+    pdf = _doc(
+        [
+            (40, 60, "More information about"),
+            (40, 72, "prescription drug coverage"),
+            (40, 84, "is available at www.example."),
+            (40, 96, "com."),
+        ]
+    )
+    f = _one(_found(pdf), "www.example.com")
+    assert f.purpose_label == (
+        "More information about prescription drug coverage is available at www.example.com."
+    )
+
+
 def test_one_contact_per_value_and_purpose_with_every_printed_place() -> None:
     footer = (40, 740, "For more information about limitations, see www.example-plan.com/terms.")
     pdf = _doc([*HEADER, footer], [footer])
