@@ -3759,7 +3759,7 @@ Owner decision. Changes the hosting in D-138 and D-142; the engine, the database
    a build of this kind made in our own approved workflow.
 4. **Access:** the website runs with the role `insurance-app-web`, trusted for `amplifygen3.amazonaws.com`. No stored key, no Vercel identity.
    `ENGINE_SLEEPS=1` replaces `AWS_ROLE_ARN` as the switch for waking.
-5. **Visitor limits** read the last `x-forwarded-for` entry (since D-162 the one before it). The first entry and `x-real-ip` can be made up by a visitor on AWS.
+5. **Visitor limits** read the last `x-forwarded-for` entry (until D-162). The first entry and `x-real-ip` can be made up by a visitor on AWS.
 6. **Lost:** Vercel's bot challenge. The app's own limits stay ($2 a day, $5 a month, 5 documents a visitor a day).
 7. **Budget:** the plan stays at $20 a month, AI included; the owner accepts up to $25. No cap or stop is raised.
 8. **Not proven yet:** that AWS's build tool builds this app. Until it does, the old Vercel files stay in the repository.
@@ -3905,6 +3905,7 @@ the D-114 pair the owner ruled faithful. `keep_or_rollback` says "rollback" for 
 
 ### D-162 — Which address counts as the visitor's (2026-12-29)
 
-AWS Amplify delivers through CloudFront, which adds its own server's address after the visitor's. The visitor limits now count the entry before
-the last in `x-forwarded-for`. After every change of hosting or of this rule: send more requests than one limit allows, with and without a
-made-up address, and see both refused.
+The visitor limits count the address in `cloudfront-viewer-address`. AWS Amplify delivers through CloudFront, which writes this header itself:
+sent with a made-up one, the live site still saw the real address, on IPv4 and IPv6. In `x-forwarded-for` AWS adds two servers of its own after
+the visitor, and they change from request to request. An IPv6 home network (/64) counts as one visitor. After every change of hosting or of this
+rule: send more requests than one limit allows, with and without a made-up address, and see both refused.

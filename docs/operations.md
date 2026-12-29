@@ -382,8 +382,8 @@ pass, a mix, per session, the content-type test). The session key is a hash of t
 presented capability, never the caller-named session id; IPs and capabilities are
 hashed (optionally salted with `OPS_COUNTER_KEY_SALT`) and never logged. Over the
 limit: **429** `{ error: { code: "RATE_LIMITED", message, retryable: true, requestId } }`
-with `Retry-After`. The client IP is the `x-forwarded-for` entry **before the last**: AWS adds the visitor's
-address and then its delivery server's; entries further left and `x-real-ip` can be made up by the visitor and are not read (D-162).
+with `Retry-After`. The client IP is `cloudfront-viewer-address`, which AWS writes itself and a visitor
+can't replace; an IPv6 home network counts as one. `x-real-ip` and the made-up part of `x-forwarded-for` are not read (D-162).
 Closing a session (`DELETE`) is never limited.
 
 **Daily spend cap** (`web/app/lib/ops/spend-cap.ts`). Every paid model call reserves

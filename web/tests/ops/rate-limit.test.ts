@@ -24,7 +24,10 @@ const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
 function req(path: string, init: { method?: string; ip?: string; cookie?: string; bearer?: string; contentType?: string } = {}) {
   const headers = new Headers();
   if (init.contentType) headers.set("content-type", init.contentType);
-  if (init.ip) headers.set("x-forwarded-for", `10.0.0.1, ${init.ip}, 192.0.2.1`);
+  if (init.ip) {
+    headers.set("cloudfront-viewer-address", `${init.ip}:50412`);
+    headers.set("x-forwarded-for", `10.0.0.1, ${init.ip}, 192.0.2.1, 192.0.2.2`);
+  }
   if (init.cookie) headers.set("cookie", `${SESSION_CAPABILITY_COOKIE}=${init.cookie}`);
   if (init.bearer) headers.set("authorization", `Bearer ${init.bearer}`);
   return new NextRequest(`http://localhost${path}`, { method: init.method ?? "POST", headers });
@@ -120,25 +123,21 @@ describe("which requests are limited", () => {
     expect(presentedCapability(new Headers(), undefined)).toBeNull();
   });
 
-  it("takes the platform-set client IP, ignoring anything not IP-shaped", () => {
-    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.8, 198.51.100.1, 192.0.2.1" }))).toBe("198.51.100.1");
-    // the delivery server's address changes; the visitor stays the same visitor
-    expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.1, 192.0.2.2" }))).toBe("198.51.100.1");
+  it("takes the address AWS saw, ignoring what a visitor can make up and anything not IP-shaped", () => {
+    const seen = (viewer: string, more: Record<string, string> = {}) => clientIp(new Headers({ "cloudfront-viewer-address": viewer, ...more }));
+    // the order seen on the live site: made up, visitor, two AWS servers that change
+    expect(seen("198.51.100.1:50412", { "x-forwarded-for": "203.0.113.8, 198.51.100.1, 192.0.2.1, 192.0.2.2", "x-real-ip": "203.0.113.7" })).toBe("198.51.100.1");
+    expect(seen("198.51.100.1:61000")).toBe("198.51.100.1"); // a new connection is no new visitor
+    expect(seen("2001:db8:0:7:1:2:3:4:443")).toBe("2001:db8:0:7::"); // nor is a new address in the same home
+    expect(seen("2001:0DB8:0000:0007:ffff::1:443")).toBe("2001:db8:0:7::");
+    expect(seen("2001:db8:0:8::1:443")).toBe("2001:db8:0:8::");
+    expect(seen("<script>")).toBeNull();
+    // without AWS in front
+    expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.8, 198.51.100.1" }))).toBe("198.51.100.1");
+    expect(clientIp(new Headers({ "x-forwarded-for": "2001:db8::1" }))).toBe("2001:db8:0:0::");
     expect(clientIp(new Headers({ "x-real-ip": "203.0.113.7" }))).toBeNull(); // a visitor can send it
-    expect(clientIp(new Headers({ "x-forwarded-for": "2001:db8::1" }))).toBe("2001:db8::1");
     expect(clientIp(new Headers({ "x-forwarded-for": "<script>" }))).toBeNull();
     expect(clientIp(new Headers())).toBeNull();
-  });
-
-  it("the address check names no address: only which entry is the caller's own", async () => {
-    const headers = new Headers({ "x-forwarded-for": "203.0.113.8, 198.51.100.1, 192.0.2.1:443", "x-real-ip": "203.0.113.8", cookie: "a=b", "x-address-check": "198.51.100.1" });
-    const answer = await opsGuard(new NextRequest("http://localhost/api/chat", { method: "POST", headers }), deps(null));
-    const body = await answer!.text();
-    expect(JSON.parse(body).forwarded.map((e: { kind: string; yours: boolean }) => [e.kind, e.yours])).toEqual([["v4", false], ["v4", true], ["v4+port", false]]);
-    expect(body).not.toMatch(/\d+\.\d+\.\d+/);
-    expect(body).not.toContain("a=b");
-    headers.set("x-address-check", "198.51.100."); // a piece of an address gets no answer
-    expect((await opsGuard(new NextRequest("http://localhost/api/chat", { method: "POST", headers }), deps(null)))?.status).toBe(503); // treated like any other
   });
 
   it("configuration can tighten or loosen limits, but a typo never means unlimited", () => {

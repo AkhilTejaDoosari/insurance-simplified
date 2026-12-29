@@ -12,7 +12,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveCounterStore, type CounterStore } from "@/app/lib/ops/counter-store";
 import {
   CAPABILITY_COOKIE,
-  addressShape,
   bucketFor,
   checkRateLimit,
   clientIp,
@@ -73,12 +72,6 @@ function log(event: string, fields: Record<string, unknown>): void {
 export async function opsGuard(request: NextRequest, deps: GuardDeps = defaultGuardDeps()): Promise<NextResponse | null> {
   const bucket = bucketFor(request.method, request.nextUrl.pathname);
   if (!bucket) return null;
-
-  // TEMPORARY (D-162): reads and calls nothing, so it is not counted; one whole address only
-  const claimed = request.headers.get("x-address-check");
-  if (bucket === "chat" && claimed && /^(\d{1,3}(\.\d{1,3}){3}|(?=(.*:){2})[0-9A-Fa-f:]{3,39})$/.test(claimed)) {
-    return NextResponse.json(addressShape(request.headers, claimed), { headers: { "cache-control": "no-store" } });
-  }
 
   if (!deps.store) {
     if (!deps.production) return null;

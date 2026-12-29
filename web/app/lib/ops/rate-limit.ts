@@ -111,33 +111,26 @@ function unitsPerRequest(bucket: RateBucket): number {
 
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
 
-/** The client IP as AWS reports it in `x-forwarded-for`. Two addresses are added at the end, after
- *  anything the visitor sent: the visitor's own, then the one of AWS's delivery server, which changes
- *  from request to request. So it is the entry BEFORE the last; an entry further left and `x-real-ip`
- *  can be made up to get a fresh allowance and are not read (D-162). With one entry only (no delivery
- *  server in front) that one counts.
- *  Null when absent or not IP-shaped: such requests share one "unknown" allowance. */
-export function clientIp(headers: Headers): string | null {
-  const entries = (headers.get("x-forwarded-for") ?? "").split(",").map((entry) => entry.trim());
-  const ip = entries.at(-2) ?? entries[0];
-  return IP_SHAPE.test(ip) ? ip : null;
+/** One allowance per IPv6 home network (its first 4 groups, a /64): a device can take a new address
+ *  inside its own network whenever it wants. */
+function network(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::`;
 }
 
-/** What the host passes on about the caller's address, for the check that D-162 asks for. The caller
- *  names its own address; the answer says only which entry equals it, each entry's kind, and the names of
- *  headers about addresses. Never an address, and nothing about anyone else. TEMPORARY: it goes with the
- *  release that follows the check. */
-export function addressShape(headers: Headers, claimed: string) {
-  const kind = (value: string) => ({
-    kind: /^\d+(\.\d+){3}$/.test(value) ? "v4" : /^\d+(\.\d+){3}:\d+$/.test(value) ? "v4+port" : /^[0-9A-Fa-f:.]+$/.test(value) ? "v6" : "other",
-    // the whole address, with or without a port: no guessing piece by piece
-    yours: value === claimed || (value.startsWith(`${claimed}:`) && /^\d+$/.test(value.slice(claimed.length + 1))),
-  });
-  const about = [...headers.keys()].filter((name) => /addr|forward|viewer|client|real-?ip|source/i.test(name));
-  return {
-    forwarded: (headers.get("x-forwarded-for") ?? "").split(",").map((entry) => kind(entry.trim())),
-    headers: Object.fromEntries(about.filter((n) => n !== "x-forwarded-for").map((n) => [n, kind(headers.get(n) ?? "")])),
-  };
+/** The visitor's address as AWS's delivery network saw it (`cloudfront-viewer-address`, "address:port").
+ *  AWS writes this header itself and replaces one that a visitor sends (seen on the live site, D-162).
+ *  Without it (local runs): the last `x-forwarded-for` entry. Entries before that and `x-real-ip` can be
+ *  made up to get a fresh allowance; they are not read.
+ *  Null when absent or not IP-shaped: such requests share one "unknown" allowance. */
+export function clientIp(headers: Headers): string | null {
+  const viewer = headers.get("cloudfront-viewer-address")?.trim().replace(/:\d+$/, "");
+  const ip = viewer ?? headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return ip && IP_SHAPE.test(ip) ? network(ip) : null;
 }
 
 /** The presented session capability (not verified here: it only selects a counter).

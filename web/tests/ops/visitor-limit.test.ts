@@ -18,7 +18,7 @@ class Memory implements CounterStore {
     return this.data.get(key) ?? 0;
   }
 }
-const from = (ip: string, madeUp = "") => new Headers({ "x-forwarded-for": `${madeUp}${ip}, 192.0.2.1`, "x-real-ip": madeUp.slice(0, -2) });
+const from = (ip: string, madeUp = "") => new Headers({ "cloudfront-viewer-address": `${ip}:50412`, "x-forwarded-for": `${madeUp}${ip}, 192.0.2.1`, "x-real-ip": madeUp.slice(0, -2) });
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => undefined));
 afterEach(() => {
