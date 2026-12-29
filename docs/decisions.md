@@ -4030,3 +4030,29 @@ SBCs: no fact changed. The live-test plan: 4 rows get their right column name.
 **Found, not changed:** an SBC prints "Physician/surgeon fees" twice (outpatient surgery, hospital stay). When both rows print the same price, both readings end
 on the first row and the second is missing: 8 of the 17 keyed SBCs and the live-test plan. Reading the named group's row first finds them, but it also changes
 which pages the AI is asked to read (826 to 817 confirmed on saved answers, which can't answer the new questions), so it needs a paid run before it is kept.
+
+### D-170 — Two groups that print the same row are both read (2026-12-29, NOT LIVE)
+
+The gap D-169 left open. A price is first proven on the row that sits beside the group the reader named ("If you have a hospital stay"), with no rule between
+them in the group's own column (`_in_named_group`, `verify.py`). Without a named group on the page the order is as before. **Measured (paid, $0.45 of the
+owner's $1.75):** the 17 keyed SBCs, both runs, the AI asked again wherever the pages it is asked for changed. On screen 400 and 405 of 454 (400 and 398
+before), false verified 0 on keyed values, conflicts 0. Confirmed facts 826 to 837 and 769 to 862; most of the second gain is values the AI confirmed this time
+on pages asked again, not the rule. No value on screen without a material condition. The hospital surgeon-fee row is complete on the 8 SBCs: confirmed on 7,
+"couldn't confirm" on 1. New checked values: each sits in a printed row and cell of its words.
+**Found, not changed:** in one run 11 cells printed "Not  covered" with two spaces were shown as Verified "Not covered" instead of the state "Not covered". The
+accuracy page keeps 87.9% (D-169), because this measurement mixes saved and new answers.
+
+### D-171 — A price says when the deductible may come first (2026-12-29, NOT LIVE)
+
+The owner read the sample plans on a phone and took "20%" (Savings, $4,000 deductible) as cheaper for an ER visit than "$193, then 20%" (Standard, $515).
+1. **A sentence under the price, only as strong as the print** (`web/app/lib/engine/deductible-note.ts`). The price's own words say "after deductible": "You pay
+the full cost until you've paid the deductible". They say "deductible does not apply": it doesn't come first. Only the SBC form's sentence above the table says it
+("if a deductible applies"): "You **may** have to pay the full cost first", with that sentence quoted and its page. Mixed words, several prices in one cell, or a $0
+deductible: nothing. One person's amount is named only when the overall deductible is verified, starts with it and names no network or tier; beside a price with its
+own "after deductible", only when the plan answers "No" to other deductibles. The chat says the same without the amount (it states amounts only as quoted rows).
+2. **"What do I pay before the plan helps?"** is the deductible question.
+3. **"20% coinsurance (basis not stated in document)"** under a "You will pay" column is "You pay 20% of the cost"; the printed words stay beside it. Not "of the bill": the
+share is of the plan's allowed amount. With deductible words in the cell, the printed words stand without the note. Every other missing basis keeps it (D-047).
+
+**Found, not changed:** both sample SBCs print a $3,000 out-of-pocket limit for one person in network as "the most you could pay in a year", though Savings has a $4,000
+deductible. The insurer's own 2026 Insurance Summary (page 6) says that $3,000 maximum excludes copayments and the deductible. The app shows what the SBC prints.

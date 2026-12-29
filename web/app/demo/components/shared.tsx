@@ -229,6 +229,7 @@ export function Cell({ id, k, card = false }: { id: string; k: string; card?: bo
       )}
       {c.pl && <PlainLine text={c.pl} />}
       <ClaimConditions conditions={cardConditions(c.c ?? [], c.pl)} />
+      {c.dn && <div className={s.cond}>{c.dn}</div>}
       {c.w && (
         <div className={s.q}>
           In the document: <mark>{c.w}</mark>

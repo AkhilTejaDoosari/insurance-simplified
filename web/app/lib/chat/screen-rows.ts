@@ -46,6 +46,9 @@ export interface ScreenRow {
   /** The conditions the screen shows with a verified value (`c`, shown-claim.ts); the chat
    *  states the value only together with them. */
   conditions: string[];
+  /** Whether the deductible comes before the price (`dn`, deductible-note.ts), or "". Without
+   *  its amount: the chat states an amount only as a quoted row of its own. */
+  deductible: string;
 }
 
 export interface ScreenRows {
@@ -111,6 +114,7 @@ export function screenRows(documents: V2Document[]): ScreenRows {
           pageLabel: M.pageLabel(planId, shown.p),
           factId: fact.id,
           conditions: shown.s === "v" ? (shown.c ?? []) : [],
+          deductible: shown.s === "v" ? (shown.dn ?? "").replace(/ \(\$[^)]* for one person\)/, "") : "",
         });
       }
     }

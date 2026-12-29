@@ -76,6 +76,18 @@ function printedWho(quote: string): string[] {
   return [before, after].filter((w): w is string => !!w).map((w) => w.toLowerCase().replace(/\s+/g, " "));
 }
 
+/** A cell that is one coinsurance and nothing else but its deductible words, under a "You will
+ *  pay" column: the column says whose share it is, so no basis is missing (D-171). */
+const ONE_SHARE =
+  /^\s*(\d{1,3}(?:\.\d+)?)\s?%\s*co-?insurance\s*([;,]?\s*(?:after (?:the )?deductible|deductible does not apply))?\s*\.?\s*$/i;
+const YOU_WILL_PAY = /\byou will pay\b/i;
+
+function shareInWords(f: { quote: string; value: EngineValue; column?: string }): string {
+  const m = f.value.kind === "percent" && YOU_WILL_PAY.test(f.column ?? "") ? ONE_SHARE.exec(f.quote) : null;
+  if (!m || Number(m[1]) !== Number(f.value.number)) return "";
+  return m[2] ? f.quote : `You pay ${Number(m[1])}% of the cost`;
+}
+
 /** The SBC form's first table has one value column, printed "Answers". */
 const ANSWERS_COLUMN = /^\s*answers\s*$/i;
 
@@ -92,6 +104,10 @@ export function shownValue(
 ): string {
   const v = f.value;
   if (!v) return "";
+  if (v.basis === "not_stated") {
+    const share = shareInWords({ quote: f.quote, value: v, column: f.column });
+    if (share) return share;
+  }
   if (v.basis === "not_stated") return `${f.quote || display(v)} (${NOT_STATED_WORDS})`;
   const words = (v.kind === "amount" || v.kind === "percent" || v.kind === "count") && f.quote;
   if (!words) return display(v);

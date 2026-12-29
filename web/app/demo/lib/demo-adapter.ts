@@ -9,6 +9,7 @@
  * wrong values.
  */
 import type { DocumentKind, EngineValue, V2Contact, V2Document, V2Fact } from "@/app/lib/engine/client";
+import { deductibleNote } from "@/app/lib/engine/deductible-note";
 import { planFamilyName } from "@/app/lib/engine/plan-family";
 import { columnsOf, shownLine } from "@/app/lib/engine/plain-line";
 import { IN_NETWORK_NOT_CONFIRMED, headlineOf, indianHealthOnly, type Headline } from "@/app/lib/engine/headline";
@@ -74,6 +75,9 @@ export interface DemoFact {
    *  the engine verified with it that its printed words don't already carry
    *  (app/lib/engine/shown-claim.ts `shownConditions`). Never on another state. */
   c?: string[];
+  /** Uploaded documents only: whether the deductible comes before this VERIFIED price, said as
+   *  strongly as the document prints it (app/lib/engine/deductible-note.ts). */
+  dn?: string;
   /** Uploaded documents only (flag DISPLAY_FOUND_NOT_CONFIRMED): a couldn't-confirm value
    *  the read-back found but could not fully confirm, and why, in words. */
   r?: string;
@@ -273,6 +277,7 @@ export function parseDemoBundle(input: unknown): DemoBundle {
         if (!Array.isArray(f.c) || f.s !== "v") fail(`${at}.c`, "must be a list, on a verified value only");
         f.c.forEach((x, j) => str(x, `${at}.c[${j}]`));
       }
+      if (f.dn !== undefined && (f.s !== "v" || !str(f.dn, `${at}.dn`))) fail(`${at}.dn`, "must be words, on a verified value only");
       if (f.r !== undefined && (f.s !== "u" || !str(f.r, `${at}.r`))) fail(`${at}.r`, "must be words, on a couldn't-confirm value only");
       if (f.cp !== undefined) {
         if (!Array.isArray(f.cp) || f.cp.length < 2 || f.s !== "k") fail(`${at}.cp`, "must be two or more pages, on a conflicting value only");
@@ -369,7 +374,7 @@ export function heldLine(f: Pick<V2Fact, "held">, flagged?: V2Document["instruct
   return "";
 }
 
-function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagged"]): DemoFact {
+function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagged"], doc?: V2Document): DemoFact {
   const column = columnsOf(f);
   const look = column ? `Row ${f.label} · Column ${column}` : `Row ${f.label}`;
   // the engine's box of these printed words on this page, only when it sent one
@@ -377,6 +382,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
   const bx = box ? { bx: box } : {};
   const conditions = shownConditions(f);
   if (s === "v" && f.value) {
+    const dn = doc ? deductibleNote(f, doc) : "";
     // basis not stated: the printed words as they stand ("Up to $300 not subject to
     // deductible"), then the note - never a guessed basis (shown-value.ts)
     return {
@@ -393,6 +399,7 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
       k: f.value.kind,
       // the conditions travel with the value (shown-claim.ts): card, comparison and chat
       ...(conditions.length ? { c: conditions } : {}),
+      ...(dn ? { dn } : {}),
     };
   }
   const h = s === "u" ? heldLine(f, flagged) : "";
@@ -420,12 +427,12 @@ function factOf(f: V2Fact, s: DemoState, flagged?: V2Document["instructionsFlagg
 
 /** A row's cell from its headline fact (headline.ts): the fact itself, or "In-network price
  *  not confirmed" with the out-of-network fact named under it. */
-function headlineFact({ fact, out }: Headline<V2Fact>, flagged?: V2Document["instructionsFlagged"]): DemoFact {
+function headlineFact({ fact, out }: Headline<V2Fact>, flagged?: V2Document["instructionsFlagged"], doc?: V2Document): DemoFact {
   if (!out && indianHealthOnly(fact)) {
     const only = factOf(fact, "u", flagged);
     return { s: "u", d: IN_NETWORK_NOT_CONFIRMED, n: 0, b: "", w: "", p: only.p, pl: "", look: only.look, ...(only.bx ? { bx: only.bx } : {}), k: "" };
   }
-  if (!out) return factOf(fact, STATE[fact.state] as DemoState, flagged);
+  if (!out) return factOf(fact, STATE[fact.state] as DemoState, flagged, doc);
   const shown = factOf(out, STATE[out.state] as DemoState, flagged);
   const o: DemoOutOfNetwork = {
     v: shown.s === "v" || shown.s === "x" ? shown.d : `couldn't confirm, check page ${out.page}`,
@@ -548,7 +555,7 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
       const taken = new Set<V2Fact>();
       for (const [key, group] of groups) {
         const h = headlineOf(group)!;
-        mine[key] = headlineFact(h, doc.instructionsFlagged);
+        mine[key] = headlineFact(h, doc.instructionsFlagged, doc);
         used.add(key);
         // an out-of-network or Indian Health Care Provider fact keeps a row of its own, as it does beside a confirmed one
         if (h.fact !== h.out && !indianHealthOnly(h.fact)) taken.add(h.fact);
@@ -559,7 +566,7 @@ export function bundleFromEngine(docs: V2Document[]): DemoBundle {
         const key = `p:${id}:${i}`;
         const columns = [f.column, f.person].filter(Boolean).join(" · ");
         own.set(key, [3, columns ? `${f.label} (${columns})` : f.label, ""]);
-        mine[key] = factOf(f, s, doc.instructionsFlagged);
+        mine[key] = factOf(f, s, doc.instructionsFlagged, doc);
       }
     }
   }
@@ -635,7 +642,7 @@ export function bundleFromComparison(docs: V2Document[], view: CompareView): Dem
       const page = cell.kind === "fact" ? cell.fact.page : cell.page;
       mine[row.key] =
         cell.kind === "fact" && s
-          ? headlineFact({ fact: cell.fact, out: cell.out }, flaggedOf(docs, cell.fact.id))
+          ? headlineFact({ fact: cell.fact, out: cell.out }, flaggedOf(docs, cell.fact.id), docs.find((d) => d.documentId === base.PLANS[planId]?.[0]))
           : { s: "u", d: `Check page ${page}`, n: 0, b: "", w: "", p: page, pl: "", look: "", k: "" };
     }
   }

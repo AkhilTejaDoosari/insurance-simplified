@@ -43,7 +43,7 @@ const PHRASES: [RegExp, string][] = [
  *  to a printed label. A benefit named between "pay" and "before" is left alone. */
 const EVERYDAY: [RegExp, string][] = [
   [
-    /\b(?:how much|what)\b(?: money)? (?:do|does|would|will|must|should|did) (?:i|we|you)(?: have to| need to)? (?:pay|spend)(?: out of (?:my |our |your )?(?:own )?pocket| myself| ourselves| first)? (?:before|until) (?:my |our |the |your |this )?(?:health )?(?:insurance|plan|coverage|insurer|benefits?)(?: company)? (?:starts?|begins?|kicks? in|pays?|covers?)(?: to (?:pay|cover)| paying| covering)?(?: anything| something| its share)?/gi,
+    /\b(?:how much|what)\b(?: money)? (?:do|does|would|will|must|should|did) (?:i|we|you)(?: have to| need to)? (?:pay|spend)(?: out of (?:my |our |your )?(?:own )?pocket| myself| ourselves| first)? (?:before|until) (?:my |our |the |your |this )?(?:health )?(?:insurance|plan|coverage|insurer|benefits?)(?: company)? (?:starts?|begins?|kicks? in|pays?|covers?|helps?|contributes?|chips? in|steps? in)(?: to (?:pay|cover|help)| paying| covering| helping)?(?: me| us)?(?: anything| something| its share| out)?/gi,
     "what is the deductible",
   ],
   [/\b(?:the )?worst case (?:that )?(i|we|you)\b/gi, "the most $1"],

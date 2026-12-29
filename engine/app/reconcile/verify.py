@@ -652,6 +652,19 @@ def _labels(candidate: Candidate, layout: PageLayout) -> list[Occurrence]:
     return whole or found
 
 
+def _in_named_group(candidate: Candidate, layout: PageLayout, lab: Occurrence) -> bool:
+    """Ruled pages: the row's label sits beside the group label the reader named for it, with
+    no rule between them in the group's own column (D-170)."""
+    group = next((g for g in reversed(candidate.group_labels) if g.strip()), "")
+    if not (layout.ruled and group and candidate.label.strip()):
+        return False
+    return any(
+        o.box.x1 <= lab.box.x0
+        and not layout.h_rule_between(o.box.cx, o.cell_box.top + 1, lab.box.top + 1)
+        for o in locate(layout, group)
+    )
+
+
 def _rest_of_cell(val: Occurrence, lab: Occurrence, head: Occurrence, same_page: bool) -> str:
     """The cell's words below its header and outside its label (ruled cells only)."""
     words = [
@@ -831,6 +844,9 @@ def verify(
     rowed = [(lab, val) for val in values for lab in labels if _same_row(layout, lab, val)]
     if not rowed:
         return Verdict(candidate, Status.REJECTED, ("value_not_in_the_labelled_row",))
+    # two groups print a row of one name and one price ("Physician/surgeon fees"): the row of
+    # the group the reader named is read first, else both readings end on the first row's cells
+    rowed.sort(key=lambda pair: not _in_named_group(candidate, layout, pair[0]))
     verdict, reasons = _match_header(candidate, layout, previous, rowed)
     if verdict is not None and _a_list_entry(candidate, layout, verdict):
         verdict, reasons = None, ["column_is_a_list"]

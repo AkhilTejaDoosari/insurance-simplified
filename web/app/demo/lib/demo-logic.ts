@@ -352,7 +352,7 @@ export function demoModel(B: DemoBundle) {
    *  and value kind), basis, and the same printed words on the same page. A different basis
    *  is never merged, even for the same number; nor are different conditions (a merged
    *  cell would show one level's conditions for all). */
-  const sameKey = (c: DemoFact) => JSON.stringify([c.s, c.d, c.b, c.k ?? null, c.w, c.p, c.c ?? [], c.r ?? "", c.cp ?? []]);
+  const sameKey = (c: DemoFact) => JSON.stringify([c.s, c.d, c.b, c.k ?? null, c.w, c.p, c.c ?? [], c.dn ?? "", c.r ?? "", c.cp ?? []]);
 
   /** Number of levels when every level of the family states the same thing, else 0. */
   function sameForAllLevels(group: FamilyGroup, k: string): number {

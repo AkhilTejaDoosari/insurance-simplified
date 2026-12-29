@@ -252,6 +252,9 @@ class Reply {
     const c = this.cite(row.documentId, row.page, row.quote, row.pageLabel);
     this.lines.push(rowPieces(row, "cite" in c ? c.cite : -1));
     this.rows.push(row);
+    // whether the deductible comes first: a line of its own, once per plan (D-171)
+    if (row.deductible && !this.rows.some((r) => r && r !== row && r.planId === row.planId && r.deductible === row.deductible))
+      this.add([{ text: `${row.plan}: `, strong: true }, { text: row.deductible }]);
   }
 
   /** The plan as the results screen names it, as the first piece of a line. */

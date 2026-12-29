@@ -206,6 +206,8 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 ## Log (newest first: date · task · proof)
 
 - 2026-12-29 · the live retest's findings and the accuracy page (D-169, LIVE with the owner's yes: website run 52551872904, engine run 52551873063) · chat order, column name, reason log, upload note; page and README at 87.9% (400 and 398 of 454, 0 wrong on keyed values). Free replays: 17 + 15 SBCs unchanged. Engine checks green; web 2,496 unit tests, types and build green; e2e 95 passed, 11 skipped, 1 failed (`live.spec.ts:437`, a known local failure; green in CI). After the releases: site and engine healthy, the page shows 87.9%, the 10 questions and "I have chest pain" pass on the live samples at laptop and phone size. Not checked live: Molina's chat order and column name (a paid read).
+- 2026-12-29 · the second surgeon-fee row (D-170) and the deductible beside a price (D-171), NOT LIVE, waits for the owner's yes · 17 SBCs on screen 400 and 405 of 454,
+  0 false verified; the sample plans' own data at laptop and phone size; web and engine checks in the commit message.
 - 2026-12-29 · live site after website release 52525106349 (932f405) · the 10 questions and "I have chest pain" pass on the samples, laptop and phone size (question 10 with requests blocked in the page).
 - 2026-12-29 · D-168 measured: the three plans that had lost their price table, read from scratch: 168 of 231 values confirmed (24 before), 0 wrong against the printed pages. Website fixes D-166/D-167 merged and released.
 - 2026-12-29 · live test, third part (engine) · D-168: a link underline no longer cuts a table header (a lost price table is read again on 3 plans); an excluded "Prescription drugs" line is no longer "Generic prescriptions". Free replays: 402 of 454, 0 false verified, no fact of the 17 changed.
@@ -304,6 +306,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 | 2026-12-27 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.65 by 20:26 UTC | T031: two public SBCs ($0.24) and the owner's own uploads |
 | 2026-12-29 | Accuracy check from the owner's Mac: Anthropic + Google | $4 | $3.66 at the engine's prices (Anthropic $0.41, Google $3.25) | D-163: votes on two saved runs, a from-scratch read of the 17 keyed SBCs, and 15 other SBCs ($3.31); D-164: votes for the visit-limit rule ($0.34) |
 | 2026-12-29 | Recovered price tables (D-168) from the owner's Mac: Anthropic + Google | $0.50 (owner yes; $4.15 in all) | $0.21 (Anthropic $0.02, Google $0.19); accuracy work $3.86 in all | three plans read from scratch |
+| 2026-12-29 | Surgeon fee rows (D-170) from the owner's Mac: Anthropic + Google | $1.75 (owner yes) | $0.45 (Anthropic $0.06, Google $0.40); accuracy work $4.32 in all | the 17 keyed SBCs, both runs |
 | 2026-12-29 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.15 by 01:32 UTC, from the metric | one Cigna reading after the practice stop |
 | 2026-12-28 | Live-site AI: Anthropic + Google | $15 a month together (D-157) | $0.45 by 23:15 UTC, from the metric | T031: three live readings of the Cigna SBC, two by Claude and one by the owner |
 | 2026-12-27 | Paid test from the owner's Mac: Anthropic + Google | $0.60 | $0.44 at the engine's prices (Google bills about half until January) | five reads of the Standard SBC (D-153) |
@@ -322,4 +325,5 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 - Demo video of the live site (`docs/v2/demo-script.md`) · worth doing, later (owner, D-144).
 - Owner's explain checkpoint, "why false verified stays 0" · worth doing, later (owner, D-144); the 5-line summaries in each Log are the material for it.
 - A staging copy · not at this size: rollback and approval cover the risk.
-- The missing second "Physician/surgeon fees" row (8 of 17 SBCs) · worth doing: more right rows on half the plans. Needs a paid run and the owner's yes (D-169).
+- "Not  covered" printed with two spaces is shown as Verified instead of "Not covered" (11 cells of one SBC, one run) · worth doing: small, wrong label, right meaning (D-170).
+- A yearly maximum printed below the deductible (both sample plans) · worth doing: say beside it that the deductible may not count towards it (D-171).
