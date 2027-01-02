@@ -1,9 +1,9 @@
 # Engine (V2)
 
 Python 3.12 · FastAPI · Pydantic v2. Owns everything the user is told about a
-document: parsing, extraction, two-key verification, comparison, match score
-and chat answers. The web app calls it over a private network with a service
-token; it is never exposed to browsers.
+document: parsing, extraction, two-key verification and comparison. Chat answers
+and the match score are in `web/`. The web app calls it over HTTPS with a service
+token; browsers never call it.
 
 ```sh
 uv sync
@@ -18,5 +18,4 @@ amount, "not mentioned" only after a search and only relative to another
 plan, levels in document order, score arithmetic). Never weaken one to get a
 test green.
 
-Status: WP3 skeleton (health, readiness, version metadata, trace-id logs,
-service auth). Parsing and the rest arrive in WP4 onward (old plan; the plan is `specs/`).
+What is live and what is left: only the active `tasks.md` in `specs/`.

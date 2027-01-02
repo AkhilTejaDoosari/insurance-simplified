@@ -9,7 +9,7 @@ SQL-level grant audit of 2026-10-22 is preserved verbatim in
 
 **Trust boundaries.** Untrusted: browser input, uploaded PDFs, filenames, user
 questions, model output. Trusted: the server-side application. Managed
-dependencies: AWS (database, S3), Supabase until the switch, and generation providers. There is no
+dependencies: AWS (database, S3), Supabase for the old site until 002 T050, and generation providers. There is no
 embedding provider: upload stopped embedding on 2026-11-29 (the V2 chat does no
 retrieval, D-057).
 
@@ -66,11 +66,11 @@ state with retry.
   processing must not be sent to an external LLM, telemetry, storage or
   database without separate owner approval.
 
-**Uploads on S3 (002, built 2026-12-23, not live yet).** The deletion promise does not change: closing a session, a failed upload and
+**Uploads on S3 (002, live since 2026-12-27).** The deletion promise does not change: closing a session, a failed upload and
 the hourly sweep delete from the chosen store, including files no row names. The bucket is private and encrypted, public
 access is blocked, versioning is off, and a 1-day rule on `sessions/` is only a second net, because S3 can apply it up to a
-day late. The web app reaches it with short-lived access through its own role, never a stored AWS key. 24 hours after the
-switch the old Supabase bucket must hold no visitor file, and that is checked (002 T032).
+day late. The web app reaches it with short-lived access through its own role, never a stored AWS key. The old Supabase bucket
+holds no visitor file any more, only the sample (checked 2026-12-29, 002 T032).
 
 **Deletion: how the code does it (P8 / P8b, 2026-11-29).**
 `web/app/lib/ops/session-deletion.ts` `deleteSessionData(sessionId)` implements the
@@ -186,7 +186,7 @@ GitHub Actions: secrets `CRON_SECRET`, `SUPABASE_OPS_KEY`, `OPS_CHECK_TOKEN`; va
 `APP_BASE_URL`, `SUPABASE_URL`, `OPS_DAILY_SPEND_CAP_USD`, `OPS_MONTHLY_SPEND_CAP_USD`. Without LLM credentials the app runs the deterministic engine
 (`engine: "fallback"`); see `README.md`.
 
-**Added by 002 (live values are set at the launch).** Web: `DATABASE_PROVIDER` (`amplify`, or unset = Supabase; `AMPLIFY_BACKEND_URL`
+**Added by 002 (live values: `infra/ops/web.settings`, `infra/engine-vps/live.settings`).** Web: `DATABASE_PROVIDER` (`amplify`, or unset = Supabase; `AMPLIFY_BACKEND_URL`
 comes from AWS), `OBJECT_STORE_PROVIDER` (`s3` or `supabase`; unset = today's
 behaviour), `S3_BUCKET`, `AWS_REGION`, `ENGINE_SLEEPS`, `OPS_MONTHLY_SPEND_CAP_USD`. Engine: `ENGINE_MONTHLY_SPEND_CAP_USD`. The
 engine's keys live in AWS SSM Parameter Store as SecureString under `/insurance-app/`, created by the bootstrap
@@ -198,7 +198,7 @@ Coding-tool credentials (Claude, OpenCode, …) are never runtime configuration.
 
 AWS (web, engine, database, uploaded files). What is live and what is left: only
 `specs/002-aws-launch/tasks.md`. The older hosting texts (Google Cloud Run, the Starkwolf server) are in
-`docs/archive/hosting-before-aws.md`.
+git: `v2.0.0:docs/archive/hosting-before-aws.md`.
 
 - **Release path:** commit → tests → plan or image → the owner's Approve → deploy → `specs/002-aws-launch/quickstart.md`.
   Rollback = the previous version, no rebuild. Database changes stay backward-compatible while both versions can run;
@@ -213,9 +213,9 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 
 | Part | Where | As code | Evidence |
 | --- | --- | --- | --- |
-| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; 5 hours of processor time and 400 GB-hours of memory a month, then the whole site pauses until the next month and bills nothing. The older version is still on Vercel until T030 | the role in `infra/terraform/modules/uploads-s3`; released by `.github/workflows/web-release.yml` with `infra/ops/web.settings`; all names: `infra/web-vercel/production.env.example` (moves in T050) | `web/tests/ops/web-release.test.ts`, `vercel-env.test.ts`, `aws-plan.test.ts` |
+| `web/` | **AWS Amplify**, Basic plan, $0 (D-148): always open; 5 hours of processor time and 400 GB-hours of memory a month, then the whole site pauses until the next month and bills nothing. The older version stays on Vercel until T050 | the role in `infra/terraform/modules/uploads-s3`; released by `.github/workflows/web-release.yml` with `infra/ops/web.settings`; all names: `infra/web-vercel/production.env.example` (moves in T050) | `web/tests/ops/web-release.test.ts`, `vercel-env.test.ts`, `aws-plan.test.ts` |
 | `engine/` | **AWS** (D-138: one EC2 server, Docker Compose, HTTPS; `specs/002-aws-launch/runbook.md`). **Starkwolf is retired, never deploy there** | `infra/engine-vps/` (compose, `.env.example`, `deploy.sh`); Terraform `modules/engine-aws` (server, network, registry) | `web/tests/ops/engine-vps.test.ts` |
-| Database | **AWS Amplify's own Postgres**, $0 (D-149). Until T030 passes, the old site still uses the Supabase free tier, with its daily keep-alive | `web/amplify.jsonc`, `web/migrations/`; access: the role in `modules/uploads-s3` | `web/tests/ops/amplify-database.db.test.ts` (local stand-in), `web/tests/unit/db-rest.test.ts` |
+| Database | **AWS Amplify's own Postgres**, $0 (D-149). Until T050, the old site still uses the Supabase free tier, with its daily keep-alive | `web/amplify.jsonc`, `web/migrations/`; access: the role in `modules/uploads-s3` | `web/tests/ops/amplify-database.db.test.ts` (local stand-in), `web/tests/unit/db-rest.test.ts` |
 | Uploaded files | **S3** (D-139); the old site: Supabase Storage | `modules/uploads-s3` | `web/tests/unit/storage-contract.test.ts` |
 
 **AWS hosting (002; D-141, D-142).** The plan is `specs/002-aws-launch/`; these are the operating rules.
@@ -223,7 +223,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 | Rule | Value |
 | --- | --- |
 | Region | us-east-2 only, held by a permission lock; Bedrock calls may also reach us-east-1 and us-west-2 |
-| Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day (12 while testing, D-158). About 2 minutes to wake (estimate) |
+| Engine server | one t3.medium. Wakes on a visitor's action, stops after 20 idle minutes, at most 6 hours per UTC day (12 while testing, D-158). Awake in 53 to 59 seconds (5 wakes, 2026-12-29) |
 | Money | $30 a month in total: AWS at most $15 (the server is stopped at $14), live-site AI at most $15 (D-157) |
 | Budget | $20 budget and $5 anomaly alert, made by hand; Terraform never creates, changes or imports them |
 | Open ports | 443 and 80 (redirect only). No SSH; admin through AWS Session Manager |
@@ -248,7 +248,7 @@ AWS (web, engine, database, uploaded files). What is live and what is left: only
 - **Engine light mode (D-080). `ENGINE_LIGHT_MODE` (VPS default 1): OpenDataLoader + pdfplumber only;
   Docling is never imported, started or called; pages it would read stay "couldn't confirm – check page N".
   The image never installs Docling. Measured: idle 50 MB, peak 276 MB for a 10-page PDF (607 MB for 43 pages).
-- **Bot protection (§4 #13), only on the old Vercel site until the switch (D-148).** Vercel's Bot Protection managed ruleset (available on all
+- **Bot protection (§4 #13), only on the old Vercel site until T050 (D-148).** Vercel's Bot Protection managed ruleset (available on all
   plans) in **challenge** mode, as Terraform (`vercel_firewall_config`, created with the web
   project): a JavaScript challenge for traffic unlikely to be a browser; a page that passed
   it keeps a session in which its own `/api/*` calls go through. Two bypass rules run first:

@@ -9,30 +9,22 @@ line. Tasks starting with **Owner yes** change something outside this computer: 
 
 **Format**: `[ID] [P?] [Story] Description`. [P] = can run at the same time as its neighbours (different files).
 
-## What needs the owner, in order (saved 2026-12-26)
+## What needs the owner (updated 2027-01-01)
 
-The code that needs no owner step is on `main` and in PR 6. T005 and T006 are done; start at the first row that is not. Commands: [runbook.md](./runbook.md). The checkboxes below stay the status; this
-table only says who does what next.
+Live since 2026-12-27, version 2.0.0 since 2026-12-29. Only open work is listed; commands: [runbook.md](./runbook.md). The checkboxes below stay the status.
 
-| # | Task | What the owner does |
+| Task | What is left | What the owner does |
 |---|---|---|
-| 1 | T001 | Done 2026-12-27: `insurance-simplified-engine.duckdns.org`. The owner wants no paid domain |
-| 2 | T048 | After PR 6 is merged: the second bootstrap apply, runbook 0b |
-| 4 | T044 | **Done 2026-12-23**, before row 2: limits set, terms accepted, the two AI keys made and waiting for step 1a |
-| 5 | T042 | Look at the **14 screenshots** in `.local/review/002-t042/` (7 states, desktop and phone) |
-| 6 | T025 | Done 2026-12-27: the text of `/privacy` is approved |
-| 7 | T026 | Approve the AWS apply, click the confirmation email, check that no key is still the placeholder, point the domain at the fixed address, set the GitHub variable `ENGINE_PUBLIC_HOST` |
-| 8 | T027 | Approve the Engine release run |
-| 9 | T028 | Say yes to the new database's first tables (they are created by the website's release, row 11) |
-| 10 | T029 | Say yes to seeding the sample, set the GitHub variable `SUPABASE_STORAGE_BUCKET`, approve Copy samples. Not confirmed yet: that the existing Supabase key can read those files |
-| 11 | T030 | After T046 to T048: approve the website's release to AWS Amplify, then add the GitHub secrets for the scheduled jobs (step 5a) |
-| 12 | T031 | Try the site on a laptop and a phone; Claude runs the rest of the checklist |
-| 13 | T032 | 24 hours after row 11, say yes to deleting the old uploads in Supabase |
-| 14 | T033 | Say when the test alert email arrives |
-| 15 | T034, T035 | Approve the release that fails on purpose, then the destroy and the rebuild |
-| 16 | T043 | Run the budget stop in the AWS console, then undo it |
-| 17 | T036 | Switch off the Starkwolf server, only after T031 passes |
-| 18 | T037–T039 | Claude finishes the README and the final checks; the owner says yes to the `v2.0.0` tag |
+| T032 | Day 3 of the deletion check (was due 2026-12-30) | Nothing; the check only looks |
+| T033 | Screenshot of the dashboard | Nothing |
+| T035 | Destroy and rebuild the main stack | Say yes, then approve the runs |
+| T043 | The first full month's total | Nothing |
+| T050 | Switch off the old site and Supabase, then remove their code and texts | Say yes |
+| T036 | Switch off the Starkwolf server (the old site's uploads stop with it) | Switch it off |
+| T038 | Terraform `plan` | Nothing |
+
+**Still at the test period's values** (D-155, D-157, D-158): $15 a day, 100 AI documents per visitor a day, 12 server hours a day. The settings files
+say to put them back ($2, 5, 6) before the public release.
 
 **What the providers' public pages say** (read 2026-12-23, accepted by the owner the same day): Anthropic does not train on the content and deletes it
 within 30 days; flagged content up to 2 years, its safety scores up to 7. Google's paid Gemini does not use it to improve products and keeps it 55 days
@@ -205,6 +197,7 @@ Phase 8 takes a few calendar days only because it waits for deletion times.
 
 ## Log (newest first: date · task · proof)
 
+- 2027-01-01 · repository cleanup (owner's order; not a task of this feature) · D-173: 20 unused files removed, texts that still described the time before the launch corrected, version text 2.0.0. Web: 2,532 tests passed, 52 skipped; types, lint and build pass. Engine: format, lint, types, tests, licenses and contract pass. Terraform `fmt` passes. Skipped: browser tests, Docker images, `terraform validate` and `plan` (no flow, runtime or Terraform file changed)
 - 2026-12-29 · T039 · Version 2.0.0. The code is e722e5e, live with the owner's yes (website run 52620051043, engine run 52620051085, CI 52620051316 green; site, storage and engine answer at 22:07 UTC). Not done at this version: day 3 of the deletion check (due December 30), T033's screenshot, T035, T036, T038's local `terraform plan`, T043's first full month, T050; the version text inside the app still says 2.0.0-alpha.1.
   **What we built and why:**
   1. A website that reads US health plan summaries (SBCs) and shows costs and coverage side by side, because these forms are hard to compare by hand.

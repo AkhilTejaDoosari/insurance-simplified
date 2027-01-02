@@ -6,9 +6,9 @@ Used by T005 and T026 to T031. Names only, never values. What has been run is on
 **The way back for the code** is the tag `checkpoint/pre-v2.0` (51622c4). Pushing `main` runs tests and
 builds; nothing goes live without your Approve click (D-138).
 
-**Until the launch**, https://insurance-simplified-demo.vercel.app is still the old version and still sends
-uploads to the engine on Starkwolf. Keep that server on until the quickstart passes; switched off sooner,
-uploads on the public site fail.
+**The live site is https://insurance-simplified.amplify.app** (since 2026-12-27). Until T050,
+https://insurance-simplified-demo.vercel.app is still the old version and sends its uploads to the engine on
+Starkwolf: once that server is off (T036), uploads on the old site fail.
 
 ## Settings decided by the owner (D-138, D-142)
 

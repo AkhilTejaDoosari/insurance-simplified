@@ -128,4 +128,4 @@ a private S3 bucket): `web/` (Next.js, React, TypeScript) and `engine/` (Python,
 | Security, deployment, operations | [`docs/operations.md`](docs/operations.md) |
 | Decision log | [`docs/decisions.md`](docs/decisions.md) |
 | Agent rules | [`AGENTS.md`](AGENTS.md) (Claude Code: [`CLAUDE.md`](CLAUDE.md)) |
-| History (not authoritative) | [`docs/archive/`](docs/archive/); older files: git history at `79be9a5:docs/archive/` |
+| History (not authoritative) | [`docs/archive/scope.md`](docs/archive/scope.md), the V2 scope the release gates cite; everything older is in git, at `v2.0.0:docs/archive/` |

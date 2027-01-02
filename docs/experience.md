@@ -24,9 +24,9 @@ never knows concept names.
    checklist. No JSON-Schema form libraries. TanStack Table only if grouping
    and faceting outgrow hand-written sorting (requires approval as a dependency).
 
-Today the rows come from the fixed 48-fact list (`extraction/fact-list.ts`)
-projected by `presentation/adaptive.ts` and `extraction/workspace-groups.ts`.
-That is adaptive presentation over a fixed vocabulary; replacing it is M8.
+Today the V2 screens take their rows from the engine's facts: the category dictionary
+only matches wording and orders rows (`docs/v2/categories.md`). The fixed 48-fact list
+(`extraction/fact-list.ts`) belongs to the older web-only reading path.
 
 **Row budget:** default to the context's priority set (≈12–20 rows); collapse
 the rest into categories with counts; in compare mode show differing rows
@@ -124,16 +124,12 @@ trailing pages.
 
 Quiet, evidence-first reading; restrained brand red, blue interactive controls;
 the original PDF page one click away. **V2 screens follow `docs/v2/design.md`
-(locked, D-038: light theme only)**; the tokens below describe the current V1 web app
-until its V2 screens replace it. The earlier Page 2 prototype is in git history at
+(locked, D-038: light theme only)**; where the notes below differ, that file wins. The earlier Page 2 prototype is in git history at
 `79be9a5:docs/design/`. The master logo
 (`public/insurance-simplified-logo.png`) is never modified; the icon is a
 derived crop.
 
-- **Tokens** live in `app/globals.css`. Light: background #F7F8FA, surface
-  #FFFFFF, ink #171B24, line #E1E5EB, interactive #315EDB, brand red #CF3043.
-  Dark (`prefers-color-scheme`): background #111318, surface #1D2028, ink
-  #F7F8FA, line #373D48, interactive #98AFFF, brand red #ED4658. `--ok-*`
+- **Tokens** live in `app/globals.css`; their values are in `docs/v2/design.md` "Theme". `--ok-*`
   supported positives, `--warn-*` potential conflicts, `--bad-*` exclusions and
   errors, `--none-*` unknown / not stated. Status text is mandatory; color is
   never the only signal.
@@ -148,12 +144,12 @@ derived crop.
 - **Motion:** 120ms hover; respect reduced motion; loading, retryable error and
   unknown insurance states are visually distinct.
 - **Accessibility:** keyboard-reachable controls, labelled tier selectors, live
-  status, visible focus, sufficient contrast in both themes, drag-and-drop
+  status, visible focus, sufficient contrast, drag-and-drop
   alternatives; evidence links name fact, source and page.
 - **Copy:** plain, calm, specific; no promotional AI phrasing, fabricated
   certainty or repeated "verified" badges.
 - **Accepted debt:** horizontal table scroll and document-centred columns
   until the M8 workspace lands.
 
-UI changes end with desktop and mobile screenshots, light and dark, for owner
+UI changes end with desktop and mobile screenshots (light theme only, D-038) for owner
 visual approval before being called complete.

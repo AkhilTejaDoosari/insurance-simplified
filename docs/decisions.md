@@ -4065,3 +4065,14 @@ A follow-up to D-171's "Found, not changed" (`web/app/lib/engine/limit-note.ts`)
 the two facts and says to ask the plan. It never says the deductible is left out: only the insurer's other booklet prints that, and a value comes from the uploaded PDF.
 
 So the two samples read differently: Savings gets the second sentence (its copayment answer couldn't be confirmed), Standard gets the first.
+
+### D-173 — Repository cleanup, and the owner is the only author (2027-01-01)
+
+Owner, 2027-01-01: remove unwanted files and wrong information, and remove Claude from the repository; the owner alone is its author, in all projects.
+1. **Authorship.** No commit, tag or pull request names an AI as author or co-author, and none carries a session link or a "Generated with" line (`AGENTS.md`).
+What stays: the app's own use of Claude, the texts that say so, and `CLAUDE.md` and `.claude/skills/`, which load the rules and the Spec Kit commands.
+2. **Old texts leave the working tree.** Of `docs/archive/` only `scope.md` stays, because the release gates cite it. The other 11 files are in git at
+`v2.0.0:docs/archive/`. Entries above that name `docs/archive/` mean that place.
+3. **Unused scripts removed**, named by no document, script or test: `scripts/tidy_env_local.py`, `engine/evaluation/probe_gateway.py`, `web/scripts/smoke-deploy.sh`
+(replaced by `infra/ops/live-check.sh`), `web/scripts/diag-real-pdf-attribution.ts` and four files of `web/scripts/p2-experiment/`.
+4. **Not removed:** everything that waits for T050 (the old site and Supabase).
