@@ -1,8 +1,9 @@
 # V2 document recovery engine — multi-engine, verification-governed (WP4)
 
-Status: **Implemented (local), Tested on synthetic PDFs; scored on the 17 validation SBCs for
-the local stages. Model stages built and tested with fakes only — not yet measured on real
-pages (no provider keys in the build workspace; needs the owner run below).**
+Status: **live since 2026-12-27, in light mode.** This is the design record of November 2026. Since then: Docling,
+Nemotron and GPT are not used on the live site; Claude Haiku 5.5 reads and Google's paid Gemini judges
+(`infra/engine-vps/live.settings`, D-080, D-085). Current accuracy: `README.md` and D-169. Section 5 below is done or
+replaced; kept as history.
 Owner direction 2026-11-27: hybrid multi-engine; AI proposes, the verification engine decides.
 
 ## 1. Principle

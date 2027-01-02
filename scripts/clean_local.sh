@@ -44,7 +44,7 @@ if [ -z "${targets// /}" ]; then echo "  nothing"; else
   for t in $targets; do printf '  %-45s %s\n' "$t" "$(du -sh "$t" 2>/dev/null | cut -f1)"; done
 fi
 
-echo "== other untracked top-level items (not touched - tell Claude if any should go):"
+echo "== other untracked top-level items (not touched - remove by hand if any should go):"
 git ls-files --others --directory --exclude-standard -- . | awk -F/ '{print $1}' | sort -u | while read -r item; do
   case " $(echo $CANDIDATES $PROTECTED) " in *" $item "*) continue ;; esac
   echo "  $item"

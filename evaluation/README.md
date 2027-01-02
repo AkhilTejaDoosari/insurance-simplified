@@ -16,7 +16,7 @@ REAL_PDFS_DIR=~/Repositories/insurance-simplified/.local/corpus-pdfs REAL_FIXTUR
   uv run python -m evaluation.corpus fetch --candidates ~/corpus-v2-candidates.csv
 ```
 
-- The candidate list is kept privately (claude.ai project, `claude/corpus-v2-candidates.md`).
+- The candidate list is kept privately, outside git.
 - Splits are assigned by insurer family with the seed fixed in `corpus.py`.
   Families that tuned the pre-V2 app stay in validation.
 - `blind-a/` and `blind-b/` are written read-only with a `SEALED.txt` note.

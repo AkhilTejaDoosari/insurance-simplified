@@ -144,7 +144,7 @@ as SKIPPED, never as a pass. Test assertions are never weakened to get green.
 | Types / build | — | `npx tsc --noEmit`, `npm run build` | — |
 | Real-PDF extraction eval | `scripts/p2-experiment/` | `REAL_PDFS_DIR=<local corpus> REAL_FIXTURES_DIR=<labels> npm run eval:extraction` | Local licensed PDFs and labels (never committed) |
 | Live acceptance | `scripts/acceptance-chat-live.ts`, `scripts/acceptance-pdf-export.ts` | `REAL_FIXTURES_DIR=<labels> npx tsx <script>` | Paid LLM — owner approval each run |
-| Container | `Dockerfile` | `docker build .` | Docker |
+| Container | `web/Dockerfile`, `engine/Dockerfile` | `docker build web`, `docker build engine` | Docker |
 
 **Default gate for any change:** focused tests → `npm test` →
 `npx tsc --noEmit` → `npm run build`; add `npm run test:e2e` when a user flow
@@ -333,7 +333,7 @@ correctness): workspace load from durable state p95 < 2 s; chat p95 < 6 s
 target (< 15 s ceiling with healthy providers); processing p95 ≤ 60 s per
 document target (< 120 s for a 1–4 PDF session ceiling).
 
-## 7. Scorecard on `main` (validation set, frozen scorers)
+## 7. Scorecard of 2026-12-07 (validation set, frozen scorers; history, the current number is D-169)
 
 Measured 2026-12-07 on code `a624d78`, answer keys `8bf0fe2`, **0 model calls** (saved
 replies and cached readers; `.local/eval-out/sprint/main-a624d78/`). Validation documents
@@ -381,5 +381,5 @@ against the page, 0 wrong. 13 model calls, $0.051 (reader $0.010, judge $0.040, 
 $0.001), 123 s. Gemini refuses more than the free Groq judge (53 refusals, mostly a reading that
 leaves out the printed tier, basis or conditions; Groq verified 62 on the same document): fewer
 verified, never a wrong one seen. Two verified lines are "Why this matters" sentences, printed
-but not a benefit value (open quality item). Production is not yet measured: it needs the
-owner's direct keys (D-085).
+but not a benefit value (open quality item). Measured later with the owner's
+direct keys: D-163 to D-170. The public number is in `README.md` (D-169).

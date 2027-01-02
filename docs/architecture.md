@@ -14,7 +14,7 @@ entry (D-021).
 ## 1. Components (approved runtime: D-032, D-139, D-141, D-142)
 
 Two services, `web/` and `engine/`, with `contracts/openapi.json` between them. Which part is live already:
-only `specs/002-aws-launch/tasks.md`. The earlier single-service picture is in `docs/archive/architecture-before-aws.md`.
+only `specs/002-aws-launch/tasks.md`. The earlier single-service picture is in git: `v2.0.0:docs/archive/architecture-before-aws.md`.
 
 ```text
 Browser ──HTTPS──► web/ (AWS) ──► PostgreSQL in AWS Amplify (structured state, page text)
@@ -30,13 +30,13 @@ engine server ──► web's internal job API (claims jobs, gets the PDF) · Cl
 | `web/` (Next.js) | Routes, upload authorization, page text, session lifecycle, deletion, deterministic rules, chat (no model), health | Durable state |
 | `engine/` (Python) | Reading a document, checking every value, comparing | Documents after the read, sessions, authorization |
 | PostgreSQL | Sessions, documents, pages, jobs, results, counters, ownership scope, lifecycle | PDF bytes |
-| S3 bucket (Supabase Storage until the switch, `OBJECT_STORE_PROVIDER`) | Original PDF bytes and the sample | Metadata |
+| S3 bucket (the old site: Supabase Storage; `OBJECT_STORE_PROVIDER`) | Original PDF bytes and the sample | Metadata |
 | Engine server's disk | Spending records only | Documents, facts, keys (these are in memory only) |
 | Parameter Store | The engine's keys | Anything else |
 | AI providers | Proposing and judging inside the evidence contract | Authorization, truth, citations, numbers |
 
 The engine server gets no database or bucket access. When it sleeps, reading and comparing wait for it; the home page does
-not. The old Supabase database serves the old site until the switch (`DATABASE_PROVIDER`, D-149). Its `chunks` table and functions are unused since 2026-11-29 (D-066) and stay until an approved migration drops them.
+not. The old Supabase database serves only the old site, until 002 T050 (`DATABASE_PROVIDER`, D-149). Its `chunks` table and functions are unused since 2026-11-29 (D-066) and stay until an approved migration drops them.
 
 There is no embedding provider (owner, 2026-11-29: the V2 chat answers from saved
 engine facts with no retrieval, D-057). Coding tools (Claude Code, OpenCode, …) are
@@ -80,7 +80,7 @@ authoritative for anything a later request needs (D-018).
 
 | State | Owner |
 | --- | --- |
-| PDF bytes | Storage (session-scoped object key `sessions/<sid>/documents/<doc>/…`, SEC-2/SEC-5; written after its `documents` row, D-054). **Moves to S3 in 002** (owner-approved, D-139): same keys, one owner at a time, chosen by `OBJECT_STORE_PROVIDER`; files left in Supabase are gone 24 hours after the switch |
+| PDF bytes | Storage (session-scoped object key `sessions/<sid>/documents/<doc>/…`, SEC-2/SEC-5; written after its `documents` row, D-054). In S3 since 2026-12-27 (D-139), chosen by `OBJECT_STORE_PROVIDER`; the old site still uses Supabase Storage |
 | Session, capability hash, context, lifecycle | `sessions` (0004) |
 | Document metadata, page text | `documents`, `pages` (0001) |
 | Chunks, FTS vector, embedding (not written since 2026-11-29; old rows are removed by session deletion) | `chunks` (0001) |

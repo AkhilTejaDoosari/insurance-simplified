@@ -29,7 +29,7 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 | Test layers, benchmarks, evidence levels | `docs/quality.md` |
 | Security, privacy, deployment, observability | `docs/operations.md` |
 | Why a rule exists (D-0xx) | `docs/decisions.md` |
-`docs/archive/` is history: never a plan, a rule or a status.
+`docs/archive/` is history: never a plan, a rule or a status. Most of it is only in git now: `git show v2.0.0:docs/archive/<file>` (D-173).
 
 ## Private local data
 - Everything private lives under the git-ignored `.local/` (refused by `scripts/check-private-data.sh`):
@@ -51,7 +51,8 @@ Deep rules (read only the section a task needs; status is NEVER taken from these
 5. Tick the task in `tasks.md` and add one line to its Log (date · task · proof). If a fact changed: a decision →
    `docs/decisions.md`; a measured number → `README.md`; a service, port, provider or cap → `docs/operations.md`.
 6. Before staging, inspect the file list; never stage `.omo/`, `.opencode/`, `.local/`, logs or evidence dumps.
-7. Commit the task with its board update, then push to `main` without asking, when the constitution's push conditions hold
+7. The owner is the only author: no AI co-author, session or "Generated with" line in a commit or pull request (D-173).
+8. Commit the task with its board update, then push to `main` without asking, when the constitution's push conditions hold
    (Approvals). Report the CI result.
 Independent tasks may run as parallel sub-agents in their own worktrees (max 3); remove worktrees when merged.
 

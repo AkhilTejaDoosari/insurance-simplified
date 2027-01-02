@@ -1,7 +1,7 @@
 # Privacy notice: sources and approvals
 
 The text itself is the page `/privacy` (`web/app/privacy/page.tsx`). This file says where its statements come from.
-The page describes the site **as it will be after the AWS launch**; the old version online today works differently.
+The page describes the live site on AWS. The old site on Vercel, online until 002 T050, works differently.
 
 ## Confirmed by the owner
 
@@ -28,12 +28,12 @@ Two lines, on the page and beside the AI consent box, have the owner's yes (2026
 | No early deletion by the visitor: `DELETE /api/upload` exists, but no screen offers it | `web/app/api/upload/route.ts` |
 | The scrambled IP code: a 2-day counter, cleaned up a day after it ends | `web/app/lib/ops/visitor-limit.ts`, `db/migrations/0009_ops_counters.sql` |
 | No AI writes the plain-English lines (D-112), so the consent box no longer says so | `engine/app/api/extract.py` `_plain_lines` |
-| Logs kept 14 days at Amazon. The website's own log group must be set to 14 days when it is created (T030) | `infra/terraform/modules/monitoring/main.tf` |
+| Logs kept 14 days at Amazon. The website's release sets the same 14 days on its own log group (`infra/ops/web-release.sh`) | `infra/terraform/modules/monitoring/main.tf` |
 
 ## Sources (read 2026-12-23; Supabase backup, deletion and terms pages 2026-11-30; Gemini terms and Anthropic data residency 2026-12-26)
 
 - AWS Amplify backups (read 2026-12-26): https://docs.aws.amazon.com/amplify/latest/userguide/backend-backups.html
-- Until the switch, the old site: Supabase pricing (Free: no automatic backups): https://supabase.com/pricing
+- For the old site, until 002 T050: Supabase pricing (Free: no automatic backups): https://supabase.com/pricing
 - Supabase backups: https://supabase.com/docs/guides/platform/backups
 - Supabase Storage deletion: https://supabase.com/docs/guides/storage/management/delete-objects
 - Supabase terms §8(b) (no AI training): https://supabase.com/terms

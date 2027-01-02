@@ -63,7 +63,7 @@ handles claims. Health insurance only.
 Upload 1 to 5 PDFs → agree or not to AI checks → results → compare, ask, open the page, export. A visitor without a PDF
 gets a short guide on where to find one (`web/app/demo/components/FindDocuments.tsx`); it never claims to have searched plans.
 The live upload screen asks for the PDFs and nothing about the person. The older workspace is in
-`docs/archive/product-v1-workspace.md`.
+git: `v2.0.0:docs/archive/product-v1-workspace.md`.
 
 **When there is no answer: one wording per state (constitution IX).**
 

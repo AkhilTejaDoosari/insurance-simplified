@@ -1,7 +1,6 @@
 # Categories, importance tiers and cutoff (copied from the owner's planning documents)
 
-> Copied 2026-11-27 from the claude.ai project ("2026-11-26-dynamic-categories-decision.md") so
-> coding agents can read it. **Precedence:** the constitution and the active feature in `specs/` win where this file mentions
+> Copied 2026-11-27 from the owner's planning documents. **Precedence:** the constitution and the active feature in `specs/` win where this file mentions
 > expected lists, "Not stated" rows or Tier 1 rows always shown — in V2 the dictionary only
 > matches wording and orders rows; it never expects content.
 
